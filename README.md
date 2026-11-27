@@ -1,89 +1,332 @@
-# DataTree 2.0 — pacote completo
+<div align="center">
+  <img src="client/src/logo.jpeg" alt="Logo DataTree" width="140" />
+  <h1>DataTree</h1>
+  <p><strong>Conecte pessoas. Compartilhe ideias. Organize seus arquivos.</strong></p>
+  <p>Uma plataforma social que integra comunicação, conteúdo, armazenamento digital e descoberta de pessoas em um único ambiente.</p>
+  <p>
+    <img src="https://img.shields.io/badge/vers%C3%A3o-2.0.0-202020" alt="Versão 2.0.0" />
+    <img src="https://img.shields.io/badge/status-em%20desenvolvimento-555555" alt="Em desenvolvimento" />
+    <img src="https://img.shields.io/badge/licen%C3%A7a-MIT-202020" alt="Licença MIT" />
+  </p>
+  <p>
+    <a href="#funcionalidades">Funcionalidades</a> ·
+    <a href="#tecnologias">Tecnologias</a> ·
+    <a href="#instalação-e-execução">Instalação</a> ·
+    <a href="#testes">Testes</a> ·
+    <a href="#roadmap">Roadmap</a>
+  </p>
+</div>
 
-Aplicação full-stack com React + Vite, Node.js + Express e SQLite. Este pacote é independente: contém frontend, backend, assets e instruções; não depende de arquivos de uma versão anterior.
+---
 
-## Funcionalidades incluídas
-- Cadastro e login com autenticação JWT.
-- Feed, publicações, curtidas e comentários.
-- Busca e visualização de perfis públicos, seguir/deixar de seguir.
-- Conversas privadas e envio de mensagens.
-- Notificações de interações, com atualização periódica.
-- Upload e compartilhamento de arquivos com visibilidade.
-- Mapa com usuários que optaram por aparecer nele.
-- Títulos de acesso: `dev`, `staff` e `usuário`, separados da profissão do perfil.
-- Moderação com suspensões por dias, banimentos, remoção de publicações e histórico de ações.
-- Aba **Vídeos** com publicação, player vertical, gestos, navegação por teclado/mouse, curtidas, comentários, compartilhamento e repostagens.
+## Sobre o projeto
 
-## Títulos e moderação
+O **DataTree** é uma aplicação web full-stack desenvolvida para centralizar a experiência de interação social e organização digital. A proposta é reduzir a necessidade de alternar entre plataformas diferentes para compartilhar conteúdos, conversar, organizar arquivos e descobrir pessoas.
 
-Toda conta cadastrada recebe o título `usuário` (identificado como `usuario` na API). Ela pode usar a rede, publicar e interagir respeitando a privacidade dos perfis e arquivos.
+O projeto combina recursos de rede social, perfis personalizados, mensagens privadas, biblioteca de arquivos e descoberta de usuários por localização. A versão atual funciona pelo navegador, com uma interface adaptada a diferentes tamanhos de tela, e serve como base para a evolução da plataforma.
 
-`staff` pode suspender usuários comuns por 1 a 365 dias, restaurar esse acesso e derrubar suas publicações. `dev` também pode banir, remover banimentos e dar ou retirar o título `staff`. Staff não pode moderar outros membros da equipe; contas dev são protegidas contra essas ações. Cada ação exige um motivo e fica no histórico da aba **Moderação**.
+## Funcionalidades
 
-Banimentos e suspensões bloqueiam login e acesso à aplicação, inclusive com sessões que já estavam abertas. Suspensões expiram automaticamente. As permissões são consultadas no banco a cada requisição; editar a profissão não altera o título. Publicações derrubadas deixam de aparecer no feed, vídeos, perfis e links diretos.
+| Módulo | Recursos disponíveis |
+| --- | --- |
+| Autenticação | Cadastro, login, sessões JWT e encerramento de sessão. |
+| Perfis | Edição de informações, foto por URL, perfis públicos e privados e busca de usuários. |
+| Rede social | Feed, publicações, curtidas, comentários, compartilhamento por link e repostagens. |
+| Vídeos | Feed vertical, publicação com legenda, reprodução, navegação por gestos, teclado e botões. |
+| Mensagens | Conversas privadas e atualização periódica das mensagens. |
+| Notificações | Alertas de interações e marcação de leitura, com atualização periódica. |
+| Arquivos | Upload, organização, edição, visualização, download e compartilhamento com controle de visibilidade. |
+| Mapa | Descoberta de usuários que habilitaram a divulgação de sua localização. |
+| Personalização | Configurações de perfil e alternância de tema da interface. |
+| Moderação | Controle de títulos, suspensões, banimentos, remoção de publicações e registro de ações. |
 
-Para criar uma conta dev em outra instalação, execute localmente no servidor:
+### Vídeos e arquivos
 
-```bash
-npm --prefix server run create-dev -- --email seu-email@exemplo.com --username dev --name Dev
+A aba **Vídeos** apresenta publicações com arquivos de vídeo em um player vertical. É possível curtir, comentar, compartilhar e repostar o conteúdo. A lista carrega mais itens conforme a navegação e respeita as permissões de acesso.
+
+- Limite de upload: **50 MB por arquivo**.
+- Formatos de vídeo recomendados: MP4 e WebM, conforme a compatibilidade do navegador.
+- Vídeos enviados somente à biblioteca não aparecem na aba Vídeos até serem vinculados a uma publicação.
+- Arquivos podem ser públicos, privados ou exclusivos para seguidores.
+- O servidor não realiza conversão ou transcodificação de vídeos.
+
+### Níveis de acesso e moderação
+
+| Permissão | Usuário | Staff | Dev |
+| --- | :---: | :---: | :---: |
+| Utilizar os recursos sociais | ✓ | ✓ | ✓ |
+| Suspender e restaurar usuários comuns | — | ✓ | ✓ |
+| Remover publicações de contas que pode moderar | — | ✓ | ✓ |
+| Banir e remover banimentos | — | — | ✓ |
+| Conceder ou retirar o título Staff | — | — | ✓ |
+| Consultar o histórico de moderação | — | ✓ | ✓ |
+
+Os títulos de acesso são independentes da profissão informada no perfil. Novos cadastros recebem o título `usuario`. As suspensões têm duração de 1 a 365 dias; as ações de moderação exigem motivo e são registradas no histórico. Contas Dev são protegidas contra ações de moderação e Staff não pode moderar outros integrantes da equipe.
+
+## Tecnologias
+
+| Camada | Tecnologia |
+| --- | --- |
+| Interface | React 18, JavaScript (JSX), CSS |
+| Ferramenta de desenvolvimento e build | Vite 6 |
+| Backend | Node.js, Express 5 |
+| Banco de dados | SQLite, better-sqlite3 11 |
+| Autenticação | JSON Web Token (JWT), bcryptjs |
+| Upload de arquivos | Multer |
+| Configuração | dotenv, CORS |
+| Testes | Node Test Runner, Testing Library, jsdom |
+| Versionamento | Git e GitHub |
+
+## Arquitetura
+
+O frontend consome a API REST por meio de requisições HTTP. No ambiente de desenvolvimento, o Vite encaminha as chamadas `/api` ao Express, que gerencia autenticação, regras de negócio, persistência e arquivos.
+
+```mermaid
+flowchart LR
+    A["Navegador / React"] <-->|HTTP| B["Vite / proxy de desenvolvimento"]
+    B <-->|/api| C["Node.js / Express"]
+    C <--> D[(SQLite)]
+    C <--> E["Arquivos locais"]
 ```
 
-O comando cria uma senha aleatória e a mostra uma única vez. Guarde-a. Não há senha padrão de administrador nem cadastro público de dev; o comando recusa emails e nomes de usuário existentes sem alterar essas contas. O banco existente é atualizado automaticamente ao iniciar, preservando os perfis e separando seus títulos da profissão.
+O armazenamento atual é local ao servidor; não depende de um serviço externo de nuvem. Mensagens e notificações utilizam consultas periódicas, não WebSockets.
 
-## Vídeos
+### Estrutura do repositório
 
-Abra **Vídeos → Publicar vídeo**, selecione o arquivo (até 50 MB), a legenda e a visibilidade. Também é possível anexar um vídeo dos seus arquivos a uma publicação do feed. Apenas arquivos de vídeo vinculados a publicações aparecem na aba; arquivos apenas enviados à biblioteca não aparecem ali.
+```text
+DataTree/
+├── client/
+│   ├── src/
+│   │   ├── main.jsx          # Interface e módulos sociais
+│   │   ├── Videos.jsx        # Feed de vídeos
+│   │   ├── Moderation.jsx    # Painel de moderação
+│   │   ├── api.js            # Cliente HTTP e autenticação
+│   │   ├── style.css         # Estilos
+│   │   └── test/             # Testes do frontend
+│   ├── package.json
+│   └── vite.config.js
+├── server/
+│   ├── src/
+│   │   ├── server.js         # API e banco de dados
+│   │   ├── moderation.js     # Regras de moderação
+│   │   └── create-dev.js     # Criação local de conta Dev
+│   ├── test/                 # Testes da API
+│   ├── .env.example
+│   └── package.json
+├── package.json             # Testes integrados e build
+├── TUTORIAL-VSCODE.md
+├── COMECE-AQUI.txt
+├── LICENSE
+└── README.md
+```
 
-Deslize verticalmente, use a roda do mouse sobre o player, os botões Anterior/Próximo ou as setas do teclado com a área de navegação focada. O player começa sem som para permitir reprodução automática; ative o áudio nos controles. A lista carrega mais vídeos conforme você avança e respeita perfis privados e arquivos exclusivos para seguidores. O navegador precisa suportar o formato enviado (prefira MP4 ou WebM); não há conversão de formatos no servidor. O vídeo atual é baixado com autenticação antes de tocar, sem expor o token em links.
+As pastas `server/data/` e `server/uploads/` são utilizadas durante a execução e não são versionadas.
 
-Curtidas, comentários e repostagens são salvos no banco e compartilhados com o feed. Repostar destaca a publicação original novamente no feed; clicar de novo desfaz a repostagem. Compartilhar abre o compartilhamento do dispositivo quando disponível, com cópia do link como alternativa.
+## Instalação e execução
 
-## Início rápido
-Leia `COMECE-AQUI.txt` para o passo a passo completo. Resumo:
+### 1. Pré-requisitos
 
-Terminal 1:
+- [Node.js](https://nodejs.org/) com npm. Recomenda-se **Node.js 22 LTS**, para reduzir problemas de compatibilidade com as dependências nativas do SQLite. O backend declara Node.js >= 18.18, mas o funcionamento também depende das versões das bibliotecas instaladas.
+- [Git](https://git-scm.com/) para clonar o repositório, ou download do ZIP pelo GitHub.
+- [Visual Studio Code](https://code.visualstudio.com/) (opcional).
+
+Confira a instalação:
+
+```bash
+node -v
+npm -v
+```
+
+No PowerShell, se o npm for bloqueado pela política de execução de scripts, substitua `npm` por `npm.cmd` nos comandos deste guia.
+
+### 2. Obter o código
+
+```bash
+git clone https://github.com/Adlanboy/DataTree.git
+cd DataTree
+```
+
+Alternativamente, use **Code → Download ZIP** no [repositório](https://github.com/Adlanboy/DataTree), extraia os arquivos e abra a pasta que contém `client` e `server`.
+
+### 3. Iniciar o backend
+
+No primeiro terminal, a partir da raiz do projeto:
+
 ```bash
 cd server
-npm install
+npm ci
 npm run dev
 ```
 
-Terminal 2:
+O banco de dados é inicializado automaticamente. Mantenha o terminal aberto.
+
+### 4. Iniciar o frontend
+
+Abra um segundo terminal na raiz do projeto:
+
 ```bash
 cd client
-npm install
+npm ci
 npm run dev
 ```
 
-Acesse `http://localhost:5173`. A API fica em `http://localhost:3001` e o teste de saúde é `http://localhost:3001/api/health`.
+Mantenha os dois terminais abertos.
 
-## Correções e verificações
-- Mensagens abrem sem erro e descartam respostas de conversas anteriores. Envios pendentes preservam novos rascunhos.
-- Perfis privados protegem publicações e comentários, inclusive por acesso direto. Anexos só expõem metadados a quem tem permissão.
-- Cadastro, perfil, publicações, comentários, mensagens e arquivos validam os dados e retornam erros JSON apropriados.
-- Coordenadas podem ser apagadas e só são divulgadas com a localização pública ativa. O mapa posiciona usuários pelas coordenadas.
-- Perfis carregam suas próprias publicações, independentemente dos 50 itens recentes do feed.
-- Edição de arquivos apresenta falhas; uploads preservam nomes em UTF-8. Excluir arquivos limpa referências e publicações que ficariam vazias.
-- Contadores de comentários e de pessoas seguidas acompanham as ações. Respostas antigas não sobrescrevem comentários, arquivos, conversas ou notificações mais recentes.
-- Compartilhamento gera links para publicações; a exclusão de publicações próprias e a saída da conta pelo celular funcionam.
-- Sessões expiradas voltam ao login. Falhas temporárias do servidor permitem tentar novamente sem apagar a sessão.
+### 5. Acessar a aplicação
 
-Instale as dependências com `npm ci` dentro de `server` e `client`. Na raiz, execute:
+| Serviço | Endereço padrão |
+| --- | --- |
+| Interface web | http://localhost:5173 |
+| API | http://localhost:3001 |
+| Verificação de saúde | http://localhost:3001/api/health |
+
+### Comandos adicionais
+
+```bash
+# Na raiz: testes do backend, do frontend e build
+npm test
+
+# Na raiz: executar o backend sem modo watch
+npm --prefix server start
+
+# Na raiz: gerar o build de produção do frontend
+npm --prefix client run build
+```
+
+O build gera `client/dist/`. A hospedagem pública desse build e o encaminhamento da API precisam ser configurados separadamente; o build por si só não publica a aplicação na internet.
+
+## Configuração
+
+A configuração padrão permite executar o projeto localmente sem criar um `.env`. Para personalizar o ambiente, copie `server/.env.example` para `server/.env` e ajuste as variáveis necessárias.
+
+| Variável | Padrão / comportamento |
+| --- | --- |
+| `PORT` | `3001` |
+| `CLIENT_ORIGIN` | `http://localhost:5173` |
+| `JWT_SECRET` | Opcional; quando ausente, uma chave aleatória persistente é salva em `server/data/.jwt-secret`. |
+| `DATA_DIR` | Diretório de dados do servidor (`server/data` por padrão). |
+| `UPLOAD_DIR` | Diretório de uploads (`server/uploads` por padrão). |
+
+Se alterar a porta da API, ajuste também o destino do proxy em `client/vite.config.js`. Nunca publique o arquivo `.env`, a chave JWT, o banco de dados com informações reais ou as pastas de uploads.
+
+### Contas de demonstração
+
+Em um banco de dados vazio, o sistema cria automaticamente as seguintes contas de teste:
+
+| Conta | E-mail | Senha de demonstração |
+| --- | --- | --- |
+| Ana Clara | `ana@datatree.local` | `123456` |
+| Lucas | `lucas@datatree.local` | `123456` |
+
+> **Atenção:** essas credenciais são públicas e destinam-se exclusivamente ao ambiente local de demonstração. Antes de expor a aplicação na internet, elimine ou desative as credenciais padrão e utilize um ambiente isolado com dados fictícios.
+
+### Criar uma conta Dev
+
+Após instalar as dependências do servidor, execute na raiz:
+
+```bash
+npm --prefix server run create-dev -- --email dev@example.com --username dev --name Dev
+```
+
+Substitua os dados de exemplo por dados próprios. O comando gera uma senha aleatória e a exibe uma única vez. Guarde-a em local seguro. O cadastro público não permite adquirir o título Dev, e o comando não altera contas já existentes.
+
+## API REST
+
+Alguns dos principais grupos de rotas disponíveis:
+
+| Método | Rota | Descrição |
+| --- | --- | --- |
+| GET | `/api/health` | Verificação de saúde do servidor |
+| POST | `/api/auth/register` | Cadastro |
+| POST | `/api/auth/login` | Login |
+| GET | `/api/me` | Usuário autenticado |
+| PATCH | `/api/me/profile` | Atualizar perfil |
+| GET | `/api/users` | Buscar usuários |
+| POST | `/api/users/:id/follow` | Seguir ou deixar de seguir |
+| GET / POST | `/api/feed` / `/api/posts` | Consultar feed e publicar, respectivamente |
+| GET | `/api/videos` | Consultar feed de vídeos |
+| POST | `/api/posts/:id/like` | Alternar curtida |
+| POST | `/api/posts/:id/repost` | Alternar repostagem |
+| GET / POST | `/api/posts/:id/comments` | Consultar e criar comentários |
+| GET | `/api/files` | Consultar arquivos |
+| POST | `/api/files/upload` | Enviar arquivo |
+| GET | `/api/conversations` | Consultar conversas |
+| GET | `/api/messages/:userId` | Consultar mensagens |
+| POST | `/api/messages` | Enviar mensagem |
+| GET | `/api/notifications` | Consultar notificações |
+| GET | `/api/map` | Consultar usuários com localização pública |
+| GET | `/api/moderation/log` | Histórico de moderação |
+
+As rotas protegidas exigem `Authorization: Bearer <token>`; as rotas administrativas também verificam o título e as permissões no banco de dados.
+
+## Testes
+
+Com as dependências de `server` e `client` instaladas, execute na raiz:
 
 ```bash
 npm test
 ```
 
-Esse comando executa testes da API com SQLite e uploads temporários, testes da interface e a compilação de produção. Também é possível executar `npm test` separadamente em cada pasta.
+O comando reúne três verificações:
 
-## Configuração local
+1. Testes da API, utilizando SQLite e uploads temporários.
+2. Testes automatizados da interface e do cliente HTTP.
+3. Compilação de produção do frontend.
 
-As opções do servidor estão em `server/.env.example`; o arquivo `server/.env` é lido mesmo ao iniciar pela raiz. Sem `JWT_SECRET`, uma chave aleatória persistente é criada em `server/data/.jwt-secret`. Instalações que usavam a antiga chave padrão precisarão fazer login novamente após a atualização.
+É possível testar cada camada separadamente:
 
-Banco, uploads, chave local e dependências são ignorados pelo Git. Preserve `server/data` e `server/uploads` ao atualizar uma instalação existente. As variáveis opcionais `DATA_DIR` e `UPLOAD_DIR` permitem usar outras pastas.
+```bash
+npm --prefix server test
+npm --prefix client test
+npm --prefix client run build
+```
 
-## Contas de demonstração
-- Ana: `ana@datatree.local` — `123456`
-- Lucas: `lucas@datatree.local` — `123456`
+A cobertura funcional inclui validação de dados, autenticação, privacidade, permissões de arquivos, mensagens, notificações, navegação, moderação e vídeos. Consulte `server/test/` e `client/src/test/` para os cenários implementados.
 
-As contas são criadas automaticamente apenas quando o banco SQLite ainda não possui usuários.
+## Solução de problemas
+
+| Problema | Orientação |
+| --- | --- |
+| `npm` não reconhecido | Instale o Node.js e reabra o terminal/VS Code. |
+| PowerShell bloqueia `npm.ps1` | Use `npm.cmd` em vez de `npm`. |
+| `npm ci` exige um lockfile | Execute o comando em `server` ou `client`, não na raiz. |
+| Erro de ABI, `libnode.so` ou `better-sqlite3` | Utilize Node.js 22 LTS e reinstale as dependências na pasta `server` com `npm ci`. Não copie `node_modules` entre máquinas. |
+| `EPERM` ao remover dependências no Windows | Encerre os processos do projeto que estejam utilizando os arquivos e tente novamente. |
+| Interface não conecta à API | Confira se os dois terminais estão ativos e acesse `/api/health` na porta 3001. |
+
+Ao atualizar uma instalação existente, preserve `server/data/` e `server/uploads/`. Não apague o banco de dados para corrigir problemas de dependências.
+
+## Segurança e privacidade
+
+A versão atual inclui autenticação JWT, senhas armazenadas com hash bcrypt, validação de entradas, controle de acesso a perfis e arquivos, verificação de permissões de moderação por requisição e proteção das coordenadas quando a localização pública está desativada.
+
+Para uma publicação pública, ainda é necessário planejar e validar HTTPS, limites de requisições, proteção contra abusos, backups, tratamento de dados pessoais, monitoramento e infraestrutura adequada. O ambiente de desenvolvimento não deve ser tratado como hospedagem de produção.
+
+## Roadmap
+
+Os itens abaixo representam possibilidades de evolução, não funcionalidades já entregues:
+
+- [x] Rede social, perfis, feed e autenticação.
+- [x] Mensagens, notificações, arquivos e mapa.
+- [x] Vídeos verticais, repostagens e moderação.
+- [ ] Preparar ambiente isolado de demonstração pública com HTTPS.
+- [ ] Implementar upload direto de foto de perfil.
+- [ ] Evoluir mensagens e notificações para comunicação em tempo real.
+- [ ] Planejar backups, monitoramento e infraestrutura de produção.
+- [ ] Avaliar armazenamento escalável de arquivos e processamento de vídeos.
+- [ ] Desenvolver e preparar uma versão comercial para Android.
+
+## Contribuições
+
+Sugestões, relatos de problemas e melhorias podem ser enviados por [Issues](https://github.com/Adlanboy/DataTree/issues) ou pull requests. Para contribuir, crie uma branch, mantenha as alterações focadas, execute os testes e descreva o que foi modificado. Não inclua dependências instaladas, segredos nem dados de usuários nos commits.
+
+## Licença
+
+O DataTree está licenciado sob a [MIT License](LICENSE), conforme o arquivo de licença do repositório.
+
+---
+
+<div align="center">
+  <strong>DataTree</strong><br />
+  Projeto em desenvolvimento · <a href="https://github.com/Adlanboy/DataTree">Repositório oficial no GitHub</a>
+</div>
