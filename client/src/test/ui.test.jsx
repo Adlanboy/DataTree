@@ -1,0 +1,656 @@
+import React from "react";
+import "./setup.js";
+import { describe, it, beforeEach } from "node:test";
+import { expect } from "expect";
+import { vi } from "./mocks.js";
+import {
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+  act,
+} from "@testing-library/react";
+
+const api = vi.fn(),
+  request = vi.fn();
+import {
+  Messages,
+  Root,
+  EditFile,
+  Post,
+  ProtectedImage,
+  MapView,
+  Videos,
+  Moderation,
+} from "../main.jsx";
+
+const currentUser = {
+  id: "me",
+  name: "Eu",
+  username: "me",
+  email: "me@example.com",
+  publicProfile: true,
+  showOnMap: false,
+  followers: 0,
+  following: 0,
+};
+const alice = { id: "alice", name: "Alice", username: "alice" };
+const bruno = { id: "bruno", name: "Bruno", username: "bruno" };
+const message = (id, text) => ({
+  id,
+  text,
+  sender_id: "alice",
+  created_at: "2026-01-01T12:00:00Z",
+});
+const deferred = () => {
+  let resolve, reject;
+  const promise = new Promise((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+};
+beforeEach(() => {
+  api.mockReset();
+  request.mockReset();
+  api.mockImplementation(async () => []);
+  vi.stubGlobal("fetch", async (url, options) => {
+    if (url.endsWith("/preview")) return request(url, options);
+    const data = await api(url.replace(/^\/api/, ""), options);
+    return new Response(JSON.stringify(data ?? {}), {
+      headers: { "Content-Type": "application/json" },
+    });
+  });
+});
+
+describe("messages", () => {
+  it("opens without a contact and loads the initial conversation", async () => {
+    api.mockImplementation(async (route) =>
+      route === "/conversations"
+        ? [alice]
+        : route === "/messages/alice"
+          ? [message("first", "Olá Alice")]
+          : [],
+    );
+    const { rerender } = render(
+      <Messages user={currentUser} onFlash={vi.fn()} />,
+    );
+    expect(
+      screen.getByText(
+        "Escolha uma conversa ou inicie uma pelo perfil de alguém.",
+      ),
+    ).toBeTruthy();
+    rerender(
+      <Messages
+        user={currentUser}
+        initialContact={alice}
+        onContactHandled={vi.fn()}
+        onFlash={vi.fn()}
+      />,
+    );
+    expect(await screen.findByText("Olá Alice")).toBeTruthy();
+  });
+
+  it("ignores delayed messages after switching contacts", async () => {
+    const pendingA = deferred(),
+      pendingB = deferred();
+    api.mockImplementation((route) =>
+      route === "/messages/alice"
+        ? pendingA.promise
+        : route === "/messages/bruno"
+          ? pendingB.promise
+          : Promise.resolve([alice, bruno]),
+    );
+    const props = {
+      user: currentUser,
+      onFlash: vi.fn(),
+      onContactHandled: vi.fn(),
+    };
+    const { rerender } = render(<Messages {...props} initialContact={alice} />);
+    rerender(<Messages {...props} initialContact={bruno} />);
+    await act(async () => {
+      pendingB.resolve([message("b", "Mensagem do Bruno")]);
+    });
+    expect(await screen.findByText("Mensagem do Bruno")).toBeTruthy();
+    await act(async () => {
+      pendingA.resolve([message("a", "Mensagem antiga da Alice")]);
+    });
+    expect(screen.queryByText("Mensagem antiga da Alice")).toBeNull();
+    expect(screen.getByText("Mensagem do Bruno")).toBeTruthy();
+  });
+
+  it("preserves the new contact draft when an earlier send completes", async () => {
+    const sending = deferred();
+    api.mockImplementation((route) =>
+      route === "/messages" ? sending.promise : Promise.resolve([]),
+    );
+    const props = {
+      user: currentUser,
+      onFlash: vi.fn(),
+      onContactHandled: vi.fn(),
+    };
+    const { rerender } = render(<Messages {...props} initialContact={alice} />);
+    const input = await screen.findByPlaceholderText("Escreva uma mensagem…");
+    fireEvent.change(input, { target: { value: "Mensagem para Alice" } });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar" }));
+    rerender(<Messages {...props} initialContact={bruno} />);
+    fireEvent.change(screen.getByPlaceholderText("Escreva uma mensagem…"), {
+      target: { value: "Rascunho para Bruno" },
+    });
+    await act(async () => {
+      sending.resolve(message("sent", "Mensagem para Alice"));
+    });
+    expect(screen.getByPlaceholderText("Escreva uma mensagem…").value).toBe(
+      "Rascunho para Bruno",
+    );
+    expect(api).toHaveBeenCalledWith(
+      "/messages",
+      expect.objectContaining({
+        body: JSON.stringify({ to: "alice", text: "Mensagem para Alice" }),
+      }),
+    );
+  });
+
+  it("does not erase text typed while sending to the same contact", async () => {
+    const sending = deferred();
+    api.mockImplementation((route) =>
+      route === "/messages" ? sending.promise : Promise.resolve([]),
+    );
+    render(
+      <Messages user={currentUser} initialContact={alice} onFlash={vi.fn()} />,
+    );
+    const input = await screen.findByPlaceholderText("Escreva uma mensagem…");
+    fireEvent.change(input, { target: { value: "Primeira" } });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar" }));
+    fireEvent.change(input, { target: { value: "Próxima mensagem" } });
+    await act(async () => {
+      sending.resolve(message("sent", "Primeira"));
+    });
+    expect(input.value).toBe("Próxima mensagem");
+  });
+
+  it("does not let an old poll replace a newer conversation list", async () => {
+    const previous = deferred();
+    let conversationRequests = 0;
+    api.mockImplementation((route) =>
+      route === "/conversations"
+        ? ++conversationRequests === 1
+          ? previous.promise
+          : Promise.resolve([bruno])
+        : Promise.resolve([]),
+    );
+    render(
+      <Messages user={currentUser} initialContact={alice} onFlash={vi.fn()} />,
+    );
+    const input = await screen.findByPlaceholderText("Escreva uma mensagem…");
+    fireEvent.change(input, { target: { value: "Mensagem" } });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar" }));
+    expect(await screen.findByRole("button", { name: /Bruno/ })).toBeTruthy();
+    await act(async () => {
+      previous.resolve([alice]);
+    });
+    expect(screen.getByRole("button", { name: /Bruno/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Alice/ })).toBeNull();
+  });
+});
+
+describe("session", () => {
+  it("applies the chosen theme immediately and restores it on a new mount", async () => {
+    localStorage.setItem("datatree_token", "session");
+    api.mockImplementation(async (route) => route === "/me" ? currentUser : []);
+    const app = render(<Root />);
+    await screen.findByRole("heading", { name: "Seu feed" });
+    fireEvent.click(screen.getByRole("button", { name: /Configurações/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Modo escuro" }));
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(localStorage.getItem("datatree_theme")).toBe("dark");
+    app.unmount();
+
+    render(<Root />);
+    await screen.findByRole("heading", { name: "Seu feed" });
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    fireEvent.click(screen.getByRole("button", { name: /Configurações/ }));
+    expect(screen.getByRole("button", { name: "Modo escuro" }).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "Modo claro" }));
+    expect(document.documentElement.dataset.theme).toBe("light");
+  });
+
+  it("guides users to their profile and validates coordinates before saving map visibility", async () => {
+    localStorage.setItem("datatree_token", "session");
+    api.mockImplementation(async (route, options) => {
+      if (route === "/me") return currentUser;
+      if (route === "/me/profile") return { ...currentUser, ...JSON.parse(options.body) };
+      return [];
+    });
+    render(<Root />);
+    await screen.findByRole("heading", { name: "Seu feed" });
+    fireEvent.click(screen.getByRole("button", { name: /Configurações/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Configurar localização no perfil" }));
+    const edit = screen.getByRole("button", { name: "Editar perfil" });
+    edit.focus();
+    fireEvent.click(edit);
+    const dialog = screen.getByRole("dialog", { name: "Personalizar perfil" });
+    expect(screen.getByRole("group", { name: "Sobre você" })).toBeTruthy();
+    expect(screen.getByRole("textbox", { name: "Profissão" })).toBeTruthy();
+    expect(screen.getByRole("group", { name: "Privacidade e localização" })).toBeTruthy();
+    expect(screen.getByRole("checkbox", { name: "Perfil público" })).toBeTruthy();
+    expect(document.activeElement).toBe(dialog);
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    expect(document.activeElement).toBe(edit);
+    fireEvent.click(edit);
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Mostrar no mapa" }));
+    fireEvent.click(screen.getByRole("button", { name: "Salvar perfil" }));
+    expect(screen.getByRole("alert").textContent).toMatch(/Informe latitude e longitude/);
+    expect(api.mock.calls.some(([route]) => route === "/me/profile")).toBe(false);
+
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Latitude" }), { target: { value: "0" } });
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Longitude" }), { target: { value: "-46.5" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar perfil" }));
+    expect(screen.getByRole("button", { name: "Salvando…" })).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    const [, options] = api.mock.calls.find(([route]) => route === "/me/profile");
+    expect(JSON.parse(options.body)).toMatchObject({ showOnMap: true, latitude: 0, longitude: -46.5 });
+    expect(JSON.parse(options.body)).not.toHaveProperty("email");
+  });
+
+  it("keeps the token on temporary server failures and supports retry", async () => {
+    localStorage.setItem("datatree_token", "session");
+    let attempts = 0;
+    api.mockImplementation(async (route) => {
+      if (route === "/me") {
+        if (++attempts === 1) throw new Error("Servidor indisponível");
+        return currentUser;
+      }
+      return [];
+    });
+    render(<Root />);
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(localStorage.getItem("datatree_token")).toBe("session");
+    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+    expect(
+      await screen.findByRole("heading", { name: "Seu feed" }),
+    ).toBeTruthy();
+  });
+
+  it("opens each main page and logs out through settings", async () => {
+    localStorage.setItem("datatree_token", "session");
+    api.mockImplementation(async (route) =>
+      route === "/me" ? currentUser : [],
+    );
+    render(<Root />);
+    await screen.findByRole("heading", { name: "Seu feed" });
+    for (const [navigation, title] of [
+      ["Mensagens", "Mensagens"],
+      ["Arquivos", "Arquivos"],
+      ["Explorar", "Explore"],
+      ["Mapa", "Mapa público"],
+    ]) {
+      fireEvent.click(
+        screen.getByRole("button", { name: navigation, exact: true }),
+      );
+      expect(
+        await screen.findByRole("heading", { name: title, exact: true }),
+      ).toBeTruthy();
+    }
+    fireEvent.click(
+      screen.getByRole("button", { name: "Meu perfil", exact: true }),
+    );
+    expect(
+      await screen.findByRole("button", { name: "Editar perfil" }),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Configurações/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Sair da conta" }));
+    expect(
+      await screen.findByRole("heading", { name: "Bem-vindo de volta." }),
+    ).toBeTruthy();
+    expect(localStorage.getItem("datatree_token")).toBeNull();
+  });
+
+  it("opens a shared post by its identifier", async () => {
+    localStorage.setItem("datatree_token", "session");
+    window.history.replaceState(null, "", "/?post=shared");
+    api.mockImplementation(async (route) =>
+      route === "/me"
+        ? currentUser
+        : route === "/posts/shared"
+          ? {
+              id: "shared",
+              content: "Publicação compartilhada",
+              author: alice,
+              likes: 0,
+              comments: 0,
+              createdAt: "2026-01-01",
+            }
+          : [],
+    );
+    render(<Root />);
+    expect(await screen.findByText("Publicação compartilhada")).toBeTruthy();
+  });
+});
+
+it("reports file editing errors and enables another save attempt", async () => {
+  const onFlash = vi.fn(),
+    onDone = vi.fn();
+  api
+    .mockRejectedValueOnce(new Error("Falha ao salvar"))
+    .mockResolvedValueOnce({});
+  render(
+    <EditFile
+      file={{
+        id: "file",
+        name: "report.txt",
+        visibility: "private",
+        folder: "",
+        description: "",
+        tags: "",
+      }}
+      onFlash={onFlash}
+      onDone={onDone}
+      onClose={vi.fn()}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Salvar alterações" }));
+  await waitFor(() => expect(onFlash).toHaveBeenCalledWith("Falha ao salvar"));
+  expect(onDone).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Salvar alterações" }));
+  await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+});
+
+it("updates the comment count after posting", async () => {
+  api.mockImplementation(async (route, options) =>
+    options?.method === "POST" ? {} : [],
+  );
+  const post = {
+    id: "post",
+    author: alice,
+    content: "Post",
+    createdAt: "2026-01-01",
+    likes: 0,
+    liked: false,
+    comments: 0,
+  };
+  render(<Post post={post} onFlash={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "Comentários (0)" }));
+  fireEvent.change(screen.getByPlaceholderText("Escreva um comentário…"), {
+    target: { value: "Comentário" },
+  });
+  api.mockImplementation(async (route, options) =>
+    options?.method === "POST"
+      ? {}
+      : [{ id: "comment", user: currentUser, text: "Comentário" }],
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Enviar" }));
+  expect(await screen.findByRole("button", { name: "Comentários (1)" })).toBeTruthy();
+});
+
+it("shows preview failures instead of loading forever", async () => {
+  request.mockRejectedValue(new Error("Imagem indisponível"));
+  render(
+    <ProtectedImage
+      file={{ name: "image.png", previewUrl: "/api/files/file/preview" }}
+    />,
+  );
+  expect(await screen.findByText("Imagem indisponível")).toBeTruthy();
+  expect(screen.queryByText("Carregando imagem…")).toBeNull();
+});
+
+it("places map pins according to coordinates instead of response order", async () => {
+  const users = [
+    { ...alice, latitude: 10, longitude: 20 },
+    { ...bruno, latitude: 30, longitude: 40 },
+  ];
+  api.mockResolvedValue(users);
+  const { container } = render(<MapView />);
+  await screen.findByText("Alice");
+  const pins = container.querySelectorAll(".map-pin");
+  expect(parseFloat(pins[0].style.left)).toBeLessThan(
+    parseFloat(pins[1].style.left),
+  );
+  expect(parseFloat(pins[0].style.top)).toBeGreaterThan(
+    parseFloat(pins[1].style.top),
+  );
+});
+
+it("keeps the new file list when an older refresh finishes later", async () => {
+  const previous = deferred();
+  let requests = 0;
+  const file = {
+    id: "new",
+    name: "Novo arquivo.txt",
+    visibility: "private",
+    size: 10,
+    folder: "",
+    tags: "",
+  };
+  api.mockImplementation((route) =>
+    route === "/files"
+      ? ++requests === 1
+        ? previous.promise
+        : Promise.resolve([file])
+      : Promise.resolve({}),
+  );
+  const { Files } = await import("../main.jsx");
+  render(<Files onFlash={vi.fn()} refresh={0} />);
+  fireEvent.click(screen.getByRole("button", { name: "＋ Enviar arquivo" }));
+  const input = document.querySelector('input[type="file"]');
+  fireEvent.change(input, {
+    target: {
+      files: [new File(["test"], "Novo arquivo.txt", { type: "text/plain" })],
+    },
+  });
+  fireEvent.click(
+    screen.getByRole("button", { name: "Enviar arquivo", exact: true }),
+  );
+  expect(await screen.findByTitle("Novo arquivo.txt")).toBeTruthy();
+  await act(async () => {
+    previous.resolve([]);
+  });
+  expect(screen.getByTitle("Novo arquivo.txt")).toBeTruthy();
+});
+
+it("ignores an old comments response after a new comment is saved", async () => {
+  const previous = deferred();
+  let loads = 0;
+  api.mockImplementation((route, options) =>
+    options?.method === "POST"
+      ? Promise.resolve({})
+      : ++loads === 1
+        ? previous.promise
+        : Promise.resolve([
+            { id: "new-comment", user: currentUser, text: "Comentário novo" },
+          ]),
+  );
+  render(
+    <Post
+      post={{
+        id: "post",
+        author: alice,
+        createdAt: "2026-01-01",
+        likes: 0,
+        comments: 0,
+      }}
+      onFlash={vi.fn()}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Comentários (0)" }));
+  fireEvent.change(screen.getByPlaceholderText("Escreva um comentário…"), {
+    target: { value: "Comentário novo" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Enviar" }));
+  expect(await screen.findByText("Comentário novo")).toBeTruthy();
+  await act(async () => {
+    previous.resolve([]);
+  });
+  expect(screen.getByText("Comentário novo")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Comentários (1)" })).toBeTruthy();
+});
+
+it("updates the following count after following someone in Explore", async () => {
+  localStorage.setItem("datatree_token", "session");
+  api.mockImplementation(async (route) =>
+    route === "/me"
+      ? currentUser
+      : route.startsWith("/users?")
+        ? [alice]
+        : route.endsWith("/follow")
+          ? { following: true }
+          : [],
+  );
+  render(<Root />);
+  await screen.findByRole("heading", { name: "Seu feed" });
+  fireEvent.click(
+    screen.getByRole("button", { name: "Explorar", exact: true }),
+  );
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Seguir", exact: true }),
+  );
+  await screen.findByRole("button", { name: "Seguindo", exact: true });
+  fireEvent.click(screen.getByRole("button", { name: "Feed", exact: true }));
+  await waitFor(() => {
+    const followingLabel = screen.getByText("seguindo", { selector: "small" });
+    expect(followingLabel.parentElement.textContent).toBe("1seguindo");
+  });
+});
+
+it("refreshes follower-only files immediately after following a profile", async () => {
+  localStorage.setItem("datatree_token", "session");
+  let following = false;
+  api.mockImplementation(async (route) => {
+    if (route === "/me") return currentUser;
+    if (route.startsWith("/users?")) return [{ ...alice, isFollowing: false }];
+    if (route === "/users/alice") return { ...alice, isFollowing: following };
+    if (route === "/users/alice/follow") {
+      following = !following;
+      return { following, user: { ...alice, isFollowing: following } };
+    }
+    if (route === "/users/alice/files")
+      return following
+        ? [
+            {
+              id: "shared",
+              name: "Arquivo para seguidores.txt",
+              size: 10,
+              visibility: "followers",
+            },
+          ]
+        : [];
+    return [];
+  });
+  render(<Root />);
+  await screen.findByRole("heading", { name: "Seu feed" });
+  fireEvent.click(
+    screen.getByRole("button", { name: "Explorar", exact: true }),
+  );
+  fireEvent.click(await screen.findByText("Alice", { selector: "b" }));
+  await screen.findByText("Nenhum arquivo compartilhado com você.");
+  fireEvent.click(screen.getByRole("button", { name: "Seguir", exact: true }));
+  expect(await screen.findByText("Arquivo para seguidores.txt")).toBeTruthy();
+});
+
+it("navigates videos with buttons, keyboard and swipes, and loads further pages", async () => {
+  const clip = (id) => ({ id, content: `Clipe ${id}` });
+  api.mockImplementation(async (route) => route === "/videos" ? { posts: [clip("1"), clip("2")], nextOffset: 2 }
+    : route === "/videos?offset=2" ? { posts: [clip("3")], nextOffset: null } : []);
+  const Clip = ({ post }) => <div className="post-video">{post.content}</div>;
+  render(<Videos user={currentUser} onFlash={vi.fn()} onOpenProfile={vi.fn()} PostComponent={Clip} />);
+  expect(await screen.findByText("Clipe 1")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Próximo vídeo" }));
+  expect(await screen.findByText("Clipe 2")).toBeTruthy();
+  await waitFor(() => expect(api).toHaveBeenCalledWith("/videos?offset=2", expect.anything()));
+  fireEvent.keyDown(screen.getByLabelText("Navegação de vídeos"), { key: "ArrowDown" });
+  expect(await screen.findByText("Clipe 3")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Próximo vídeo" }).disabled).toBe(true);
+  fireEvent.touchStart(screen.getByText("Clipe 3"), { changedTouches: [{ clientY: 100 }] });
+  fireEvent.touchEnd(screen.getByText("Clipe 3"), { changedTouches: [{ clientY: 250 }] });
+  expect(await screen.findByText("Clipe 2")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Vídeo anterior" }));
+  expect(await screen.findByText("Clipe 1")).toBeTruthy();
+});
+
+it("reposts and undoes a repost using the persisted server count", async () => {
+  api.mockResolvedValueOnce({ reposted: true, reposts: 1 }).mockResolvedValueOnce({ reposted: false, reposts: 0 });
+  render(<Post post={{ id: "clip", author: alice, content: "Vídeo", createdAt: "2026-01-01", likes: 0, comments: 0 }} onFlash={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "⇄ Repostar 0" }));
+  const reposted = await screen.findByRole("button", { name: "⇄ Repostado 1" });
+  expect(reposted.getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(reposted);
+  expect(await screen.findByRole("button", { name: "⇄ Repostar 0" })).toBeTruthy();
+});
+
+it("staff removes a post with a required reason and updates the displayed list", async () => {
+  api.mockResolvedValue(null);
+  const onDelete = vi.fn();
+  render(<Post post={{ id: "clip", canRemove: true, author: alice, createdAt: "2026-01-01", likes: 0, comments: 0 }} onFlash={vi.fn()} onDelete={onDelete} />);
+  fireEvent.click(screen.getByRole("button", { name: "Derrubar" }));
+  expect(screen.getByRole("button", { name: "Confirmar remoção" }).disabled).toBe(true);
+  fireEvent.change(screen.getByLabelText("Motivo da remoção"), { target: { value: "Violação das regras" } });
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar remoção" }));
+  await waitFor(() => expect(onDelete).toHaveBeenCalledTimes(1));
+  expect(api.mock.calls[0][0]).toBe("/moderation/posts/clip/remove");
+  expect(JSON.parse(api.mock.calls[0][1].body).reason).toBe("Violação das regras");
+});
+
+it("shows staff only the permitted account actions and sends suspension duration and reason", async () => {
+  api.mockImplementation(async (route) => route.startsWith("/moderation/users?") ? [{ ...alice, title: "usuario" }]
+    : route === "/moderation/log" ? [] : alice);
+  render(<Moderation user={{ ...currentUser, title: "staff" }} onFlash={vi.fn()} />);
+  await screen.findByText("Alice");
+  expect(screen.queryByRole("button", { name: "Banir" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Dar staff" })).toBeNull();
+  fireEvent.change(screen.getByLabelText("Motivo da ação"), { target: { value: "Regra da comunidade" } });
+  fireEvent.change(screen.getByLabelText("Dias de suspensão"), { target: { value: "7" } });
+  fireEvent.click(screen.getByRole("button", { name: "Suspender" }));
+  await waitFor(() => expect(api).toHaveBeenCalledWith("/moderation/users/alice/penalty", expect.objectContaining({ method: "POST", body: JSON.stringify({ action: "suspend", days: 7, reason: "Regra da comunidade" }) })));
+});
+
+it("dev can grant and withdraw staff in the moderation panel", async () => {
+  let title = "usuario";
+  api.mockImplementation(async (route, options) => {
+    if (route.startsWith("/moderation/users?")) return [{ ...alice, title }];
+    if (route.endsWith("/title")) { title = JSON.parse(options.body).title; return { ...alice, title }; }
+    return [];
+  });
+  render(<Moderation user={{ ...currentUser, title: "dev" }} onFlash={vi.fn()} />);
+  await screen.findByRole("button", { name: "Dar staff" });
+  fireEvent.change(screen.getByLabelText("Motivo da ação"), { target: { value: "Equipe" } });
+  fireEvent.click(screen.getByRole("button", { name: "Dar staff" }));
+  await screen.findByRole("button", { name: "Retirar staff" });
+  fireEvent.change(screen.getByLabelText("Motivo da ação"), { target: { value: "Fim da função" } });
+  fireEvent.click(screen.getByRole("button", { name: "Retirar staff" }));
+  expect(await screen.findByRole("button", { name: "Dar staff" })).toBeTruthy();
+});
+
+it("keeps likes and reposts when returning to an earlier video", async () => {
+  const posts = ["first", "second"].map((id) => ({ id, author: alice, content: id, createdAt: "2026-01-01", likes: 0, liked: false, comments: 0, reposts: 0 }));
+  api.mockImplementation(async (route) => route === "/videos" ? { posts, nextOffset: null }
+    : route.endsWith("/like") ? { liked: true, likes: 1 }
+    : route.endsWith("/repost") ? { reposted: true, reposts: 1 } : []);
+  render(<Videos user={currentUser} onFlash={vi.fn()} onOpenProfile={vi.fn()} PostComponent={Post} />);
+  await screen.findByText("first");
+  fireEvent.click(screen.getByRole("button", { name: "Curtir" }));
+  await screen.findByRole("button", { name: "Curtir (curtido)" });
+  fireEvent.click(screen.getByRole("button", { name: "⇄ Repostar 0" }));
+  await screen.findByRole("button", { name: "⇄ Repostado 1" });
+  fireEvent.click(screen.getByRole("button", { name: "Próximo vídeo" }));
+  await screen.findByText("second");
+  fireEvent.click(screen.getByRole("button", { name: "Vídeo anterior" }));
+  expect(await screen.findByRole("button", { name: "Curtir (curtido)" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "⇄ Repostado 1" })).toBeTruthy();
+});
+
+it("publishes a video with its caption and selected privacy", async () => {
+  api.mockImplementation(async (route) => route === "/videos" ? { posts: [], nextOffset: null }
+    : route === "/files/upload" ? { id: "uploaded", visibility: "followers" } : {});
+  render(<Videos user={currentUser} onFlash={vi.fn()} PostComponent={Post} />);
+  fireEvent.click(screen.getByRole("button", { name: "＋ Publicar vídeo" }));
+  const file = new File(["video contents"], "clip.webm", { type: "video/webm" });
+  fireEvent.change(screen.getByLabelText("Vídeo (até 50 MB)"), { target: { files: [file] } });
+  fireEvent.change(screen.getByLabelText("Legenda"), { target: { value: "Meu vídeo" } });
+  fireEvent.change(screen.getByLabelText("Quem pode assistir"), { target: { value: "followers" } });
+  fireEvent.submit(screen.getByLabelText("Vídeo (até 50 MB)").closest("form"));
+  await waitFor(() => expect(api).toHaveBeenCalledWith("/posts", expect.objectContaining({ method: "POST", body: JSON.stringify({ content: "Meu vídeo", fileId: "uploaded" }) })));
+  const upload = api.mock.calls.find(([route]) => route === "/files/upload")[1];
+  expect(upload.body.get("visibility")).toBe("followers");
+  expect(upload.body.get("file").name).toBe("clip.webm");
+});

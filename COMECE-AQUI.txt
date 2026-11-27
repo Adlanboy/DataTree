@@ -1,6 +1,6 @@
 DATATREE 2.0 — PACOTE COMPLETO
 
-Este ZIP contém o projeto inteiro: frontend, backend, banco SQLite criado automaticamente e arquivos enviados pelos usuários (a pasta uploads).
+Este pacote contém frontend e backend. O banco SQLite e a pasta de uploads são criados automaticamente na primeira execução.
 Você NÃO precisa copiar arquivos de outra versão antiga.
 
 REQUISITOS
@@ -46,7 +46,7 @@ No terminal, dentro da pasta server, execute:
    npm run dev
 
 OBSERVAÇÃO
-O ZIP inclui o código-fonte completo e uma compilação de produção do frontend em client/dist.
+O pacote inclui o código-fonte completo. Para gerar a compilação de produção em client/dist, execute npm run build dentro de client.
 Para desenvolvimento, use os comandos npm acima. As dependências são instaladas com npm install; não é necessário reaproveitar node_modules de outro projeto.
 
 

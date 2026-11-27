@@ -1,0 +1,45 @@
+export const token = () => localStorage.getItem("datatree_token");
+
+export async function request(url, options = {}) {
+  const session = token();
+  const headers = new Headers(options.headers);
+  if (session) headers.set("Authorization", `Bearer ${session}`);
+  if (options.body && !(options.body instanceof FormData))
+    headers.set("Content-Type", "application/json");
+  const response = await fetch(url, { ...options, headers });
+  if (!response.ok) {
+    let payload = {};
+    try { payload = (await response.json()) || {}; } catch { /* Some failures have no JSON body. */ }
+    const restricted = response.status === 403 && ["ACCOUNT_BANNED", "ACCOUNT_SUSPENDED"].includes(payload.code);
+    const message = [payload.error || "Não foi possível concluir a solicitação.", payload.reason].filter(Boolean).join(" ");
+    if (
+      (response.status === 401 || restricted) &&
+      !url.startsWith("/api/auth/") &&
+      session &&
+      token() === session &&
+      !options.signal?.aborted
+    ) {
+      localStorage.removeItem("datatree_token");
+      window.dispatchEvent(new window.CustomEvent("datatree-session-expired", { detail: restricted ? message : "" }));
+    }
+    throw Object.assign(new Error(message), { status: response.status, code: payload.code });
+  }
+  return response;
+}
+
+export async function api(path, options = {}) {
+  const response = await request(`/api${path}`, options);
+  return response.status === 204 ? null : response.json();
+}
+
+export async function downloadFile(file) {
+  const response = await request(file.downloadUrl);
+  const url = URL.createObjectURL(await response.blob());
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = file.name;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

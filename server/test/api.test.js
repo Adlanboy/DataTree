@@ -1,0 +1,752 @@
+import test, { before, after } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import jwt from "jsonwebtoken";
+
+const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "datatree-test-"));
+process.env.DATA_DIR = path.join(temporary, "data");
+process.env.UPLOAD_DIR = path.join(temporary, "uploads");
+process.env.JWT_SECRET = "datatree-regression-tests-only";
+let server, db, base, owner, viewer, stranger, dev, staff;
+async function call(
+  route,
+  { session, method = "GET", body, rawBody, headers = {} } = {},
+) {
+  if (session) headers.Authorization = `Bearer ${session.token}`;
+  if (body !== undefined || rawBody !== undefined)
+    headers["Content-Type"] = "application/json";
+  const response = await fetch(`${base}/api${route}`, {
+    method,
+    headers,
+    body: rawBody ?? (body === undefined ? undefined : JSON.stringify(body)),
+  });
+  const data =
+    response.status === 204
+      ? null
+      : response.headers.get("content-type")?.includes("application/json")
+        ? await response.json()
+        : await response.text();
+  return { status: response.status, data, headers: response.headers };
+}
+async function register(username) {
+  const response = await call("/auth/register", {
+    method: "POST",
+    body: {
+      name: username,
+      username,
+      email: `${username}@example.com`,
+      password: "secret123",
+    },
+  });
+  assert.equal(response.status, 201, JSON.stringify(response.data));
+  return response.data;
+}
+async function upload(
+  session,
+  visibility = "private",
+  type = "text/plain",
+  name,
+) {
+  const form = new FormData();
+  form.append(
+    "file",
+    new Blob(["file contents"], { type }),
+    name || (type === "image/png" ? "image.png" : "report.txt"),
+  );
+  form.append("visibility", visibility);
+  const response = await fetch(`${base}/api/files/upload`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${session.token}` },
+    body: form,
+  });
+  return { status: response.status, data: await response.json() };
+}
+before(async () => {
+  const application = await import("../src/server.js");
+  db = application.db;
+  server = application.app.listen(0, "127.0.0.1");
+  await new Promise((resolve, reject) => {
+    server.once("listening", resolve);
+    server.once("error", reject);
+  });
+  base = `http://127.0.0.1:${server.address().port}`;
+  owner = await register("owner");
+  viewer = await register("viewer");
+  stranger = await register("stranger");
+  dev = await register("testdev");
+  staff = await register("teststaff");
+  db.prepare("UPDATE users SET account_role='dev' WHERE id=?").run(dev.user.id);
+  db.prepare("UPDATE users SET account_role='staff' WHERE id=?").run(staff.user.id);
+});
+after(async () => {
+  if (server) {
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+  }
+  db?.close();
+  fs.rmSync(temporary, { recursive: true, force: true });
+});
+
+test("registration validates types, whitespace, email and bcrypt password limits", async () => {
+  const valid = {
+    name: "Test",
+    username: "testuser",
+    email: "testuser@example.com",
+    password: "secret123",
+  };
+  for (const body of [
+    { ...valid, name: "   " },
+    { ...valid, email: "invalid" },
+    { ...valid, password: 123456 },
+    { ...valid, password: {} },
+    { ...valid, password: "🔒".repeat(19) },
+    { ...valid, username: [] },
+    { ...valid, name: {} },
+  ]) {
+    const response = await call("/auth/register", { method: "POST", body });
+    assert.equal(response.status, 400, JSON.stringify(body));
+  }
+  const duplicate = await call("/auth/register", {
+    method: "POST",
+    body: { ...valid, email: "  OWNER@EXAMPLE.COM  " },
+  });
+  assert.equal(duplicate.status, 409);
+  const attempts = await Promise.all(
+    [1, 2].map(() => call("/auth/register", { method: "POST", body: valid })),
+  );
+  assert.deepEqual(attempts.map((result) => result.status).sort(), [201, 409]);
+});
+
+test("login normalizes email and rejects malformed credentials", async () => {
+  const response = await call("/auth/login", {
+    method: "POST",
+    body: { email: "  OWNER@EXAMPLE.COM ", password: "secret123" },
+  });
+  assert.equal(response.status, 200);
+  assert.equal(response.data.user.email, "owner@example.com");
+  for (const password of [{}, 123456, "wrong", "a".repeat(73)])
+    assert.equal(
+      (
+        await call("/auth/login", {
+          method: "POST",
+          body: { email: "owner@example.com", password },
+        })
+      ).status,
+      401,
+    );
+});
+
+test("JSON errors, oversized bodies and missing routes return appropriate JSON errors", async () => {
+  for (const rawBody of ["{", "null", "[]"]) {
+    const response = await call("/auth/register", { method: "POST", rawBody });
+    assert.equal(response.status, 400);
+    assert.equal(typeof response.data.error, "string");
+  }
+  const large = await call("/posts", {
+    session: owner,
+    method: "POST",
+    body: { content: "a".repeat(2 * 1024 * 1024) },
+  });
+  assert.equal(large.status, 413);
+  const missing = await call("/missing");
+  assert.equal(missing.status, 404);
+  assert.equal(typeof missing.data.error, "string");
+});
+
+test("protected routes reject missing, forged and deleted-user tokens", async () => {
+  assert.equal((await call("/feed")).status, 401);
+  const forged = {
+    token: jwt.sign(
+      { id: owner.user.id },
+      "datatree-local-dev-secret-change-me",
+    ),
+  };
+  assert.equal((await call("/feed", { session: forged })).status, 401);
+  const removed = await register("removed");
+  db.prepare("DELETE FROM users WHERE id=?").run(removed.user.id);
+  assert.equal((await call("/feed", { session: removed })).status, 401);
+});
+
+test("profile updates validate types, preserve email and clear coordinates", async () => {
+  for (const body of [
+    { name: " " },
+    { bio: {} },
+    { latitude: 91 },
+    { longitude: -181 },
+    { latitude: "12" },
+    { publicProfile: "false" },
+    { website: "javascript:alert(1)" },
+    { showOnMap: true },
+  ]) {
+    assert.equal(
+      (await call("/me/profile", { session: owner, method: "PATCH", body }))
+        .status,
+      400,
+      JSON.stringify(body),
+    );
+  }
+  let response = await call("/me/profile", {
+    session: owner,
+    method: "PATCH",
+    body: { latitude: -5.8, longitude: -35.2, showOnMap: true },
+  });
+  assert.equal(response.status, 200);
+  assert.equal(response.data.email, "owner@example.com");
+  assert(
+    (await call("/map", { session: viewer })).data.some(
+      (user) => user.id === owner.user.id,
+    ),
+  );
+  response = await call("/me/profile", {
+    session: owner,
+    method: "PATCH",
+    body: { showOnMap: false, latitude: null, longitude: null },
+  });
+  assert.equal(response.status, 200);
+  assert.equal(response.data.latitude, null);
+  assert.equal(response.data.longitude, null);
+  assert(
+    !(await call("/map", { session: viewer })).data.some(
+      (user) => user.id === owner.user.id,
+    ),
+  );
+});
+
+test("coordinates remain private when map visibility is disabled", async () => {
+  await call("/me/profile", {
+    session: owner,
+    method: "PATCH",
+    body: { latitude: 12, longitude: 34 },
+  });
+  const profile = (await call("/users/owner", { session: viewer })).data;
+  assert.equal(profile.latitude, null);
+  assert.equal(profile.longitude, null);
+  const self = (await call("/me", { session: owner })).data;
+  assert.equal(self.latitude, 12);
+});
+
+test("private profiles hide posts and comments from followers and direct endpoints", async () => {
+  const post = (
+    await call("/posts", {
+      session: owner,
+      method: "POST",
+      body: { content: "Private post" },
+    })
+  ).data;
+  assert.equal(
+    (
+      await call(`/users/${owner.user.id}/follow`, {
+        session: viewer,
+        method: "POST",
+      })
+    ).status,
+    200,
+  );
+  await call(`/posts/${post.id}/comments`, {
+    session: viewer,
+    method: "POST",
+    body: { text: "Old comment" },
+  });
+  await call("/me/profile", {
+    session: owner,
+    method: "PATCH",
+    body: { publicProfile: false },
+  });
+  assert(
+    !(await call("/feed", { session: viewer })).data.some(
+      (item) => item.id === post.id,
+    ),
+  );
+  for (const route of [
+    `/users/owner`,
+    `/users/owner/posts`,
+    `/users/owner/files`,
+    `/posts/${post.id}`,
+    `/posts/${post.id}/comments`,
+  ])
+    assert.equal((await call(route, { session: viewer })).status, 404, route);
+  for (const [route, body] of [
+    [`/posts/${post.id}/like`, {}],
+    [`/posts/${post.id}/comments`, { text: "No access" }],
+  ])
+    assert.equal(
+      (await call(route, { session: viewer, method: "POST", body })).status,
+      404,
+    );
+  assert.equal(
+    (await call(`/posts/${post.id}`, { session: owner })).status,
+    200,
+  );
+  const unfollow = await call(`/users/${owner.user.id}/follow`, {
+    session: viewer,
+    method: "POST",
+  });
+  assert.equal(unfollow.status, 200);
+  assert.equal(unfollow.data.following, false);
+  assert.equal(
+    (
+      await call(`/users/${owner.user.id}/follow`, {
+        session: viewer,
+        method: "POST",
+      })
+    ).status,
+    404,
+  );
+  await call("/me/profile", {
+    session: owner,
+    method: "PATCH",
+    body: { publicProfile: true },
+  });
+});
+
+test("post and comment operations enforce validation, counts and ownership", async () => {
+  for (const body of [
+    { content: {} },
+    { content: "x".repeat(5001) },
+    { content: " " },
+    { fileId: {} },
+  ])
+    assert.equal(
+      (await call("/posts", { session: owner, method: "POST", body })).status,
+      400,
+    );
+  const post = (
+    await call("/posts", {
+      session: owner,
+      method: "POST",
+      body: { content: "Public post" },
+    })
+  ).data;
+  let liked = await call(`/posts/${post.id}/like`, {
+    session: viewer,
+    method: "POST",
+  });
+  assert.equal(liked.data.likes, 1);
+  assert.equal(liked.data.liked, true);
+  liked = await call(`/posts/${post.id}/like`, {
+    session: viewer,
+    method: "POST",
+  });
+  assert.equal(liked.data.likes, 0);
+  assert.equal(liked.data.liked, false);
+  assert.equal(
+    (
+      await call(`/posts/${post.id}/comments`, {
+        session: viewer,
+        method: "POST",
+        body: { text: {} },
+      })
+    ).status,
+    400,
+  );
+  assert.equal(
+    (
+      await call(`/posts/${post.id}/comments`, {
+        session: viewer,
+        method: "POST",
+        body: { text: "A comment" },
+      })
+    ).status,
+    201,
+  );
+  assert.equal(
+    (await call(`/posts/${post.id}/comments`, { session: viewer })).data[0].user
+      .name,
+    "viewer",
+  );
+  assert.equal(
+    (await call(`/posts/${post.id}`, { session: viewer })).data.comments,
+    1,
+  );
+  assert.equal(
+    (await call(`/posts/${post.id}`, { session: viewer, method: "DELETE" }))
+      .status,
+    404,
+  );
+  assert.equal(
+    (await call(`/posts/${post.id}`, { session: owner, method: "DELETE" }))
+      .status,
+    204,
+  );
+  assert.equal(
+    (await call(`/posts/${post.id}/comments`, { session: viewer })).status,
+    404,
+  );
+});
+
+test("profile posts include older posts outside the global feed limit", async () => {
+  const older = (
+    await call("/posts", {
+      session: owner,
+      method: "POST",
+      body: { content: "Older post" },
+    })
+  ).data;
+  db.prepare("UPDATE posts SET created_at=? WHERE id=?").run(
+    "2000-01-01T00:00:00.000Z",
+    older.id,
+  );
+  const insert = db.prepare(
+    "INSERT INTO posts(id,author_id,content,created_at) VALUES(?,?,?,?)",
+  );
+  for (let i = 0; i < 55; i++)
+    insert.run(
+      `recent-${i}`,
+      stranger.user.id,
+      `Recent ${i}`,
+      new Date().toISOString(),
+    );
+  assert.equal((await call("/feed", { session: viewer })).data.length, 50);
+  assert(
+    !(await call("/feed", { session: viewer })).data.some(
+      (post) => post.id === older.id,
+    ),
+  );
+  assert(
+    (await call("/users/owner/posts", { session: viewer })).data.some(
+      (post) => post.id === older.id,
+    ),
+  );
+});
+
+test("file permissions also protect attachment metadata and reflect follow changes", async () => {
+  const file = (await upload(owner)).data;
+  const post = (
+    await call("/posts", {
+      session: owner,
+      method: "POST",
+      body: { content: "Attached file", fileId: file.id },
+    })
+  ).data;
+  const publicPost = (await call(`/posts/${post.id}`, { session: viewer }))
+    .data;
+  assert.equal(publicPost.file, null);
+  assert.equal(publicPost.fileUnavailable, true);
+  assert.equal(
+    (await call(`/files/${file.id}/download`, { session: viewer })).status,
+    403,
+  );
+  assert.equal(
+    (await call(`/files/${file.id}/download`, { session: owner })).data,
+    "file contents",
+  );
+  await call(`/files/${file.id}`, {
+    session: owner,
+    method: "PATCH",
+    body: { visibility: "followers" },
+  });
+  assert.equal(
+    (await call(`/files/${file.id}/download`, { session: viewer })).status,
+    403,
+  );
+  await call(`/users/${owner.user.id}/follow`, {
+    session: viewer,
+    method: "POST",
+  });
+  assert.equal(
+    (await call(`/files/${file.id}/download`, { session: viewer })).status,
+    200,
+  );
+  assert.equal(
+    (await call(`/posts/${post.id}`, { session: viewer })).data.file.id,
+    file.id,
+  );
+  assert.equal(
+    (await call(`/files/${file.id}/download`, { session: stranger })).status,
+    403,
+  );
+  await call(`/files/${file.id}`, {
+    session: owner,
+    method: "PATCH",
+    body: { visibility: "public" },
+  });
+  assert.equal(
+    (await call(`/files/${file.id}/download`, { session: stranger })).status,
+    200,
+  );
+  assert.equal(
+    (await call(`/files/${file.id}/preview`, { session: owner })).status,
+    415,
+  );
+});
+
+test("uploads reject invalid metadata without leaving orphaned files", async () => {
+  const previous = fs.readdirSync(process.env.UPLOAD_DIR).sort();
+  assert.equal((await upload(owner, "invalid")).status, 400);
+  assert.deepEqual(fs.readdirSync(process.env.UPLOAD_DIR).sort(), previous);
+  const file = (await upload(owner, "public", "image/png")).data;
+  for (const body of [
+    { name: " " },
+    { name: "../invalid" },
+    { name: "bad\nname" },
+    { visibility: "invalid" },
+    { folder: {} },
+  ])
+    assert.equal(
+      (
+        await call(`/files/${file.id}`, {
+          session: owner,
+          method: "PATCH",
+          body,
+        })
+      ).status,
+      400,
+    );
+  assert.equal(
+    (
+      await call(`/files/${file.id}`, {
+        session: viewer,
+        method: "PATCH",
+        body: { name: "changed" },
+      })
+    ).status,
+    404,
+  );
+  const preview = await call(`/files/${file.id}/preview`, { session: viewer });
+  assert.equal(preview.status, 200);
+  assert.equal(preview.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(preview.headers.get("cache-control"), "private, no-store");
+  assert.equal(
+    (await call(`/files/${file.id}`, { session: viewer, method: "DELETE" }))
+      .status,
+    404,
+  );
+});
+
+test("file deletion cleans attachments and removes otherwise empty posts", async () => {
+  const file = (await upload(owner)).data;
+  const withText = (
+    await call("/posts", {
+      session: owner,
+      method: "POST",
+      body: { content: "Keep text", fileId: file.id },
+    })
+  ).data;
+  const onlyFile = (
+    await call("/posts", {
+      session: owner,
+      method: "POST",
+      body: { fileId: file.id },
+    })
+  ).data;
+  assert.equal(
+    (await call(`/files/${file.id}`, { session: owner, method: "DELETE" }))
+      .status,
+    204,
+  );
+  const kept = (await call(`/posts/${withText.id}`, { session: owner })).data;
+  assert.equal(kept.content, "Keep text");
+  assert.equal(kept.file, null);
+  assert.equal(
+    (await call(`/posts/${onlyFile.id}`, { session: owner })).status,
+    404,
+  );
+  assert.equal(
+    db.prepare("SELECT COUNT(*) n FROM posts WHERE file_id=?").get(file.id).n,
+    0,
+  );
+});
+
+test("messages remain isolated to participants and notifications can be read", async () => {
+  assert.equal(
+    (
+      await call("/messages", {
+        session: owner,
+        method: "POST",
+        body: { to: viewer.user.id, text: {} },
+      })
+    ).status,
+    400,
+  );
+  const sent = await call("/messages", {
+    session: owner,
+    method: "POST",
+    body: { to: viewer.user.id, text: "Hello viewer" },
+  });
+  assert.equal(sent.status, 201);
+  assert.equal(
+    (await call(`/messages/${owner.user.id}`, { session: viewer })).data[0]
+      .text,
+    "Hello viewer",
+  );
+  assert.equal(
+    (await call(`/messages/${owner.user.id}`, { session: stranger })).data
+      .length,
+    0,
+  );
+  const conversations = (await call("/conversations", { session: viewer }))
+    .data;
+  assert.equal(conversations[0].id, owner.user.id);
+  assert.equal(conversations[0].lastText, "Hello viewer");
+  assert(
+    (await call("/notifications", { session: viewer })).data.some(
+      (n) => n.type === "message" && !n.read,
+    ),
+  );
+  await call("/notifications/read", { session: viewer, method: "POST" });
+  assert(
+    (await call("/notifications", { session: viewer })).data.every(
+      (n) => n.read,
+    ),
+  );
+});
+
+test("uploads preserve accented, non-Latin and emoji filenames", async () => {
+  for (const name of ["área-de-teste.txt", "日本語.txt", "🌳.txt", "50%.txt"]) {
+    const file = await upload(owner, "private", "text/plain", name);
+    assert.equal(file.status, 201);
+    assert.equal(file.data.name, name);
+    const downloaded = await call(`/files/${file.data.id}/download`, {
+      session: owner,
+    });
+    assert.equal(downloaded.status, 200);
+    assert.equal(downloaded.data, "file contents");
+  }
+});
+
+test("titles cannot be acquired via registration, profile edits, or JWT role claims", async () => {
+  const session = await register("titleuser");
+  const edited = await call("/me/profile", { session, method: "PATCH", body: { role: "dev", title: "dev", account_role: "dev", permissions: { banUsers: true } } });
+  assert.equal(edited.data.role, "dev");
+  assert.equal(edited.data.title, "usuario");
+  assert.equal(edited.data.permissions.banUsers, false);
+  const spoofed = { token: jwt.sign({ id: session.user.id, title: "dev", account_role: "dev" }, process.env.JWT_SECRET) };
+  for (const route of ["/moderation/users", "/moderation/log"])
+    assert.equal((await call(route, { session: spoofed })).status, 403);
+  const registered = await call("/auth/register", { method: "POST", body: {
+    name: "Spoof", username: "spoof", email: "spoof@example.com", password: "secret123", title: "dev", account_role: "dev",
+  } });
+  assert.equal(registered.status, 201);
+  assert.equal(registered.data.user.title, "usuario");
+  const realDev = (await call("/me", { session: dev })).data;
+  assert.equal(realDev.title, "dev");
+  assert.equal(realDev.permissions.manageStaff, true);
+});
+
+test("only dev grants and revokes staff; revocation takes effect for existing sessions", async () => {
+  const target = await register("promoteme");
+  const route = `/moderation/users/${target.user.id}/title`;
+  for (const session of [target, staff])
+    assert.equal((await call(route, { session, method: "PATCH", body: { title: "staff", reason: "Equipe" } })).status, 403);
+  assert.equal((await call(route, { session: dev, method: "PATCH", body: { title: "dev", reason: "Escalar" } })).status, 400);
+  assert.equal((await call(route, { session: dev, method: "PATCH", body: { title: "staff", reason: "" } })).status, 400);
+  let response = await call(route, { session: dev, method: "PATCH", body: { title: "staff", reason: "Nova equipe" } });
+  assert.equal(response.data.title, "staff");
+  assert.equal((await call("/moderation/users", { session: target })).status, 200);
+  response = await call(route, { session: dev, method: "PATCH", body: { title: "usuario", reason: "Fim da função" } });
+  assert.equal(response.data.title, "usuario");
+  assert.equal((await call("/moderation/users", { session: target })).status, 403);
+  assert.equal((await call(`/moderation/users/${dev.user.id}/title`, { session: dev, method: "PATCH", body: { title: "usuario", reason: "Self" } })).status, 403);
+});
+
+test("staff suspends users; penalties block login and existing tokens, expire and can be cleared", async () => {
+  const target = await register("suspendme");
+  const route = `/moderation/users/${target.user.id}/penalty`;
+  for (const days of [0, -1, 366, 1.5, "3", null])
+    assert.equal((await call(route, { session: staff, method: "POST", body: { action: "suspend", days, reason: "Regra" } })).status, 400);
+  for (const session of [target, stranger])
+    assert.equal((await call(route, { session, method: "POST", body: { action: "suspend", days: 3, reason: "Regra" } })).status, 403);
+  const result = await call(route, { session: staff, method: "POST", body: { action: "suspend", days: 3, reason: "Violação" } });
+  assert.equal(result.status, 200);
+  assert(Math.abs(Date.parse(result.data.suspendedUntil) - Date.now() - 3 * 86400000) < 10000);
+  for (const protectedRoute of ["/me", "/feed", "/videos", "/users/owner", "/files", "/notifications"]){
+    const response = await call(protectedRoute, { session: target });
+    assert.equal(response.status, 403);
+    assert.equal(response.data.code, "ACCOUNT_SUSPENDED");
+    assert.equal(response.data.reason, "Violação");
+  }
+  assert.equal((await call("/posts", { session: target, method: "POST", body: { content: "Bloqueado" } })).status, 403);
+  const login = await call("/auth/login", { method: "POST", body: { email: "suspendme@example.com", password: "secret123" } });
+  assert.equal(login.data.code, "ACCOUNT_SUSPENDED");
+  db.prepare("UPDATE users SET suspended_until=? WHERE id=?").run(new Date(Date.now() - 1000).toISOString(), target.user.id);
+  assert.equal((await call("/me", { session: target })).status, 200);
+  await call(route, { session: staff, method: "POST", body: { action: "suspend", days: 1, reason: "Regra" } });
+  assert.equal((await call(route, { session: staff, method: "POST", body: { action: "clear", reason: "Revisão" } })).status, 200);
+  assert.equal((await call("/me", { session: target })).status, 200);
+  for (const account of [staff, dev])
+    assert.equal((await call(`/moderation/users/${account.user.id}/penalty`, { session: staff, method: "POST", body: { action: "suspend", days: 1, reason: "Regra" } })).status, 403);
+});
+
+test("ban and unban require dev, including when staff attempts to overwrite a ban", async () => {
+  const target = await register("banme");
+  const route = `/moderation/users/${target.user.id}/penalty`;
+  assert.equal((await call(route, { session: staff, method: "POST", body: { action: "ban", reason: "Regra" } })).status, 403);
+  assert.equal((await call(route, { session: dev, method: "POST", body: { action: "ban", reason: "Violação grave" } })).status, 200);
+  assert.equal((await call("/me", { session: target })).data.code, "ACCOUNT_BANNED");
+  for (const action of ["clear", "suspend"])
+    assert.equal((await call(route, { session: staff, method: "POST", body: { action, days: 1, reason: "Tentativa" } })).status, 403);
+  const login = await call("/auth/login", { method: "POST", body: { email: "banme@example.com", password: "secret123" } });
+  assert.equal(login.data.code, "ACCOUNT_BANNED");
+  assert.equal((await call(route, { session: dev, method: "POST", body: { action: "clear", reason: "Recurso aceito" } })).status, 200);
+  assert.equal((await call("/me", { session: target })).status, 200);
+});
+
+test("moderated posts disappear from every post endpoint and actions are audited", async () => {
+  const author = await register("moderated");
+  const file = (await upload(author, "public", "video/mp4", "clip.mp4")).data;
+  const post = (await call("/posts", { session: author, method: "POST", body: { content: "Modere", fileId: file.id } })).data;
+  const route = `/moderation/posts/${post.id}/remove`;
+  assert.equal((await call(route, { session: viewer, method: "POST", body: { reason: "Regra" } })).status, 403);
+  assert.equal((await call(route, { session: staff, method: "POST", body: { reason: "" } })).status, 400);
+  assert.equal((await call(route, { session: staff, method: "POST", body: { reason: "Conteúdo removido" } })).status, 204);
+  for (const path of [`/posts/${post.id}`, `/posts/${post.id}/comments`])
+    assert.equal((await call(path, { session: viewer })).status, 404);
+  for (const suffix of ["like", "repost", "comments"])
+    assert.equal((await call(`/posts/${post.id}/${suffix}`, { session: viewer, method: "POST", body: { text: "Tentativa" } })).status, 404);
+  assert(!(await call("/feed", { session: viewer })).data.some((p) => p.id === post.id));
+  assert(!(await call("/videos", { session: viewer })).data.posts.some((p) => p.id === post.id));
+  assert.equal((await call("/users/moderated/posts", { session: author })).data.length, 0);
+  assert.equal((await call("/users/moderated", { session: viewer })).data.posts, 0);
+  const history = (await call("/moderation/log", { session: dev })).data;
+  assert(history.some((entry) => entry.action === "remove-post" && entry.post_id === post.id && entry.reason === "Conteúdo removido"));
+  const devPost = (await call("/posts", { session: dev, method: "POST", body: { content: "Dev" } })).data;
+  assert.equal((await call(`/moderation/posts/${devPost.id}/remove`, { session: staff, method: "POST", body: { reason: "Tentativa" } })).status, 403);
+});
+
+test("videos contain only accessible posted videos, paginate and respect file/profile privacy", async () => {
+  const author = await register("videomaker");
+  const video = (await upload(author, "public", "video/mp4", "public.mp4")).data;
+  const privateVideo = (await upload(author, "private", "video/mp4", "private.mp4")).data;
+  const followersVideo = (await upload(author, "followers", "video/webm", "followers.webm")).data;
+  const image = (await upload(author, "public", "image/png")).data;
+  const postIds = [];
+  for (const file of [video, privateVideo, followersVideo, image])
+    postIds.push((await call("/posts", { session: author, method: "POST", body: { content: file.name, fileId: file.id } })).data.id);
+  const [publicId, privateId, followersId, imageId] = postIds;
+  let result = (await call("/videos", { session: viewer })).data;
+  assert(result.posts.some((post) => post.id === publicId));
+  assert(!result.posts.some((post) => [privateId, followersId, imageId].includes(post.id)));
+  assert.equal((await call(`/files/${video.id}/preview`, { session: viewer })).status, 200);
+  assert.equal((await call(`/files/${privateVideo.id}/preview`, { session: viewer })).status, 403);
+  const range = await call(`/files/${video.id}/preview`, { session: viewer, headers: { Range: "bytes=0-3" } });
+  assert.equal(range.status, 206);
+  assert.equal(range.headers.get("content-type"), "video/mp4");
+  await call(`/users/${author.user.id}/follow`, { session: viewer, method: "POST" });
+  result = (await call("/videos", { session: viewer })).data;
+  assert(result.posts.some((post) => post.id === followersId));
+  const selfVideos = (await call("/videos", { session: author })).data.posts;
+  assert(selfVideos.some((post) => post.id === privateId));
+  await call("/me/profile", { session: author, method: "PATCH", body: { publicProfile: false } });
+  assert(!(await call("/videos", { session: viewer })).data.posts.some((post) => post.author.id === author.user.id));
+  await call("/me/profile", { session: author, method: "PATCH", body: { publicProfile: true } });
+  for (let i = 0; i < 12; i++)
+    await call("/posts", { session: author, method: "POST", body: { content: `Vídeo ${i}`, fileId: video.id } });
+  const first = (await call("/videos", { session: viewer })).data;
+  assert.equal(first.posts.length, 10);
+  assert.equal(first.nextOffset, 10);
+  const second = (await call(`/videos?offset=${first.nextOffset}`, { session: viewer })).data;
+  assert(second.posts.length > 0);
+  assert(!second.posts.some((post) => first.posts.some((p) => p.id === post.id)));
+  for (const offset of ["-1", "a", "1.5"])
+    assert.equal((await call(`/videos?offset=${offset}`, { session: viewer })).status, 400);
+  const target = first.posts[0];
+  const liked = await call(`/posts/${target.id}/like`, { session: viewer, method: "POST" });
+  assert.equal(liked.data.liked, true);
+  assert.equal((await call(`/posts/${target.id}/comments`, { session: viewer, method: "POST", body: { text: "Ótimo vídeo" } })).status, 201);
+  assert.equal((await call(`/posts/${target.id}/repost`, { session: viewer, method: "POST" })).data.reposted, true);
+  assert.equal((await call(`/posts/${target.id}`, { session: viewer })).data.reposts, 1);
+  assert.equal((await call(`/posts/${target.id}`, { session: viewer })).data.reposted, true);
+  assert.equal((await call(`/posts/${target.id}/repost`, { session: viewer, method: "POST" })).data.reposts, 0);
+});

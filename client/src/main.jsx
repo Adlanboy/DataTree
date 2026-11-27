@@ -1,112 +1,2233 @@
-import React,{useEffect,useMemo,useRef,useState} from 'react';
-import {createRoot} from 'react-dom/client';
-import './style.css';
-import logo from './logo.jpeg';
-
-const API='/api';
-const token=()=>localStorage.getItem('datatree_token');
-async function api(path,options={}){
-  const headers={...(token()?{Authorization:`Bearer ${token()}`}:{})};
-  if(!(options.body instanceof FormData)) headers['Content-Type']='application/json';
-  const res=await fetch(API+path,{...options,headers:{...headers,...(options.headers||{})}});
-  const type=res.headers.get('content-type')||''; let data=null;
-  if(type.includes('application/json')) data=await res.json();
-  else if(!res.ok) data={error:await res.text().catch(()=> '')};
-  if(!res.ok) throw new Error(data?.error||'Erro na API'); return data;
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { createRoot } from "react-dom/client";
+import "./style.css";
+import logo from "./logo.jpeg";
+import { api, request, token, downloadFile } from "./api.js";
+import Moderation, { TitleBadge } from "./Moderation.jsx";
+import Videos, { ProtectedVideo } from "./Videos.jsx";
+const fmtSize = (b) =>
+  b < 1024
+    ? `${b} B`
+    : b < 1024 ** 2
+      ? `${(b / 1024).toFixed(1)} KB`
+      : `${(b / 1024 ** 2).toFixed(1)} MB`;
+const fmtDate = (d) =>
+  new Date(d).toLocaleString("pt-BR", {
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+function Auth({ onLogin, initialError = "" }) {
+  const [mode, setMode] = useState("login"),
+    [form, setForm] = useState({
+      name: "",
+      username: "",
+      email: "",
+      password: "",
+    }),
+    [error, setError] = useState(initialError),
+    [busy, setBusy] = useState(false);
+  useEffect(() => setError(initialError), [initialError]);
+  const submit = async (e) => {
+    e.preventDefault();
+    setError("");
+    setBusy(true);
+    try {
+      const d = await api(
+        mode === "register" ? "/auth/register" : "/auth/login",
+        {
+          method: "POST",
+          body: JSON.stringify(form),
+        },
+      );
+      localStorage.setItem("datatree_token", d.token);
+      onLogin(d.user);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <main className="auth">
+      <div className="auth-card">
+        <img className="auth-logo" src={logo} alt="DataTree" />
+        <div className="eyebrow">DATA.TREE · SOCIAL FILE NETWORK</div>
+        <h1>
+          {mode === "register" ? "Crie seu espaço." : "Bem-vindo de volta."}
+        </h1>
+        <p>
+          {mode === "register"
+            ? "Pessoas, conteúdo e arquivos em um só lugar."
+            : "Entre na sua rede e acesse seus arquivos."}
+        </p>
+        <form onSubmit={submit}>
+          {mode === "register" && (
+            <>
+              <input
+                required
+                placeholder="Nome"
+                value={form.name}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    name: e.target.value,
+                  })
+                }
+              />
+              <input
+                required
+                placeholder="@usuário"
+                value={form.username}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    username: e.target.value.replace(/^@/, ""),
+                  })
+                }
+              />
+            </>
+          )}
+          <input
+            required
+            type="email"
+            placeholder="Email"
+            value={form.email}
+            onChange={(e) =>
+              setForm({
+                ...form,
+                email: e.target.value,
+              })
+            }
+          />
+          <input
+            required
+            minLength="6"
+            type="password"
+            placeholder="Senha"
+            value={form.password}
+            onChange={(e) =>
+              setForm({
+                ...form,
+                password: e.target.value,
+              })
+            }
+          />
+          {error && <div className="error">{error}</div>}
+          <button disabled={busy}>{busy ? "Aguarde…" : "Continuar"}</button>
+        </form>
+        <button
+          className="link"
+          onClick={() => {
+            setMode(mode === "login" ? "register" : "login");
+            setError("");
+          }}
+        >
+          {mode === "login" ? "Criar uma conta" : "Já tenho uma conta"}
+        </button>
+        {mode === "login" && <small>Demo: ana@datatree.local · 123456</small>}
+      </div>
+    </main>
+  );
 }
-const fmtSize=b=>b<1024?`${b} B`:b<1024**2?`${(b/1024).toFixed(1)} KB`:`${(b/1024**2).toFixed(1)} MB`;
-const fmtDate=d=>new Date(d).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
-async function downloadFile(file){
-  const res=await fetch(file.downloadUrl,{headers:token()?{Authorization:`Bearer ${token()}`}:{}});
-  if(!res.ok){let msg='Não foi possível baixar o arquivo.';try{msg=(await res.json()).error||msg}catch{}throw new Error(msg)}
-  const blob=await res.blob(); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download=file.name; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+function App({ user, onUser, onLogout, theme, onThemeChange }) {
+  const sharedPostId = new URLSearchParams(window.location.search).get("post");
+  const [tab, setTab] = useState(sharedPostId ? "shared-post" : "feed"),
+    [query, setQuery] = useState(""),
+    [notice, setNotice] = useState(""),
+    [notifications, setNotifications] = useState([]);
+  const [refresh, setRefresh] = useState(0),
+    [selectedProfile, setSelectedProfile] = useState(null),
+    [messageTarget, setMessageTarget] = useState(null);
+  const noticeTimer = useRef(null);
+  const notificationsRequest = useRef(0);
+  const flash = useCallback((m) => {
+    setNotice(m);
+    if (noticeTimer.current) clearTimeout(noticeTimer.current);
+    noticeTimer.current = setTimeout(() => setNotice(""), 2600);
+  }, []);
+  useEffect(
+    () => () => {
+      if (noticeTimer.current) clearTimeout(noticeTimer.current);
+    },
+    [],
+  );
+  const loadNotifications = async (signal) => {
+    const requestId = ++notificationsRequest.current;
+    try {
+      const rows = await api("/notifications", { signal });
+      if (!signal?.aborted && requestId === notificationsRequest.current)
+        setNotifications(rows);
+    } catch (e) {
+      if (e.name !== "AbortError" && requestId === notificationsRequest.current)
+        throw e;
+    }
+  };
+  useEffect(() => {
+    const controller = new AbortController();
+    let running = false;
+    const poll = async () => {
+      if (running || controller.signal.aborted) return;
+      running = true;
+      try {
+        await loadNotifications(controller.signal);
+      } catch (e) {
+        if (!controller.signal.aborted)
+          console.error("Falha ao carregar notificações:", e.message);
+      } finally {
+        running = false;
+      }
+    };
+    poll();
+    const timer = setInterval(poll, 12000);
+    return () => {
+      controller.abort();
+      notificationsRequest.current++;
+      clearInterval(timer);
+    };
+  }, []);
+  const logout = () => {
+    localStorage.removeItem("datatree_token");
+    onLogout();
+  };
+  const go = (t) => {
+    setTab(t);
+    if (sharedPostId) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("post");
+      history.replaceState(null, "", url);
+    }
+  };
+  const openProfile = (person) => {
+    setSelectedProfile(person);
+    setTab("user-profile");
+  };
+  const startMessage = (person) => {
+    setMessageTarget(person);
+    setTab("messages");
+  };
+  const relationshipChanged = (following) =>
+    onUser((current) => ({
+      ...current,
+      following: Math.max(0, (current.following || 0) + (following ? 1 : -1)),
+    }));
+  const nav = [
+    ["feed", "⌂", "Feed"],
+    ["videos", "▷", "Vídeos"],
+    ["explore", "⌕", "Explorar"],
+    ["files", "□", "Arquivos"],
+    ["messages", "✉", "Mensagens"],
+    ["map", "⌖", "Mapa"],
+    ["profile", "◯", "Meu perfil"],
+    ...(["dev", "staff"].includes(user.title) ? [["moderation", "⚑", "Moderação"]] : []),
+  ];
+  return (
+    <div className="shell">
+      <aside className="sidebar">
+        <div className="brand">
+          <img src={logo} alt="DataTree" />
+          <span>data.tree</span>
+        </div>
+        <nav>
+          {nav.map(([id, ic, label]) => (
+            <button
+              key={id}
+              aria-label={label}
+              className={tab === id ? "active" : ""}
+              onClick={() => go(id)}
+            >
+              <i>{ic}</i>
+              {label}
+            </button>
+          ))}
+        </nav>
+        <div className="side-bottom">
+          <button className={tab === "settings" ? "active" : ""} onClick={() => go("settings")}>
+            <i>⚙</i>Configurações
+          </button>
+          <button onClick={logout}>
+            <i>↪</i>Sair
+          </button>
+        </div>
+      </aside>
+      <main className="main">
+        <header className="topbar">
+          <div className="mobile-brand">
+            <img src={logo} alt="DataTree" />
+            <b>data.tree</b>
+          </div>
+          <div className="search">
+            <span>⌕</span>
+            <input
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setTab("explore");
+              }}
+              placeholder="Pesquisar pessoas…"
+            />
+          </div>
+          <div className="top-actions">
+            <button className="icon-btn" onClick={() => go("notifications")}>
+              ♡<em>{notifications.filter((n) => !n.read).length || ""}</em>
+            </button>
+            <button className="mini-user" onClick={() => go("profile")}>
+              <Avatar user={user} />
+              <span>{user.name.split(" ")[0]}</span>
+            </button>
+          </div>
+        </header>
+        <div className="page">
+          {notice && <div className="notice">{notice}</div>}
+          {tab === "shared-post" && sharedPostId && (
+            <SharedPost
+              postId={sharedPostId}
+              user={user}
+              onFlash={flash}
+              onOpenProfile={openProfile}
+            />
+          )}{" "}
+          {tab === "feed" && (
+            <Feed
+              user={user}
+              onFlash={flash}
+              refresh={refresh}
+              bump={() => setRefresh((x) => x + 1)}
+              onOpenProfile={openProfile}
+            />
+          )}{" "}
+          {tab === "videos" && <Videos user={user} onFlash={flash} onOpenProfile={openProfile} PostComponent={Post} />}
+          {tab === "moderation" && ["dev", "staff"].includes(user.title) && <Moderation user={user} onFlash={flash} />}
+          {tab === "explore" && (
+            <Explore
+              onFollowChange={relationshipChanged}
+              currentUserId={user.id}
+              query={query}
+              onFlash={flash}
+              onOpenProfile={openProfile}
+            />
+          )}{" "}
+          {tab === "files" && <Files onFlash={flash} refresh={refresh} />}{" "}
+          {tab === "messages" && (
+            <Messages
+              user={user}
+              initialContact={messageTarget}
+              onContactHandled={() => setMessageTarget(null)}
+              onFlash={flash}
+            />
+          )}{" "}
+          {tab === "map" && <MapView />}{" "}
+          {tab === "profile" && (
+            <Profile
+              user={user}
+              onUser={onUser}
+              onFlash={flash}
+              onOpenProfile={openProfile}
+            />
+          )}{" "}
+          {tab === "user-profile" && selectedProfile && (
+            <PublicProfile
+              onFollowChange={relationshipChanged}
+              key={selectedProfile.username}
+              person={selectedProfile}
+              currentUser={user}
+              onOpenProfile={openProfile}
+              onMessage={startMessage}
+              onFlash={flash}
+            />
+          )}{" "}
+          {tab === "settings" && (
+            <Settings
+              theme={theme}
+              onThemeChange={onThemeChange}
+              onOpenProfile={() => go("profile")}
+              onLogout={logout}
+              user={user}
+              onUser={onUser}
+              onFlash={flash}
+            />
+          )}{" "}
+          {tab === "notifications" && (
+            <Notifications
+              onFlash={flash}
+              items={notifications}
+              refresh={loadNotifications}
+              onOpenProfile={openProfile}
+            />
+          )}
+        </div>
+      </main>
+    </div>
+  );
+}
+function ProtectedImage({ file }) {
+  const [src, setSrc] = useState(""),
+    [error, setError] = useState("");
+  useEffect(() => {
+    const controller = new AbortController();
+    let objectUrl = "";
+    setSrc("");
+    setError("");
+    (async () => {
+      try {
+        const response = await request(file.previewUrl, {
+          signal: controller.signal,
+        });
+        const blob = await response.blob();
+        if (controller.signal.aborted) return;
+        objectUrl = URL.createObjectURL(blob);
+        setSrc(objectUrl);
+      } catch (e) {
+        if (!controller.signal.aborted) setError(e.message);
+      }
+    })();
+    return () => {
+      controller.abort();
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [file.previewUrl]);
+  return src ? (
+    <img className="post-image-preview" src={src} alt={file.name} />
+  ) : (
+    <div className="image-preview-loading">{error || "Carregando imagem…"}</div>
+  );
+}
+function Avatar({ user, large = false }) {
+  const [failedUrl, setFailedUrl] = useState("");
+  const url = user?.avatarUrl?.trim();
+  return /^https?:\/\//i.test(url || "") && url !== failedUrl ? (
+    <img
+      className={`avatar-img ${large ? "large" : ""}`}
+      src={url}
+      alt=""
+      onError={() => setFailedUrl(url)}
+    />
+  ) : (
+    <div className={`avatar ${large ? "large" : ""}`}>
+      {(user?.name || "?").slice(0, 2).toUpperCase()}
+    </div>
+  );
+}
+function PageTitle({ kicker, title, children }) {
+  return (
+    <div className="page-title">
+      <div>
+        <div className="eyebrow">{kicker}</div>
+        <h1>{title}</h1>
+      </div>
+      {children}
+    </div>
+  );
+}
+function Feed({ user, onFlash, refresh, bump, onOpenProfile }) {
+  const [publishing, setPublishing] = useState(false),
+    [posts, setPosts] = useState([]),
+    [text, setText] = useState(""),
+    [fileId, setFileId] = useState(""),
+    [myFiles, setMyFiles] = useState([]),
+    [loading, setLoading] = useState(true);
+  const load = async (signal) => {
+    setLoading(true);
+    try {
+      const [p, f] = await Promise.all([
+        api("/feed", {
+          signal,
+        }),
+        api("/files", {
+          signal,
+        }),
+      ]);
+      if (!signal?.aborted) {
+        setPosts(p);
+        setMyFiles(f);
+      }
+    } catch (e) {
+      if (e.name !== "AbortError" && !signal?.aborted) onFlash(e.message);
+    } finally {
+      if (!signal?.aborted) setLoading(false);
+    }
+  };
+  useEffect(() => {
+    const controller = new AbortController();
+    load(controller.signal);
+    return () => controller.abort();
+  }, [refresh]);
+  const publish = async () => {
+    if ((!text.trim() && !fileId) || publishing) return;
+    setPublishing(true);
+    try {
+      await api("/posts", {
+        method: "POST",
+        body: JSON.stringify({
+          content: text,
+          fileId: fileId || null,
+        }),
+      });
+      setText("");
+      setFileId("");
+      bump();
+      onFlash("Publicação criada.");
+    } catch (e) {
+      onFlash(e.message);
+    } finally {
+      setPublishing(false);
+    }
+  };
+  return (
+    <>
+      <PageTitle kicker="REDE" title="Seu feed">
+        <button
+          className="primary"
+          disabled={publishing || (!text.trim() && !fileId)}
+          onClick={publish}
+        >
+          {publishing ? "Publicando…" : "Publicar"}
+        </button>
+      </PageTitle>
+      <div className="feed-grid">
+        <div>
+          <div className="composer">
+            <Avatar user={user} />
+            <textarea
+              maxLength={5000}
+              disabled={publishing}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              placeholder="Compartilhe algo com sua rede…"
+            />
+            <div className="composer-bottom">
+              <label className="select-file">
+                ＋ Anexar arquivo
+                <select
+                  disabled={publishing}
+                  value={fileId}
+                  onChange={(e) => setFileId(e.target.value)}
+                >
+                  <option value="">Sem arquivo</option>
+                  {myFiles.map((f) => (
+                    <option value={f.id} key={f.id}>
+                      {f.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <span>{text.length}/5000</span>
+            </div>
+          </div>
+          {loading ? (
+            <div className="empty">Carregando feed…</div>
+          ) : posts.length ? (
+            posts.map((p) => (
+              <Post
+                key={p.id}
+                post={p}
+                currentUserId={user.id}
+                onDelete={() =>
+                  setPosts((rows) => rows.filter((row) => row.id !== p.id))
+                }
+                onFlash={onFlash}
+                onOpenProfile={onOpenProfile}
+              />
+            ))
+          ) : (
+            <div className="empty">
+              Seu feed está vazio. Publique algo ou explore pessoas.
+            </div>
+          )}
+        </div>
+        <aside className="right-col">
+          <div className="card mini-profile">
+            <Avatar user={user} large />
+            <b>{user.name}</b>
+            <span>@{user.username}</span>
+            <p>
+              {user.bio || "Complete seu perfil para aparecer melhor na rede."}
+            </p>
+            <div className="stats">
+              <strong>
+                {user.followers || 0}
+                <small>seguidores</small>
+              </strong>
+              <strong>
+                {user.following || 0}
+                <small>seguindo</small>
+              </strong>
+            </div>
+          </div>
+          <div className="card tip">
+            <b>DataTree</b>
+            <p>
+              Publique conteúdo e arquivos. Cada arquivo tem sua própria regra
+              de acesso.
+            </p>
+          </div>
+        </aside>
+      </div>
+    </>
+  );
+}
+function Post({ post, onFlash, onOpenProfile, currentUserId, onDelete, onUpdate, videoMode = false }) {
+  const [liked, setLiked] = useState(post.liked),
+    [likes, setLikes] = useState(post.likes),
+    [comment, setComment] = useState(""),
+    [comments, setComments] = useState([]);
+  const [show, setShow] = useState(false),
+    [liking, setLiking] = useState(false),
+    [sending, setSending] = useState(false),
+    [deleting, setDeleting] = useState(false),
+    [count, setCount] = useState(post.comments);
+  const [reposted, setReposted] = useState(!!post.reposted), [reposts, setReposts] = useState(post.reposts || 0),
+    [reposting, setReposting] = useState(false), [removing, setRemoving] = useState(false),
+    [removalReason, setRemovalReason] = useState("");
+  const commentsRequest = useRef(0);
+  useEffect(
+    () => () => {
+      commentsRequest.current++;
+    },
+    [],
+  );
+  const refreshComments = async () => {
+    const current = ++commentsRequest.current;
+    const rows = await api(`/posts/${post.id}/comments`);
+    if (current === commentsRequest.current) {
+      setComments(rows);
+      setCount(rows.length);
+      onUpdate?.({ comments: rows.length });
+    }
+  };
+  useEffect(() => {
+    setLiked(post.liked);
+    setLikes(post.likes);
+    setCount(post.comments);
+    setReposted(!!post.reposted);
+    setReposts(post.reposts || 0);
+  }, [post.liked, post.likes, post.comments, post.reposted, post.reposts]);
+  const like = async () => {
+    if (liking) return;
+    setLiking(true);
+    try {
+      const d = await api(`/posts/${post.id}/like`, {
+        method: "POST",
+      });
+      setLiked(d.liked);
+      setLikes(d.likes);
+      onUpdate?.({ liked: d.liked, likes: d.likes });
+    } catch (e) {
+      onFlash(e.message);
+    } finally {
+      setLiking(false);
+    }
+  };
+  const loadComments = async () => {
+    setShow(!show);
+    if (!show)
+      try {
+        await refreshComments();
+      } catch (e) {
+        onFlash(e.message);
+      }
+  };
+  const sendComment = async () => {
+    if (!comment.trim() || sending) return;
+    commentsRequest.current++;
+    setSending(true);
+    try {
+      await api(`/posts/${post.id}/comments`, {
+        method: "POST",
+        body: JSON.stringify({
+          text: comment,
+        }),
+      });
+      setComment("");
+      setCount((n) => n + 1);
+      onUpdate?.({ comments: count + 1 });
+      await refreshComments();
+    } catch (e) {
+      onFlash(e.message);
+    } finally {
+      setSending(false);
+    }
+  };
+  const remove = async () => {
+    if (deleting || !confirm("Excluir esta publicação?")) return;
+    setDeleting(true);
+    try {
+      await api(`/posts/${post.id}`, {
+        method: "DELETE",
+      });
+      onDelete?.();
+      onFlash("Publicação excluída.");
+    } catch (e) {
+      onFlash(e.message);
+    } finally {
+      setDeleting(false);
+    }
+  };
+  const share = async () => {
+    try {
+      const url = new URL(window.location.href);
+      url.search = "";
+      url.hash = "";
+      url.searchParams.set("post", post.id);
+      if (navigator.share) {
+        await navigator.share({ title: `Publicação de ${post.author.name}`, url: url.toString() });
+        return;
+      }
+      if (!navigator.clipboard?.writeText)
+        throw new Error("O navegador não permite copiar o link neste endereço.");
+      await navigator.clipboard.writeText(url.toString());
+      onFlash("Link copiado.");
+    } catch (e) {
+      if (e.name !== "AbortError") onFlash(e.message);
+    }
+  };
+  const repost = async () => {
+    if (reposting) return;
+    setReposting(true);
+    try {
+      const data = await api(`/posts/${post.id}/repost`, { method: "POST" });
+      setReposted(data.reposted); setReposts(data.reposts);
+      onUpdate?.({ reposted: data.reposted, reposts: data.reposts });
+      onFlash(data.reposted ? "Publicação repostada no feed." : "Repostagem desfeita.");
+    } catch (e) { onFlash(e.message); }
+    finally { setReposting(false); }
+  };
+  const moderate = async (event) => {
+    event.preventDefault();
+    if (deleting || !removalReason.trim()) return;
+    setDeleting(true);
+    try {
+      await api(`/moderation/posts/${post.id}/remove`, { method: "POST", body: JSON.stringify({ reason: removalReason }) });
+      onDelete?.(); onFlash("Publicação removida pela moderação.");
+    } catch (e) { onFlash(e.message); }
+    finally { setDeleting(false); }
+  };
+  return (
+    <article className={`post${videoMode ? " video-post" : ""}`}>
+      <div className="post-head">
+        <Avatar user={post.author} />
+        <button
+          className="post-author-link"
+          onClick={() => onOpenProfile?.(post.author)}
+        >
+          <b>{post.author.name}</b>
+          <span>
+            @{post.author.username} · {fmtDate(post.createdAt)}
+          </span>
+        </button>
+        <TitleBadge title={post.author.title} />
+        {post.canRemove && <button className="more" onClick={() => setRemoving(!removing)}>Derrubar</button>}
+        {currentUserId === post.author.id && (
+          <button
+            className="more"
+            aria-label="Excluir publicação"
+            disabled={deleting}
+            onClick={remove}
+          >
+            Excluir
+          </button>
+        )}
+      </div>
+      {removing && <form className="post-removal" onSubmit={moderate}><label>Motivo da remoção<input required maxLength={1000} value={removalReason} onChange={(e) => setRemovalReason(e.target.value)} /></label><button className="danger" disabled={deleting || !removalReason.trim()}>Confirmar remoção</button><button type="button" className="secondary" onClick={() => setRemoving(false)}>Cancelar</button></form>}
+      {post.content && <p className="post-text">{post.content}</p>}
+      {post.fileUnavailable && (
+        <p className="privacy-note">
+          Você não tem acesso ao anexo desta publicação.
+        </p>
+      )}
+      {post.file && (
+        <>
+          {post.file.type?.startsWith("image/") && post.file.previewUrl && (
+            <ProtectedImage file={post.file} />
+          )}
+          {post.file.type?.startsWith("video/") && post.file.previewUrl && <ProtectedVideo file={post.file} autoPlay={videoMode} />}
+          {!videoMode && (
+          <button
+            className="attachment"
+            onClick={() =>
+              downloadFile(post.file).catch((e) => onFlash(e.message))
+            }
+          >
+            <span>▣</span>
+            <div>
+              <b>{post.file.name}</b>
+              <small>
+                {fmtSize(post.file.size)} · {post.file.visibility}
+              </small>
+            </div>
+            <strong>↓</strong>
+          </button>
+          )}
+        </>
+      )}
+      <div className="post-actions">
+        <button
+          aria-label={`Curtir${liked ? " (curtido)" : ""}`}
+          aria-pressed={liked}
+          disabled={liking}
+          className={liked ? "liked" : ""}
+          onClick={like}
+        >
+          ♡ {likes}
+        </button>
+        <button aria-label={`Comentários (${count})`} aria-expanded={show} onClick={loadComments}>💬 {count}</button>
+        <button onClick={share}>↗ Compartilhar</button>
+        <button aria-pressed={reposted} disabled={reposting} className={reposted ? "liked" : ""} onClick={repost}>⇄ {reposted ? "Repostado" : "Repostar"} {reposts}</button>
+      </div>
+      {show && (
+        <div className="comments">
+          {comments.map((c) => (
+            <div className="comment" key={c.id}>
+              <b>{c.user.name}</b>
+              <span>{c.text}</span>
+            </div>
+          ))}
+          <div className="comment-compose">
+            <input
+              maxLength={2000}
+              disabled={sending}
+              value={comment}
+              onChange={(e) => setComment(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.nativeEvent.isComposing)
+                  sendComment();
+              }}
+              placeholder="Escreva um comentário…"
+            />
+            <button disabled={sending || !comment.trim()} onClick={sendComment}>
+              {sending ? "Enviando…" : "Enviar"}
+            </button>
+          </div>
+        </div>
+      )}
+    </article>
+  );
+}
+function Explore({
+  query,
+  onFlash,
+  onOpenProfile,
+  currentUserId,
+  onFollowChange,
+}) {
+  const [users, setUsers] = useState([]),
+    [loading, setLoading] = useState(false);
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    api(`/users?q=${encodeURIComponent(query)}`)
+      .then((data) => {
+        if (active) setUsers(data);
+      })
+      .catch((e) => {
+        if (active) onFlash(e.message);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [query]);
+  return (
+    <>
+      <PageTitle kicker="DESCOBRIR" title="Explore" />
+      <div className="tabs">
+        <button className="active">Pessoas</button>
+      </div>
+      {loading ? (
+        <div className="empty">Buscando…</div>
+      ) : (
+        <div className="people-grid">
+          {users.map((u) => (
+            <PersonCard
+              onFollowChange={onFollowChange}
+              key={u.id}
+              currentUserId={currentUserId}
+              user={u}
+              onFlash={onFlash}
+              onOpenProfile={onOpenProfile}
+            />
+          ))}
+          {!users.length && (
+            <div className="empty">Nenhuma pessoa encontrada.</div>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+function PersonCard({
+  user,
+  onFlash,
+  onOpenProfile,
+  currentUserId,
+  onFollowChange,
+}) {
+  const [following, setFollowing] = useState(user.isFollowing);
+  useEffect(() => setFollowing(user.isFollowing), [user.isFollowing]);
+  const [busy, setBusy] = useState(false);
+  const follow = async (e) => {
+    e.stopPropagation();
+    setBusy(true);
+    try {
+      const d = await api(`/users/${user.id}/follow`, {
+        method: "POST",
+      });
+      setFollowing(d.following);
+      onFollowChange?.(d.following);
+    } catch (e) {
+      onFlash(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div
+      className="card person person-clickable"
+      onClick={() => onOpenProfile(user)}
+      role="button"
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (
+          e.target === e.currentTarget &&
+          (e.key === "Enter" || e.key === " ")
+        ) {
+          e.preventDefault();
+          onOpenProfile(user);
+        }
+      }}
+    >
+      <Avatar user={user} large />
+      <b>{user.name}</b>
+      <TitleBadge title={user.title} />
+      <span>@{user.username}</span>
+      <small>
+        {user.role}
+        {user.city ? ` · ${user.city}` : ""}
+      </small>
+      <p>{user.bio || "Sem bio."}</p>
+      {user.id !== currentUserId && (
+        <button
+          className={following ? "secondary" : "primary"}
+          disabled={busy}
+          onClick={follow}
+        >
+          {busy ? "Aguarde…" : following ? "Seguindo" : "Seguir"}
+        </button>
+      )}
+      <small>Toque para abrir o perfil</small>
+    </div>
+  );
+}
+function Files({ onFlash, refresh }) {
+  const [files, setFiles] = useState([]),
+    [open, setOpen] = useState(false),
+    [editing, setEditing] = useState(null);
+  const requestId = useRef(0),
+    alive = useRef(true);
+  const load = async (signal) => {
+    const current = ++requestId.current;
+    try {
+      const rows = await api("/files", { signal });
+      if (alive.current && !signal?.aborted && current === requestId.current)
+        setFiles(rows);
+    } catch (e) {
+      if (alive.current && !signal?.aborted && current === requestId.current)
+        onFlash(e.message);
+    }
+  };
+  useEffect(() => {
+    alive.current = true;
+    const controller = new AbortController();
+    load(controller.signal);
+    return () => {
+      alive.current = false;
+      requestId.current++;
+      controller.abort();
+    };
+  }, [refresh]);
+  const remove = async (file) => {
+    if (!confirm(`Excluir ${file.name}?`)) return;
+    try {
+      await api(`/files/${file.id}`, { method: "DELETE" });
+      await load();
+      onFlash("Arquivo excluído.");
+    } catch (e) {
+      onFlash(e.message);
+    }
+  };
+  return (
+    <>
+      <PageTitle kicker="SEU ESPAÇO" title="Arquivos">
+        <button className="primary" onClick={() => setOpen(true)}>
+          ＋ Enviar arquivo
+        </button>
+      </PageTitle>
+      <div className="file-toolbar">
+        <span>{files.length} arquivo(s)</span>
+        <small>Até 50 MB por arquivo · público, seguidores ou privado</small>
+      </div>
+      <div className="file-grid">
+        {files.map((file) => (
+          <div className="file-card card" key={file.id}>
+            <div className="file-icon">
+              {file.name.split(".").pop()?.slice(0, 4).toUpperCase()}
+            </div>
+            <div className="file-info">
+              <b title={file.name}>{file.name}</b>
+              <span>
+                {fmtSize(file.size)} · {file.visibility}
+              </span>
+              <small>
+                {file.folder || "Sem pasta"}
+                {file.tags ? ` · ${file.tags}` : ""}
+              </small>
+            </div>
+            <div className="file-actions">
+              <button
+                aria-label={`Baixar ${file.name}`}
+                onClick={() =>
+                  downloadFile(file).catch((e) => onFlash(e.message))
+                }
+              >
+                ↓
+              </button>
+              <button
+                aria-label={`Editar ${file.name}`}
+                onClick={() => setEditing(file)}
+              >
+                ✎
+              </button>
+              <button
+                aria-label={`Excluir ${file.name}`}
+                onClick={() => remove(file)}
+              >
+                ×
+              </button>
+            </div>
+          </div>
+        ))}
+        {!files.length && (
+          <div className="empty">Nenhum arquivo ainda. Envie o primeiro.</div>
+        )}
+      </div>
+      {open && (
+        <UploadModal
+          onClose={() => setOpen(false)}
+          onDone={() => {
+            setOpen(false);
+            load();
+            onFlash("Arquivo enviado com sucesso.");
+          }}
+          onFlash={onFlash}
+        />
+      )}{" "}
+      {editing && (
+        <EditFile
+          onFlash={onFlash}
+          file={editing}
+          onClose={() => setEditing(null)}
+          onDone={() => {
+            setEditing(null);
+            load();
+            onFlash("Arquivo atualizado.");
+          }}
+        />
+      )}
+    </>
+  );
 }
 
-
-function Auth({onLogin}){
- const [mode,setMode]=useState('login'),[form,setForm]=useState({name:'',username:'',email:'',password:''}),[error,setError]=useState(''),[busy,setBusy]=useState(false);
- const submit=async e=>{e.preventDefault();setError('');setBusy(true);try{const d=await api(mode==='register'?'/auth/register':'/auth/login',{method:'POST',body:JSON.stringify(form)});localStorage.setItem('datatree_token',d.token);onLogin(d.user)}catch(err){setError(err.message)}finally{setBusy(false)}};
- return <main className="auth"><div className="auth-card"><img className="auth-logo" src={logo}/><div className="eyebrow">DATA.TREE · SOCIAL FILE NETWORK</div><h1>{mode==='register'?'Crie seu espaço.':'Bem-vindo de volta.'}</h1><p>{mode==='register'?'Pessoas, conteúdo e arquivos em um só lugar.':'Entre na sua rede e acesse seus arquivos.'}</p><form onSubmit={submit}>{mode==='register'&&<><input required placeholder="Nome" value={form.name} onChange={e=>setForm({...form,name:e.target.value})}/><input required placeholder="@usuário" value={form.username} onChange={e=>setForm({...form,username:e.target.value.replace(/^@/,'')})}/></>}<input required type="email" placeholder="Email" value={form.email} onChange={e=>setForm({...form,email:e.target.value})}/><input required minLength="6" type="password" placeholder="Senha" value={form.password} onChange={e=>setForm({...form,password:e.target.value})}/>{error&&<div className="error">{error}</div>}<button disabled={busy}>{busy?'Aguarde…':'Continuar'}</button></form><button className="link" onClick={()=>{setMode(mode==='login'?'register':'login');setError('')}}>{mode==='login'?'Criar uma conta':'Já tenho uma conta'}</button>{mode==='login'&&<small>Demo: ana@datatree.local · 123456</small>}</div></main>
+function UploadModal({ onClose, onDone, onFlash }) {
+  const [file, setFile] = useState(null),
+    [preview, setPreview] = useState(""),
+    [meta, setMeta] = useState({
+      visibility: "private",
+      folder: "",
+      description: "",
+      tags: "",
+    }),
+    [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!file || !file.type.startsWith("image/")) {
+      setPreview("");
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    setPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+  const send = async () => {
+    if (busy) return;
+    if (!file) return onFlash("Selecione um arquivo.");
+    if (file.size > 50 * 1024 * 1024)
+      return onFlash("Arquivo muito grande. Limite: 50 MB.");
+    setBusy(true);
+    const fd = new FormData();
+    fd.append("file", file);
+    Object.entries(meta).forEach(([k, v]) => fd.append(k, v));
+    try {
+      await api("/files/upload", {
+        method: "POST",
+        body: fd,
+      });
+      onDone();
+    } catch (e) {
+      onFlash(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal title="Enviar arquivo" onClose={onClose}>
+      <input
+        type="file"
+        accept="image/*,.pdf,.doc,.docx,.txt,.zip"
+        onChange={(e) => setFile(e.target.files?.[0] || null)}
+      />
+      {file && (
+        <div className="selected-file">
+          {file.name} · {fmtSize(file.size)}
+        </div>
+      )}
+      {preview && (
+        <img
+          className="upload-image-preview"
+          src={preview}
+          alt="Pré-visualização do arquivo selecionado"
+        />
+      )}
+      <input
+        placeholder="Pasta (opcional)"
+        value={meta.folder}
+        onChange={(e) =>
+          setMeta({
+            ...meta,
+            folder: e.target.value,
+          })
+        }
+      />
+      <input
+        placeholder="Tags: trabalho, faculdade…"
+        value={meta.tags}
+        onChange={(e) =>
+          setMeta({
+            ...meta,
+            tags: e.target.value,
+          })
+        }
+      />
+      <textarea
+        placeholder="Descrição"
+        value={meta.description}
+        onChange={(e) =>
+          setMeta({
+            ...meta,
+            description: e.target.value,
+          })
+        }
+      />
+      <label>
+        Quem pode acessar
+        <select
+          value={meta.visibility}
+          onChange={(e) =>
+            setMeta({
+              ...meta,
+              visibility: e.target.value,
+            })
+          }
+        >
+          <option value="private">Somente eu</option>
+          <option value="followers">Seguidores</option>
+          <option value="public">Público</option>
+        </select>
+      </label>
+      <button className="primary full" disabled={busy} onClick={send}>
+        {busy ? "Enviando…" : "Enviar arquivo"}
+      </button>
+    </Modal>
+  );
 }
-
-function App({user,onUser,onLogout}){
- const [tab,setTab]=useState('feed'),[query,setQuery]=useState(''),[notice,setNotice]=useState(''),[notifications,setNotifications]=useState([]);
- const [refresh,setRefresh]=useState(0),[selectedProfile,setSelectedProfile]=useState(null),[messageTarget,setMessageTarget]=useState(null);
- const noticeTimer=useRef(null);
- const flash=m=>{setNotice(m);if(noticeTimer.current)clearTimeout(noticeTimer.current);noticeTimer.current=setTimeout(()=>setNotice(''),2600)};
- useEffect(()=>()=>{if(noticeTimer.current)clearTimeout(noticeTimer.current)},[]);
- const loadNotifications=async()=>{try{setNotifications(await api('/notifications'))}catch(e){console.error('Falha ao carregar notificações:',e.message)}};
- useEffect(()=>{let active=true,running=false;const poll=async()=>{if(running||!active)return;running=true;try{const rows=await api('/notifications');if(active)setNotifications(rows)}catch(e){if(active)console.error('Falha ao carregar notificações:',e.message)}finally{running=false}};poll();const timer=setInterval(poll,12000);return()=>{active=false;clearInterval(timer)}},[refresh]);
- const logout=()=>{localStorage.removeItem('datatree_token');onLogout()};
- const go=(t)=>setTab(t);
- const openProfile=(person)=>{setSelectedProfile(person);setTab('user-profile')};
- const startMessage=(person)=>{setMessageTarget(person);setTab('messages')};
- const nav=[['feed','⌂','Feed'],['explore','⌕','Explorar'],['files','□','Arquivos'],['messages','✉','Mensagens'],['map','⌖','Mapa'],['profile','◯','Meu perfil']];
- return <div className="shell"><aside className="sidebar"><div className="brand"><img src={logo}/><span>data.tree</span></div><nav>{nav.map(([id,ic,label])=><button key={id} className={tab===id?'active':''} onClick={()=>go(id)}><i>{ic}</i>{label}</button>)}</nav><div className="side-bottom"><button onClick={()=>go('settings')}><i>⚙</i>Configurações</button><button onClick={logout}><i>↪</i>Sair</button></div></aside><main className="main"><header className="topbar"><div className="mobile-brand"><img src={logo}/><b>data.tree</b></div><div className="search"><span>⌕</span><input value={query} onChange={e=>{setQuery(e.target.value);setTab('explore')}} placeholder="Pesquisar pessoas, arquivos…"/></div><div className="top-actions"><button className="icon-btn" onClick={()=>go('notifications')}>♡<em>{notifications.filter(n=>!n.read).length||''}</em></button><button className="mini-user" onClick={()=>go('profile')}><Avatar user={user}/><span>{user.name.split(' ')[0]}</span></button></div></header><div className="page">{notice&&<div className="notice">{notice}</div>}{tab==='feed'&&<Feed user={user} onFlash={flash} refresh={refresh} bump={()=>setRefresh(x=>x+1)} onOpenProfile={openProfile}/>} {tab==='explore'&&<Explore query={query} onFlash={flash} onOpenProfile={openProfile}/>} {tab==='files'&&<Files onFlash={flash} refresh={refresh}/>} {tab==='messages'&&<Messages user={user} initialContact={messageTarget} onContactHandled={()=>setMessageTarget(null)} onFlash={flash}/>} {tab==='map'&&<MapView/>} {tab==='profile'&&<Profile user={user} onUser={onUser} onFlash={flash}/>} {tab==='user-profile'&&selectedProfile&&<PublicProfile person={selectedProfile} currentUser={user} onOpenProfile={openProfile} onMessage={startMessage} onFlash={flash}/>} {tab==='settings'&&<Settings user={user} onUser={onUser} onFlash={flash}/>} {tab==='notifications'&&<Notifications items={notifications} refresh={loadNotifications} onOpenProfile={openProfile}/>}</div></main></div>
+function EditFile({ file, onClose, onDone, onFlash }) {
+  const [f, setF] = useState(file),
+    [busy, setBusy] = useState(false);
+  const save = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await api(`/files/${file.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          name: f.name,
+          visibility: f.visibility,
+          folder: f.folder,
+          description: f.description,
+          tags: f.tags,
+        }),
+      });
+      onDone();
+    } catch (e) {
+      onFlash(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal title="Personalizar arquivo" onClose={onClose}>
+      <input
+        maxLength={255}
+        aria-label="Nome do arquivo"
+        value={f.name}
+        onChange={(e) =>
+          setF({
+            ...f,
+            name: e.target.value,
+          })
+        }
+      />
+      <input
+        placeholder="Pasta"
+        value={f.folder}
+        onChange={(e) =>
+          setF({
+            ...f,
+            folder: e.target.value,
+          })
+        }
+      />
+      <input
+        placeholder="Tags"
+        value={f.tags}
+        onChange={(e) =>
+          setF({
+            ...f,
+            tags: e.target.value,
+          })
+        }
+      />
+      <textarea
+        placeholder="Descrição"
+        value={f.description}
+        onChange={(e) =>
+          setF({
+            ...f,
+            description: e.target.value,
+          })
+        }
+      />
+      <select
+        value={f.visibility}
+        onChange={(e) =>
+          setF({
+            ...f,
+            visibility: e.target.value,
+          })
+        }
+      >
+        <option value="private">Somente eu</option>
+        <option value="followers">Seguidores</option>
+        <option value="public">Público</option>
+      </select>
+      <button
+        disabled={busy || !f.name.trim()}
+        className="primary full"
+        onClick={save}
+      >
+        {busy ? "Salvando…" : "Salvar alterações"}
+      </button>
+    </Modal>
+  );
 }
-function ProtectedImage({file,onError}){
- const [src,setSrc]=useState('');
- useEffect(()=>{let active=true;let objectUrl='';setSrc('');(async()=>{try{const res=await fetch(file.previewUrl,{headers:token()?{Authorization:`Bearer ${token()}`}:{}});if(!res.ok)throw new Error('Pré-visualização indisponível');const blob=await res.blob();objectUrl=URL.createObjectURL(blob);if(active)setSrc(objectUrl)}catch(e){if(active)onError?.(e)}})();return()=>{active=false;if(objectUrl)URL.revokeObjectURL(objectUrl)}},[file.previewUrl]);
- return src?<img className="post-image-preview" src={src} alt={file.name}/>:<div className="image-preview-loading">Carregando imagem…</div>;
+function Modal({ title, onClose, children, className = "", busy = false }) {
+  const dialog = useRef(null);
+  useEffect(() => {
+    const previousFocus = document.activeElement;
+    dialog.current.focus();
+    return () => previousFocus?.focus();
+  }, []);
+  const handleKeyDown = (event) => {
+    if (event.key === "Escape" && !busy) {
+      event.preventDefault();
+      onClose();
+    }
+    if (event.key !== "Tab") return;
+    const panel = dialog.current;
+    const controls = [...panel.querySelectorAll("button, input, select, textarea, a[href]")]
+      .filter((control) => !control.matches(":disabled") && control.tabIndex >= 0);
+    const first = controls[0];
+    const last = controls.at(-1);
+    if (!first || (event.shiftKey ? [panel, first] : [last]).includes(document.activeElement)) {
+      event.preventDefault();
+      const next = (event.shiftKey ? last : first) || panel;
+      next.focus();
+    }
+  };
+  return (
+    <div className="modal-back">
+      <div ref={dialog} tabIndex={-1} className={`modal ${className}`} role="dialog" aria-modal="true" aria-label={title} onKeyDown={handleKeyDown}>
+        <div className="modal-head">
+          <h2>{title}</h2>
+          <button type="button" aria-label="Fechar" onClick={onClose} disabled={busy}>×</button>
+        </div>
+        <div className="modal-body">{children}</div>
+      </div>
+    </div>
+  );
 }
-function Avatar({user,large=false}){return user?.avatarUrl?<img className={`avatar-img ${large?'large':''}`} src={user.avatarUrl} />:<div className={`avatar ${large?'large':''}`}>{(user?.name||'?').slice(0,2).toUpperCase()}</div>}
-function PageTitle({kicker,title,children}){return <div className="page-title"><div><div className="eyebrow">{kicker}</div><h1>{title}</h1></div>{children}</div>}
-
-function Feed({user,onFlash,refresh,bump,onOpenProfile}){
- const [posts,setPosts]=useState([]),[text,setText]=useState(''),[fileId,setFileId]=useState(''),[myFiles,setMyFiles]=useState([]),[loading,setLoading]=useState(true);
- const load=async(signal)=>{setLoading(true);try{const [p,f]=await Promise.all([api('/feed',{signal}),api('/files',{signal})]);if(!signal?.aborted){setPosts(p);setMyFiles(f)}}catch(e){if(e.name!=='AbortError'&&!signal?.aborted)onFlash(e.message)}finally{if(!signal?.aborted)setLoading(false)}};
- useEffect(()=>{const controller=new AbortController();load(controller.signal);return()=>controller.abort()},[refresh]);
- const publish=async()=>{if(!text.trim()&&!fileId)return;try{await api('/posts',{method:'POST',body:JSON.stringify({content:text,fileId:fileId||null})});setText('');setFileId('');bump();onFlash('Publicação criada.')}catch(e){onFlash(e.message)}};
- return <><PageTitle kicker="REDE" title="Seu feed"><button className="primary" onClick={publish}>Publicar</button></PageTitle><div className="feed-grid"><div><div className="composer"><Avatar user={user}/><textarea value={text} onChange={e=>setText(e.target.value)} placeholder="Compartilhe algo com sua rede…"/><div className="composer-bottom"><label className="select-file">＋ Anexar arquivo<select value={fileId} onChange={e=>setFileId(e.target.value)}><option value="">Sem arquivo</option>{myFiles.map(f=><option value={f.id} key={f.id}>{f.name}</option>)}</select></label><span>{text.length}/5000</span></div></div>{loading?<div className="empty">Carregando feed…</div>:posts.length?posts.map(p=><Post key={p.id} post={p} onFlash={onFlash} onOpenProfile={onOpenProfile}/>):<div className="empty">Seu feed está vazio. Publique algo ou explore pessoas.</div>}</div><aside className="right-col"><div className="card mini-profile"><Avatar user={user} large/><b>{user.name}</b><span>@{user.username}</span><p>{user.bio||'Complete seu perfil para aparecer melhor na rede.'}</p><div className="stats"><strong>{user.followers||0}<small>seguidores</small></strong><strong>{user.following||0}<small>seguindo</small></strong></div></div><div className="card tip"><b>DataTree</b><p>Publique conteúdo e arquivos. Cada arquivo tem sua própria regra de acesso.</p></div></aside></div></>
+function Messages({ user, initialContact, onContactHandled, onFlash }) {
+  const [convs, setConvs] = useState([]),
+    [selected, setSelected] = useState(null),
+    [msgs, setMsgs] = useState([]);
+  const [draft, setDraft] = useState(""),
+    [busy, setBusy] = useState(false),
+    [loading, setLoading] = useState(false);
+  const messagesRequest = useRef(0),
+    conversationsRequest = useRef(0),
+    selectedId = useRef(null),
+    alive = useRef(true),
+    draftRef = useRef(""),
+    bottom = useRef(null),
+    sending = useRef(false);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      messagesRequest.current++;
+      conversationsRequest.current++;
+    };
+  }, []);
+  const selectContact = (contact) => {
+    if (selectedId.current === contact.id) return;
+    selectedId.current = contact.id;
+    messagesRequest.current++;
+    draftRef.current = "";
+    setDraft("");
+    setMsgs([]);
+    setLoading(true);
+    setSelected({
+      ...contact,
+      avatarUrl: contact.avatarUrl || contact.avatar_url,
+    });
+  };
+  const loadConversations = async () => {
+    const requestId = ++conversationsRequest.current;
+    try {
+      const rows = await api("/conversations");
+      if (alive.current && requestId === conversationsRequest.current)
+        setConvs(rows);
+    } catch (error) {
+      if (alive.current && requestId === conversationsRequest.current)
+        onFlash(error.message);
+    }
+  };
+  useEffect(() => {
+    let running = false;
+    const poll = async () => {
+      if (running) return;
+      running = true;
+      try {
+        await loadConversations();
+      } finally {
+        running = false;
+      }
+    };
+    poll();
+    const timer = setInterval(poll, 10000);
+    return () => clearInterval(timer);
+  }, []);
+  useEffect(() => {
+    if (initialContact) {
+      selectContact(initialContact);
+      onContactHandled?.();
+    }
+  }, [initialContact?.id]);
+  const loadMessages = async (contactId, signal) => {
+    const requestId = ++messagesRequest.current;
+    try {
+      const rows = await api(`/messages/${contactId}`, {
+        signal,
+      });
+      if (
+        alive.current &&
+        !signal?.aborted &&
+        selectedId.current === contactId &&
+        requestId === messagesRequest.current
+      )
+        setMsgs(rows);
+    } catch (error) {
+      if (
+        error.name !== "AbortError" &&
+        alive.current &&
+        selectedId.current === contactId &&
+        requestId === messagesRequest.current
+      )
+        onFlash(error.message);
+    } finally {
+      if (
+        alive.current &&
+        selectedId.current === contactId &&
+        requestId === messagesRequest.current
+      )
+        setLoading(false);
+    }
+  };
+  useEffect(() => {
+    if (!selected?.id) return;
+    const controller = new AbortController();
+    let running = false;
+    const poll = async () => {
+      if (running) return;
+      running = true;
+      try {
+        await loadMessages(selected.id, controller.signal);
+      } finally {
+        running = false;
+      }
+    };
+    poll();
+    const timer = setInterval(poll, 4000);
+    return () => {
+      controller.abort();
+      messagesRequest.current++;
+      clearInterval(timer);
+    };
+  }, [selected?.id]);
+  useEffect(() => {
+    bottom.current?.scrollIntoView?.({
+      block: "nearest",
+    });
+  }, [msgs.at(-1)?.id]);
+  const send = async () => {
+    const recipientId = selectedId.current,
+      messageText = draftRef.current.trim(),
+      originalDraft = draftRef.current;
+    if (!messageText || !recipientId || sending.current) return;
+    sending.current = true;
+    setBusy(true);
+    try {
+      await api("/messages", {
+        method: "POST",
+        body: JSON.stringify({
+          to: recipientId,
+          text: messageText,
+        }),
+      });
+      if (!alive.current) return;
+      if (selectedId.current === recipientId) {
+        if (draftRef.current === originalDraft) {
+          draftRef.current = "";
+          setDraft("");
+        }
+        await loadMessages(recipientId);
+      }
+      await loadConversations();
+    } catch (error) {
+      if (alive.current) onFlash(error.message);
+    } finally {
+      sending.current = false;
+      if (alive.current) setBusy(false);
+    }
+  };
+  return (
+    <>
+      <PageTitle kicker="CONEXÕES" title="Mensagens" />
+      <div className="messages">
+        <div className="conversation-list">
+          {convs.map((c) => (
+            <button
+              key={c.id}
+              className={selected?.id === c.id ? "selected" : ""}
+              onClick={() => selectContact(c)}
+            >
+              <Avatar
+                user={{
+                  name: c.name,
+                  avatarUrl: c.avatar_url,
+                }}
+              />
+              <div>
+                <b>{c.name}</b>
+                <span>{c.lastText || "Conversa iniciada"}</span>
+              </div>
+            </button>
+          ))}
+          {!convs.length && (
+            <div className="empty">
+              Suas conversas aparecerão aqui. Abra um perfil em Explorar e toque
+              em “Enviar mensagem”.
+            </div>
+          )}
+        </div>
+        <div className="chat-window">
+          {selected ? (
+            <>
+              <div className="chat-head">
+                <Avatar user={selected} />
+                <div>
+                  <b>{selected.name}</b>
+                  <span>@{selected.username}</span>
+                </div>
+              </div>
+              <div className="chat-messages">
+                {loading && !msgs.length ? (
+                  <div className="empty">Carregando mensagens…</div>
+                ) : msgs.length ? (
+                  msgs.map((m) => (
+                    <div
+                      key={m.id}
+                      className={`bubble ${m.sender_id === user.id ? "mine" : ""}`}
+                    >
+                      {m.text}
+                      <small>{fmtDate(m.created_at)}</small>
+                    </div>
+                  ))
+                ) : (
+                  <div className="empty">
+                    Comece a conversa enviando uma mensagem.
+                  </div>
+                )}
+                <div ref={bottom} />
+              </div>
+              <div className="chat-compose">
+                <input
+                  maxLength={5000}
+                  value={draft}
+                  onChange={(e) => {
+                    draftRef.current = e.target.value;
+                    setDraft(e.target.value);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.nativeEvent.isComposing) send();
+                  }}
+                  placeholder="Escreva uma mensagem…"
+                />
+                <button disabled={busy || !draft.trim()} onClick={send}>
+                  {busy ? "Enviando…" : "Enviar"}
+                </button>
+              </div>
+            </>
+          ) : (
+            <div className="empty">
+              Escolha uma conversa ou inicie uma pelo perfil de alguém.
+            </div>
+          )}
+        </div>
+      </div>
+    </>
+  );
 }
-function Post({post,onFlash,onOpenProfile}){
- const [liked,setLiked]=useState(post.liked),[likes,setLikes]=useState(post.likes),[comment,setComment]=useState(''),[comments,setComments]=useState([]),[show,setShow]=useState(false);
- const like=async()=>{try{const d=await api(`/posts/${post.id}/like`,{method:'POST'});setLiked(d.liked);setLikes(d.likes)}catch(e){onFlash(e.message)}};
- const loadComments=async()=>{setShow(!show);if(!show)try{setComments(await api(`/posts/${post.id}/comments`))}catch(e){onFlash(e.message)}};
- const sendComment=async()=>{if(!comment.trim())return;try{await api(`/posts/${post.id}/comments`,{method:'POST',body:JSON.stringify({text:comment})});setComment('');setComments(await api(`/posts/${post.id}/comments`))}catch(e){onFlash(e.message)}};
- return <article className="post"><div className="post-head"><Avatar user={post.author}/><button className="post-author-link" onClick={()=>onOpenProfile?.(post.author)}><b>{post.author.name}</b><span>@{post.author.username} · {fmtDate(post.createdAt)}</span></button><button className="more">•••</button></div>{post.content&&<p className="post-text">{post.content}</p>}{post.file&&<>{post.file.type?.startsWith('image/')&&post.file.previewUrl&&<ProtectedImage file={post.file} onError={e=>onFlash(e.message)}/>}<button className="attachment" onClick={()=>downloadFile(post.file).catch(e=>onFlash(e.message))}><span>▣</span><div><b>{post.file.name}</b><small>{fmtSize(post.file.size)} · {post.file.visibility}</small></div><strong>↓</strong></button></>}<div className="post-actions"><button className={liked?'liked':''} onClick={like}>♡ {likes}</button><button onClick={loadComments}>💬 {post.comments}</button><button onClick={()=>navigator.clipboard?.writeText(window.location.href)}>↗ Compartilhar</button></div>{show&&<div className="comments">{comments.map(c=><div className="comment" key={c.id}><b>{c.user.name}</b><span>{c.text}</span></div>)}<div className="comment-compose"><input value={comment} onChange={e=>setComment(e.target.value)} onKeyDown={e=>e.key==='Enter'&&sendComment()} placeholder="Escreva um comentário…"/><button onClick={sendComment}>Enviar</button></div></div>}</article>
+function PublicProfile({
+  person,
+  currentUser,
+  onMessage,
+  onFlash,
+  onOpenProfile,
+  onFollowChange,
+}) {
+  const [profile, setProfile] = useState(person),
+    [posts, setPosts] = useState([]),
+    [files, setFiles] = useState([]),
+    [following, setFollowing] = useState(person.isFollowing),
+    [followingBusy, setFollowingBusy] = useState(false),
+    [error, setError] = useState(""),
+    [loading, setLoading] = useState(true);
+  const filesRequest = useRef(0);
+  const refreshFiles = async () => {
+    const current = ++filesRequest.current;
+    const rows = await api(
+      `/users/${encodeURIComponent(person.username)}/files`,
+    );
+    if (current === filesRequest.current) setFiles(rows);
+  };
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setError("");
+    setProfile(person);
+    setFollowing(!!person.isFollowing);
+    setPosts([]);
+    setFiles([]);
+    Promise.all([
+      api(`/users/${encodeURIComponent(person.username)}`),
+      api(`/users/${encodeURIComponent(person.username)}/posts`),
+    ])
+      .then(([p, rows]) => {
+        if (!active) return;
+        setProfile(p);
+        setFollowing(p.isFollowing);
+        setPosts(rows);
+      })
+      .catch((e) => {
+        if (active) {
+          setError(e.message);
+          onFlash(e.message);
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    refreshFiles().catch((e) => {
+      if (active)
+        console.error("Falha ao carregar arquivos do perfil:", e.message);
+    });
+    return () => {
+      active = false;
+      filesRequest.current++;
+    };
+  }, [person.username]);
+  const toggleFollow = async () => {
+    if (followingBusy) return;
+    setFollowingBusy(true);
+    try {
+      const d = await api(`/users/${profile.id}/follow`, {
+        method: "POST",
+      });
+      setFollowing(d.following);
+      setProfile(d.user);
+      onFollowChange?.(d.following);
+      await refreshFiles();
+    } catch (e) {
+      onFlash(e.message);
+    } finally {
+      setFollowingBusy(false);
+    }
+  };
+  if (error)
+    return (
+      <div className="empty" role="alert">
+        {error}
+      </div>
+    );
+  return (
+    <>
+      <PageTitle kicker="PERFIL" title={profile.name}>
+        {profile.id !== currentUser.id && (
+          <button className="secondary" onClick={() => onMessage(profile)}>
+            Enviar mensagem
+          </button>
+        )}
+        {profile.id !== currentUser.id && (
+          <button
+            className={following ? "secondary" : "primary"}
+            disabled={followingBusy}
+            onClick={toggleFollow}
+          >
+            {following ? "Deixar de seguir" : "Seguir"}
+          </button>
+        )}
+      </PageTitle>
+      <div className="profile-head public-profile-head">
+        <Avatar user={profile} large />
+        <div className="profile-main">
+          <h1>{profile.name}</h1>
+          <TitleBadge title={profile.title} />
+          <span>@{profile.username}</span>
+          <p>{profile.bio || "Este usuário ainda não adicionou uma bio."}</p>
+          <div className="profile-meta">
+            {profile.role}
+            {profile.city && ` · ${profile.city}`}
+            {profile.website && <> · {profile.website}</>}
+          </div>
+        </div>
+      </div>
+      <div className="profile-stats">
+        <b>
+          {profile.followers || 0}
+          <span>seguidores</span>
+        </b>
+        <b>
+          {profile.following || 0}
+          <span>seguindo</span>
+        </b>
+        <b>
+          {profile.posts ?? posts.length}
+          <span>publicações</span>
+        </b>
+      </div>
+      {loading ? (
+        <div className="empty">Carregando perfil…</div>
+      ) : (
+        <>
+          <h2 className="subsection-title">Publicações</h2>
+          <div className="profile-posts">
+            {posts.map((p) => (
+              <Post
+                key={p.id}
+                post={p}
+                currentUserId={currentUser.id}
+                onDelete={() => {
+                  setPosts((rows) => rows.filter((row) => row.id !== p.id));
+                  setProfile((value) => ({
+                    ...value,
+                    posts: Math.max(0, (value.posts || 0) - 1),
+                  }));
+                }}
+                onFlash={onFlash}
+                onOpenProfile={onOpenProfile}
+              />
+            ))}
+            {!posts.length && (
+              <div className="empty">Nenhuma publicação pública.</div>
+            )}
+          </div>
+          <h2 className="subsection-title">Arquivos compartilhados</h2>
+          <div className="file-grid">
+            {files.map((f) => (
+              <div className="file-card card" key={f.id}>
+                <div className="file-icon">
+                  {f.name.split(".").pop()?.slice(0, 4).toUpperCase()}
+                </div>
+                <div className="file-info">
+                  <b>{f.name}</b>
+                  <span>
+                    {fmtSize(f.size)} · {f.visibility}
+                  </span>
+                  <small>
+                    {f.description || f.folder || "Arquivo compartilhado"}
+                  </small>
+                </div>
+                <button
+                  onClick={() =>
+                    downloadFile(f).catch((e) => onFlash(e.message))
+                  }
+                >
+                  ↓
+                </button>
+              </div>
+            ))}
+            {!files.length && (
+              <div className="empty">
+                Nenhum arquivo compartilhado com você.
+              </div>
+            )}
+          </div>
+        </>
+      )}
+    </>
+  );
 }
-
-function Explore({query,onFlash,onOpenProfile}){const [users,setUsers]=useState([]),[loading,setLoading]=useState(false);useEffect(()=>{let active=true;setLoading(true);api(`/users?q=${encodeURIComponent(query)}`).then(data=>{if(active)setUsers(data)}).catch(e=>onFlash(e.message)).finally(()=>{if(active)setLoading(false)});return ()=>{active=false}},[query]);return <><PageTitle kicker="DESCOBRIR" title="Explore"/><div className="tabs"><button className="active">Pessoas</button></div>{loading?<div className="empty">Buscando…</div>:<div className="people-grid">{users.map(u=><PersonCard key={u.id} user={u} onFlash={onFlash} onOpenProfile={onOpenProfile}/>)}{!users.length&&<div className="empty">Nenhuma pessoa encontrada.</div>}</div>}</>}
-function PersonCard({user,onFlash,onOpenProfile}){const [following,setFollowing]=useState(user.isFollowing);const [busy,setBusy]=useState(false);const follow=async e=>{e.stopPropagation();setBusy(true);try{const d=await api(`/users/${user.id}/follow`,{method:'POST'});setFollowing(d.following)}catch(e){onFlash(e.message)}finally{setBusy(false)}};return <div className="card person person-clickable" onClick={()=>onOpenProfile(user)} role="button" tabIndex={0} onKeyDown={e=>e.key==='Enter'&&onOpenProfile(user)}><Avatar user={user} large/><b>{user.name}</b><span>@{user.username}</span><small>{user.role}{user.city?` · ${user.city}`:''}</small><p>{user.bio||'Sem bio.'}</p><button className={following?'secondary':'primary'} disabled={busy} onClick={follow}>{busy?'Aguarde…':following?'Seguindo':'Seguir'}</button><small>Toque para abrir o perfil</small></div>}
-
-function Files({onFlash,refresh}){const [files,setFiles]=useState([]),[open,setOpen]=useState(false),[editing,setEditing]=useState(null);const load=()=>api('/files').then(setFiles).catch(e=>onFlash(e.message));useEffect(()=>{let active=true;api('/files').then(data=>{if(active)setFiles(data)}).catch(e=>{if(active)onFlash(e.message)});return()=>{active=false}},[refresh]);const remove=async f=>{if(!confirm(`Excluir ${f.name}?`))return;try{await api(`/files/${f.id}`,{method:'DELETE'});load();onFlash('Arquivo excluído.')}catch(e){onFlash(e.message)}};return <><PageTitle kicker="SEU ESPAÇO" title="Arquivos"><button className="primary" onClick={()=>setOpen(true)}>＋ Enviar arquivo</button></PageTitle><div className="file-toolbar"><span>{files.length} arquivo(s)</span><small>Até 50 MB por arquivo · público, seguidores ou privado</small></div><div className="file-grid">{files.map(f=><div className="file-card card" key={f.id}><div className="file-icon">{f.name.split('.').pop()?.slice(0,4).toUpperCase()}</div><div className="file-info"><b title={f.name}>{f.name}</b><span>{fmtSize(f.size)} · {f.visibility}</span><small>{f.folder||'Sem pasta'}{f.tags?` · ${f.tags}`:''}</small></div><div className="file-actions"><button onClick={()=>downloadFile(f).catch(e=>onFlash(e.message))}>↓</button><button onClick={()=>setEditing(f)}>✎</button><button onClick={()=>remove(f)}>×</button></div></div>)}{!files.length&&<div className="empty">Nenhum arquivo ainda. Envie o primeiro.</div>}</div>{open&&<UploadModal onClose={()=>setOpen(false)} onDone={()=>{setOpen(false);load();onFlash('Arquivo enviado com sucesso.')}} onFlash={onFlash}/>} {editing&&<EditFile file={editing} onClose={()=>setEditing(null)} onDone={()=>{setEditing(null);load();onFlash('Arquivo atualizado.')}}/>}</>}
-function UploadModal({onClose,onDone,onFlash}){const [file,setFile]=useState(null),[preview,setPreview]=useState(''),[meta,setMeta]=useState({visibility:'private',folder:'',description:'',tags:''}),[busy,setBusy]=useState(false);useEffect(()=>{if(!file||!file.type.startsWith('image/')){setPreview('');return}const url=URL.createObjectURL(file);setPreview(url);return()=>URL.revokeObjectURL(url)},[file]);const send=async()=>{if(!file)return onFlash('Selecione um arquivo.');setBusy(true);const fd=new FormData();fd.append('file',file);Object.entries(meta).forEach(([k,v])=>fd.append(k,v));try{await api('/files/upload',{method:'POST',body:fd});onDone()}catch(e){onFlash(e.message)}finally{setBusy(false)}};return <Modal title="Enviar arquivo" onClose={onClose}><input type="file" accept="image/*,.pdf,.doc,.docx,.txt,.zip" onChange={e=>setFile(e.target.files?.[0]||null)}/>{file&&<div className="selected-file">{file.name} · {fmtSize(file.size)}</div>}{preview&&<img className="upload-image-preview" src={preview} alt="Pré-visualização do arquivo selecionado"/>}<input placeholder="Pasta (opcional)" value={meta.folder} onChange={e=>setMeta({...meta,folder:e.target.value})}/><input placeholder="Tags: trabalho, faculdade…" value={meta.tags} onChange={e=>setMeta({...meta,tags:e.target.value})}/><textarea placeholder="Descrição" value={meta.description} onChange={e=>setMeta({...meta,description:e.target.value})}/><label>Quem pode acessar<select value={meta.visibility} onChange={e=>setMeta({...meta,visibility:e.target.value})}><option value="private">Somente eu</option><option value="followers">Seguidores</option><option value="public">Público</option></select></label><button className="primary full" disabled={busy} onClick={send}>{busy?'Enviando…':'Enviar arquivo'}</button></Modal>}
-function EditFile({file,onClose,onDone}){const [f,setF]=useState(file);const save=async()=>{await api(`/files/${file.id}`,{method:'PATCH',body:JSON.stringify({name:f.name,visibility:f.visibility,folder:f.folder,description:f.description,tags:f.tags})});onDone()};return <Modal title="Personalizar arquivo" onClose={onClose}><input value={f.name} onChange={e=>setF({...f,name:e.target.value})}/><input placeholder="Pasta" value={f.folder} onChange={e=>setF({...f,folder:e.target.value})}/><input placeholder="Tags" value={f.tags} onChange={e=>setF({...f,tags:e.target.value})}/><textarea placeholder="Descrição" value={f.description} onChange={e=>setF({...f,description:e.target.value})}/><select value={f.visibility} onChange={e=>setF({...f,visibility:e.target.value})}><option value="private">Somente eu</option><option value="followers">Seguidores</option><option value="public">Público</option></select><button className="primary full" onClick={save}>Salvar alterações</button></Modal>}
-function Modal({title,onClose,children}){return <div className="modal-back"><div className="modal"><div className="modal-head"><h2>{title}</h2><button onClick={onClose}>×</button></div><div className="modal-body">{children}</div></div></div>}
-
-function Messages({user,initialContact,onContactHandled,onFlash}){
- const [convs,setConvs]=useState([]),[selected,setSelected]=useState(null),[msgs,setMsgs]=useState([]),[text,setText]=useState(''),[busy,setBusy]=useState(false),[loading,setLoading]=useState(false);
- const conversationsRequest=useRef(0);
- const loadConversations=async()=>{const request=++conversationsRequest.current;try{const rows=await api('/conversations');if(request===conversationsRequest.current)setConvs(rows);return rows}catch(e){if(request===conversationsRequest.current)onFlash(e.message);return []}};
- useEffect(()=>{let active=true;let running=false;const poll=async()=>{if(running||!active)return;running=true;try{const rows=await api('/conversations');if(active)setConvs(rows)}catch(e){if(active)onFlash(e.message)}finally{running=false}};poll();const timer=setInterval(poll,10000);return()=>{active=false;clearInterval(timer)}},[]);
- useEffect(()=>{if(initialContact){setSelected(initialContact);setMsgs([]);setText('');onContactHandled?.()}},[initialContact?.id]);
- useEffect(()=>{
-  const generation=++messagesRequest.current;
-  if(!selected?.id){setMsgs([]);setLoading(false);return}
-  let active=true,running=false;
-  const contactId=selected.id;
-  setMsgs([]);setLoading(true);
-  const poll=async()=>{if(running||!active)return;running=true;const request=++messagesRequest.current;try{const rows=await api(`/messages/${contactId}`);if(active&&request===messagesRequest.current)setMsgs(rows)}catch(e){if(active&&request===messagesRequest.current)onFlash(e.message)}finally{running=false;if(active&&generation<=messagesRequest.current)setLoading(false)}};
-  poll();
-  const timer=setInterval(poll,4000);
-  return()=>{active=false;clearInterval(timer)};
- },[selected?.id]);
- const send=async()=>{if(!text.trim()||!selected||busy)return;const recipientId=selected.id;const messageText=text.trim();setBusy(true);try{await api('/messages',{method:'POST',body:JSON.stringify({to:recipientId,text:messageText})});setText('');if(selected?.id===recipientId){const request=++messagesRequest.current;const rows=await api(`/messages/${recipientId}`);if(selected?.id===recipientId&&request===messagesRequest.current)setMsgs(rows)}await loadConversations()}catch(e){onFlash(e.message)}finally{setBusy(false)}};
- return <><PageTitle kicker="CONEXÕES" title="Mensagens"/><div className="messages"><div className="conversation-list">{convs.map(c=><button key={c.id} className={selected?.id===c.id?'selected':''} onClick={()=>setSelected(c)}><Avatar user={{name:c.name,avatarUrl:c.avatar_url}}/><div><b>{c.name}</b><span>{c.lastText||'Conversa iniciada'}</span></div></button>)}{!convs.length&&<div className="empty">Suas conversas aparecerão aqui. Abra um perfil em Explorar e toque em “Enviar mensagem”.</div>}</div><div className="chat-window">{selected?<><div className="chat-head"><Avatar user={selected}/><div><b>{selected.name}</b><span>@{selected.username}</span></div></div><div className="chat-messages">{loading&&!msgs.length?<div className="empty">Carregando mensagens…</div>:msgs.length?msgs.map(m=><div key={m.id} className={`bubble ${m.sender_id===user.id?'mine':''}`}>{m.text}<small>{fmtDate(m.created_at)}</small></div>):<div className="empty">Comece a conversa enviando uma mensagem.</div>}</div><div className="chat-compose"><input value={text} onChange={e=>setText(e.target.value)} onKeyDown={e=>e.key==='Enter'&&send()} placeholder="Escreva uma mensagem…"/><button disabled={busy||!text.trim()} onClick={send}>{busy?'Enviando…':'Enviar'}</button></div></>:<div className="empty">Escolha uma conversa ou inicie uma pelo perfil de alguém.</div>}</div></div></>}
-
-function PublicProfile({person,currentUser,onMessage,onFlash,onOpenProfile}){
- const [profile,setProfile]=useState(person),[posts,setPosts]=useState([]),[files,setFiles]=useState([]),[following,setFollowing]=useState(person.isFollowing),[loading,setLoading]=useState(true);
- useEffect(()=>{let active=true;setLoading(true);setProfile(person);setFollowing(!!person.isFollowing);setPosts([]);setFiles([]);Promise.all([api(`/users/${encodeURIComponent(person.username)}`),api('/feed')]).then(([p,feed])=>{if(!active)return;setProfile(p);setFollowing(p.isFollowing);setPosts(feed.filter(post=>post.author.id===p.id))}).catch(e=>{if(active)onFlash(e.message)}).finally(()=>{if(active)setLoading(false)});api(`/users/${encodeURIComponent(person.username)}/files`).then(x=>{if(active)setFiles(x)}).catch(e=>{if(active)console.error('Falha ao carregar arquivos do perfil:',e.message)});return ()=>{active=false}},[person.username]);
- const toggleFollow=async()=>{try{const d=await api(`/users/${profile.id}/follow`,{method:'POST'});setFollowing(d.following);setProfile(d.user)}catch(e){onFlash(e.message)}};
- return <><PageTitle kicker="PERFIL" title={profile.name}><button className="secondary" onClick={()=>onMessage(profile)}>Enviar mensagem</button>{profile.id!==currentUser.id&&<button className={following?'secondary':'primary'} onClick={toggleFollow}>{following?'Deixar de seguir':'Seguir'}</button>}</PageTitle><div className="profile-head public-profile-head"><Avatar user={profile} large/><div className="profile-main"><h1>{profile.name}</h1><span>@{profile.username}</span><p>{profile.bio||'Este usuário ainda não adicionou uma bio.'}</p><div className="profile-meta">{profile.role}{profile.city&&` · ${profile.city}`}{profile.website&&<> · {profile.website}</>}</div></div></div><div className="profile-stats"><b>{profile.followers||0}<span>seguidores</span></b><b>{profile.following||0}<span>seguindo</span></b><b>{posts.length}<span>publicações</span></b></div>{loading?<div className="empty">Carregando perfil…</div>:<><h2 className="subsection-title">Publicações</h2><div className="profile-posts">{posts.map(p=><Post key={p.id} post={p} onFlash={onFlash} onOpenProfile={onOpenProfile}/>) }{!posts.length&&<div className="empty">Nenhuma publicação pública.</div>}</div><h2 className="subsection-title">Arquivos compartilhados</h2><div className="file-grid">{files.map(f=><div className="file-card card" key={f.id}><div className="file-icon">{f.name.split('.').pop()?.slice(0,4).toUpperCase()}</div><div className="file-info"><b>{f.name}</b><span>{fmtSize(f.size)} · {f.visibility}</span><small>{f.description||f.folder||'Arquivo compartilhado'}</small></div><button onClick={()=>downloadFile(f).catch(e=>onFlash(e.message))}>↓</button></div>)}{!files.length&&<div className="empty">Nenhum arquivo compartilhado com você.</div>}</div></>}</>}
-
-
-function MapView(){const [data,setData]=useState([]),[error,setError]=useState('');useEffect(()=>{let active=true;api('/map').then(x=>{if(active)setData(x)}).catch(e=>{if(active)setError(e.message)});return()=>{active=false}},[]);return <><PageTitle kicker="LOCALIZAÇÃO" title="Mapa público"><span className="privacy-note">Só aparecem perfis públicos com localização ativa.</span></PageTitle><div className="map-real">{data.map((u,i)=><div className="map-pin" key={u.id} style={{left:`${18+(i*31)%68}%`,top:`${25+(i*23)%55}%`}}><b>{u.name.slice(0,2).toUpperCase()}</b><span>{u.name}</span><small>{u.city||'Localização definida'}</small></div>)}<div className="map-grid"></div>{error?<div className="map-empty">{error}</div>:!data.length&&<div className="map-empty">Nenhum perfil público com localização ativa.</div>}</div></>}
-
-function Profile({user,onUser,onFlash}){const [editing,setEditing]=useState(false),[form,setForm]=useState(user),[posts,setPosts]=useState([]);useEffect(()=>{setForm(user);let active=true;api('/feed').then(p=>{if(active)setPosts(p.filter(x=>x.author.id===user.id))}).catch(e=>{if(active)onFlash(e.message)});return()=>{active=false}},[user.id]);const save=async()=>{try{const d=await api('/me/profile',{method:'PATCH',body:JSON.stringify({...form,avatarUrl:form.avatarUrl||''})});onUser(d);setEditing(false);onFlash('Perfil atualizado.')}catch(e){onFlash(e.message)}};return <><div className="profile-cover"></div><div className="profile-head"><Avatar user={user} large/><div className="profile-main"><h1>{user.name}</h1><span>@{user.username}</span><p>{user.bio||'Adicione uma bio nas configurações.'}</p><div className="profile-meta">{user.role}{user.city&&` · ${user.city}`}{user.website&&<> · {user.website}</>}</div></div><button className="secondary" onClick={()=>setEditing(true)}>Editar perfil</button></div><div className="profile-stats"><b>{user.followers||0}<span>seguidores</span></b><b>{user.following||0}<span>seguindo</span></b><b>{posts.length}<span>publicações</span></b></div>{editing&&<Modal title="Editar perfil" onClose={()=>setEditing(false)}><input value={form.name} placeholder="Nome" onChange={e=>setForm({...form,name:e.target.value})}/><textarea value={form.bio} placeholder="Bio" onChange={e=>setForm({...form,bio:e.target.value})}/><input value={form.role} placeholder="Profissão" onChange={e=>setForm({...form,role:e.target.value})}/><input value={form.city} placeholder="Cidade" onChange={e=>setForm({...form,city:e.target.value})}/><input value={form.website} placeholder="Site" onChange={e=>setForm({...form,website:e.target.value})}/><input value={form.avatarUrl} placeholder="URL da foto de perfil" onChange={e=>setForm({...form,avatarUrl:e.target.value})}/><label className="check"><input type="checkbox" checked={form.publicProfile} onChange={e=>setForm({...form,publicProfile:e.target.checked})}/> Perfil público</label><label className="check"><input type="checkbox" checked={form.showOnMap} onChange={e=>setForm({...form,showOnMap:e.target.checked})}/> Mostrar no mapa</label><div className="two"><input type="number" step="any" placeholder="Latitude" value={form.latitude??''} onChange={e=>setForm({...form,latitude:e.target.value===''?null:Number(e.target.value)})}/><input type="number" step="any" placeholder="Longitude" value={form.longitude??''} onChange={e=>setForm({...form,longitude:e.target.value===''?null:Number(e.target.value)})}/></div><button className="primary full" onClick={save}>Salvar perfil</button></Modal>}<div className="profile-posts">{posts.map(p=><Post key={p.id} post={p} onFlash={onFlash}/>)}</div></>}
-function Settings({user,onUser,onFlash}){return <><PageTitle kicker="CONTA" title="Configurações"/><div className="settings card"><h2>Privacidade e perfil</h2><p>Você controla o que aparece na busca e no mapa.</p><button className="secondary" onClick={async()=>{try{const d=await api('/me/profile',{method:'PATCH',body:JSON.stringify({publicProfile:!user.publicProfile})});onUser(d);onFlash('Privacidade atualizada.')}catch(e){onFlash(e.message)}}}>{user.publicProfile?'Ocultar perfil da busca':'Tornar perfil público'}</button><button className="secondary" onClick={async()=>{try{const d=await api('/me/profile',{method:'PATCH',body:JSON.stringify({showOnMap:!user.showOnMap})});onUser(d);onFlash('Mapa atualizado.')}catch(e){onFlash(e.message)}}}>{user.showOnMap?'Sair do mapa':'Aparecer no mapa'}</button><div className="security"><b>Conta</b><span>{user.email||'Email protegido'}</span></div></div></>}
-function Notifications({items,refresh,onOpenProfile}){const [busy,setBusy]=useState(false);const read=async()=>{setBusy(true);try{await api('/notifications/read',{method:'POST'});await refresh()}catch(e){console.error(e)}finally{setBusy(false)}};return <><PageTitle kicker="ATIVIDADE" title="Notificações"><button className="secondary" disabled={busy||!items.some(n=>!n.read)} onClick={read}>{busy?'Atualizando…':'Marcar como lidas'}</button></PageTitle><div className="notification-list">{items.map(n=><div className={`notification ${n.read?'':'unread'}`} key={n.id}><span>{n.type==='message'?'✉':n.type==='follow'?'＋':'♡'}</span><div>{n.actor&&<button className="notification-actor" onClick={()=>onOpenProfile({id:null,username:n.actor.username,name:n.actor.name})}>{n.actor.name} </button>}{n.message}<small>{fmtDate(n.createdAt)}</small></div></div>)}{!items.length&&<div className="empty">Nenhuma notificação por enquanto.</div>}</div></>}
-
-function Root(){const [user,setUser]=useState(null),[loading,setLoading]=useState(true);useEffect(()=>{let active=true;if(token())api('/me').then(data=>{if(active)setUser(data)}).catch(()=>{if(active)localStorage.removeItem('datatree_token')}).finally(()=>{if(active)setLoading(false)});else setLoading(false);return()=>{active=false}},[]);if(loading)return <div className="loading-screen"><img src={logo}/><span>Carregando DataTree…</span></div>;return user?<App user={user} onUser={setUser} onLogout={()=>setUser(null)}/>:<Auth onLogin={setUser}/>}
-createRoot(document.getElementById('root')).render(<Root/>);
+function MapView() {
+  const [data, setData] = useState([]),
+    [error, setError] = useState(""),
+    [loading, setLoading] = useState(true);
+  useEffect(() => {
+    const controller = new AbortController();
+    api("/map", {
+      signal: controller.signal,
+    })
+      .then(setData)
+      .catch((e) => {
+        if (!controller.signal.aborted) setError(e.message);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, []);
+  const positions = useMemo(() => {
+    if (!data.length) return [];
+    const latitudes = data.map((u) => u.latitude),
+      longitudes = data.map((u) => u.longitude);
+    const minLat = Math.min(...latitudes),
+      maxLat = Math.max(...latitudes),
+      minLon = Math.min(...longitudes),
+      maxLon = Math.max(...longitudes);
+    const latSpan = Math.max(maxLat - minLat, 0.02),
+      lonSpan = Math.max(maxLon - minLon, 0.02);
+    const centerLat = (minLat + maxLat) / 2,
+      centerLon = (minLon + maxLon) / 2;
+    return data.map((u) => ({
+      ...u,
+      left: 50 + ((u.longitude - centerLon) / lonSpan) * 65,
+      top: 50 - ((u.latitude - centerLat) / latSpan) * 60,
+    }));
+  }, [data]);
+  return (
+    <>
+      <PageTitle kicker="LOCALIZAÇÃO" title="Mapa público">
+        <span className="privacy-note">
+          Só aparecem perfis públicos com localização ativa.
+        </span>
+      </PageTitle>
+      <p className="privacy-note">
+        Posições relativas por latitude e longitude.
+      </p>
+      <div className="map-real">
+        {positions.map((u) => (
+          <div
+            className="map-pin"
+            key={u.id}
+            title={`${u.latitude}, ${u.longitude}`}
+            style={{
+              left: `${u.left}%`,
+              top: `${u.top}%`,
+              transform: "translate(-50%, -50%)",
+            }}
+          >
+            <b>{u.name.slice(0, 2).toUpperCase()}</b>
+            <span>{u.name}</span>
+            <small>{u.city || "Localização definida"}</small>
+          </div>
+        ))}
+        <div className="map-grid" />
+        {error ? (
+          <div className="map-empty">{error}</div>
+        ) : (
+          !data.length && (
+            <div className="map-empty">
+              {loading
+                ? "Carregando mapa…"
+                : "Nenhum perfil público com localização ativa."}
+            </div>
+          )
+        )}
+      </div>
+    </>
+  );
+}
+function Profile({ user, onUser, onFlash, onOpenProfile }) {
+  const [saving, setSaving] = useState(false),
+    [saveError, setSaveError] = useState(""),
+    [editing, setEditing] = useState(false),
+    [form, setForm] = useState(user),
+    [posts, setPosts] = useState([]);
+  useEffect(() => {
+    setForm(user);
+    let active = true;
+    api(`/users/${encodeURIComponent(user.username)}/posts`)
+      .then((p) => {
+        if (active) setPosts(p);
+      })
+      .catch((e) => {
+        if (active) onFlash(e.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, [user.id]);
+  const save = async () => {
+    if (saving) return;
+    setSaveError("");
+    if (form.showOnMap && (form.latitude == null || form.longitude == null)) {
+      setSaveError("Informe latitude e longitude para aparecer no mapa.");
+      return;
+    }
+    setSaving(true);
+    try {
+      const d = await api("/me/profile", {
+        method: "PATCH",
+        body: JSON.stringify({
+          name: form.name,
+          bio: form.bio,
+          role: form.role,
+          city: form.city,
+          website: form.website,
+          avatarUrl: form.avatarUrl || "",
+          publicProfile: form.publicProfile,
+          showOnMap: form.showOnMap,
+          latitude: form.latitude,
+          longitude: form.longitude,
+        }),
+      });
+      onUser(d);
+      setEditing(false);
+      onFlash("Perfil atualizado.");
+    } catch (e) {
+      setSaveError(e.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <>
+      <div className="profile-cover"></div>
+      <div className="profile-head">
+        <Avatar user={user} large />
+        <div className="profile-main">
+          <h1>{user.name}</h1>
+          <TitleBadge title={user.title} />
+          <span>@{user.username}</span>
+          <p>{user.bio || "Adicione uma bio ao editar o perfil."}</p>
+          <div className="profile-meta">
+            {user.role}
+            {user.city && ` · ${user.city}`}
+            {user.website && <> · {user.website}</>}
+          </div>
+        </div>
+        <button
+          className="secondary"
+          onClick={() => {
+            setForm(user);
+            setSaveError("");
+            setEditing(true);
+          }}
+        >
+          Editar perfil
+        </button>
+      </div>
+      <div className="profile-stats">
+        <b>
+          {user.followers || 0}
+          <span>seguidores</span>
+        </b>
+        <b>
+          {user.following || 0}
+          <span>seguindo</span>
+        </b>
+        <b>
+          {posts.length}
+          <span>publicações</span>
+        </b>
+      </div>
+      {editing && (
+        <Modal title="Personalizar perfil" className="profile-editor" busy={saving} onClose={() => setEditing(false)}>
+          <form onSubmit={(e) => { e.preventDefault(); save(); }}>
+            <div className="profile-editor-preview">
+              <Avatar user={form} large />
+              <div>
+                <strong>{form.name || user.name}</strong>
+                <span>@{user.username}</span>
+              </div>
+            </div>
+            <fieldset disabled={saving}>
+              <legend>Sobre você</legend>
+              <div className="profile-editor-fields">
+                {[
+                  ["name", "Nome"],
+                  ["role", "Profissão"],
+                  ["city", "Cidade"],
+                  ["website", "Site"],
+                  ["avatarUrl", "URL da foto de perfil"],
+                ].map(([key, label]) => (
+                  <label key={key} className={key === "avatarUrl" ? "profile-editor-wide" : undefined}>
+                    {label}
+                    <input
+                      required={key === "name"}
+                      value={form[key] ?? ""}
+                      onChange={(e) => setForm({ ...form, [key]: e.target.value })}
+                    />
+                  </label>
+                ))}
+                <label className="profile-editor-wide">
+                  Bio
+                  <textarea value={form.bio ?? ""} onChange={(e) => setForm({ ...form, bio: e.target.value })} />
+                </label>
+              </div>
+            </fieldset>
+            <fieldset disabled={saving}>
+              <legend>Privacidade e localização</legend>
+              <div className="profile-editor-fields">
+                {[
+                  ["publicProfile", "Perfil público"],
+                  ["showOnMap", "Mostrar no mapa"],
+                ].map(([key, label]) => (
+                  <label className="check" key={key}>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(form[key])}
+                      onChange={(e) => setForm({ ...form, [key]: e.target.checked })}
+                    />
+                    {label}
+                  </label>
+                ))}
+                {[
+                  ["latitude", "Latitude", 90],
+                  ["longitude", "Longitude", 180],
+                ].map(([key, label, limit]) => (
+                  <label key={key}>
+                    {label}
+                    <input
+                      type="number"
+                      min={-limit}
+                      max={limit}
+                      step="any"
+                      value={form[key] ?? ""}
+                      onChange={(e) => setForm({ ...form, [key]: e.target.value === "" ? null : e.target.valueAsNumber })}
+                    />
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            {saveError && <div className="error" role="alert">{saveError}</div>}
+            <div className="profile-editor-actions">
+              <button type="button" className="secondary" disabled={saving} onClick={() => setEditing(false)}>Cancelar</button>
+              <button type="submit" className="primary" disabled={saving}>
+                {saving ? "Salvando…" : "Salvar perfil"}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+      <div className="profile-posts">
+        {posts.map((p) => (
+          <Post
+            key={p.id}
+            post={p}
+            currentUserId={user.id}
+            onOpenProfile={onOpenProfile}
+            onDelete={() =>
+              setPosts((rows) => rows.filter((row) => row.id !== p.id))
+            }
+            onFlash={onFlash}
+          />
+        ))}
+      </div>
+    </>
+  );
+}
+function Settings({ user, onUser, onFlash, onLogout, theme, onThemeChange, onOpenProfile }) {
+  const needsCoordinates = !user.showOnMap && (user.latitude == null || user.longitude == null);
+  return (
+    <>
+      <PageTitle kicker="CONTA" title="Configurações" />
+      <section className="settings card appearance-settings" aria-labelledby="appearance-title">
+        <h2 id="appearance-title">Aparência</h2>
+        <p>Escolha o tema do DataTree neste navegador.</p>
+        <div className="theme-options" role="group" aria-label="Tema">
+          {[["light", "Modo claro", "☀"], ["dark", "Modo escuro", "☾"]].map(([value, label, icon]) => (
+            <button
+              key={value}
+              type="button"
+              className="theme-option"
+              aria-pressed={theme === value}
+              onClick={() => onThemeChange(value)}
+            >
+              <span className={`theme-sample theme-sample-${value}`} aria-hidden="true"><i /></span>
+              <span><span aria-hidden="true">{icon} </span>{label}</span>
+            </button>
+          ))}
+        </div>
+      </section>
+      <div className="settings card">
+        <h2>Privacidade e perfil</h2>
+        <p>Você controla o que aparece na busca e no mapa.</p>
+        <button
+          className="secondary"
+          onClick={async () => {
+            try {
+              const d = await api("/me/profile", {
+                method: "PATCH",
+                body: JSON.stringify({
+                  publicProfile: !user.publicProfile,
+                }),
+              });
+              onUser(d);
+              onFlash("Privacidade atualizada.");
+            } catch (e) {
+              onFlash(e.message);
+            }
+          }}
+        >
+          {user.publicProfile
+            ? "Ocultar perfil da busca"
+            : "Tornar perfil público"}
+        </button>
+        <button
+          className="secondary"
+          onClick={async () => {
+            if (needsCoordinates) {
+              onOpenProfile();
+              return;
+            }
+            try {
+              const d = await api("/me/profile", {
+                method: "PATCH",
+                body: JSON.stringify({
+                  showOnMap: !user.showOnMap,
+                }),
+              });
+              onUser(d);
+              onFlash("Mapa atualizado.");
+            } catch (e) {
+              onFlash(e.message);
+            }
+          }}
+        >
+          {user.showOnMap ? "Sair do mapa" : needsCoordinates ? "Configurar localização no perfil" : "Aparecer no mapa"}
+        </button>
+        <div className="security">
+          <b>Conta</b>
+          <span>{user.email || "Email protegido"}</span>
+          <button className="secondary" onClick={onLogout}>
+            Sair da conta
+          </button>
+        </div>
+      </div>
+    </>
+  );
+}
+function Notifications({ items, refresh, onOpenProfile, onFlash }) {
+  const [busy, setBusy] = useState(false);
+  const read = async () => {
+    setBusy(true);
+    try {
+      await api("/notifications/read", {
+        method: "POST",
+      });
+      await refresh();
+    } catch (e) {
+      onFlash(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <PageTitle kicker="ATIVIDADE" title="Notificações">
+        <button
+          className="secondary"
+          disabled={busy || !items.some((n) => !n.read)}
+          onClick={read}
+        >
+          {busy ? "Atualizando…" : "Marcar como lidas"}
+        </button>
+      </PageTitle>
+      <div className="notification-list">
+        {items.map((n) => (
+          <div className={`notification ${n.read ? "" : "unread"}`} key={n.id}>
+            <span>
+              {n.type === "message" ? "✉" : n.type === "follow" ? "＋" : "♡"}
+            </span>
+            <div>
+              {n.actor && (
+                <button
+                  className="notification-actor"
+                  onClick={() =>
+                    onOpenProfile({
+                      id: null,
+                      username: n.actor.username,
+                      name: n.actor.name,
+                    })
+                  }
+                >
+                  {n.actor.name}{" "}
+                </button>
+              )}
+              {n.message}
+              <small>{fmtDate(n.createdAt)}</small>
+            </div>
+          </div>
+        ))}
+        {!items.length && (
+          <div className="empty">Nenhuma notificação por enquanto.</div>
+        )}
+      </div>
+    </>
+  );
+}
+function Root() {
+  const [theme, setTheme] = useState(() =>
+    localStorage.getItem("datatree_theme") === "dark" ? "dark" : "light",
+  );
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem("datatree_theme", theme);
+  }, [theme]);
+  const [user, setUser] = useState(null),
+    [loading, setLoading] = useState(true),
+    [error, setError] = useState(""),
+    [attempt, setAttempt] = useState(0);
+  const [sessionMessage, setSessionMessage] = useState("");
+  useEffect(() => {
+    const expired = (event) => {
+      setUser(null);
+      setSessionMessage(event.detail || "");
+      setError("");
+      setLoading(false);
+    };
+    window.addEventListener("datatree-session-expired", expired);
+    return () =>
+      window.removeEventListener("datatree-session-expired", expired);
+  }, []);
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true);
+    setError("");
+    if (!token()) {
+      setLoading(false);
+      return () => controller.abort();
+    }
+    api("/me", {
+      signal: controller.signal,
+    })
+      .then((data) => {
+        if (!controller.signal.aborted) setUser(data);
+      })
+      .catch((e) => {
+        if (!controller.signal.aborted && e.status !== 401) setError(e.message);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [attempt]);
+  if (loading)
+    return (
+      <div className="loading-screen">
+        <img src={logo} alt="DataTree" />
+        <span>Carregando DataTree…</span>
+      </div>
+    );
+  if (error)
+    return (
+      <div className="loading-screen">
+        <p role="alert">{error}</p>
+        <button className="primary" onClick={() => setAttempt((n) => n + 1)}>
+          Tentar novamente
+        </button>
+      </div>
+    );
+  return user ? (
+    <App user={user} onUser={setUser} onLogout={() => setUser(null)} theme={theme} onThemeChange={setTheme} />
+  ) : (
+    <Auth onLogin={setUser} initialError={sessionMessage} />
+  );
+}
+function SharedPost({ postId, user, onFlash, onOpenProfile }) {
+  const [post, setPost] = useState(null),
+    [error, setError] = useState("");
+  useEffect(() => {
+    const controller = new AbortController();
+    api(`/posts/${encodeURIComponent(postId)}`, {
+      signal: controller.signal,
+    })
+      .then(setPost)
+      .catch((e) => {
+        if (!controller.signal.aborted) setError(e.message);
+      });
+    return () => controller.abort();
+  }, [postId]);
+  return (
+    <>
+      <PageTitle kicker="REDE" title="Publicação" />
+      {error ? (
+        <div className="empty">{error}</div>
+      ) : post ? (
+        <Post
+          post={post}
+          currentUserId={user.id}
+          onFlash={onFlash}
+          onOpenProfile={onOpenProfile}
+          onDelete={() => {
+            setPost(null);
+            setError("Publicação excluída.");
+          }}
+        />
+      ) : (
+        <div className="empty">Carregando publicação…</div>
+      )}
+    </>
+  );
+}
+export { Root, Messages, Post, EditFile, ProtectedImage, MapView, Files, Videos, ProtectedVideo, Moderation };
+const root = document.getElementById("root");
+if (root) createRoot(root).render(<Root />);
