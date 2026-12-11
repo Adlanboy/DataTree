@@ -2271,3 +2271,29 @@ it("restores the existing session automatically after starting offline, without 
     delete navigator.onLine;
   }
 });
+
+it("opens the browser's installation dialog only after an explicit click in Settings", async () => {
+  localStorage.setItem("datatree_token", "session");
+  api.mockImplementation(async (route) => route === "/me" ? currentUser : []);
+  render(<Root />);
+  await screen.findByRole("heading", { name: "Seu feed" });
+  const first = new window.Event("beforeinstallprompt", { cancelable: true });
+  const prompt = vi.fn().mockImplementation(async () => ({ outcome: "dismissed" }));
+  Object.defineProperty(first, "prompt", { value: prompt });
+  fireEvent(window, first);
+  expect(first.defaultPrevented).toBe(true);
+  expect(prompt).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Configurações", exact: true }));
+  const card = screen.getByRole("region", { name: "Aplicativo" });
+  fireEvent.click(within(card).getByRole("button", { name: "Instalar DataTree" }));
+  expect(await within(card).findByText(/Instalação dispensada/)).toBeTruthy();
+  expect(prompt).toHaveBeenCalledTimes(1);
+  expect(within(card).queryByRole("button", { name: "Instalar DataTree" })).toBeNull();
+  const second = new window.Event("beforeinstallprompt", { cancelable: true });
+  Object.defineProperty(second, "prompt", { value: vi.fn().mockImplementation(async () => ({ outcome: "accepted" })) });
+  fireEvent(window, second);
+  fireEvent.click(within(card).getByRole("button", { name: "Instalar DataTree" }));
+  expect(await within(card).findByText(/Confirmação recebida/)).toBeTruthy();
+  fireEvent(window, new window.Event("appinstalled"));
+  expect(within(card).getByText(/já está instalado/)).toBeTruthy();
+});

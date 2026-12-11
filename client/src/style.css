@@ -825,3 +825,5 @@ a.tree-card-link:hover, a.tree-card-link:focus-visible { outline: 2px solid var(
 }
 .comment-targeted:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
 .comment-target-note { font-size: 13px; color: var(--muted); }
+
+.install-app-settings button { min-height: 44px; }

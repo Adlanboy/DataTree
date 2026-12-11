@@ -38,6 +38,7 @@ import { DraftControls, useFeedComposer } from "./PostDraft.jsx";
 import MapView, { browserArea } from "./Nearby.jsx";
 import { UploadBatch, allFolders, unfiled, filterFiles, fileAccessLabels, folderName } from "./LibraryTools.jsx";
 import { startLiveEvents, refreshOnEvents } from "./live.js";
+import InstallApp, { useInstallApp } from "./InstallApp.jsx";
 const fmtSize = (b) =>
   b < 1024
     ? `${b} B`
@@ -197,7 +198,7 @@ function subscribeToNetwork(notify) {
   };
 }
 
-function App({ user, onUser, onLogout, theme, onThemeChange }) {
+function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
   const linkParams = new URLSearchParams(window.location.search);
   const sharedPostId = linkParams.get("post");
   const profileFromLink = sharedProfileUsername();
@@ -429,8 +430,8 @@ function App({ user, onUser, onLogout, theme, onThemeChange }) {
           ))}
         </div>
         <div className="side-bottom">
-          <button className={tab === "settings" ? "active" : ""} onClick={() => go("settings")}>
-            <i>⚙</i>Configurações
+          <button aria-label="Configurações" className={tab === "settings" ? "active" : ""} onClick={() => go("settings")}>
+            <i aria-hidden="true">⚙</i>Configurações
           </button>
           <button onClick={logout}>
             <i>↪</i>Sair
@@ -583,6 +584,7 @@ function App({ user, onUser, onLogout, theme, onThemeChange }) {
             <Settings
               theme={theme}
               onThemeChange={onThemeChange}
+              installApp={installApp}
               onOpenProfile={() => go("profile")}
               onOpenGuide={() => { go("feed"); openGuide(); }}
               onLogout={logout}
@@ -2780,7 +2782,7 @@ function Profile({ user, onUser, onFlash, onOpenProfile, onOpenCard }) {
     </>
   );
 }
-function Settings({ user, onUser, onFlash, onLogout, theme, onThemeChange, onOpenProfile, onOpenGuide }) {
+function Settings({ user, onUser, onFlash, onLogout, theme, onThemeChange, onOpenProfile, onOpenGuide, installApp }) {
   const needsCoordinates = !user.showOnMap && (user.latitude == null || user.longitude == null);
   return (
     <>
@@ -2803,6 +2805,7 @@ function Settings({ user, onUser, onFlash, onLogout, theme, onThemeChange, onOpe
           ))}
         </div>
       </section>
+      <InstallApp state={installApp} />
       <NotificationPreferences onFlash={onFlash} />
       <FeedMutes onFlash={onFlash} />
       <ChatSettings onFlash={onFlash} />
@@ -2938,6 +2941,7 @@ function Root() {
   return card ? <PublicCard username={card} /> : <SessionRoot />;
 }
 function SessionRoot() {
+  const installApp = useInstallApp();
   const [theme, setTheme] = useState(() =>
     localStorage.getItem("datatree_theme") === "dark" ? "dark" : "light",
   );
@@ -3021,7 +3025,7 @@ function SessionRoot() {
       </div>
     );
   return user ? (
-    <App key={user.id} user={user} onUser={setUser} onLogout={() => setUser(null)} theme={theme} onThemeChange={setTheme} />
+    <App key={user.id} user={user} onUser={setUser} onLogout={() => setUser(null)} theme={theme} onThemeChange={setTheme} installApp={installApp} />
   ) : (
     <Auth onLogin={setUser} initialError={sessionMessage} profileLink={!!sharedProfileUsername()} />
   );
