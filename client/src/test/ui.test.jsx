@@ -1266,3 +1266,34 @@ it("chooses and sends a private file in chat without requiring text", async () =
   expect(sent).toEqual([{ to: "alice", text: "", attachmentFileId: file.id }]);
   expect(screen.queryByRole("group", { name: "Anexo selecionado" })).toBeNull();
 });
+
+it("keeps a local attachment on an upload failure and reuses its key on retry", async () => {
+  const calls = [];
+  const pending = deferred();
+  const uploadPath = "/api/messages/upload";
+  vi.stubGlobal("fetch", async (url, options) => {
+    const json = (data, status = 200) => new Response(JSON.stringify(data), { status });
+    if (url === uploadPath) {
+      calls.push({ key: options.headers.get("X-Upload-Key"), data: options.body });
+      return calls.length === 1 ? pending.promise : json({}, 201);
+    }
+    return json([]);
+  });
+  render(<Messages user={currentUser} initialContact={alice} onFlash={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Anexar arquivo" }));
+  const dialog = screen.getByRole("dialog", { name: "Anexar dos meus arquivos" });
+  const file = new File(["rascunho"], "Arquivo do aparelho.txt", { type: "text/plain" });
+  fireEvent.change(within(dialog).getByLabelText("Escolher arquivo do aparelho"), { target: { files: [file] } });
+  expect(calls).toHaveLength(0);
+  const selected = screen.getByRole("group", { name: "Anexo selecionado" });
+  expect(within(selected).getByText(file.name)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Enviar" }));
+  expect(calls[0].data.get("file").name).toBe(file.name);
+  expect(calls[0].data.get("to")).toBe("alice");
+  await act(async () => pending.resolve(new Response(JSON.stringify({ error: "Falha temporária" }), { status: 503 })));
+  expect(screen.getByRole("group", { name: "Anexo selecionado" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Enviar" }));
+  await waitFor(() => expect(screen.queryByRole("group", { name: "Anexo selecionado" })).toBeNull());
+  expect(calls[0].key).toMatch(/^[a-f0-9]{32}$/);
+  expect(calls[1].key).toBe(calls[0].key);
+});

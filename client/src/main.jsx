@@ -1796,14 +1796,19 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live }) {
     sending.current = true;
     setBusy(true);
     try {
-      await api("/messages", {
+      const payload = {
+        to: recipientId,
+        text: messageText,
+        ...(originalReply ? { replyToId: originalReply.id } : {}),
+      };
+      if (originalFile?.deviceFile) {
+        const form = new FormData();
+        for (const [key, value] of Object.entries(payload)) form.set(key, value);
+        form.set("file", originalFile.deviceFile);
+        await api("/messages/upload", { method: "POST", headers: { "X-Upload-Key": originalFile.key }, body: form });
+      } else await api("/messages", {
         method: "POST",
-        body: JSON.stringify({
-          to: recipientId,
-          text: messageText,
-          ...(originalReply ? { replyToId: originalReply.id } : {}),
-          ...(originalFile ? { attachmentFileId: originalFile.id } : {}),
-        }),
+        body: JSON.stringify({ ...payload, ...(originalFile ? { attachmentFileId: originalFile.id } : {}) }),
       });
       if (!alive.current) return;
       if (selectedId.current === recipientId) {
@@ -1879,7 +1884,12 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live }) {
                 </button>}
               </div>
               {pickerOpen && <ChatFilePicker Modal={Modal} formatSize={fmtSize} onClose={() => setPickerOpen(false)}
-                onPick={(file) => { chooseFile(file); setPickerOpen(false); }} />}
+                onPick={(file) => { chooseFile(file); setPickerOpen(false); }}
+                onDeviceFile={(file) => {
+                  const key = Array.from(crypto.getRandomValues(new Uint8Array(16)), (value) => value.toString(16).padStart(2, "0")).join("");
+                  chooseFile({ name: file.name, size: file.size, deviceFile: file, key });
+                  setPickerOpen(false);
+                }} />}
               {searchOpen && <ChatSearch Modal={Modal} key={selected.id} contact={selected} user={user}
                 onClose={() => setSearchOpen(false)} formatDate={fmtDate}
                 onReply={access.canSend ? (row) => {

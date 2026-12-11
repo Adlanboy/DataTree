@@ -1662,3 +1662,52 @@ test("anexo do chat só abre para a dupla, preserva o arquivo original e pode se
   await call(`/messages/blocks/${owner.user.id}`, { session: recipient, method: "PUT" });
   assert.equal((await send(owner, recipient, file.id, "bloqueado")).status, 403);
 });
+
+test("envio direto do chat grava arquivo privado e mensagem uma vez, ou descarta o arquivo inteiro", async () => {
+  const sender = await register("direto-chat-remetente");
+  const receiver = await register("direto-chat-destino");
+  const other = await register("direto-chat-outro");
+  const directory = path.join(temporary, "uploads");
+  const filesOnDisk = () => fs.readdirSync(directory).length;
+  const originalCount = filesOnDisk();
+  const key = "ab".repeat(16);
+  async function direct(to, caption, uploadKey = key, mime = "text/plain") {
+    const form = new FormData();
+    form.set("to", to);
+    form.set("text", caption);
+    form.set("file", new Blob(["arquivo direto do aparelho"], { type: mime }), "Aula prática.txt");
+    const response = await fetch(base + "/api/messages/upload", {
+      method: "POST", headers: { Authorization: `Bearer ${sender.token}`, "X-Upload-Key": uploadKey }, body: form,
+    });
+    return { status: response.status, data: await response.json() };
+  }
+  assert.equal((await direct(receiver.user.id, "", "invalido")).status, 400);
+  assert.equal((await direct("conta-inexistente", "")).status, 400);
+  assert.equal(filesOnDisk(), originalCount);
+  await call(`/messages/blocks/${sender.user.id}`, { session: receiver, method: "PUT" });
+  assert.equal((await direct(receiver.user.id, "Bloqueada")).status, 403);
+  assert.equal(filesOnDisk(), originalCount);
+  assert.deepEqual((await call("/files", { session: sender })).data, []);
+  await call(`/messages/blocks/${sender.user.id}`, { session: receiver, method: "DELETE" });
+
+  const accepted = await direct(receiver.user.id, "Segue a aula");
+  assert.equal(accepted.status, 201);
+  assert.equal(accepted.data.attachment.name, "Aula prática.txt");
+  assert.equal(filesOnDisk(), originalCount + 1);
+  const replay = await direct(receiver.user.id, "Segue a aula");
+  assert.equal(replay.status, 200);
+  assert.deepEqual(replay.data, accepted.data);
+  assert.equal((await direct(other.user.id, "Segue a aula")).status, 409);
+  assert.equal(filesOnDisk(), originalCount + 1);
+  const myFiles = (await call("/files", { session: sender })).data;
+  assert.equal(myFiles.length, 1);
+  assert.equal(myFiles[0].visibility, "private");
+  assert.equal((await call(`/files/${myFiles[0].id}/download`, { session: receiver })).status, 403);
+  const received = (await call(`/messages/${sender.user.id}`, { session: receiver })).data;
+  assert.equal(received.length, 1);
+  assert.deepEqual(received[0].attachment, accepted.data.attachment);
+  const notices = (await call("/notifications", { session: receiver })).data;
+  assert.equal(notices.filter((row) => row.type === "message").length, 1);
+  const attachment = await fetch(base + received[0].attachment.downloadUrl, { headers: { Authorization: `Bearer ${receiver.token}` } });
+  assert.equal(await attachment.text(), "arquivo direto do aparelho");
+});

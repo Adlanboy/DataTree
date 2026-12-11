@@ -608,3 +608,6 @@ a.tree-card-link:hover, a.tree-card-link:focus-visible { outline: 2px solid var(
 .chat-file-options button { display: grid; width: 100%; min-height: 44px; overflow-wrap: anywhere; text-align: left; }
 .chat-attachment { display: grid; gap: 4px; margin-top: 4px; }
 .chat-attachment-download { min-height: 44px; padding: 5px 8px; text-align: left; border: 1px solid currentColor; background: transparent; color: inherit; border-radius: 8px; overflow-wrap: anywhere; }
+.chat-device-picker { display: grid; gap: 3px; font-weight: 700; }
+.chat-device-picker input { min-width: 0; padding: 7px; font-weight: 400; }
+.chat-device-picker input::file-selector-button { font: inherit; min-height: 34px; }

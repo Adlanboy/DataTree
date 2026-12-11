@@ -1127,41 +1127,98 @@ const sendChatMessage = db.transaction((message, replyId, fileId) => {
 });
 installMessagePages(app, { db, auth, getUser, invalid, now, serializeMessage });
 installMessageSearch(app, { db, auth, getUser, text, invalid });
-app.post("/api/messages", auth, (req, res) => {
+function prepareChatMessage(req, res) {
   const to = text(req.body?.to, "Destinatário", 100, { required: true });
   const messageText = bodyText(req.body || {}, "text", "", "Mensagem", 5000);
-  const fileId = req.body?.attachmentFileId ?? null;
-  if (fileId !== null && (typeof fileId !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(fileId)))
-    throw invalid("Arquivo inválido.");
-  if (!messageText && fileId === null) throw invalid("Escreva uma mensagem ou escolha um arquivo.");
   const other = getUser(to);
-  if (!other)
-    return res
-      .status(400)
-      .json({ error: "Destinatário e mensagem são obrigatórios." });
-  if (!canSendMessage(req.user.id, other))
-    return res.status(403).json({ code: "MESSAGE_UNAVAILABLE", error: "Esta conversa não está aceitando novas mensagens." });
+  if (!other) {
+    res.status(400).json({ error: "Destinatário e mensagem são obrigatórios." });
+    return null;
+  }
   const replyId = req.body.replyToId;
   let replyTo = null;
   if (replyId !== undefined && replyId !== null) {
     if (typeof replyId !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(replyId) ||
         !(replyTo = messageReplies.find(replyId, req.user.id, other.id))) {
-      return res.status(400).json({ code: "MESSAGE_REPLY_INVALID", error: "Só dá para responder a mensagens desta conversa." });
+      res.status(400).json({ code: "MESSAGE_REPLY_INVALID", error: "Só dá para responder a mensagens desta conversa." });
+      return null;
     }
   }
-  const m = {
-    id: id(),
-    sender_id: req.user.id,
-    receiver_id: other.id,
-    text: messageText,
-    created_at: now(),
-    read_at: null,
-  };
-  if (!sendChatMessage(m, replyTo?.id ?? null, fileId))
+  return { other, replyTo, message: {
+    id: id(), sender_id: req.user.id, receiver_id: other.id, text: messageText,
+    created_at: now(), read_at: null,
+  } };
+}
+function chatSendAllowed(req, res, other) {
+  if (canSendMessage(req.user.id, other)) return true;
+  res.status(403).json({ code: "MESSAGE_UNAVAILABLE", error: "Esta conversa não está aceitando novas mensagens." });
+  return false;
+}
+function chatMessageSent({ message, replyTo }, res) {
+  createNotification(message.receiver_id, message.sender_id, "message", "enviou uma mensagem.");
+  for (const person of new Set([message.receiver_id, message.sender_id])) liveEvents.signal(person, "messages");
+  res.status(201).json(messageAttachments.withAttachment(replyTo ? { ...message, replyTo } : message));
+}
+app.post("/api/messages", auth, (req, res) => {
+  const fileId = req.body?.attachmentFileId ?? null;
+  if (fileId !== null && (typeof fileId !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(fileId)))
+    throw invalid("Arquivo inválido.");
+  const prepared = prepareChatMessage(req, res);
+  if (!prepared) return;
+  if (!prepared.message.text && fileId === null) throw invalid("Escreva uma mensagem ou escolha um arquivo.");
+  if (!chatSendAllowed(req, res, prepared.other)) return;
+  if (!sendChatMessage(prepared.message, prepared.replyTo?.id ?? null, fileId))
     return res.status(404).json({ error: "Arquivo não encontrado entre os teus arquivos." });
-  createNotification(other.id, req.user.id, "message", "enviou uma mensagem.");
-  for (const person of new Set([other.id, req.user.id])) liveEvents.signal(person, "messages");
-  res.status(201).json(messageAttachments.withAttachment(replyTo ? { ...m, replyTo } : m));
+  chatMessageSent(prepared, res);
+});
+
+db.exec(`CREATE TABLE IF NOT EXISTS chat_upload_receipts (
+  owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  upload_key TEXT NOT NULL,
+  message_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+  PRIMARY KEY(owner_id,upload_key)
+);
+CREATE INDEX IF NOT EXISTS idx_chat_upload_message ON chat_upload_receipts(message_id)`);
+const chatUploadReceipt = db.prepare(`SELECT m.* FROM chat_upload_receipts r
+  JOIN messages m ON m.id=r.message_id AND m.sender_id=r.owner_id
+  WHERE r.owner_id=? AND r.upload_key=?`);
+const addChatUploadReceipt = db.prepare("INSERT INTO chat_upload_receipts(owner_id,upload_key,message_id) VALUES (?,?,?)");
+const sendNewChatFile = db.transaction((prepared, file, key) => {
+  const prior = chatUploadReceipt.get(file.owner_id, key);
+  if (prior) return prior;
+  insertFile(file);
+  if (!sendChatMessage(prepared.message, prepared.replyTo?.id ?? null, file.id)) throw new Error("Anexo não foi gravado.");
+  addChatUploadReceipt.run(file.owner_id, key, prepared.message.id);
+  return null;
+});
+app.post("/api/messages/upload", auth, (req, res, next) => {
+  res.set("Cache-Control", "private, no-store");
+  if (!/^[a-f0-9]{32}$/.test(req.get("X-Upload-Key") || "")) return next(invalid("Identificador de envio inválido."));
+  next();
+}, upload.single("file"), (req, res) => {
+  if (!req.file) return res.status(400).json({ error: "Selecione um arquivo do aparelho." });
+  let committed = false;
+  try {
+    const prepared = prepareChatMessage(req, res);
+    if (!prepared || !chatSendAllowed(req, res, prepared.other)) return;
+    const file = {
+      id: id(), owner_id: req.user.id,
+      original_name: text(req.file.originalname, "Nome do arquivo", 255, { required: true }),
+      stored_name: req.file.filename, mime_type: req.file.mimetype, size_bytes: req.file.size,
+      visibility: "private", folder: "", description: "", tags: "", created_at: now(),
+    };
+    const prior = sendNewChatFile(prepared, file, req.get("X-Upload-Key"));
+    if (prior) {
+      if (prior.receiver_id !== prepared.other.id || prior.text !== prepared.message.text ||
+          prior.reply_to_id !== (prepared.replyTo?.id ?? null))
+        return res.status(409).json({ error: "Esse envio já foi concluído com outra mensagem. Confira a conversa." });
+      return res.json(serializeMessage(prior));
+    }
+    committed = true;
+    chatMessageSent(prepared, res);
+  } finally {
+    if (!committed) fs.rmSync(req.file.path, { force: true });
+  }
 });
 
 // ---------- Notifications / map ----------

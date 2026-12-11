@@ -500,3 +500,7 @@ Na conversa, use a lupa **Buscar na conversa**. A busca considera todo o histór
 ## Anexos em conversas
 
 Use **Anexar arquivo** junto ao campo de mensagem e selecione um item dos seus arquivos. Dá para enviar só o anexo ou incluir uma mensagem. O acesso pelo chat é reservado às duas contas da conversa e não muda a visibilidade em **Arquivos**. O remetente pode usar **Retirar acesso ao anexo**; excluir o arquivo original também impede novos downloads. Nenhuma dessas ações apaga cópias já baixadas ou muda o acesso que o arquivo tenha fora desse chat.
+
+### Arquivo direto do aparelho
+
+No mesmo seletor do chat, use **Escolher arquivo do aparelho** para anexar um arquivo menor que 50 MB. Nada é enviado antes de tocar em **Enviar**. Ao enviar, o DataTree salva uma cópia privada em **Arquivos** e entrega o anexo à conversa na mesma operação. Se a conversa estiver bloqueada ou o envio for rejeitado, não sobra cópia no servidor.
