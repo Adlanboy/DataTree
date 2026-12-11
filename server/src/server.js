@@ -15,6 +15,7 @@ import { installSearch } from "./search.js";
 import { installNearby } from "./nearby.js";
 import { installReports } from "./reports.js";
 import { createInviteStore } from "./invites.js";
+import { installMessagePrivacy } from "./message-privacy.js";
 import { migrateModeration, permissions, restriction, canModerate, installModeration } from "./moderation.js";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -1057,6 +1058,10 @@ app.get("/api/conversations", auth, (req, res) => {
     );
   res.json(rows);
 });
+const canSendMessage = installMessagePrivacy(app, {
+  db, auth, getUser, restriction, invalid, now,
+  onChange: (userId) => liveEvents.signal(userId, "messages"),
+});
 app.get("/api/messages/:userId", auth, (req, res) => {
   const other = getUser(req.params.userId);
   if (!other) return res.status(404).json({ error: "Usuário não encontrado." });
@@ -1080,6 +1085,8 @@ app.post("/api/messages", auth, (req, res) => {
     return res
       .status(400)
       .json({ error: "Destinatário e mensagem são obrigatórios." });
+  if (!canSendMessage(req.user.id, other))
+    return res.status(403).json({ code: "MESSAGE_UNAVAILABLE", error: "Esta conversa não está aceitando novas mensagens." });
   const m = {
     id: id(),
     sender_id: req.user.id,

@@ -16,6 +16,7 @@ import { CardEditor, PublicCard } from "./Cards.jsx";
 import SavedPosts from "./SavedPosts.jsx";
 import Search from "./Search.jsx";
 import { ReportDialog } from "./Reports.jsx";
+import ChatSettings from "./ChatSettings.jsx";
 import MapView, { browserArea } from "./Nearby.jsx";
 import { UploadBatch, allFolders, unfiled, filterFiles, folderName } from "./LibraryTools.jsx";
 import { startLiveEvents, refreshOnEvents } from "./live.js";
@@ -1399,6 +1400,9 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live }) {
     [busy, setBusy] = useState(false),
     [loading, setLoading] = useState(false);
   const [mobileThread, setMobileThread] = useState(false);
+  const [access, setAccess] = useState({ canSend: true, blockedByMe: false });
+  const [blockBusy, setBlockBusy] = useState(false);
+  const permissionRequest = useRef(0);
   const messagesRequest = useRef(0),
     conversationsRequest = useRef(0),
     selectedId = useRef(null),
@@ -1412,12 +1416,15 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live }) {
       alive.current = false;
       messagesRequest.current++;
       conversationsRequest.current++;
+      permissionRequest.current++;
     };
   }, []);
   const selectContact = (contact) => {
     setMobileThread(true);
     if (selectedId.current === contact.id) return;
     selectedId.current = contact.id;
+    permissionRequest.current++;
+    setAccess({ canSend: true, blockedByMe: false });
     messagesRequest.current++;
     draftRef.current = "";
     setDraft("");
@@ -1494,11 +1501,47 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live }) {
       block: "nearest",
     });
   }, [msgs.at(-1)?.id]);
+  useEffect(() => {
+    if (!selected?.id) return;
+    const contact = selected.id;
+    return refreshOnEvents({
+      target: live, type: "messages", interval: 12000,
+      load: async (signal) => {
+        const generation = ++permissionRequest.current;
+        try {
+          const rules = await api(`/messages/permissions/${encodeURIComponent(contact)}`, { signal });
+          if (!signal.aborted && alive.current && selectedId.current === contact &&
+              generation === permissionRequest.current && typeof rules?.canSend === "boolean") {
+            setAccess(rules);
+          }
+        } catch { /* The server still checks every send. */ }
+      },
+    });
+  }, [selected?.id, live]);
+  async function toggleChatBlock() {
+    const contact = selectedId.current;
+    if (!contact || blockBusy || sending.current) return;
+    setBlockBusy(true);
+    try {
+      const rules = await api(`/messages/blocks/${encodeURIComponent(contact)}`, {
+        method: access.blockedByMe ? "DELETE" : "PUT",
+      });
+      if (alive.current && selectedId.current === contact) {
+        permissionRequest.current++;
+        setAccess(rules);
+        onFlash(rules.blockedByMe ? "Mensagens desta conta bloqueadas. O histórico foi mantido." : "Conta desbloqueada no chat.");
+      }
+    } catch (e) {
+      if (alive.current) onFlash(e.message);
+    } finally {
+      if (alive.current) setBlockBusy(false);
+    }
+  }
   const send = async () => {
     const recipientId = selectedId.current,
       messageText = draftRef.current.trim(),
       originalDraft = draftRef.current;
-    if (!messageText || !recipientId || sending.current) return;
+    if (!messageText || !recipientId || sending.current || !access.canSend || blockBusy) return;
     sending.current = true;
     setBusy(true);
     try {
@@ -1519,7 +1562,13 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live }) {
       }
       await loadConversations();
     } catch (error) {
-      if (alive.current) onFlash(error.message);
+      if (alive.current) {
+        if (error.code === "MESSAGE_UNAVAILABLE" && selectedId.current === recipientId) {
+          permissionRequest.current++;
+          setAccess((current) => ({ ...current, canSend: false }));
+        }
+        onFlash(error.message);
+      }
     } finally {
       sending.current = false;
       if (alive.current) setBusy(false);
@@ -1567,6 +1616,10 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live }) {
                   <b>{selected.name}</b>
                   <span>@{selected.username}</span>
                 </div>
+                {selected.id !== user.id && <button className="secondary chat-privacy-action" type="button"
+                  disabled={blockBusy || busy} onClick={toggleChatBlock}>
+                  {access.blockedByMe ? "Desbloquear mensagens" : "Bloquear mensagens"}
+                </button>}
               </div>
               <div className="chat-messages">
                 {loading && !msgs.length ? (
@@ -1588,8 +1641,11 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live }) {
                 )}
                 <div ref={bottom} />
               </div>
+              {!access.canSend && <p className="chat-privacy-notice" role="status">{access.blockedByMe
+                ? "Você bloqueou novas mensagens nesta conversa. O histórico foi mantido."
+                : "Esta conversa não está aceitando novas mensagens."}</p>}
               <div className="chat-compose">
-                <input
+                <input disabled={!access.canSend || blockBusy}
                   maxLength={5000}
                   value={draft}
                   onChange={(e) => {
@@ -1602,7 +1658,7 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live }) {
                   aria-label="Escreva uma mensagem"
                   placeholder="Escreva uma mensagem…"
                 />
-                <button disabled={busy || !draft.trim()} onClick={send}>
+                <button disabled={busy || !draft.trim() || !access.canSend || blockBusy} onClick={send}>
                   {busy ? "Enviando…" : "Enviar"}
                 </button>
               </div>
@@ -2079,6 +2135,7 @@ function Settings({ user, onUser, onFlash, onLogout, theme, onThemeChange, onOpe
           ))}
         </div>
       </section>
+      <ChatSettings onFlash={onFlash} />
       <div className="settings card">
         <h2>Privacidade e perfil</h2>
         <p>Você controla o que aparece na busca e no mapa.</p>

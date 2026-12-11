@@ -881,3 +881,23 @@ it("pede código para cadastrar em modo convite, sem pedir no login", async () =
   fireEvent.click(screen.getByRole("button", { name: "Já tenho uma conta" }));
   expect(screen.queryByLabelText("Código de convite")).toBeNull();
 });
+
+it("bloqueia e desbloqueia mensagens no chat mantendo as mensagens do histórico", async () => {
+  const onFlash = vi.fn();
+  api.mockImplementation(async (route, options) => {
+    if (route === "/messages/permissions/alice") return { canSend: true, blockedByMe: false };
+    if (route === "/messages/blocks/alice") return {
+      canSend: options.method === "DELETE", blockedByMe: options.method === "PUT",
+    };
+    if (route === "/messages/alice") return [message("old", "Histórico mantido")];
+    return [];
+  });
+  render(<Messages user={currentUser} initialContact={alice} onFlash={onFlash} />);
+  await screen.findByText("Histórico mantido");
+  fireEvent.click(screen.getByRole("button", { name: "Bloquear mensagens" }));
+  await screen.findByText(/O histórico foi mantido/);
+  expect(screen.getByRole("textbox", { name: "Escreva uma mensagem" }).disabled).toBe(true);
+  expect(screen.getByText("Histórico mantido")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Desbloquear mensagens" }));
+  await waitFor(() => expect(screen.getByRole("textbox", { name: "Escreva uma mensagem" }).disabled).toBe(false));
+});

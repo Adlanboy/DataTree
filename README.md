@@ -446,3 +446,7 @@ npm.cmd run start:pilot
 ```
 
 Com `1`, novas contas precisam colar um código em **Criar uma conta**. Contas existentes continuam entrando normalmente. Sem a opção (ou com `0`), o cadastro do piloto fica aberto e não consome convites. Cartões de links que seus donos publicaram continuam acessíveis sem login para quem tiver o endereço. Convites não configuram HTTPS nem substituem proteção de acesso ao host.
+
+## Privacidade do chat
+
+Em **Configurações → Privacidade das mensagens**, escolha entre aceitar novas mensagens de **qualquer conta**, de **só quem você segue** ou de **ninguém**. Isso controla o que chega até você, não o que você pode enviar. Bloquear uma conta dentro da conversa impede novos envios nos **dois sentidos**, mantém o histórico e não envia aviso. Desbloqueie na própria conversa ou na lista de bloqueios em Configurações.

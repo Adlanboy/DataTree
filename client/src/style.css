@@ -491,3 +491,21 @@ a.tree-card-link:hover, a.tree-card-link:focus-visible { outline: 2px solid var(
 
 .auth-invite { display: grid; gap: .4rem; font-size: .88rem; font-weight: 700; }
 .auth-invite small { margin: 0; text-align: left; font-weight: 500; }
+
+.chat-privacy { margin-bottom: 15px; }
+.chat-privacy form { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+.chat-privacy label { display: grid; gap: 5px; flex: 1 1 190px; min-width: 0; }
+.chat-privacy select {
+  width: 100%; min-height: 44px; background: transparent; color: inherit;
+  border: 1px solid #929d8e62; border-radius: 8px; padding: 7px;
+}
+.chat-privacy li { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 7px; }
+.chat-privacy ul { list-style: none; padding: 0; }
+.chat-privacy li, .chat-head > div { min-width: 0; overflow-wrap: anywhere; }
+.chat-privacy-action { margin-left: auto; min-height: 44px; font-size: 12px; padding: 6px 9px; }
+.chat-privacy-notice { margin: 0; padding: 8px 12px; font-size: .86rem; border-top: 1px solid #929d8e62; }
+@media (max-width:700px) {
+  .chat-privacy select { font-size: 16px; }
+  .chat-privacy button { min-height: 44px; }
+  .chat-head .chat-privacy-action { max-width: 100px; }
+}

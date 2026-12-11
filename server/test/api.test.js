@@ -1114,3 +1114,40 @@ test("denúncias não revelam quem enviou, não duplicam e só a moderação pod
   assert.equal((await call("/moderation/reports", { session: staff })).data.find((row) => row.id === protectedPost).canReview, false);
   assert.equal((await review(protectedPost, staff)).status, 403);
 });
+
+test("preferências de mensagens e bloqueios valem para novos envios, sem apagar histórico", async () => {
+  const receiver = await register("privacidade-chat");
+  const sender = await register("contato-chat");
+  const prefs = (session, policy) => call("/me/message-privacy", {
+    session, ...(policy ? { method: "PATCH", body: { policy } } : {}),
+  });
+  const send = (from, to) => call("/messages", { session: from, method: "POST",
+    body: { to: to.user.id, text: "Mensagem de teste" } });
+  const follow = (from, to) => call(`/users/${to.user.id}/follow`, { session: from, method: "POST" });
+  const block = (from, to, method = "PUT") => call(`/messages/blocks/${to.user.id}`, { session: from, method });
+  const permission = (from, to) => call(`/messages/permissions/${to.user.id}`, { session: from });
+  assert.equal((await prefs(null)).status, 401);
+  assert.equal((await prefs(receiver)).data.policy, "everyone");
+  assert.equal((await send(sender, receiver)).status, 201);
+  assert.equal((await prefs(receiver, "following")).status, 200);
+  assert.equal((await send(sender, receiver)).data.code, "MESSAGE_UNAVAILABLE");
+  await follow(sender, receiver);
+  assert.equal((await send(sender, receiver)).status, 403, "seguir a pessoa não basta");
+  await follow(receiver, sender);
+  assert.equal((await send(sender, receiver)).status, 201);
+  await prefs(receiver, "none");
+  assert.equal((await send(sender, receiver)).status, 403);
+  assert.equal((await send(receiver, sender)).status, 201, "preferência limita só a entrada");
+  await prefs(receiver, "everyone");
+  assert.deepEqual((await block(receiver, sender)).data, { canSend: false, blockedByMe: true });
+  assert.deepEqual((await permission(sender, receiver)).data, { canSend: false, blockedByMe: false });
+  assert.equal((await send(sender, receiver)).status, 403);
+  assert.equal((await send(receiver, sender)).status, 403);
+  assert.equal((await call(`/messages/${sender.user.id}`, { session: receiver })).data.length, 3);
+  assert.ok((await prefs(receiver)).data.blocked.some((person) => person.id === sender.user.id));
+  assert.deepEqual((await prefs(sender)).data.blocked, []);
+  await block(sender, receiver, "DELETE");
+  assert.equal((await send(sender, receiver)).status, 403, "uma conta não remove o bloqueio feito por outra");
+  await block(receiver, sender, "DELETE");
+  assert.equal((await send(sender, receiver)).status, 201);
+});
