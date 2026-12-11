@@ -524,8 +524,9 @@ function App({ user, onUser, onLogout, theme, onThemeChange }) {
           {tab === "notification-post" && notificationDestination?.kind === "post" && (
             <>
               <button className="secondary notification-back" onClick={() => { go("notifications"); setFocusTarget("heading"); }}>Voltar às notificações</button>
-              <SharedPost key={notificationDestination.id} postId={notificationDestination.id} user={user}
-                onFlash={flash} onOpenProfile={openProfile} openComments={notificationDestination.comments} />
+              <SharedPost key={`${notificationDestination.id}:${notificationDestination.commentId || ""}`} postId={notificationDestination.id} user={user}
+                onFlash={flash} onOpenProfile={openProfile} openComments={notificationDestination.comments}
+                targetCommentId={notificationDestination.commentId} />
             </>
           )}
           {["notification-chat", "notification-profile"].includes(tab) &&
@@ -960,12 +961,13 @@ function Feed({ user, onFlash, refresh, bump, onOpenProfile, scope, onScope, onE
     </>
   );
 }
-function Post({ post, onFlash, onOpenProfile, currentUserId, onDelete, onUpdate, videoMode = false, savedView = false, openComments = false, onTogglePin, pinBusy = false }) {
+function Post({ post, onFlash, onOpenProfile, currentUserId, onDelete, onUpdate, videoMode = false, savedView = false, openComments = false, targetCommentId, onTogglePin, pinBusy = false }) {
   const [liked, setLiked] = useState(post.liked),
     [likes, setLikes] = useState(post.likes),
     [comment, setComment] = useState(""),
     [comments, setComments] = useState([]);
   const [reply, setReply] = useState(null);
+  const [commentsReady, setCommentsReady] = useState(false);
   const commentInput = useRef(null);
   const [show, setShow] = useState(openComments),
     [liking, setLiking] = useState(false),
@@ -1000,6 +1002,7 @@ function Post({ post, onFlash, onOpenProfile, currentUserId, onDelete, onUpdate,
     const rows = await api(`/posts/${post.id}/comments`, { signal });
     if (!signal?.aborted && current === commentsRequest.current) {
       setComments(rows);
+      setCommentsReady(true);
       const total = rows.filter((row) => !row.deleted).length;
       setCount(total);
       onUpdate?.({ comments: total });
@@ -1255,7 +1258,10 @@ function Post({ post, onFlash, onOpenProfile, currentUserId, onDelete, onUpdate,
       </div>
       {show && (
         <div className="comments">
-          <CommentThreads comments={comments} busy={sending} currentUserId={currentUserId} postId={post.id} Modal={Modal} onFlash={onFlash}
+          {targetCommentId && commentsReady && !comments.some((row) => row.id === targetCommentId && !row.deleted) &&
+            <p className="comment-target-note" role="status">O comentário desta notificação não está mais disponível.</p>}
+          <CommentThreads comments={comments} busy={sending} currentUserId={currentUserId} postId={post.id}
+            Modal={Modal} onFlash={onFlash} targetCommentId={targetCommentId}
             onSaved={(patch) => {
               setComments((rows) => rows.map((row) => row.id === patch.id ? { ...row, ...patch } : row));
               refreshComments().catch(() => { /* The confirmed edit already appears in the thread. */ });
@@ -2896,7 +2902,7 @@ function Notifications({ items, refresh, onOpenNotification, onMarkNotification,
       </PageTitle>
       <div className="notification-list">
         {items.map((n) => {
-          const label = n.target?.kind === "post" ? (n.target.comments ? "Ver comentários" : "Ver publicação")
+          const label = n.target?.kind === "post" ? (n.target.commentId ? "Ver comentário" : n.target.comments ? "Ver comentários" : "Ver publicação")
             : n.target?.kind === "chat" ? "Abrir conversa"
             : n.target?.kind === "profile" ? "Ver perfil" : null;
           return (
@@ -2999,7 +3005,7 @@ function SessionRoot() {
     <Auth onLogin={setUser} initialError={sessionMessage} profileLink={!!sharedProfileUsername()} />
   );
 }
-function SharedPost({ postId, user, onFlash, onOpenProfile, openComments = false }) {
+function SharedPost({ postId, user, onFlash, onOpenProfile, openComments = false, targetCommentId }) {
   const [post, setPost] = useState(null),
     [error, setError] = useState("");
   useEffect(() => {
@@ -3025,6 +3031,7 @@ function SharedPost({ postId, user, onFlash, onOpenProfile, openComments = false
           onFlash={onFlash}
           onOpenProfile={onOpenProfile}
           openComments={openComments}
+          targetCommentId={targetCommentId}
           onDelete={() => {
             setPost(null);
             setError("Publicação excluída.");

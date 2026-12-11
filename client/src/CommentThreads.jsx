@@ -1,8 +1,8 @@
-import React, { useEffect, useId, useRef, useState } from "react";
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { ReportDialog } from "./Reports.jsx";
 import { api } from "./api.js";
 
-function CommentContent({ comment, mine, route, onSaved, onRemoved, postId, Modal, onFlash }) {
+function CommentContent({ comment, mine, route, onSaved, onRemoved, postId, Modal, onFlash, targetCommentId }) {
   const [editing, setEditing] = useState(false);
   const [reporting, setReporting] = useState(false);
   const [reported, setReported] = useState(false);
@@ -14,6 +14,13 @@ function CommentContent({ comment, mine, route, onSaved, onRemoved, postId, Moda
   const [changed, setChanged] = useState(false);
   const [latest, setLatest] = useState(null);
   const input = useRef(null);
+  const target = useRef(null);
+  const targeted = !comment.deleted && targetCommentId === comment.id;
+  useLayoutEffect(() => {
+    if (!targeted || !target.current) return;
+    target.current.scrollIntoView?.({ block: "center" });
+    target.current.focus({ preventScroll: true });
+  }, [targeted]);
   const editButton = useRef(null);
   const restoreFocus = useRef(false);
   const active = useRef(null);
@@ -81,7 +88,9 @@ function CommentContent({ comment, mine, route, onSaved, onRemoved, postId, Moda
     await api(`${route}/${encodeURIComponent(comment.id)}`, { method: "DELETE", signal });
     if (!signal.aborted) onRemoved(comment.id);
   });
-  return <div className="comment">
+  return <div className={targeted ? "comment comment-targeted" : "comment"}
+    ref={targeted ? target : undefined} tabIndex={targeted ? -1 : undefined}
+    role={targeted ? "group" : undefined} aria-label={targeted ? "Comentário da notificação" : undefined}>
     <b>{comment.user?.name || "Conta"}</b>{comment.editedAt && <small className="comment-edited"> · Editado</small>}
     {editing ? <form className="comment-editor" onSubmit={save}>
       <label>Editar comentário
@@ -124,7 +133,8 @@ function CommentThread({ root, replies, onReply, busy, currentUserId, contentPro
   const [expanded, setExpanded] = useState(null);
   const region = useId();
   const count = replies.length;
-  const shown = expanded ?? count <= 3;
+  const hasTarget = replies.some((reply) => !reply.deleted && reply.id === contentProps.targetCommentId);
+  const shown = expanded ?? (count <= 3 || hasTarget);
   const replyLabel = count === 1 ? "1 resposta" : `${count} respostas`;
   return <li className="comment-thread">
     <CommentContent comment={root} mine={!!currentUserId && root.user?.id === currentUserId} {...contentProps} />
@@ -145,7 +155,7 @@ function CommentThread({ root, replies, onReply, busy, currentUserId, contentPro
   </li>;
 }
 
-export default function CommentThreads({ comments, onReply, busy, currentUserId, postId, onSaved, onRemoved, Modal, onFlash }) {
+export default function CommentThreads({ comments, onReply, busy, currentUserId, postId, onSaved, onRemoved, Modal, onFlash, targetCommentId }) {
   const roots = new Set(comments.filter((row) => !row.parentId).map((row) => row.id));
   const top = [];
   const replies = new Map();
@@ -157,7 +167,7 @@ export default function CommentThreads({ comments, onReply, busy, currentUserId,
     }
   }
   if (!top.length) return null;
-  const contentProps = { route: `/posts/${encodeURIComponent(postId)}/comments`, postId, Modal, onFlash, onSaved, onRemoved };
+  const contentProps = { route: `/posts/${encodeURIComponent(postId)}/comments`, postId, Modal, onFlash, onSaved, onRemoved, targetCommentId };
   return <ul className="comment-threads" aria-label="Comentários">
     {top.map((root) => <CommentThread key={root.id} root={root} replies={replies.get(root.id) || []}
       onReply={onReply} busy={busy} currentUserId={currentUserId} contentProps={contentProps} />)}

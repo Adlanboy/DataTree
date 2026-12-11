@@ -1010,7 +1010,7 @@ app.post("/api/posts/:id/comments", auth, (req, res) => {
     req.user.id,
     "comment",
     parent ? "respondeu ao seu comentário." : "comentou na sua publicação.",
-    `post:${p.id}`,
+    `post:${p.id}:comment:${c.id}`,
   );
   res.status(201).json(c);
 });
@@ -1376,8 +1376,12 @@ app.post("/api/messages/upload", auth, (req, res, next) => {
 // ---------- Notifications / map ----------
 function notificationTarget(row) {
   if (["like", "comment", "repost"].includes(row.type)) {
-    const match = /^post:([a-zA-Z0-9_-]{1,100})$/.exec(row.link || "");
-    return match ? { kind: "post", id: match[1], comments: row.type === "comment" } : null;
+    const pattern = row.type === "comment"
+      ? /^post:([a-zA-Z0-9_-]{1,100})(?::comment:([a-zA-Z0-9_-]{1,100}))?$/
+      : /^post:([a-zA-Z0-9_-]{1,100})$/;
+    const match = pattern.exec(row.link || "");
+    return match ? { kind: "post", id: match[1], comments: row.type === "comment",
+      ...(match[2] ? { commentId: match[2] } : {}) } : null;
   }
   if (row.type === "message" && row.actor_id && row.username)
     return { kind: "chat", person: { id: row.actor_id, name: row.name, username: row.username } };

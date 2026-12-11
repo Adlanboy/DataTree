@@ -2214,3 +2214,27 @@ it("collapses long comment threads and preserves an open edit when toggling repl
   expect(screen.getByRole("group", { name: "Resposta a comentário" })).toBeTruthy();
   expect(api.mock.calls.some(([, options]) => ["POST", "PATCH"].includes(options?.method))).toBe(false);
 });
+
+it("opens and focuses the exact notified reply inside a long thread", async () => {
+  localStorage.setItem("datatree_token", "session");
+  const notice = { id: "new-comment", type: "comment", message: "respondeu ao seu comentário.", actor: alice,
+    createdAt: "2026-12-11T12:00:00Z",
+    target: { kind: "post", id: "post-with-thread", comments: true, commentId: "reply-3" } };
+  const rows = [{ id: "root", user: currentUser, text: "Pergunta" }, ...Array.from({ length: 4 },
+    (_, i) => ({ id: `reply-${i}`, parentId: "root", user: alice, text: `Resposta ${i}` }))];
+  api.mockImplementation(async (route) => {
+    if (route === "/me") return currentUser;
+    if (route === "/notifications") return [notice];
+    if (route === "/posts/post-with-thread") return { id: "post-with-thread", author: alice, content: "Tópico", likes: 0, comments: 5 };
+    if (route === "/posts/post-with-thread/comments") return rows;
+    return [];
+  });
+  render(<Root />);
+  fireEvent.click(await screen.findByRole("button", { name: "Notificações" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Ver comentário" }));
+  const target = await screen.findByRole("group", { name: "Comentário da notificação" });
+  expect(target.textContent).toContain("Resposta 3");
+  expect(document.activeElement).toBe(target);
+  expect(screen.getByRole("button", { name: "Ocultar 4 respostas" }).getAttribute("aria-expanded")).toBe("true");
+  expect(screen.queryByText(/não está mais disponível/)).toBeNull();
+});

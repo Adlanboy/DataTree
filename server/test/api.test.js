@@ -1397,18 +1397,21 @@ test("a central indica destinos internos e só o titular pode marcar um aviso es
   const actor = await register("autor-dos-avisos");
   const own = (await call("/posts", { session: person, method: "POST", body: { content: "Post da central" } })).data;
   const act = (route, body) => call(route, { session: actor, method: "POST", body });
-  assert.equal((await act(`/posts/${own.id}/comments`, { text: "Comentário da central" })).status, 201);
+  const comment = await act(`/posts/${own.id}/comments`, { text: "Comentário da central" });
+  assert.equal(comment.status, 201);
   assert.equal((await act(`/posts/${own.id}/like`)).status, 200);
   assert.equal((await act(`/users/${person.user.id}/follow`)).status, 200);
   assert.equal((await act("/messages", { to: person.user.id, text: "Mensagem da central" })).status, 201);
   const rows = async () => (await call("/notifications", { session: person })).data;
   const byType = Object.fromEntries((await rows()).map((row) => [row.type, row]));
-  assert.deepEqual(byType.comment.target, { kind: "post", id: own.id, comments: true });
+  assert.deepEqual(byType.comment.target, { kind: "post", id: own.id, comments: true, commentId: comment.data.id });
   assert.deepEqual(byType.like.target, { kind: "post", id: own.id, comments: false });
   assert.deepEqual(byType.message.target, { kind: "chat", person: {
     id: actor.user.id, username: actor.user.username, name: actor.user.name,
   }});
   assert.equal(byType.follow.target.kind, "profile");
+  db.prepare("UPDATE notifications SET link=? WHERE id=?").run(`post:${own.id}`, byType.comment.id);
+  assert.deepEqual((await rows()).find((row) => row.type === "comment").target, { kind: "post", id: own.id, comments: true });
   const route = `/notifications/${byType.comment.id}/read`;
   assert.equal((await call(route, { method: "PUT" })).status, 401);
   assert.equal((await call(route, { session: actor, method: "PUT" })).status, 404);
@@ -2053,7 +2056,7 @@ test("respostas ficam ligadas ao comentário daquele post e avisam só o autor d
   assert.equal((await call(`/posts/${post.id}`, { session: publisher })).data.comments, 3);
   const target = (await call("/notifications", { session: commenter })).data;
   assert.deepEqual(target.map((row) => row.message), ["respondeu ao seu comentário."]);
-  assert.deepEqual(target[0].target, { kind: "post", id: post.id, comments: true });
+  assert.deepEqual(target[0].target, { kind: "post", id: post.id, comments: true, commentId: response.data.id });
   assert.equal((await call("/notifications", { session: publisher })).data.length, 2);
   assert.equal((await call("/me/export", { session: responder })).data.comments.find((row) => row.id === response.data.id).parentId, first.data.id);
   await call("/me/profile", { session: publisher, method: "PATCH", body: { publicProfile: false } });
