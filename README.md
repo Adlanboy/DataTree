@@ -476,3 +476,7 @@ Na primeira semana da conta, o Feed mostra um convite para abrir o guia de perfi
 ## Preferências de notificação
 
 Em **Notificações → Preferências** ou **Configurações**, escolha se quer receber avisos de curtidas, comentários, reposts, novos seguidores e mensagens. As preferências ficam na conta, valem nos outros dispositivos e afetam os próximos avisos da central, sem apagar os anteriores. Desligar o aviso de mensagens não bloqueia mensagens nem tira as conversas do chat. As preferências também entram na exportação da conta.
+
+## Abrir uma notificação
+
+Na central, **Ver publicação**, **Ver comentários**, **Abrir conversa** e **Ver perfil** levam ao destino do aviso e marcam apenas aquele item como lido. Também dá para tocar em **Marcar como lida** sem sair da lista. Se uma publicação foi removida ou deixou de estar disponível, o aviso não dá acesso ao conteúdo antigo.

@@ -1389,3 +1389,41 @@ test("avisos de cada tipo respeitam a preferência, preservam o histórico e nã
   const exported = await call("/me/export", { session: person });
   assert.deepEqual(exported.data.notificationPreferences, { ...muted, message: true });
 });
+
+test("a central indica destinos internos e só o titular pode marcar um aviso específico", async () => {
+  const person = await register("titular-central");
+  const actor = await register("autor-dos-avisos");
+  const own = (await call("/posts", { session: person, method: "POST", body: { content: "Post da central" } })).data;
+  const act = (route, body) => call(route, { session: actor, method: "POST", body });
+  assert.equal((await act(`/posts/${own.id}/comments`, { text: "Comentário da central" })).status, 201);
+  assert.equal((await act(`/posts/${own.id}/like`)).status, 200);
+  assert.equal((await act(`/users/${person.user.id}/follow`)).status, 200);
+  assert.equal((await act("/messages", { to: person.user.id, text: "Mensagem da central" })).status, 201);
+  const rows = async () => (await call("/notifications", { session: person })).data;
+  const byType = Object.fromEntries((await rows()).map((row) => [row.type, row]));
+  assert.deepEqual(byType.comment.target, { kind: "post", id: own.id, comments: true });
+  assert.deepEqual(byType.like.target, { kind: "post", id: own.id, comments: false });
+  assert.deepEqual(byType.message.target, { kind: "chat", person: {
+    id: actor.user.id, username: actor.user.username, name: actor.user.name,
+  }});
+  assert.equal(byType.follow.target.kind, "profile");
+  const route = `/notifications/${byType.comment.id}/read`;
+  assert.equal((await call(route, { method: "PUT" })).status, 401);
+  assert.equal((await call(route, { session: actor, method: "PUT" })).status, 404);
+  assert.equal((await rows()).some((row) => row.read), false);
+  const change = await call(route, { session: person, method: "PUT" });
+  assert.deepEqual(change.data, { read: true });
+  assert.equal(change.headers.get("cache-control"), "private, no-store");
+  const getRead = db.prepare("SELECT read_at FROM notifications WHERE id=?");
+  const originalReadTime = getRead.get(byType.comment.id).read_at;
+  assert.equal((await call(route, { session: person, method: "PUT" })).status, 200);
+  assert.equal(getRead.get(byType.comment.id).read_at, originalReadTime);
+  assert.deepEqual((await rows()).filter((row) => row.read).map((row) => row.type), ["comment"]);
+  await call(`/posts/${own.id}`, { session: person, method: "DELETE" });
+  assert.equal((await call(`/posts/${own.id}`, { session: person })).status, 404);
+  const obsolete = (await rows()).find((row) => row.type === "comment");
+  assert.ok(obsolete.target);
+  assert.ok(!JSON.stringify(obsolete).includes("Comentário da central"));
+  db.prepare("UPDATE notifications SET link=? WHERE id=?").run("https://example.org/", byType.like.id);
+  assert.equal((await rows()).find((row) => row.type === "like").target, null);
+});

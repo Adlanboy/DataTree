@@ -1145,10 +1145,22 @@ app.post("/api/messages", auth, (req, res) => {
 });
 
 // ---------- Notifications / map ----------
+function notificationTarget(row) {
+  if (["like", "comment", "repost"].includes(row.type)) {
+    const match = /^post:([a-zA-Z0-9_-]{1,100})$/.exec(row.link || "");
+    return match ? { kind: "post", id: match[1], comments: row.type === "comment" } : null;
+  }
+  if (row.type === "message" && row.actor_id && row.username)
+    return { kind: "chat", person: { id: row.actor_id, name: row.name, username: row.username } };
+  if (row.type === "follow" && row.username)
+    return { kind: "profile", person: { name: row.name, username: row.username } };
+  return null;
+}
 app.get("/api/notifications", auth, (req, res) => {
+  res.set("Cache-Control", "private, no-store");
   const rows = db
     .prepare(
-      `SELECT n.*,u.name,u.username FROM notifications n LEFT JOIN users u ON u.id=n.actor_id WHERE n.user_id=? ORDER BY n.created_at DESC LIMIT 50`,
+      `SELECT n.*,u.name,u.username FROM notifications n LEFT JOIN users u ON u.id=n.actor_id WHERE n.user_id=? ORDER BY n.created_at DESC,n.id DESC LIMIT 50`,
     )
     .all(req.user.id);
   res.json(
@@ -1157,11 +1169,22 @@ app.get("/api/notifications", auth, (req, res) => {
       type: n.type,
       message: n.message,
       link: n.link,
+      target: notificationTarget(n),
       read: !!n.read_at,
       createdAt: n.created_at,
       actor: n.actor_id ? { name: n.name, username: n.username } : null,
     })),
   );
+});
+const readNotification = db.prepare(`UPDATE notifications SET read_at=? WHERE id=? AND user_id=? AND read_at IS NULL`);
+const ownNotification = db.prepare("SELECT 1 FROM notifications WHERE id=? AND user_id=?");
+app.put("/api/notifications/:id/read", auth, (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  const args = [req.params.id, req.user.id];
+  const updated = readNotification.run(now(), ...args);
+  if (updated.changes) liveEvents.signal(req.user.id, "notifications");
+  else if (!ownNotification.get(...args)) return res.status(404).json({ error: "Notificação não encontrada." });
+  return res.json({ read: true });
 });
 app.post("/api/notifications/read", auth, (req, res) => {
   db.prepare(

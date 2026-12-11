@@ -183,6 +183,7 @@ function App({ user, onUser, onLogout, theme, onThemeChange }) {
     [searchPost, setSearchPost] = useState(null),
     [notice, setNotice] = useState(""),
     [notifications, setNotifications] = useState([]);
+  const [notificationDestination, setNotificationDestination] = useState(null);
   const [scope, setScope] = useState("community");
   const [refresh, setRefresh] = useState(0),
     [selectedProfile, setSelectedProfile] = useState(null),
@@ -293,6 +294,31 @@ function App({ user, onUser, onLogout, theme, onThemeChange }) {
       history.replaceState(null, "", url);
     }
   };
+  async function markNotification(item) {
+    if (item.read) return;
+    try {
+      await api(`/notifications/${encodeURIComponent(item.id)}/read`, { method: "PUT" });
+      notificationsRequest.current++;
+      setNotifications((rows) => rows.map((row) => row.id === item.id ? { ...row, read: true } : row));
+    } catch (error) {
+      flash(error.message);
+    }
+  }
+  function openNotification(item) {
+    const target = item.target;
+    if (!target) return;
+    void markNotification(item);
+    setNotificationDestination(target);
+    if (target.kind === "post") go("notification-post");
+    else if (target.kind === "chat") {
+      setMessageTarget(target.person);
+      go("notification-chat");
+    } else if (target.kind === "profile") {
+      setSelectedProfile(target.person);
+      go("notification-profile");
+    }
+    setFocusTarget("heading");
+  }
   const openProfile = (person) => {
     setSelectedProfile(person);
     setTab("user-profile");
@@ -430,8 +456,18 @@ function App({ user, onUser, onLogout, theme, onThemeChange }) {
             />
           )}{" "}
           {tab === "files" && <Files onFlash={flash} refresh={refresh} />}{" "}
-          {tab === "messages" && (
+          {tab === "notification-post" && notificationDestination?.kind === "post" && (
+            <>
+              <button className="secondary notification-back" onClick={() => { go("notifications"); setFocusTarget("heading"); }}>Voltar às notificações</button>
+              <SharedPost key={notificationDestination.id} postId={notificationDestination.id} user={user}
+                onFlash={flash} onOpenProfile={openProfile} openComments={notificationDestination.comments} />
+            </>
+          )}
+          {["notification-chat", "notification-profile"].includes(tab) &&
+            <button className="secondary notification-back" onClick={() => { go("notifications"); setFocusTarget("heading"); }}>Voltar às notificações</button>}
+          {["messages", "notification-chat"].includes(tab) && (
             <Messages
+              key={tab}
               user={user}
               initialContact={messageTarget}
               onContactHandled={() => setMessageTarget(null)}
@@ -464,7 +500,7 @@ function App({ user, onUser, onLogout, theme, onThemeChange }) {
           )}
           {tab === "saved" && <SavedPosts user={user} onFlash={flash} onOpenProfile={openProfile} PostComponent={Post} />}
           {tab === "search-profile" && <button className="secondary search-back" onClick={() => go("search")}>Voltar aos resultados</button>}
-          {["user-profile", "search-profile"].includes(tab) && selectedProfile && (
+          {["user-profile", "search-profile", "notification-profile"].includes(tab) && selectedProfile && (
             <PublicProfile
               onFollowChange={relationshipChanged}
               key={selectedProfile.username}
@@ -493,7 +529,8 @@ function App({ user, onUser, onLogout, theme, onThemeChange }) {
               items={notifications}
               onPreferences={() => { go("settings"); setFocusTarget("notification-preferences"); }}
               refresh={loadNotifications}
-              onOpenProfile={openProfile}
+              onOpenNotification={openNotification}
+              onMarkNotification={markNotification}
             />
           )}
         </div>
@@ -770,12 +807,12 @@ function Feed({ user, onFlash, refresh, bump, onOpenProfile, scope, onScope, onE
     </>
   );
 }
-function Post({ post, onFlash, onOpenProfile, currentUserId, onDelete, onUpdate, videoMode = false, savedView = false }) {
+function Post({ post, onFlash, onOpenProfile, currentUserId, onDelete, onUpdate, videoMode = false, savedView = false, openComments = false }) {
   const [liked, setLiked] = useState(post.liked),
     [likes, setLikes] = useState(post.likes),
     [comment, setComment] = useState(""),
     [comments, setComments] = useState([]);
-  const [show, setShow] = useState(false),
+  const [show, setShow] = useState(openComments),
     [liking, setLiking] = useState(false),
     [sending, setSending] = useState(false),
     [deleting, setDeleting] = useState(false),
@@ -803,15 +840,23 @@ function Post({ post, onFlash, onOpenProfile, currentUserId, onDelete, onUpdate,
     },
     [],
   );
-  const refreshComments = async () => {
+  const refreshComments = async (signal) => {
     const current = ++commentsRequest.current;
-    const rows = await api(`/posts/${post.id}/comments`);
-    if (current === commentsRequest.current) {
+    const rows = await api(`/posts/${post.id}/comments`, { signal });
+    if (!signal?.aborted && current === commentsRequest.current) {
       setComments(rows);
       setCount(rows.length);
       onUpdate?.({ comments: rows.length });
     }
   };
+  useEffect(() => {
+    if (!openComments) return;
+    const controller = new AbortController();
+    refreshComments(controller.signal).catch((error) => {
+      if (!controller.signal.aborted) onFlash(error.message);
+    });
+    return () => controller.abort();
+  }, [openComments, post.id]);
   useEffect(() => {
     setLiked(post.liked);
     setLikes(post.likes);
@@ -1837,12 +1882,12 @@ function PublicProfile({
   return (
     <>
       <PageTitle kicker="PERFIL" title={profile.name}>
-        {profile.id !== currentUser.id && (
+        {!loading && profile.id && profile.id !== currentUser.id && (
           <button className="secondary" onClick={() => onMessage(profile)}>
             Enviar mensagem
           </button>
         )}
-        {profile.id !== currentUser.id && (
+        {!loading && profile.id && profile.id !== currentUser.id && (
           <button
             className={following ? "secondary" : "primary"}
             disabled={followingBusy}
@@ -2281,7 +2326,7 @@ function Settings({ user, onUser, onFlash, onLogout, theme, onThemeChange, onOpe
     </>
   );
 }
-function Notifications({ items, refresh, onOpenProfile, onFlash, onPreferences }) {
+function Notifications({ items, refresh, onOpenNotification, onMarkNotification, onFlash, onPreferences }) {
   const [busy, setBusy] = useState(false);
   const read = async () => {
     setBusy(true);
@@ -2311,31 +2356,31 @@ function Notifications({ items, refresh, onOpenProfile, onFlash, onPreferences }
         </div>
       </PageTitle>
       <div className="notification-list">
-        {items.map((n) => (
-          <div className={`notification ${n.read ? "" : "unread"}`} key={n.id}>
-            <span>
-              {n.type === "message" ? "✉" : n.type === "follow" ? "＋" : "♡"}
-            </span>
-            <div>
-              {n.actor && (
-                <button
-                  className="notification-actor"
-                  onClick={() =>
-                    onOpenProfile({
-                      id: null,
-                      username: n.actor.username,
-                      name: n.actor.name,
-                    })
-                  }
-                >
-                  {n.actor.name}{" "}
-                </button>
-              )}
-              {n.message}
-              <small>{fmtDate(n.createdAt)}</small>
-            </div>
-          </div>
-        ))}
+        {items.map((n) => {
+          const label = n.target?.kind === "post" ? (n.target.comments ? "Ver comentários" : "Ver publicação")
+            : n.target?.kind === "chat" ? "Abrir conversa"
+            : n.target?.kind === "profile" ? "Ver perfil" : null;
+          return (
+            <article className={`notification ${n.read ? "" : "unread"}`} key={n.id}>
+              <span aria-hidden="true">{n.type === "message" ? "✉" : n.type === "follow" ? "＋" : "♡"}</span>
+              <div className="notification-content">
+                <div>
+                  {n.actor?.username && n.target?.kind !== "profile" ? <>
+                    <button className="notification-actor" onClick={() => onOpenNotification({
+                      ...n, target: { kind: "profile", person: n.actor },
+                    })}>{n.actor.name}</button>{" "}
+                  </> : n.actor?.name && <b>{n.actor.name} </b>}
+                  {n.message}
+                </div>
+                <small>{fmtDate(n.createdAt)}{!n.read && " · Não lida"}</small>
+                <div className="notification-row-actions">
+                  {label && <button className="secondary" onClick={() => onOpenNotification(n)}>{label}</button>}
+                  {!n.read && <button className="secondary" onClick={() => onMarkNotification(n)}>Marcar como lida</button>}
+                </div>
+              </div>
+            </article>
+          );
+        })}
         {!items.length && (
           <div className="empty">Nenhuma notificação por enquanto.</div>
         )}
@@ -2415,7 +2460,7 @@ function SessionRoot() {
     <Auth onLogin={setUser} initialError={sessionMessage} />
   );
 }
-function SharedPost({ postId, user, onFlash, onOpenProfile }) {
+function SharedPost({ postId, user, onFlash, onOpenProfile, openComments = false }) {
   const [post, setPost] = useState(null),
     [error, setError] = useState("");
   useEffect(() => {
@@ -2433,13 +2478,14 @@ function SharedPost({ postId, user, onFlash, onOpenProfile }) {
     <>
       <PageTitle kicker="REDE" title="Publicação" />
       {error ? (
-        <div className="empty">{error}</div>
+        <div className="empty" role="alert">{error}</div>
       ) : post ? (
         <Post
           post={post}
           currentUserId={user.id}
           onFlash={onFlash}
           onOpenProfile={onOpenProfile}
+          openComments={openComments}
           onDelete={() => {
             setPost(null);
             setError("Publicação excluída.");

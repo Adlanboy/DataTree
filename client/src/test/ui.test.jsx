@@ -1077,3 +1077,34 @@ it("opens preferences from notifications and submits only changed options, prese
   expect(likes.checked).toBe(false);
   expect(save.disabled).toBe(true);
 });
+
+it("opens the notification's comment thread and chat, only marking the selected item as read", async () => {
+  localStorage.setItem("datatree_token", "session");
+  const notices = [
+    { id: "comment-note", type: "comment", message: "comentou na sua publicação.", target: { kind: "post", id: "my-post", comments: true } },
+    { id: "message-note", type: "message", message: "enviou uma mensagem.", target: { kind: "chat", person: alice } },
+  ].map((notice) => ({ ...notice, actor: alice, read: false, createdAt: "2026-12-11T12:00:00Z" }));
+  const seen = new Set();
+  api.mockImplementation(async (route) => {
+    if (route === "/me") return currentUser;
+    if (route === "/notifications") return notices.map((n) => ({ ...n, read: seen.has(n.id) }));
+    const mark = route.match(/^\/notifications\/(.+)\/read$/);
+    if (mark) { seen.add(mark[1]); return { read: true }; }
+    if (route === "/posts/my-post") return { id: "my-post", author: currentUser, content: "Publicação da central", comments: 1, likes: 0, createdAt: "2026-12-11T12:00:00Z" };
+    if (route === "/posts/my-post/comments") return [{ id: "comment-row", user: alice, text: "Comentário aberto direto" }];
+    if (route === "/messages/alice") return [message("notif-message", "Conversa aberta direto")];
+    return [];
+  });
+  render(<Root />);
+  await screen.findByRole("heading", { name: "Seu feed" });
+  fireEvent.click(screen.getByRole("button", { name: "Notificações" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Ver comentários" }));
+  expect(await screen.findByText("Comentário aberto direto")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Comentários (1)" }).getAttribute("aria-expanded")).toBe("true");
+  expect([...seen]).toEqual(["comment-note"]);
+  fireEvent.click(screen.getByRole("button", { name: "Voltar às notificações" }));
+  expect(screen.getAllByText(/Não lida/)).toHaveLength(1);
+  fireEvent.click(screen.getByRole("button", { name: "Abrir conversa" }));
+  expect(await screen.findByText("Conversa aberta direto")).toBeTruthy();
+  expect([...seen]).toEqual(["comment-note", "message-note"]);
+});
