@@ -538,3 +538,18 @@ a.tree-card-link:hover, a.tree-card-link:focus-visible { outline: 2px solid var(
 .composer-draft p { font-size: .82rem; line-height: 1.45; margin: 0 0 .5rem; }
 .composer-draft-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 .composer-draft-actions button { font-size: .81rem; min-height: 44px; }
+
+/* Optional onboarding, compact until the member opens it. */
+.first-steps { margin-bottom: 18px; }
+.first-steps-top, .first-steps-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.first-steps-top { justify-content: space-between; gap: 12px; }
+.first-steps h2 { margin: 0; font-size: 20px; }
+.first-steps h3 { margin: 0 0 5px; font-size: 15px; }
+.first-steps p { margin: 3px 0 0; color: var(--muted, #555); font-size: 14px; line-height: 1.45; }
+.first-steps button { min-height: 44px; text-align: left; }
+.first-steps-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 28px; padding-left: 24px; margin: 16px 0 0; }
+.first-steps-list li { padding: 9px 0 0; border-top: 1px solid var(--line, #deded9); }
+.first-steps-list li::marker { font-weight: 800; }
+.first-steps-list button { margin-top: 8px; }
+.first-steps h2, .page h1[tabindex="-1"], .composer textarea { scroll-margin-top: 82px; }
+@media (max-width: 560px) { .first-steps-list { grid-template-columns: 1fr; } }

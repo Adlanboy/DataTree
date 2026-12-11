@@ -18,6 +18,7 @@ import Search from "./Search.jsx";
 import { ReportDialog } from "./Reports.jsx";
 import ChatSettings from "./ChatSettings.jsx";
 import AccountExport from "./AccountExport.jsx";
+import FirstSteps, { showFirstSteps, hideFirstSteps } from "./FirstSteps.jsx";
 import FileShare from "./FileShare.jsx";
 import PostEdit from "./PostEdit.jsx";
 import { DraftControls, usePostDraft } from "./PostDraft.jsx";
@@ -189,6 +190,43 @@ function App({ user, onUser, onLogout, theme, onThemeChange }) {
   const moreButton = useRef(null);
   const morePanel = useRef(null);
   const noticeTimer = useRef(null);
+  const [guideVisible, setGuideVisible] = useState(() => showFirstSteps(user));
+  const [guideExpanded, setGuideExpanded] = useState(false);
+  const page = useRef(null);
+  const guideHeading = useRef(null);
+  const composer = useRef(null);
+  const [focusTarget, setFocusTarget] = useState(null);
+  useEffect(() => {
+    if (!focusTarget) return;
+    const target = focusTarget === "guide" ? guideHeading.current
+      : focusTarget === "compose" ? composer.current : page.current?.querySelector("h1");
+    if (target) {
+      if (target.tagName === "H1") target.tabIndex = -1;
+      target.focus();
+    }
+    setFocusTarget(null);
+  }, [focusTarget, tab, guideVisible, guideExpanded]);
+
+  function openGuide() {
+    setGuideVisible(true);
+    setGuideExpanded(true);
+    setFocusTarget("guide");
+  }
+  function dismissGuide() {
+    hideFirstSteps(user.id);
+    setGuideVisible(false);
+    setGuideExpanded(false);
+    setFocusTarget("heading");
+  }
+  function guideStep(destination) {
+    if (destination === "compose") {
+      setGuideExpanded(false);
+      setFocusTarget("compose");
+      return;
+    }
+    go(destination);
+    setFocusTarget("heading");
+  }
   useEffect(() => {
     if (!moreOpen) return;
     morePanel.current?.querySelector("button")?.focus();
@@ -353,7 +391,7 @@ function App({ user, onUser, onLogout, theme, onThemeChange }) {
             </button>
           </div>
         </header>
-        <div className="page">
+        <div className="page" ref={page}>
           {notice && <div className="notice" role="status">{notice}</div>}
           {tab === "shared-post" && sharedPostId && (
             <SharedPost
@@ -371,6 +409,9 @@ function App({ user, onUser, onLogout, theme, onThemeChange }) {
               scope={scope}
               onScope={setScope}
               onExplore={() => go("explore")}
+              composerRef={composer}
+              guide={guideVisible && <FirstSteps expanded={guideExpanded} headingRef={guideHeading}
+                onOpen={openGuide} onHide={dismissGuide} onStep={guideStep} />}
               bump={() => setRefresh((x) => x + 1)}
               onOpenProfile={openProfile}
             />
@@ -437,6 +478,7 @@ function App({ user, onUser, onLogout, theme, onThemeChange }) {
               theme={theme}
               onThemeChange={onThemeChange}
               onOpenProfile={() => go("profile")}
+              onOpenGuide={() => { go("feed"); openGuide(); }}
               onLogout={logout}
               user={user}
               onUser={onUser}
@@ -522,7 +564,7 @@ async function fetchFeed(scope, signal, cursor) {
   const response = await request(`/api/feed${params.size ? `?${params}` : ""}`, { signal });
   return { posts: await response.json(), next: response.headers.get("X-Next-Cursor") };
 }
-function Feed({ user, onFlash, refresh, bump, onOpenProfile, scope, onScope, onExplore }) {
+function Feed({ user, onFlash, refresh, bump, onOpenProfile, scope, onScope, onExplore, composerRef, guide }) {
   const [publishing, setPublishing] = useState(false),
     [posts, setPosts] = useState([]),
     [text, setText] = useState(""),
@@ -629,11 +671,13 @@ function Feed({ user, onFlash, refresh, bump, onOpenProfile, scope, onScope, onE
           {publishing ? "Publicando…" : "Publicar"}
         </button>
       </PageTitle>
+      {guide}
       <div className="feed-grid">
         <div>
           <div className="composer">
             <Avatar user={user} />
             <textarea
+              ref={composerRef}
               maxLength={5000}
               disabled={publishing}
               value={text}
@@ -2144,7 +2188,7 @@ function Profile({ user, onUser, onFlash, onOpenProfile, onOpenCard }) {
     </>
   );
 }
-function Settings({ user, onUser, onFlash, onLogout, theme, onThemeChange, onOpenProfile }) {
+function Settings({ user, onUser, onFlash, onLogout, theme, onThemeChange, onOpenProfile, onOpenGuide }) {
   const needsCoordinates = !user.showOnMap && (user.latitude == null || user.longitude == null);
   return (
     <>
@@ -2169,6 +2213,11 @@ function Settings({ user, onUser, onFlash, onLogout, theme, onThemeChange, onOpe
       </section>
       <ChatSettings onFlash={onFlash} />
       <AccountExport onFlash={onFlash} />
+      <section className="settings card" aria-labelledby="guide-settings-title">
+        <h2 id="guide-settings-title">Ajuda</h2>
+        <p>Saiba por onde começar no DataTree.</p>
+        <button className="secondary" onClick={onOpenGuide}>Abrir guia de primeiros passos</button>
+      </section>
       <div className="settings card">
         <h2>Privacidade e perfil</h2>
         <p>Você controla o que aparece na busca e no mapa.</p>
@@ -2354,7 +2403,7 @@ function SessionRoot() {
       </div>
     );
   return user ? (
-    <App user={user} onUser={setUser} onLogout={() => setUser(null)} theme={theme} onThemeChange={setTheme} />
+    <App key={user.id} user={user} onUser={setUser} onLogout={() => setUser(null)} theme={theme} onThemeChange={setTheme} />
   ) : (
     <Auth onLogin={setUser} initialError={sessionMessage} />
   );

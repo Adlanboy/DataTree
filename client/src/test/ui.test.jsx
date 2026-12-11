@@ -990,3 +990,54 @@ it("allows retrying a failed private export from Settings", async () => {
   expect(await screen.findByText("Tente de novo")).toBeTruthy();
   expect(within(region).getByRole("button", { name: "Baixar meus dados" }).disabled).toBe(false);
 });
+
+describe("primeiros passos", () => {
+  it("offers a compact guide to new accounts, with a shortcut to the existing composer", async () => {
+    localStorage.setItem("datatree_token", "session");
+    api.mockImplementation(async (url) => url === "/me"
+      ? { ...currentUser, createdAt: new Date(Date.now() - 86400000).toISOString() }
+      : []);
+    render(<Root />);
+    const guide = await screen.findByRole("region", { name: "Primeiros passos" });
+    expect(within(guide).queryByRole("list")).toBeNull();
+    const composer = screen.getByPlaceholderText("Compartilhe algo com sua rede…");
+    fireEvent.change(composer, { target: { value: "Texto ainda não publicado" } });
+    fireEvent.click(within(guide).getByRole("button", { name: "Ver guia" }));
+    expect(document.activeElement).toBe(within(guide).getByRole("heading", { name: "Primeiros passos" }));
+    expect(within(guide).getAllByRole("listitem")).toHaveLength(4);
+    fireEvent.click(within(guide).getByRole("button", { name: "Ir para o campo de publicação" }));
+    expect(document.activeElement).toBe(composer);
+    expect(composer.value).toBe("Texto ainda não publicado");
+    expect(api.mock.calls.some(([, options]) => /POST|PUT|PATCH|DELETE/.test(options?.method || ""))).toBe(false);
+  });
+
+  it("remembers dismissals per account on this device and reopens from Settings", async () => {
+    localStorage.setItem("datatree_token", "session");
+    let account = { ...currentUser, createdAt: new Date().toISOString() };
+    api.mockImplementation(async (url) => url === "/me" ? account : []);
+    let app = render(<Root />);
+    const guide = await screen.findByRole("region", { name: "Primeiros passos" });
+    fireEvent.click(within(guide).getByRole("button", { name: "Ocultar guia" }));
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Seu feed" }));
+    app.unmount();
+    app = render(<Root />);
+    await screen.findByRole("heading", { name: "Seu feed" });
+    expect(screen.queryByRole("region", { name: "Primeiros passos" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Configurações/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Abrir guia de primeiros passos" }));
+    const reopened = screen.getByRole("region", { name: "Primeiros passos" });
+    expect(document.activeElement).toBe(within(reopened).getByRole("heading", { name: "Primeiros passos" }));
+    fireEvent.click(within(reopened).getByRole("button", { name: "Abrir Explorar" }));
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Explore" }));
+    app.unmount();
+
+    account = { ...account, id: "different-account" };
+    app = render(<Root />);
+    expect(await screen.findByRole("region", { name: "Primeiros passos" })).toBeTruthy();
+    app.unmount();
+    account = { ...account, createdAt: new Date(Date.now() - 30 * 86400000).toISOString() };
+    render(<Root />);
+    await screen.findByRole("heading", { name: "Seu feed" });
+    expect(screen.queryByRole("region", { name: "Primeiros passos" })).toBeNull();
+  });
+});

@@ -468,3 +468,7 @@ Em **Feed**, use **Salvar rascunho** para guardar o texto e o anexo escolhido se
 ## Baixar meus dados
 
 Em **Configurações → Seus dados**, o botão **Baixar meus dados** gera um JSON privado da conta. Inclui perfil (com e-mail e localização se preenchida), cartão de links, publicações, rascunho, mensagens enviadas, comentários feitos, curtidas, salvos, contas seguidas, bloqueios e a lista de arquivos próprios. Não inclui mensagens recebidas, conteúdo salvo de outros perfis, anexos, senhas, sessões nem links secretos de download. Os anexos continuam disponíveis para baixar em **Arquivos**. Guarde o JSON em local seguro: ele pode conter dados que não aparecem no perfil público. A exportação não apaga nada e não é um backup para importar uma conta.
+
+## Primeiros passos
+
+Na primeira semana da conta, o Feed mostra um convite para abrir o guia de perfil, descoberta de pessoas, primeira publicação e cartão de links. O guia não publica nada nem muda a privacidade da conta. **Ocultar guia** vale para essa conta neste navegador. Quem já ocultou ou tem uma conta mais antiga pode abrir de novo em **Configurações → Ajuda**.
