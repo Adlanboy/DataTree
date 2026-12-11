@@ -30,7 +30,7 @@ O projeto combina recursos de rede social, perfis personalizados, mensagens priv
 | Módulo | Recursos disponíveis |
 | --- | --- |
 | Autenticação | Cadastro, login, sessões JWT e encerramento de sessão. |
-| Perfis | Edição de informações, foto por URL, perfis públicos e privados e busca de usuários. |
+| Perfis | Edição de informações, foto do dispositivo ou por URL, perfis públicos e privados e busca de usuários. |
 | Rede social | Feed, publicações, curtidas, comentários, compartilhamento por link e repostagens. |
 | Vídeos | Feed vertical, publicação com legenda, reprodução, navegação por gestos, teclado e botões. |
 | Mensagens | Conversas privadas e atualização periódica das mensagens. |
@@ -337,11 +337,12 @@ Os itens abaixo representam possibilidades de evolução, não funcionalidades j
 - [x] Vídeos verticais, repostagens e moderação.
 - [x] Preparar piloto local isolado, em uma porta.
 - [ ] Hospedar um piloto com acesso restrito e HTTPS.
-- [ ] Implementar upload direto de foto de perfil.
+- [x] Permitir foto de perfil direto do dispositivo, com prévia antes de salvar.
 - [ ] Evoluir mensagens e notificações para comunicação em tempo real.
 - [x] Validar backup e restauração do piloto local.
 - [ ] Planejar backups automatizados, monitoramento e infraestrutura de produção.
 - [ ] Avaliar armazenamento escalável de arquivos e processamento de vídeos.
+- [x] Preparar a instalação da versão web e navegação compacta no celular.
 - [ ] Desenvolver e preparar uma versão comercial para Android.
 
 ## Contribuições
@@ -358,3 +359,15 @@ O DataTree está licenciado sob a [MIT License](LICENSE), conforme o arquivo de 
   <strong>DataTree</strong><br />
   Projeto em desenvolvimento · <a href="https://github.com/Adlanboy/DataTree">Repositório oficial no GitHub</a>
 </div>
+
+## DataTree no celular
+
+A barra inferior prioriza Feed, Vídeos, Explorar e Mensagens. Em **Mais** ficam Arquivos, Mapa, Perfil, Configurações e, para quem tem permissão, Moderação. Em Mensagens, abra uma conversa para usar a tela inteira; voltar à lista não apaga o rascunho daquela conversa.
+
+Para escolher uma foto, vá em **Meu perfil → Editar perfil → Escolher foto do dispositivo**. A prévia é recortada ao centro e só é enviada ao salvar.
+
+### Adicionar à tela inicial
+
+O build web inclui o manifesto de instalação e ícones do DataTree. Depois de hospedar o piloto com **HTTPS**, abra o endereço no navegador do celular e use a opção de instalar ou adicionar à tela inicial, quando disponível. Isso instala a versão web, não uma versão nativa da Play Store.
+
+Sem conexão, a reabertura pode mostrar uma tela de reconexão. O modo offline guarda somente essa página estática: mensagens, arquivos e demais dados continuam dependendo da conexão.

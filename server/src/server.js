@@ -99,6 +99,10 @@ CREATE TABLE IF NOT EXISTS users (
   show_on_map INTEGER NOT NULL DEFAULT 0, latitude REAL, longitude REAL,
   created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS profile_avatars (
+  user_id TEXT PRIMARY KEY, token TEXT NOT NULL UNIQUE, bytes BLOB NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
 CREATE TABLE IF NOT EXISTS follows (
   follower_id TEXT NOT NULL, following_id TEXT NOT NULL,
   created_at TEXT NOT NULL, PRIMARY KEY (follower_id, following_id),
@@ -466,6 +470,29 @@ app.get("/api/me", auth, (req, res) => {
   if (!u) return res.status(404).json({ error: "Usuário não encontrado." });
   res.json({ ...userWithStats(u, req.user.id), email: u.email });
 });
+function avatarJpeg(value) {
+  if (typeof value !== "string" || !value.length || value.length > 350000 ||
+      !/^[A-Za-z0-9+/]+={0,2}$/.test(value)) throw invalid("Foto inválida.");
+  const bytes = Buffer.from(value, "base64");
+  if (bytes.toString("base64") !== value || bytes.length < 32 || bytes.length > 256 * 1024 ||
+      bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff ||
+      bytes.at(-2) !== 0xff || bytes.at(-1) !== 0xd9) {
+    throw invalid("A foto precisa ser JPEG, com até 256 KB após a conversão.");
+  }
+  return bytes;
+}
+
+app.get("/api/avatars/:token", (req, res) => {
+  if (!/^[a-f0-9]{32}$/.test(req.params.token)) return res.sendStatus(404);
+  const avatar = db.prepare("SELECT bytes FROM profile_avatars WHERE token=?").get(req.params.token);
+  if (!avatar) return res.sendStatus(404);
+  res.set({
+    "Content-Type": "image/jpeg", "Cache-Control": "private, no-cache",
+    "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; sandbox",
+  });
+  res.send(avatar.bytes);
+});
+
 app.patch("/api/me/profile", auth, (req, res) => {
   const u = getUser(req.user.id);
   if (!u) return res.status(404).json({ error: "Usuário não encontrado." });
@@ -486,6 +513,10 @@ app.patch("/api/me/profile", auth, (req, res) => {
       throw invalid(`${key} inválida.`);
     return value;
   };
+  const hasAvatar = Object.hasOwn(body, "avatarImage");
+  const photo = hasAvatar ? avatarJpeg(body.avatarImage) : null;
+  const photoToken = photo ? crypto.randomBytes(16).toString("hex") : null;
+  const hasUrl = Object.hasOwn(body, "avatarUrl");
   const data = {
     name: bodyText(body, "name", u.name, "Nome", 100, { required: true }),
     bio: bodyText(body, "bio", u.bio, "Bio", 2000),
@@ -494,9 +525,8 @@ app.patch("/api/me/profile", auth, (req, res) => {
     website: Object.hasOwn(body, "website")
       ? webUrl(body.website, "Site")
       : u.website,
-    avatar_url: Object.hasOwn(body, "avatarUrl")
-      ? webUrl(body.avatarUrl, "Foto")
-      : u.avatar_url,
+    avatar_url: photoToken ? `/api/avatars/${photoToken}`
+      : hasUrl ? webUrl(body.avatarUrl, "Foto") : u.avatar_url,
     public_profile: Object.hasOwn(body, "publicProfile")
       ? Number(body.publicProfile)
       : u.public_profile,
@@ -508,10 +538,19 @@ app.patch("/api/me/profile", auth, (req, res) => {
   };
   if (data.show_on_map && (data.latitude === null || data.longitude === null))
     throw invalid("Informe latitude e longitude para aparecer no mapa.");
-  db.prepare(
-    `UPDATE users SET name=@name,bio=@bio,role=@role,city=@city,website=@website,avatar_url=@avatar_url,
-    public_profile=@public_profile,show_on_map=@show_on_map,latitude=@latitude,longitude=@longitude WHERE id=@id`,
-  ).run({ ...data, id: req.user.id });
+  db.transaction(() => {
+    db.prepare(
+      `UPDATE users SET name=@name,bio=@bio,role=@role,city=@city,website=@website,avatar_url=@avatar_url,
+      public_profile=@public_profile,show_on_map=@show_on_map,latitude=@latitude,longitude=@longitude WHERE id=@id`,
+    ).run({ ...data, id: req.user.id });
+    if (photo) {
+      db.prepare(`INSERT INTO profile_avatars (user_id,token,bytes) VALUES (?,?,?)
+        ON CONFLICT(user_id) DO UPDATE SET token=excluded.token, bytes=excluded.bytes`)
+        .run(req.user.id, photoToken, photo);
+    } else if (hasUrl) {
+      db.prepare("DELETE FROM profile_avatars WHERE user_id=?").run(req.user.id);
+    }
+  })();
   res.json({
     ...userWithStats(getUser(req.user.id), req.user.id),
     email: u.email,

@@ -750,3 +750,24 @@ test("videos contain only accessible posted videos, paginate and respect file/pr
   assert.equal((await call(`/posts/${target.id}`, { session: viewer })).data.reposted, true);
   assert.equal((await call(`/posts/${target.id}/repost`, { session: viewer, method: "POST" })).data.reposts, 0);
 });
+
+test("avatar escolhido no dispositivo é atualizado e removido junto do perfil", async () => {
+  const person = await register("avatar-tester");
+  const jpeg = "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAMAAwDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAf/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAABAX/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCVgKQD/9k=";
+  const patch = (body) => call("/me/profile", { session: person, method: "PATCH", body });
+  const denied = await call("/me/profile", { method: "PATCH", body: { avatarImage: jpeg } });
+  assert.equal(denied.status, 401);
+  assert.equal((await patch({ avatarImage: "aW52YWxpZA==" })).status, 400);
+  const update = await patch({ avatarImage: jpeg, bio: "Meu perfil" });
+  assert.equal(update.status, 200);
+  assert.equal(update.data.bio, "Meu perfil");
+  const url = update.data.avatarUrl;
+  assert.match(url, /^\/api\/avatars\/[a-f0-9]{32}$/);
+  const picture = await fetch(base + url);
+  assert.equal(picture.headers.get("content-type"), "image/jpeg");
+  assert.equal(picture.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(Buffer.from(await picture.arrayBuffer()).toString("base64"), jpeg);
+  assert.equal((await patch({ bio: "Sem trocar a foto" })).data.avatarUrl, url);
+  assert.equal((await patch({ avatarUrl: "" })).data.avatarUrl, "");
+  assert.equal((await fetch(base + url)).status, 404);
+});

@@ -62,6 +62,17 @@ test("piloto serve a aplicação, protege arquivos privados e restaura um backup
     await bundle.arrayBuffer();
 
     assert.equal((await fetch(pilot.base + "/api/health")).status, 200);
+    const manifest = await (await fetch(pilot.base + "/manifest.webmanifest")).json();
+    assert.equal(manifest.display, "standalone");
+    for (const icon of manifest.icons) {
+      const response = await fetch(new URL(icon.src, pilot.base));
+      assert.equal(response.status, 200);
+      const image = Buffer.from(await response.arrayBuffer());
+      const size = Number(icon.sizes.split("x")[0]);
+      assert.equal(image.readUInt32BE(16), size);
+      assert.equal(image.readUInt32BE(20), size);
+    }
+    assert.equal((await fetch(pilot.base + "/offline.html")).status, 200);
     const missing = await fetch(pilot.base + "/api/not-a-route");
     assert.equal(missing.status, 404);
     assert.match(missing.headers.get("content-type"), /application\/json/);

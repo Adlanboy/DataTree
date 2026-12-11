@@ -11,6 +11,7 @@ import logo from "./logo.jpeg";
 import { api, request, token, downloadFile } from "./api.js";
 import Moderation, { TitleBadge } from "./Moderation.jsx";
 import Videos, { ProtectedVideo } from "./Videos.jsx";
+import { croppedAvatar, isUploadedAvatar } from "./avatar-image.js";
 const fmtSize = (b) =>
   b < 1024
     ? `${b} B`
@@ -132,7 +133,6 @@ function Auth({ onLogin, initialError = "" }) {
         >
           {mode === "login" ? "Criar uma conta" : "Já tenho uma conta"}
         </button>
-        {mode === "login" && <small>Demo: ana@datatree.local · 123456</small>}
       </div>
     </main>
   );
@@ -146,7 +146,21 @@ function App({ user, onUser, onLogout, theme, onThemeChange }) {
   const [refresh, setRefresh] = useState(0),
     [selectedProfile, setSelectedProfile] = useState(null),
     [messageTarget, setMessageTarget] = useState(null);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreButton = useRef(null);
+  const morePanel = useRef(null);
   const noticeTimer = useRef(null);
+  useEffect(() => {
+    if (!moreOpen) return;
+    morePanel.current?.querySelector("button")?.focus();
+    function dismiss(event) {
+      if (event.key !== "Escape") return;
+      setMoreOpen(false);
+      moreButton.current?.focus();
+    }
+    window.addEventListener("keydown", dismiss);
+    return () => window.removeEventListener("keydown", dismiss);
+  }, [moreOpen]);
   const notificationsRequest = useRef(0);
   const flash = useCallback((m) => {
     setNotice(m);
@@ -198,6 +212,7 @@ function App({ user, onUser, onLogout, theme, onThemeChange }) {
     onLogout();
   };
   const go = (t) => {
+    setMoreOpen(false);
     setTab(t);
     if (sharedPostId) {
       const url = new URL(window.location.href);
@@ -228,6 +243,8 @@ function App({ user, onUser, onLogout, theme, onThemeChange }) {
     ["profile", "◯", "Meu perfil"],
     ...(["dev", "staff"].includes(user.title) ? [["moderation", "⚑", "Moderação"]] : []),
   ];
+  const mobilePrimary = new Set(["feed", "videos", "explore", "messages"]);
+  const extraNav = [...nav.filter(([id]) => !mobilePrimary.has(id)), ["settings", "⚙", "Configurações"]];
   return (
     <div className="shell">
       <aside className="sidebar">
@@ -235,19 +252,33 @@ function App({ user, onUser, onLogout, theme, onThemeChange }) {
           <img src={logo} alt="DataTree" />
           <span>data.tree</span>
         </div>
-        <nav>
+        <nav aria-label="Navegação principal">
           {nav.map(([id, ic, label]) => (
             <button
               key={id}
               aria-label={label}
-              className={tab === id ? "active" : ""}
+              aria-current={tab === id ? "page" : undefined}
+              className={`${tab === id ? "active" : ""}${mobilePrimary.has(id) ? "" : " desktop-nav-item"}`}
               onClick={() => go(id)}
             >
-              <i>{ic}</i>
+              <i aria-hidden="true">{ic}</i>
               {label}
             </button>
           ))}
+          <button ref={moreButton} className="mobile-more-toggle" aria-expanded={moreOpen}
+            aria-controls="mobile-more-panel" onClick={() => setMoreOpen((open) => !open)}>
+            <i aria-hidden="true">•••</i>Mais
+          </button>
         </nav>
+        <div id="mobile-more-panel" className="mobile-more-panel" ref={morePanel} hidden={!moreOpen}
+          role="group" aria-label="Mais opções">
+          {extraNav.map(([id, icon, label]) => (
+            <button key={id} aria-current={tab === id ? "page" : undefined}
+              onClick={() => { go(id); moreButton.current?.focus(); }}>
+              <i aria-hidden="true">{icon}</i>{label}
+            </button>
+          ))}
+        </div>
         <div className="side-bottom">
           <button className={tab === "settings" ? "active" : ""} onClick={() => go("settings")}>
             <i>⚙</i>Configurações
@@ -269,23 +300,24 @@ function App({ user, onUser, onLogout, theme, onThemeChange }) {
               value={query}
               onChange={(e) => {
                 setQuery(e.target.value);
-                setTab("explore");
+                go("explore");
               }}
+              aria-label="Pesquisar pessoas"
               placeholder="Pesquisar pessoas…"
             />
           </div>
           <div className="top-actions">
-            <button className="icon-btn" onClick={() => go("notifications")}>
+            <button className="icon-btn" aria-label="Notificações" onClick={() => go("notifications")}>
               ♡<em>{notifications.filter((n) => !n.read).length || ""}</em>
             </button>
-            <button className="mini-user" onClick={() => go("profile")}>
+            <button className="mini-user" aria-label="Abrir meu perfil" onClick={() => go("profile")}>
               <Avatar user={user} />
               <span>{user.name.split(" ")[0]}</span>
             </button>
           </div>
         </header>
         <div className="page">
-          {notice && <div className="notice">{notice}</div>}
+          {notice && <div className="notice" role="status">{notice}</div>}
           {tab === "shared-post" && sharedPostId && (
             <SharedPost
               postId={sharedPostId}
@@ -399,10 +431,10 @@ function ProtectedImage({ file }) {
     <div className="image-preview-loading">{error || "Carregando imagem…"}</div>
   );
 }
-function Avatar({ user, large = false }) {
+function Avatar({ user, large = false, previewSource }) {
   const [failedUrl, setFailedUrl] = useState("");
-  const url = user?.avatarUrl?.trim();
-  return /^https?:\/\//i.test(url || "") && url !== failedUrl ? (
+  const url = previewSource || user?.avatarUrl?.trim();
+  return (previewSource || /^https?:\/\//i.test(url || "") || isUploadedAvatar(url)) && url !== failedUrl ? (
     <img
       className={`avatar-img ${large ? "large" : ""}`}
       src={url}
@@ -1290,6 +1322,7 @@ function Messages({ user, initialContact, onContactHandled, onFlash }) {
   const [draft, setDraft] = useState(""),
     [busy, setBusy] = useState(false),
     [loading, setLoading] = useState(false);
+  const [mobileThread, setMobileThread] = useState(false);
   const messagesRequest = useRef(0),
     conversationsRequest = useRef(0),
     selectedId = useRef(null),
@@ -1306,6 +1339,7 @@ function Messages({ user, initialContact, onContactHandled, onFlash }) {
     };
   }, []);
   const selectContact = (contact) => {
+    setMobileThread(true);
     if (selectedId.current === contact.id) return;
     selectedId.current = contact.id;
     messagesRequest.current++;
@@ -1440,12 +1474,13 @@ function Messages({ user, initialContact, onContactHandled, onFlash }) {
   return (
     <>
       <PageTitle kicker="CONEXÕES" title="Mensagens" />
-      <div className="messages">
-        <div className="conversation-list">
+      <div className="messages" data-mobile-pane={selected && mobileThread ? "thread" : "list"}>
+        <div className="conversation-list" aria-label="Conversas">
           {convs.map((c) => (
             <button
               key={c.id}
               className={selected?.id === c.id ? "selected" : ""}
+              aria-pressed={selected?.id === c.id}
               onClick={() => selectContact(c)}
             >
               <Avatar
@@ -1471,6 +1506,8 @@ function Messages({ user, initialContact, onContactHandled, onFlash }) {
           {selected ? (
             <>
               <div className="chat-head">
+                <button className="chat-back" type="button" aria-label="Voltar para conversas"
+                  onClick={() => setMobileThread(false)}><span aria-hidden="true">‹</span></button>
                 <Avatar user={selected} />
                 <div>
                   <b>{selected.name}</b>
@@ -1508,6 +1545,7 @@ function Messages({ user, initialContact, onContactHandled, onFlash }) {
                   onKeyDown={(e) => {
                     if (e.key === "Enter" && !e.nativeEvent.isComposing) send();
                   }}
+                  aria-label="Escreva uma mensagem"
                   placeholder="Escreva uma mensagem…"
                 />
                 <button disabled={busy || !draft.trim()} onClick={send}>
@@ -1799,6 +1837,8 @@ function Profile({ user, onUser, onFlash, onOpenProfile }) {
     [saveError, setSaveError] = useState(""),
     [editing, setEditing] = useState(false),
     [form, setForm] = useState(user),
+    [photo, setPhoto] = useState(""),
+    [converting, setConverting] = useState(false),
     [posts, setPosts] = useState([]);
   useEffect(() => {
     setForm(user);
@@ -1814,8 +1854,22 @@ function Profile({ user, onUser, onFlash, onOpenProfile }) {
       active = false;
     };
   }, [user.id]);
+  const pickPhoto = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setSaveError("");
+    setConverting(true);
+    try {
+      setPhoto(await croppedAvatar(file));
+    } catch (error) {
+      setSaveError(error.message || "Não foi possível ler a foto.");
+    } finally {
+      setConverting(false);
+    }
+  };
   const save = async () => {
-    if (saving) return;
+    if (saving || converting) return;
     setSaveError("");
     if (form.showOnMap && (form.latitude == null || form.longitude == null)) {
       setSaveError("Informe latitude e longitude para aparecer no mapa.");
@@ -1831,7 +1885,9 @@ function Profile({ user, onUser, onFlash, onOpenProfile }) {
           role: form.role,
           city: form.city,
           website: form.website,
-          avatarUrl: form.avatarUrl || "",
+          ...(photo
+            ? { avatarImage: photo.split(",")[1] }
+            : form.avatarUrl !== user.avatarUrl ? { avatarUrl: form.avatarUrl || "" } : {}),
           publicProfile: form.publicProfile,
           showOnMap: form.showOnMap,
           latitude: form.latitude,
@@ -1867,6 +1923,7 @@ function Profile({ user, onUser, onFlash, onOpenProfile }) {
           className="secondary"
           onClick={() => {
             setForm(user);
+            setPhoto("");
             setSaveError("");
             setEditing(true);
           }}
@@ -1889,15 +1946,33 @@ function Profile({ user, onUser, onFlash, onOpenProfile }) {
         </b>
       </div>
       {editing && (
-        <Modal title="Personalizar perfil" className="profile-editor" busy={saving} onClose={() => setEditing(false)}>
+        <Modal title="Personalizar perfil" className="profile-editor" busy={saving || converting} onClose={() => setEditing(false)}>
           <form onSubmit={(e) => { e.preventDefault(); save(); }}>
             <div className="profile-editor-preview">
-              <Avatar user={form} large />
+              <Avatar user={form} large previewSource={photo} />
               <div>
                 <strong>{form.name || user.name}</strong>
                 <span>@{user.username}</span>
               </div>
             </div>
+            <fieldset disabled={saving || converting}>
+              <legend>Foto de perfil</legend>
+              <div className="profile-editor-fields">
+                <label className="profile-editor-wide">
+                  Escolher foto do dispositivo
+                  <input type="file" accept="image/jpeg,image/png,image/webp" onChange={pickPhoto} />
+                </label>
+                <label className="profile-editor-wide">
+                  Ou usar um link
+                  <input value={isUploadedAvatar(form.avatarUrl) ? "" : form.avatarUrl || ""}
+                    placeholder="https://"
+                    onChange={(e) => { setPhoto(""); setForm({ ...form, avatarUrl: e.target.value }); }} />
+                </label>
+                {(photo || form.avatarUrl) && <button className="secondary" type="button"
+                  onClick={() => { setPhoto(""); setForm({ ...form, avatarUrl: "" }); }}>Remover foto</button>}
+                <small className="profile-editor-wide">A foto pode aparecer junto às suas interações. A imagem escolhida é recortada ao centro.</small>
+              </div>
+            </fieldset>
             <fieldset disabled={saving}>
               <legend>Sobre você</legend>
               <div className="profile-editor-fields">
@@ -1906,9 +1981,8 @@ function Profile({ user, onUser, onFlash, onOpenProfile }) {
                   ["role", "Profissão"],
                   ["city", "Cidade"],
                   ["website", "Site"],
-                  ["avatarUrl", "URL da foto de perfil"],
                 ].map(([key, label]) => (
-                  <label key={key} className={key === "avatarUrl" ? "profile-editor-wide" : undefined}>
+                  <label key={key}>
                     {label}
                     <input
                       required={key === "name"}
@@ -1960,8 +2034,8 @@ function Profile({ user, onUser, onFlash, onOpenProfile }) {
             {saveError && <div className="error" role="alert">{saveError}</div>}
             <div className="profile-editor-actions">
               <button type="button" className="secondary" disabled={saving} onClick={() => setEditing(false)}>Cancelar</button>
-              <button type="submit" className="primary" disabled={saving}>
-                {saving ? "Salvando…" : "Salvar perfil"}
+              <button type="submit" className="primary" disabled={saving || converting}>
+                {converting ? "Preparando foto…" : saving ? "Salvando…" : "Salvar perfil"}
               </button>
             </div>
           </form>
@@ -2231,3 +2305,9 @@ function SharedPost({ postId, user, onFlash, onOpenProfile }) {
 export { Root, Messages, Post, EditFile, ProtectedImage, MapView, Files, Videos, ProtectedVideo, Moderation };
 const root = document.getElementById("root");
 if (root) createRoot(root).render(<Root />);
+
+if (import.meta.env?.PROD && window.isSecureContext && "serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/sw.js").catch((error) => {
+    console.warn("O modo offline não pôde ser ativado:", error.message);
+  });
+}

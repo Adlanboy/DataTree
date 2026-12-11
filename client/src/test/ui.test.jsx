@@ -8,6 +8,7 @@ import {
   screen,
   fireEvent,
   waitFor,
+  within,
   act,
 } from "@testing-library/react";
 
@@ -64,6 +65,22 @@ beforeEach(() => {
 });
 
 describe("messages", () => {
+  it("switches between the mobile conversation list and thread without losing the current draft", async () => {
+    api.mockImplementation(async (route) => route === "/conversations" ? [alice] : []);
+    const { container } = render(<Messages user={currentUser} onFlash={vi.fn()} />);
+    const layout = container.querySelector(".messages");
+    const conversation = await screen.findByRole("button", { name: /Alice/ });
+    expect(layout.dataset.mobilePane).toBe("list");
+    fireEvent.click(conversation);
+    expect(layout.dataset.mobilePane).toBe("thread");
+    fireEvent.change(screen.getByRole("textbox", { name: "Escreva uma mensagem" }), { target: { value: "Rascunho" } });
+    fireEvent.click(screen.getByRole("button", { name: "Voltar para conversas" }));
+    expect(layout.dataset.mobilePane).toBe("list");
+    fireEvent.click(conversation);
+    expect(layout.dataset.mobilePane).toBe("thread");
+    expect(screen.getByRole("textbox", { name: "Escreva uma mensagem" }).value).toBe("Rascunho");
+  });
+
   it("opens without a contact and loads the initial conversation", async () => {
     api.mockImplementation(async (route) =>
       route === "/conversations"
@@ -195,6 +212,25 @@ describe("messages", () => {
 });
 
 describe("session", () => {
+  it("opens the compact navigation, supports Escape, and exposes the map", async () => {
+    localStorage.setItem("datatree_token", "session");
+    api.mockImplementation(async (route) => route === "/me" ? currentUser : []);
+    render(<Root />);
+    await screen.findByRole("heading", { name: "Seu feed" });
+    const menu = screen.getByRole("button", { name: "Mais" });
+    expect(menu.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(menu);
+    const panel = screen.getByRole("group", { name: "Mais opções" });
+    expect(document.activeElement).toBe(within(panel).getByRole("button", { name: "Arquivos" }));
+    fireEvent.keyDown(document.activeElement, { key: "Escape" });
+    expect(screen.queryByRole("group", { name: "Mais opções" })).toBeNull();
+    expect(document.activeElement).toBe(menu);
+    fireEvent.click(menu);
+    fireEvent.click(within(screen.getByRole("group", { name: "Mais opções" })).getByRole("button", { name: "Mapa" }));
+    expect(screen.queryByRole("group", { name: "Mais opções" })).toBeNull();
+    await waitFor(() => expect(api.mock.calls.some(([route]) => route === "/map")).toBe(true));
+  });
+
   it("applies the chosen theme immediately and restores it on a new mount", async () => {
     localStorage.setItem("datatree_token", "session");
     api.mockImplementation(async (route) => route === "/me" ? currentUser : []);
