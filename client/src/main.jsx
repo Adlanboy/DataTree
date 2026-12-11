@@ -5,6 +5,7 @@ import React, {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { createRoot } from "react-dom/client";
 import { createPortal } from "react-dom";
@@ -20,6 +21,7 @@ import Search from "./Search.jsx";
 import { ReportDialog } from "./Reports.jsx";
 import ChatSettings from "./ChatSettings.jsx";
 import ChatSearch from "./ChatSearch.jsx";
+import { createChatSession } from "./chat-session.js";
 import ChatFilePicker from "./ChatFilePicker.jsx";
 import ChatAttachments from "./ChatAttachments.jsx";
 import AccountExport from "./AccountExport.jsx";
@@ -197,6 +199,7 @@ function App({ user, onUser, onLogout, theme, onThemeChange }) {
     [notice, setNotice] = useState(""),
     [notifications, setNotifications] = useState([]);
   const [notificationDestination, setNotificationDestination] = useState(null);
+  const chatSession = useMemo(createChatSession, []);
   const [scope, setScope] = useState("community");
   const [refresh, setRefresh] = useState(0),
     [selectedProfile, setSelectedProfile] = useState(null),
@@ -497,6 +500,7 @@ function App({ user, onUser, onLogout, theme, onThemeChange }) {
             <Messages
               key={tab}
               user={user}
+              chatSession={chatSession}
               initialContact={messageTarget}
               onContactHandled={() => setMessageTarget(null)}
               onFlash={flash}
@@ -1655,7 +1659,7 @@ async function fetchMessagePage(contact, signal, mode, cursor) {
   };
 }
 
-function Messages({ user, initialContact, onContactHandled, onFlash, live }) {
+function Messages({ user, initialContact, onContactHandled, onFlash, live, chatSession }) {
   const [convs, setConvs] = useState([]),
     [selected, setSelected] = useState(null),
     [msgs, setMsgs] = useState([]);
@@ -1667,15 +1671,17 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live }) {
   const latestCursor = useRef(null);
   const viewAnchor = useRef(null);
   const followLatest = useRef(false);
-  const [reply, setReply] = useState(null);
+  const localSession = useMemo(createChatSession, []);
+  const session = chatSession || localSession;
+  const { text: draft, reply, file: attachedFile } = useSyncExternalStore(
+    session.subscribe, () => session.read(selected?.id),
+  );
+  const busy = useSyncExternalStore(session.subscribe, session.isSending);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [galleryOpen, setGalleryOpen] = useState(false);
-  const [attachedFile, setAttachedFile] = useState(null);
-  const chosenFile = useRef(null);
   const [attachmentWorking, setAttachmentWorking] = useState(null);
   function chooseFile(file) {
-    chosenFile.current = file;
-    setAttachedFile(file);
+    session.update(selectedId.current, { file });
   }
   async function revokeAttachment(message) {
     if (attachmentWorking) return;
@@ -1708,12 +1714,8 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live }) {
       composerInput.current?.focus({ preventScroll: true });
     }
   }, [searchOpen]);
-  const replyRef = useRef(null);
   const composerInput = useRef(null);
-  const setReplyTarget = (target) => {
-    replyRef.current = target;
-    setReply(target);
-  };
+  const setReplyTarget = (replyTarget) => session.update(selectedId.current, { reply: replyTarget });
   const replyToMessage = (message) => {
     const letters = Array.from((message.text || "Anexo").replace(/\s+/g, " ").trim());
     setReplyTarget({
@@ -1724,9 +1726,7 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live }) {
     composerInput.current?.focus({ preventScroll: true });
   };
   const replyAuthor = (sender) => sender === user.id ? "Você" : selected?.name;
-  const [draft, setDraft] = useState(""),
-    [busy, setBusy] = useState(false),
-    [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(false);
   const [mobileThread, setMobileThread] = useState(false);
   const [access, setAccess] = useState({ canSend: true, blockedByMe: false });
   const [blockBusy, setBlockBusy] = useState(false);
@@ -1734,9 +1734,7 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live }) {
   const messagesRequest = useRef(0),
     conversationsRequest = useRef(0),
     selectedId = useRef(null),
-    alive = useRef(true),
-    draftRef = useRef(""),
-    sending = useRef(false);
+    alive = useRef(true);
   useEffect(() => {
     alive.current = true;
     return () => {
@@ -1762,13 +1760,9 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live }) {
     permissionRequest.current++;
     setAccess({ canSend: true, blockedByMe: false });
     messagesRequest.current++;
-    draftRef.current = "";
-    setDraft("");
-    setReplyTarget(null);
     setSearchOpen(false);
     setPickerOpen(false);
     setGalleryOpen(false);
-    chooseFile(null);
     searchReplyFocus.current = false;
     setMsgs([]);
     setLoading(true);
@@ -1889,7 +1883,7 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live }) {
   }, [selected?.id, live]);
   async function toggleChatBlock() {
     const contact = selectedId.current;
-    if (!contact || blockBusy || sending.current) return;
+    if (!contact || blockBusy || session.isSending()) return;
     setBlockBusy(true);
     try {
       const rules = await api(`/messages/blocks/${encodeURIComponent(contact)}`, {
@@ -1907,14 +1901,13 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live }) {
     }
   }
   const send = async () => {
-    const recipientId = selectedId.current,
-      messageText = draftRef.current.trim(),
-      originalDraft = draftRef.current,
-      originalReply = replyRef.current,
-      originalFile = chosenFile.current;
-    if ((!messageText && !originalFile) || !recipientId || sending.current || !access.canSend || blockBusy) return;
-    sending.current = true;
-    setBusy(true);
+    const recipientId = selectedId.current;
+    const original = session.read(recipientId);
+    const messageText = original.text.trim();
+    const { reply: originalReply, file: originalFile } = original;
+    if ((!messageText && !originalFile) || !recipientId || !access.canSend || blockBusy) return;
+    const token = session.begin();
+    if (!token) return;
     try {
       const payload = {
         to: recipientId,
@@ -1930,16 +1923,9 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live }) {
         method: "POST",
         body: JSON.stringify({ ...payload, ...(originalFile ? { attachmentFileId: originalFile.id } : {}) }),
       });
+      session.confirm(recipientId, original);
       if (!alive.current) return;
-      if (selectedId.current === recipientId) {
-        if (draftRef.current === originalDraft) {
-          draftRef.current = "";
-          setDraft("");
-        }
-        if (replyRef.current === originalReply) setReplyTarget(null);
-        if (chosenFile.current === originalFile) chooseFile(null);
-        await loadMessages(recipientId, undefined, true);
-      }
+      if (selectedId.current === recipientId) await loadMessages(recipientId, undefined, true);
       await loadConversations();
     } catch (error) {
       if (alive.current) {
@@ -1950,8 +1936,7 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live }) {
         onFlash(error.message);
       }
     } finally {
-      sending.current = false;
-      if (alive.current) setBusy(false);
+      session.finish(token);
     }
   };
   return (
@@ -1974,7 +1959,7 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live }) {
               />
               <div>
                 <b>{c.name}</b>
-                <span>{c.lastText || "Conversa iniciada"}</span>
+                <span>{session.hasDraft(c.id) ? "Rascunho" : (c.lastText || "Conversa iniciada")}</span>
               </div>
             </button>
           ))}
@@ -2088,10 +2073,7 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live }) {
                 <input ref={composerInput} disabled={!access.canSend || blockBusy}
                   maxLength={5000}
                   value={draft}
-                  onChange={(e) => {
-                    draftRef.current = e.target.value;
-                    setDraft(e.target.value);
-                  }}
+                  onChange={(e) => session.update(selectedId.current, { text: e.target.value })}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" && !e.nativeEvent.isComposing) send();
                   }}

@@ -556,3 +556,7 @@ Enquanto o Feed está visível, o DataTree confere se mudou a publicação no to
 ### Voltar ao post que você estava escrevendo
 
 Trocar de tela na mesma sessão não apaga o texto, o anexo ou a descrição da imagem que estão no compositor do Feed. Nada é enviado só por navegar. Para fechar o aplicativo, recarregar a página ou continuar em outro aparelho, use **Salvar rascunho**: o que ainda não foi salvo fica apenas na sessão atual.
+
+### Rascunhos por conversa
+
+Trocar de contato ou sair da tela de Mensagens não apaga o que você ainda não enviou. Cada conversa mantém na sessão atual seu texto, resposta selecionada e arquivo anexado. A lista indica **Rascunho**, sem mostrar o texto. Nada é enviado ou salvo no aparelho ao navegar; os rascunhos se perdem quando você fecha ou recarrega o DataTree.

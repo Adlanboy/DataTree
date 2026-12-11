@@ -1743,3 +1743,69 @@ it("keeps the resumed revision and prevents a duplicate send after leaving and r
   await act(async () => pending.resolve({ id: "só-uma-publicação" }));
   await waitFor(() => expect(screen.getByPlaceholderText("Compartilhe algo com sua rede…").value).toBe(""));
 });
+
+it("keeps separate unsent chats, including a reply and file, through navigation", async () => {
+  localStorage.setItem("datatree_token", "session");
+  const original = message("alice-original", "Recado para responder");
+  const file = { id: "photo-draft", name: "Arquivo separado.txt", size: 20 };
+  api.mockImplementation(async (route) => {
+    if (route === "/me") return currentUser;
+    if (route === "/conversations") return [alice, bruno];
+    if (route === "/messages/alice") return [original];
+    if (route === "/files") return [file];
+    return [];
+  });
+  render(<Root />);
+  await screen.findByRole("heading", { name: "Seu feed" });
+  fireEvent.click(screen.getByRole("button", { name: "Mensagens", exact: true }));
+  fireEvent.click(await screen.findByRole("button", { name: /Alice/ }));
+  const composer = () => screen.getByRole("textbox", { name: "Escreva uma mensagem" });
+  fireEvent.change(composer(), { target: { value: "Texto só para Alice" } });
+  fireEvent.click(await screen.findByRole("button", { name: "Responder mensagem de Alice" }));
+  fireEvent.click(screen.getByRole("button", { name: "Anexar arquivo", exact: true }));
+  fireEvent.click(await screen.findByRole("button", { name: /Arquivo separado.txt/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Bruno/ }));
+  expect(composer().value).toBe("");
+  expect(screen.queryByRole("group", { name: "Resposta selecionada" })).toBeNull();
+  expect(screen.queryByRole("group", { name: "Anexo selecionado" })).toBeNull();
+  fireEvent.change(composer(), { target: { value: "Texto só para Bruno" } });
+
+  fireEvent.click(screen.getByRole("button", { name: "Feed", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Mensagens", exact: true }));
+  fireEvent.click(await screen.findByRole("button", { name: /Alice.*Rascunho/ }));
+  expect(composer().value).toBe("Texto só para Alice");
+  expect(within(screen.getByRole("group", { name: "Resposta selecionada" })).getByText(original.text)).toBeTruthy();
+  expect(within(screen.getByRole("group", { name: "Anexo selecionado" })).getByText(file.name)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: /Bruno.*Rascunho/ }));
+  expect(composer().value).toBe("Texto só para Bruno");
+  expect(api.mock.calls.some(([route, options]) => route === "/messages" && options?.method === "POST")).toBe(false);
+});
+
+it("keeps one chat send in flight across navigation and only clears the confirmed draft", async () => {
+  localStorage.setItem("datatree_token", "session");
+  const pending = deferred();
+  let sent = 0;
+  api.mockImplementation(async (route, options) => {
+    if (route === "/me") return currentUser;
+    if (route === "/conversations") return [alice];
+    if (route === "/messages" && options.method === "POST") {
+      sent++;
+      return pending.promise;
+    }
+    return [];
+  });
+  render(<Root />);
+  await screen.findByRole("heading", { name: "Seu feed" });
+  fireEvent.click(screen.getByRole("button", { name: "Mensagens", exact: true }));
+  fireEvent.click(await screen.findByRole("button", { name: /Alice/ }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Escreva uma mensagem" }), { target: { value: "Enviar uma vez" } });
+  fireEvent.click(screen.getByRole("button", { name: "Enviar" }));
+  fireEvent.click(screen.getByRole("button", { name: "Feed", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Mensagens", exact: true }));
+  fireEvent.click(await screen.findByRole("button", { name: /Alice.*Rascunho/ }));
+  expect(screen.getByRole("button", { name: "Enviando…" }).disabled).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Enviando…" }));
+  expect(sent).toBe(1);
+  await act(async () => pending.resolve({ id: "enviada-uma-vez" }));
+  await waitFor(() => expect(screen.getByRole("textbox", { name: "Escreva uma mensagem" }).value).toBe(""));
+});
