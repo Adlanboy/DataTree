@@ -33,6 +33,7 @@ import FirstSteps, { showFirstSteps, hideFirstSteps } from "./FirstSteps.jsx";
 import FileShare from "./FileShare.jsx";
 import PostEdit from "./PostEdit.jsx";
 import CommentThreads from "./CommentThreads.jsx";
+import { sharedCommentId } from "./CommentShare.jsx";
 import ImageAltField from "./ImageAltField.jsx";
 import { DraftControls, useFeedComposer } from "./PostDraft.jsx";
 import MapView, { browserArea } from "./Nearby.jsx";
@@ -201,6 +202,7 @@ function subscribeToNetwork(notify) {
 function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
   const linkParams = new URLSearchParams(window.location.search);
   const sharedPostId = linkParams.get("post");
+  const commentFromLink = sharedCommentId(linkParams);
   const profileFromLink = sharedProfileUsername();
   const isProfileLink = linkParams.has("profile");
   const [tab, setTab] = useState(sharedPostId ? "shared-post" : isProfileLink ? "shared-profile" : "feed"),
@@ -333,6 +335,7 @@ function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
     if (linkParams.has("post") || linkParams.has("profile")) {
       const url = new URL(window.location.href);
       url.searchParams.delete("post");
+      url.searchParams.delete("comment");
       url.searchParams.delete("profile");
       window.history.replaceState(null, "", url);
     }
@@ -478,6 +481,9 @@ function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
             <SharedPost
               postId={sharedPostId}
               user={user}
+              openComments={Boolean(commentFromLink)}
+              targetCommentId={commentFromLink}
+              targetCommentLabel="Comentário do link"
               onFlash={flash}
               onOpenProfile={openProfile}
             />
@@ -966,7 +972,7 @@ function Feed({ user, onFlash, refresh, bump, onOpenProfile, scope, onScope, onE
     </>
   );
 }
-function Post({ post, onFlash, onOpenProfile, currentUserId, onDelete, onUpdate, videoMode = false, savedView = false, openComments = false, targetCommentId, onTogglePin, pinBusy = false }) {
+function Post({ post, onFlash, onOpenProfile, currentUserId, onDelete, onUpdate, videoMode = false, savedView = false, openComments = false, targetCommentId, targetCommentLabel, onTogglePin, pinBusy = false }) {
   const [liked, setLiked] = useState(post.liked),
     [likes, setLikes] = useState(post.likes),
     [comment, setComment] = useState(""),
@@ -1264,9 +1270,11 @@ function Post({ post, onFlash, onOpenProfile, currentUserId, onDelete, onUpdate,
       {show && (
         <div className="comments">
           {targetCommentId && commentsReady && !comments.some((row) => row.id === targetCommentId && !row.deleted) &&
-            <p className="comment-target-note" role="status">O comentário desta notificação não está mais disponível.</p>}
+            <p className="comment-target-note" role="status">
+              {targetCommentLabel ? "O comentário deste link" : "O comentário desta notificação"} não está mais disponível.
+            </p>}
           <CommentThreads comments={comments} busy={sending} currentUserId={currentUserId} postId={post.id}
-            Modal={Modal} onFlash={onFlash} targetCommentId={targetCommentId}
+            Modal={Modal} onFlash={onFlash} targetCommentId={targetCommentId} targetCommentLabel={targetCommentLabel}
             onSaved={(patch) => {
               setComments((rows) => rows.map((row) => row.id === patch.id ? { ...row, ...patch } : row));
               refreshComments().catch(() => { /* The confirmed edit already appears in the thread. */ });
@@ -3068,7 +3076,7 @@ function SessionRoot() {
     <Auth onLogin={setUser} initialError={sessionMessage} profileLink={!!sharedProfileUsername()} />
   );
 }
-function SharedPost({ postId, user, onFlash, onOpenProfile, openComments = false, targetCommentId }) {
+function SharedPost({ postId, user, onFlash, onOpenProfile, openComments = false, targetCommentId, targetCommentLabel }) {
   const [post, setPost] = useState(null),
     [error, setError] = useState("");
   useEffect(() => {
@@ -3095,6 +3103,7 @@ function SharedPost({ postId, user, onFlash, onOpenProfile, openComments = false
           onOpenProfile={onOpenProfile}
           openComments={openComments}
           targetCommentId={targetCommentId}
+          targetCommentLabel={targetCommentLabel}
           onDelete={() => {
             setPost(null);
             setError("Publicação excluída.");

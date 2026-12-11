@@ -1,10 +1,12 @@
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { ReportDialog } from "./Reports.jsx";
+import CommentShare from "./CommentShare.jsx";
 import { api } from "./api.js";
 
-function CommentContent({ comment, mine, route, onSaved, onRemoved, postId, Modal, onFlash, targetCommentId }) {
+function CommentContent({ comment, mine, route, onSaved, onRemoved, postId, Modal, onFlash, targetCommentId, targetCommentLabel }) {
   const [editing, setEditing] = useState(false);
   const [reporting, setReporting] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const [reported, setReported] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [value, setValue] = useState("");
@@ -90,7 +92,7 @@ function CommentContent({ comment, mine, route, onSaved, onRemoved, postId, Moda
   });
   return <div className={targeted ? "comment comment-targeted" : "comment"}
     ref={targeted ? target : undefined} tabIndex={targeted ? -1 : undefined}
-    role={targeted ? "group" : undefined} aria-label={targeted ? "Comentário da notificação" : undefined}>
+    role={targeted ? "group" : undefined} aria-label={targeted ? targetCommentLabel || "Comentário da notificação" : undefined}>
     <b>{comment.user?.name || "Conta"}</b>{comment.editedAt && <small className="comment-edited"> · Editado</small>}
     {editing ? <form className="comment-editor" onSubmit={save}>
       <label>Editar comentário
@@ -118,6 +120,11 @@ function CommentContent({ comment, mine, route, onSaved, onRemoved, postId, Moda
             setReported(true);
             onFlash("Comentário enviado para revisão.");
           }} />}
+      </>}
+      {!confirming && Modal && <>
+        <button type="button" className="comment-reply-button"
+          onClick={() => setSharing(true)}>Compartilhar comentário</button>
+        {sharing && <CommentShare Modal={Modal} postId={postId} commentId={comment.id} onClose={() => setSharing(false)} />}
       </>}
       {confirming && <div className="comment-editor-actions" role="group" aria-label="Apagar comentário">
         <p>Apagar o texto deste comentário? As respostas de outras pessoas ficam.</p>
@@ -155,7 +162,7 @@ function CommentThread({ root, replies, onReply, busy, currentUserId, contentPro
   </li>;
 }
 
-export default function CommentThreads({ comments, onReply, busy, currentUserId, postId, onSaved, onRemoved, Modal, onFlash, targetCommentId }) {
+export default function CommentThreads({ comments, onReply, busy, currentUserId, postId, onSaved, onRemoved, Modal, onFlash, targetCommentId, targetCommentLabel }) {
   const roots = new Set(comments.filter((row) => !row.parentId).map((row) => row.id));
   const top = [];
   const replies = new Map();
@@ -167,7 +174,7 @@ export default function CommentThreads({ comments, onReply, busy, currentUserId,
     }
   }
   if (!top.length) return null;
-  const contentProps = { route: `/posts/${encodeURIComponent(postId)}/comments`, postId, Modal, onFlash, onSaved, onRemoved, targetCommentId };
+  const contentProps = { route: `/posts/${encodeURIComponent(postId)}/comments`, postId, Modal, onFlash, onSaved, onRemoved, targetCommentId, targetCommentLabel };
   return <ul className="comment-threads" aria-label="Comentários">
     {top.map((root) => <CommentThread key={root.id} root={root} replies={replies.get(root.id) || []}
       onReply={onReply} busy={busy} currentUserId={currentUserId} contentProps={contentProps} />)}

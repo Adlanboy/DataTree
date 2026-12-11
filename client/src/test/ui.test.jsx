@@ -2354,3 +2354,39 @@ it("filters the notification list by type and unread state without marking hidde
   expect(screen.getByText("Nenhuma notificação com esses filtros.")).toBeTruthy();
   expect([...marked]).toEqual(["recent-comment"]);
 });
+
+it("opens a comment permalink and copies the destination without sharing comment text", async () => {
+  window.history.replaceState(null, "", "/?post=post-do-link&comment=resposta-alvo");
+  localStorage.setItem("datatree_token", "session");
+  const writeText = vi.fn().mockImplementation(async () => {});
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+  const post = { id: "post-do-link", author: alice, content: "Post vinculado", comments: 2, likes: 0 };
+  api.mockImplementation(async (route) => {
+    if (route === "/me") return currentUser;
+    if (route === "/posts/post-do-link") return post;
+    if (route === "/posts/post-do-link/comments") return [
+      { id: "original", user: alice, text: "Comentário raiz" },
+      { id: "resposta-alvo", parentId: "original", user: bruno, text: "Conteúdo não incluído no link" },
+    ];
+    return [];
+  });
+  try {
+    render(<Root />);
+    const target = await screen.findByRole("group", { name: "Comentário do link" });
+    expect(target.textContent).toContain("Conteúdo não incluído no link");
+    fireEvent.click(within(target).getByRole("button", { name: "Compartilhar comentário" }));
+    const dialog = screen.getByRole("dialog", { name: "Compartilhar comentário" });
+    const field = within(dialog).getByRole("textbox", { name: "Link do comentário" });
+    const expected = window.location.origin + "/?post=post-do-link&comment=resposta-alvo";
+    expect(field.value).toBe(expected);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Copiar link" }));
+    await within(dialog).findByText("Link do comentário copiado.");
+    expect(writeText).toHaveBeenCalledWith(expected);
+    expect(api.mock.calls.some(([, options]) => options?.method === "POST")).toBe(false);
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    fireEvent.click(screen.getByRole("button", { name: "Feed", exact: true }));
+    expect(window.location.search).toBe("");
+  } finally {
+    delete navigator.clipboard;
+  }
+});
