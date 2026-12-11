@@ -2319,3 +2319,38 @@ it("groups messages by the local date without repeating the separator when an ol
   ]);
   expect(history.querySelectorAll(".bubble")).toHaveLength(5);
 });
+
+it("filters the notification list by type and unread state without marking hidden notices", async () => {
+  localStorage.setItem("datatree_token", "session");
+  const items = [
+    { id: "recent-comment", type: "comment", message: "Comentário novo da central", read: false,
+      target: { kind: "post", id: "my-notified-post", comments: true } },
+    { id: "old-comment", type: "comment", message: "Comentário já lido", read: true },
+    { id: "new-like", type: "like", message: "Curtida pendente", read: false },
+  ].map((notice) => ({ ...notice, actor: alice, createdAt: "2026-12-11T12:00:00Z" }));
+  const marked = new Set();
+  api.mockImplementation(async (route) => {
+    if (route === "/me") return currentUser;
+    if (route === "/notifications") return items.map((notice) => ({ ...notice, read: notice.read || marked.has(notice.id) }));
+    const mark = route.match(/^\/notifications\/(.+)\/read$/);
+    if (mark) { marked.add(mark[1]); return { read: true }; }
+    if (route === "/posts/my-notified-post") return { id: "my-notified-post", author: currentUser, content: "Destino do comentário", likes: 0, comments: 0 };
+    return [];
+  });
+  render(<Root />);
+  fireEvent.click(await screen.findByRole("button", { name: "Notificações" }));
+  await screen.findByText(/Curtida pendente/);
+  const filters = screen.getByRole("group", { name: "Filtrar notificações" });
+  fireEvent.change(within(filters).getByRole("combobox", { name: "Tipo de aviso" }), { target: { value: "comment" } });
+  expect(screen.queryByText(/Curtida pendente/)).toBeNull();
+  fireEvent.click(within(filters).getByRole("checkbox", { name: "Só não lidas" }));
+  expect(screen.queryByText(/Comentário já lido/)).toBeNull();
+  expect(marked.size).toBe(0);
+  fireEvent.click(screen.getByRole("button", { name: "Ver comentários" }));
+  await screen.findByText("Destino do comentário");
+  fireEvent.click(screen.getByRole("button", { name: "Voltar às notificações" }));
+  expect(screen.getByRole("combobox", { name: "Tipo de aviso" }).value).toBe("comment");
+  expect(screen.getByRole("checkbox", { name: "Só não lidas" }).checked).toBe(true);
+  expect(screen.getByText("Nenhuma notificação com esses filtros.")).toBeTruthy();
+  expect([...marked]).toEqual(["recent-comment"]);
+});

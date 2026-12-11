@@ -210,6 +210,7 @@ function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
     [notice, setNotice] = useState(""),
     [notifications, setNotifications] = useState([]);
   const [notificationDestination, setNotificationDestination] = useState(null);
+  const [notificationFilter, setNotificationFilter] = useState({ type: "all", unread: false });
   const [unreadConversations, setUnreadConversations] = useState(0);
   const chatSession = useMemo(createChatSession, []);
   const online = useSyncExternalStore(subscribeToNetwork, browserIsOnline);
@@ -597,6 +598,8 @@ function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
             <Notifications
               onFlash={flash}
               items={notifications}
+              filter={notificationFilter}
+              onFilter={setNotificationFilter}
               onPreferences={() => { go("settings"); setFocusTarget("notification-preferences"); }}
               refresh={loadNotifications}
               onOpenNotification={openNotification}
@@ -2891,8 +2894,14 @@ function Settings({ user, onUser, onFlash, onLogout, theme, onThemeChange, onOpe
     </>
   );
 }
-function Notifications({ items, refresh, onOpenNotification, onMarkNotification, onFlash, onPreferences }) {
+const notificationFilters = [
+  ["all", "Todos os tipos"], ["comment", "Comentários"], ["message", "Mensagens"],
+  ["like", "Curtidas"], ["follow", "Novos seguidores"], ["repost", "Reposts"],
+];
+function Notifications({ items, filter, onFilter, refresh, onOpenNotification, onMarkNotification, onFlash, onPreferences }) {
   const [busy, setBusy] = useState(false);
+  const visible = items.filter((notice) => (filter.type === "all" || filter.type === notice.type) &&
+    (!filter.unread || !notice.read));
   const read = async () => {
     setBusy(true);
     try {
@@ -2916,12 +2925,24 @@ function Notifications({ items, refresh, onOpenNotification, onMarkNotification,
             disabled={busy || !items.some((n) => !n.read)}
             onClick={read}
           >
-            {busy ? "Atualizando…" : "Marcar como lidas"}
+            {busy ? "Atualizando…" : "Marcar todas como lidas"}
           </button>
         </div>
       </PageTitle>
+      <div className="notification-filters" role="group" aria-label="Filtrar notificações">
+        <label>Tipo de aviso
+          <select value={filter.type} onChange={(event) => onFilter({ ...filter, type: event.target.value })}>
+            {notificationFilters.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </label>
+        <label className="notification-unread-only">
+          <input type="checkbox" checked={filter.unread}
+            onChange={(event) => onFilter({ ...filter, unread: event.target.checked })} />
+          Só não lidas
+        </label>
+      </div>
       <div className="notification-list">
-        {items.map((n) => {
+        {visible.map((n) => {
           const label = n.target?.kind === "post" ? (n.target.commentId ? "Ver comentário" : n.target.comments ? "Ver comentários" : "Ver publicação")
             : n.target?.kind === "chat" ? "Abrir conversa"
             : n.target?.kind === "profile" ? "Ver perfil" : null;
@@ -2946,9 +2967,9 @@ function Notifications({ items, refresh, onOpenNotification, onMarkNotification,
             </article>
           );
         })}
-        {!items.length && (
-          <div className="empty">Nenhuma notificação por enquanto.</div>
-        )}
+        {!visible.length && <div className="empty" role="status">
+          {items.length ? "Nenhuma notificação com esses filtros." : "Nenhuma notificação por enquanto."}
+        </div>}
       </div>
     </>
   );

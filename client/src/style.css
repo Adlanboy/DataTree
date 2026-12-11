@@ -839,3 +839,22 @@ a.tree-card-link:hover, a.tree-card-link:focus-visible { outline: 2px solid var(
   font-size: 11px;
   font-weight: 700;
 }
+
+.notification-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 14px; margin-bottom: 12px; }
+.notification-filters label { display: grid; gap: 5px; font-size: 13px; font-weight: 700; }
+.notification-filters select {
+  min-height: 44px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+  color: inherit;
+  font-size: 16px;
+}
+.notification-filters .notification-unread-only {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+}
+.notification-unread-only input { width: 16px; height: 16px; accent-color: var(--accent); }
