@@ -1,6 +1,10 @@
 import path from "node:path";
 
-export function installMessageAttachments(app, { db, auth, uploadDir, liveEvents }) {
+const pageSize = 20;
+const normalize = (value) => value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+const downloadPath = (id) => `/api/messages/attachments/${encodeURIComponent(id)}/download`;
+
+export function installMessageAttachments(app, { db, auth, uploadDir, liveEvents, getUser, text, invalid }) {
   db.exec(`CREATE TABLE IF NOT EXISTS message_attachments (
     message_id TEXT PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
     file_id TEXT REFERENCES files(id) ON DELETE SET NULL
@@ -29,6 +33,45 @@ export function installMessageAttachments(app, { db, auth, uploadDir, liveEvents
     next();
   };
 
+  db.function("chat_attachment_name", { deterministic: true }, normalize);
+  const position = db.prepare(`SELECT rowid AS position FROM messages WHERE id=?
+    AND ((sender_id=? AND receiver_id=?) OR (sender_id=? AND receiver_id=?))`);
+  const scan = db.prepare(`SELECT m.rowid AS position,m.id,m.sender_id,m.created_at,f.original_name,f.size_bytes
+    FROM messages m INDEXED BY idx_messages_history_pair
+    JOIN message_attachments a ON a.message_id=m.id
+    JOIN files f ON f.id=a.file_id AND f.owner_id=m.sender_id
+    WHERE m.sender_id=? AND m.receiver_id=? AND m.rowid < ?
+    AND (?='' OR instr(chat_attachment_name(f.original_name),?)>0)
+    ORDER BY m.rowid DESC LIMIT ?`);
+  app.post("/api/messages/:userId/attachments/list", noStore, auth, (req, res) => {
+    const me = req.user.id;
+    const other = getUser(req.params.userId);
+    if (!other) return res.status(404).json({ error: "Usuário não encontrado." });
+    const { query = "", direction = "all", before } = req.body || {};
+    if (!["all", "sent", "received"].includes(direction)) throw invalid("Filtro de anexos inválido.");
+    const needle = normalize(text(query, "Nome do arquivo", 96));
+    let boundary = Number.MAX_SAFE_INTEGER;
+    if (before !== undefined) {
+      const anchor = typeof before === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(before)
+        && position.get(before, me, other.id, other.id, me);
+      if (!anchor) throw invalid("Página de anexos inválida.");
+      boundary = anchor.position;
+    }
+    const args = [boundary, needle, needle, pageSize + 1];
+    const rows = direction === "received" ? [] : scan.all(me, other.id, ...args);
+    if (direction === "received" || (direction === "all" && me !== other.id))
+      rows.push(...scan.all(other.id, me, ...args));
+    rows.sort((a, b) => b.position - a.position);
+    const page = rows.slice(0, pageSize);
+    res.json({
+      files: page.map((row) => ({
+        messageId: row.id, name: row.original_name, size: row.size_bytes, createdAt: row.created_at,
+        sent: row.sender_id === me, downloadUrl: downloadPath(row.id),
+      })),
+      nextCursor: rows.length > pageSize ? page.at(-1).id : null,
+    });
+  });
+
   app.get("/api/messages/attachments/:id/download", noStore, auth, (req, res, next) => {
     const file = privateFile.get(req.params.id, req.user.id, req.user.id);
     if (!file || path.basename(file.stored_name) !== file.stored_name ||
@@ -53,7 +96,7 @@ export function installMessageAttachments(app, { db, auth, uploadDir, liveEvents
     return { ...message, attachment: file.original_name ? {
       name: file.original_name,
       size: file.size_bytes,
-      downloadUrl: `/api/messages/attachments/${encodeURIComponent(message.id)}/download`,
+      downloadUrl: downloadPath(message.id),
     } : { unavailable: true } };
   }
 

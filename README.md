@@ -504,3 +504,7 @@ Use **Anexar arquivo** junto ao campo de mensagem e selecione um item dos seus a
 ### Arquivo direto do aparelho
 
 No mesmo seletor do chat, use **Escolher arquivo do aparelho** para anexar um arquivo menor que 50 MB. Nada é enviado antes de tocar em **Enviar**. Ao enviar, o DataTree salva uma cópia privada em **Arquivos** e entrega o anexo à conversa na mesma operação. Se a conversa estiver bloqueada ou o envio for rejeitado, não sobra cópia no servidor.
+
+### Anexos da conversa
+
+Abra **Anexos** no cabeçalho do chat para achar os arquivos que vocês trocaram, inclusive os de páginas antigas. Filtre pelo nome ou por **Enviados** e **Recebidos**. A lista mostra só anexos ainda disponíveis nessa conversa, não os arquivos pessoais da outra conta.

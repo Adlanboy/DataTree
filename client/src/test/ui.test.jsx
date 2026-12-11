@@ -1297,3 +1297,34 @@ it("keeps a local attachment on an upload failure and reuses its key on retry", 
   expect(calls[0].key).toMatch(/^[a-f0-9]{32}$/);
   expect(calls[1].key).toBe(calls[0].key);
 });
+
+it("finds files shared in the open chat and filters sent vs. received without changing the draft", async () => {
+  const calls = [];
+  const received = { messageId: "arquivo-recebido", name: "Material antigo.pdf", size: 30, sent: false, createdAt: "2026-12-11T12:00:00Z" };
+  const sent = { ...received, messageId: "arquivo-enviado", name: "Arquivo meu.txt", sent: true };
+  api.mockImplementation(async (route, options) => {
+    if (route === "/messages/alice/attachments/list") {
+      const args = JSON.parse(options.body);
+      calls.push([options.method, args]);
+      return { files: args.direction === "received" ? [received] : [sent, received], nextCursor: null };
+    }
+    return [];
+  });
+  render(<Messages user={currentUser} initialContact={alice} onFlash={vi.fn()} />);
+  const input = await screen.findByRole("textbox", { name: "Escreva uma mensagem" });
+  fireEvent.change(input, { target: { value: "Rascunho não enviado" } });
+  const trigger = screen.getByRole("button", { name: "Anexos", exact: true });
+  trigger.focus();
+  fireEvent.click(trigger);
+  const dialog = screen.getByRole("dialog", { name: "Anexos da conversa" });
+  expect(await within(dialog).findByText("Arquivo meu.txt")).toBeTruthy();
+  fireEvent.change(within(dialog).getByRole("searchbox", { name: "Nome do arquivo" }), { target: { value: " material " } });
+  fireEvent.change(within(dialog).getByRole("combobox", { name: "Mostrar" }), { target: { value: "received" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Filtrar" }));
+  expect(await within(dialog).findByText("Material antigo.pdf")).toBeTruthy();
+  expect(within(dialog).queryByText("Arquivo meu.txt")).toBeNull();
+  expect(calls).toEqual([["POST", { query: "", direction: "all" }], ["POST", { query: "material", direction: "received" }]]);
+  fireEvent.click(within(dialog).getByRole("button", { name: "Fechar" }));
+  expect(input.value).toBe("Rascunho não enviado");
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Anexos", exact: true }));
+});

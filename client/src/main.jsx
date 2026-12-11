@@ -20,6 +20,7 @@ import { ReportDialog } from "./Reports.jsx";
 import ChatSettings from "./ChatSettings.jsx";
 import ChatSearch from "./ChatSearch.jsx";
 import ChatFilePicker from "./ChatFilePicker.jsx";
+import ChatAttachments from "./ChatAttachments.jsx";
 import AccountExport from "./AccountExport.jsx";
 import NotificationPreferences from "./NotificationPreferences.jsx";
 import FirstSteps, { showFirstSteps, hideFirstSteps } from "./FirstSteps.jsx";
@@ -1551,6 +1552,7 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live }) {
   const followLatest = useRef(false);
   const [reply, setReply] = useState(null);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [galleryOpen, setGalleryOpen] = useState(false);
   const [attachedFile, setAttachedFile] = useState(null);
   const chosenFile = useRef(null);
   const [attachmentWorking, setAttachmentWorking] = useState(null);
@@ -1648,6 +1650,7 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live }) {
     setReplyTarget(null);
     setSearchOpen(false);
     setPickerOpen(false);
+    setGalleryOpen(false);
     chooseFile(null);
     searchReplyFocus.current = false;
     setMsgs([]);
@@ -1876,6 +1879,7 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live }) {
                   <b>{selected.name}</b>
                   <span>@{selected.username}</span>
                 </div>
+                <button type="button" className="secondary chat-gallery-open" onClick={() => setGalleryOpen(true)}>Anexos</button>
                 <button type="button" className="secondary chat-search-open" aria-label="Buscar na conversa"
                   onClick={() => setSearchOpen(true)}><span aria-hidden="true">⌕</span></button>
                 {selected.id !== user.id && <button className="secondary chat-privacy-action" type="button"
@@ -1883,6 +1887,8 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live }) {
                   {access.blockedByMe ? "Desbloquear mensagens" : "Bloquear mensagens"}
                 </button>}
               </div>
+              {galleryOpen && <ChatAttachments Modal={Modal} key={selected.id} contact={selected}
+                onClose={() => setGalleryOpen(false)} formatDate={fmtDate} formatSize={fmtSize} />}
               {pickerOpen && <ChatFilePicker Modal={Modal} formatSize={fmtSize} onClose={() => setPickerOpen(false)}
                 onPick={(file) => { chooseFile(file); setPickerOpen(false); }}
                 onDeviceFile={(file) => {

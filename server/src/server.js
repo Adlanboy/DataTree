@@ -181,6 +181,7 @@ CREATE TABLE IF NOT EXISTS notifications (
 CREATE INDEX IF NOT EXISTS idx_posts_created ON posts(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_posts_author_timeline ON posts(author_id,created_at DESC,id DESC);
 CREATE INDEX IF NOT EXISTS idx_messages_pair ON messages(sender_id, receiver_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_messages_history_pair ON messages(sender_id,receiver_id);
 CREATE INDEX IF NOT EXISTS idx_files_owner ON files(owner_id, created_at DESC);
 `);
 migrateModeration(db);
@@ -1114,7 +1115,8 @@ const canSendMessage = installMessagePrivacy(app, {
   onChange: (userId) => liveEvents.signal(userId, "messages"),
 });
 const messageReplies = createMessageReplies(db);
-const messageAttachments = installMessageAttachments(app, { db, auth, uploadDir: UPLOAD_DIR, liveEvents });
+
+const messageAttachments = installMessageAttachments(app, { db, auth, uploadDir: UPLOAD_DIR, liveEvents, getUser, text, invalid });
 const serializeMessage = (row) => messageAttachments.withAttachment(messageReplies.withReply(row));
 const insertChatMessage = db.prepare(
   "INSERT INTO messages (id,sender_id,receiver_id,text,created_at,reply_to_id) VALUES (@id,@sender_id,@receiver_id,@text,@created_at,@replyId)",

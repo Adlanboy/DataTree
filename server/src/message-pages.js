@@ -3,8 +3,7 @@ const cursorPattern = /^[a-zA-Z0-9_-]{1,128}$/;
 
 export function installMessagePages(app, { db, auth, getUser, invalid, now, serializeMessage }) {
   // With the participants fixed, this index is ordered by insertion (rowid).
-  db.exec(`CREATE INDEX IF NOT EXISTS idx_messages_history_pair ON messages(sender_id,receiver_id);
-    CREATE INDEX IF NOT EXISTS idx_messages_unread ON messages(sender_id,receiver_id) WHERE read_at IS NULL`);
+  db.exec("CREATE INDEX IF NOT EXISTS idx_messages_unread ON messages(sender_id,receiver_id) WHERE read_at IS NULL");
   const cursor = db.prepare(`SELECT rowid AS position FROM messages WHERE id=?
     AND ((sender_id=? AND receiver_id=?) OR (sender_id=? AND receiver_id=?))`);
   const scans = Object.fromEntries(["latest", "before", "after"].map((mode) => [

@@ -1711,3 +1711,49 @@ test("envio direto do chat grava arquivo privado e mensagem uma vez, ou descarta
   const attachment = await fetch(base + received[0].attachment.downloadUrl, { headers: { Authorization: `Bearer ${receiver.token}` } });
   assert.equal(await attachment.text(), "arquivo direto do aparelho");
 });
+
+test("a lista de anexos é limitada à conversa e filtra inclusive arquivos de páginas antigas", async () => {
+  const sender = await register("lista-arquivos-envia");
+  const receiver = await register("lista-arquivos-recebe");
+  const other = await register("lista-arquivos-outra");
+  const senderFile = (await upload(sender, "private", "text/plain", "Relatório antigo.txt")).data;
+  const receiverFile = (await upload(receiver, "private", "text/plain", "Recibo recente.txt")).data;
+  await upload(sender, "private", "text/plain", "Relatório nunca enviado.txt");
+  const send = (from, to, file) => call("/messages", {
+    session: from, method: "POST", body: { to: to.user.id, attachmentFileId: file.id },
+  });
+  const first = (await send(sender, receiver, senderFile)).data;
+  const newest = (await send(receiver, sender, receiverFile)).data;
+  const foreign = (await send(sender, other, senderFile)).data;
+  const insert = db.prepare("INSERT INTO messages(id,sender_id,receiver_id,text,created_at) VALUES (?,?,?,?,?)");
+  for (let i = 0; i < 41; i++)
+    insert.run(`lista-sem-anexo-${i}`, receiver.user.id, sender.user.id, "Sem anexo", new Date().toISOString());
+  const list = (body = {}, session = receiver, contact = sender) => call(`/messages/${contact.user.id}/attachments/list`, {
+    session, method: "POST", body,
+  });
+  const both = await list();
+  assert.equal(both.status, 200);
+  assert.equal(both.headers.get("cache-control"), "private, no-store");
+  assert.deepEqual(both.data.files.map(({ messageId, sent }) => [messageId, sent]), [[newest.id, true], [first.id, false]]);
+  assert.ok(both.data.files.every((row) => !row.fileId && !row.stored_name));
+  assert.deepEqual((await list({ query: "RELATORIO", direction: "received" })).data.files.map((row) => row.messageId), [first.id]);
+  assert.deepEqual((await list({ direction: "sent" })).data.files.map((row) => row.messageId), [newest.id]);
+  assert.deepEqual((await list({ direction: "sent", query: "relatorio" })).data.files, []);
+  assert.equal((await list({ before: foreign.id })).status, 400);
+  assert.equal((await list({ direction: "fora" })).status, 400);
+  assert.equal((await call(`/messages/${sender.user.id}/attachments/list`, { method: "POST", body: {} })).status, 401);
+  assert.deepEqual((await list({}, other)).data.files.map((row) => row.messageId), [foreign.id]);
+  assert.equal(db.prepare("SELECT read_at FROM messages WHERE id=?").get(first.id).read_at, null);
+  for (let i = 0; i < 20; i++) {
+    insert.run(`catalogo-pagina-${i}`, sender.user.id, receiver.user.id, "", new Date().toISOString());
+    db.prepare("INSERT INTO message_attachments(message_id,file_id) VALUES (?,?)").run(`catalogo-pagina-${i}`, senderFile.id);
+  }
+  const initial = (await list()).data;
+  assert.equal(initial.files.length, 20);
+  assert.equal(initial.nextCursor, "catalogo-pagina-0");
+  const last = (await list({ before: initial.nextCursor })).data;
+  assert.deepEqual(last.files.map((row) => row.messageId), [newest.id, first.id]);
+  assert.equal(last.nextCursor, null);
+  await call(`/messages/attachments/${first.id}`, { session: sender, method: "DELETE" });
+  assert.deepEqual((await list({ before: initial.nextCursor })).data.files.map((row) => row.messageId), [newest.id]);
+});
