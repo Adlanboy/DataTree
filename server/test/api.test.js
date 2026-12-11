@@ -932,3 +932,40 @@ test("eventos ao vivo só avisam as contas afetadas e não carregam o conteúdo"
     controllers.forEach((controller) => controller.abort());
   }
 });
+
+test("busca por prefixo encontra nomes e conteúdo com acentos, sem revelar perfil ou vídeo privado", async () => {
+  const writer = await register("autor-busca");
+  const visitor = await register("leitor-busca");
+  const another = await register("privado-busca");
+  const patch = (session, body) => call("/me/profile", { session, method: "PATCH", body });
+  const lookup = (query, session = visitor) => call(`/search?q=${encodeURIComponent(query)}`, { session });
+  assert.equal((await call("/search?q=ana")).status, 401);
+  assert.ok((await lookup("ana clara")).data.people.some((u) => u.username === "anaclara"), "perfis anteriores ao índice ficam pesquisáveis");
+  assert.equal((await patch(writer, { name: "Álvaro Fotógrafo" })).status, 200);
+  const people = await lookup("alva fotogra");
+  assert.equal(people.headers.get("cache-control"), "private, no-store");
+  assert.ok(people.data.people.some((u) => u.id === writer.user.id));
+  assert.equal((await patch(writer, { name: "Álvaro Editor" })).status, 200);
+  assert.equal((await lookup("fotogra")).data.people.length, 0);
+  assert.ok((await lookup("alvaro edi")).data.people.some((u) => u.id === writer.user.id));
+
+  const create = (session, body) => call("/posts", { session, method: "POST", body });
+  const publicVideo = await upload(writer, "public", "video/webm", "video-publico.webm");
+  const privateVideo = await upload(writer, "private", "video/webm", "video-privado.webm");
+  const normal = await create(writer, { content: "Projetos da coleção botânica" });
+  const video = await create(writer, { content: "Passeio pela coleção botânica", fileId: publicVideo.data.id });
+  const privateAttachment = await create(writer, { content: "Bastidores da coleção botânica", fileId: privateVideo.data.id });
+  const privatePost = await create(another, { content: "Detalhes restritos da coleção botânica" });
+  assert.equal((await patch(another, { publicProfile: false })).status, 200);
+
+  const search = (await lookup("COLECAO bota")).data;
+  assert.deepEqual(search.videos.map((p) => p.id), [video.data.id]);
+  assert.deepEqual(new Set(search.posts.map((p) => p.id)), new Set([normal.data.id, privateAttachment.data.id]));
+  assert.ok(search.posts.every((p) => Object.keys(p).sort().join(",") === "author,excerpt,id,username"));
+  assert.ok((await lookup("colecao bota", another)).data.posts.some((p) => p.id === privatePost.data.id));
+  await call(`/posts/${normal.data.id}`, { session: writer, method: "DELETE" });
+  assert.ok(!(await lookup("projetos colecao")).data.posts.some((p) => p.id === normal.data.id));
+  await call(`/moderation/posts/${video.data.id}/remove`, { session: dev, method: "POST", body: { reason: "Teste da busca" } });
+  assert.deepEqual((await lookup("passeio colecao")).data.videos, []);
+  assert.deepEqual((await lookup("!?")).data, { people: [], posts: [], videos: [] });
+});

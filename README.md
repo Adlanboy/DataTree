@@ -37,6 +37,7 @@ O projeto combina recursos de rede social, perfis personalizados, mensagens priv
 | Notificações | Alertas de interações e marcação de leitura, com atualização ao vivo. |
 | Arquivos | Upload, organização, edição, visualização, download e compartilhamento com controle de visibilidade. |
 | Mapa | Descoberta de usuários que habilitaram a divulgação de sua localização. |
+| Busca | Encontra perfis, publicações e legendas de vídeos com filtros por categoria. |
 | Salvos | Coleção privada de posts e vídeos para rever depois. |
 | Cartão de links | Página pública opcional, com título, descrição, tema e até oito links escolhidos. |
 | Personalização | Configurações de perfil e alternância de tema da interface. |
@@ -389,3 +390,10 @@ Toque no marcador de um post ou vídeo e abra **Salvos** (no menu **Mais** em te
 ## Atualização ao vivo
 
 Mensagens e alertas aparecem nas abas abertas da conta sem esperar a próxima consulta periódica. Isso não envia notificações do sistema enquanto o aplicativo está fechado. Em um piloto por trás de proxy, não acumule a resposta de `/api/events`: ela precisa ser entregue aos poucos. Os avisos ficam no processo do backend, por isso use uma única instância para o piloto; uma implantação com várias instâncias precisa de um canal compartilhado.
+
+
+## Busca geral
+
+Use a barra no topo para pesquisar nomes, @usuários, profissões, cidades, textos de posts e legendas de vídeos. A busca reconhece prefixos e aceita termos em português sem precisar digitar os acentos. Alterne entre **Tudo**, **Pessoas**, **Publicações** e **Vídeos**. São mostrados até 12 resultados por categoria; refine o termo para encontrar algo específico. Só aparecem perfis e publicações que você pode abrir, e a busca não mostra anexos privados.
+
+O SQLite mantém o índice de busca com FTS5 (já incluído na dependência usada pelo projeto). No primeiro início após a atualização, o servidor monta o índice para os registros existentes.

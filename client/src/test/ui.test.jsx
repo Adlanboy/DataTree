@@ -749,3 +749,33 @@ it("atualiza uma conversa quando o servidor avisa, sem esperar o intervalo", asy
   live.dispatchEvent(new window.Event("messages"));
   expect(await screen.findByText("Oi, já chegou")).toBeTruthy();
 });
+
+it("pesquisa em categorias, abre uma publicação e volta ao mesmo filtro", async () => {
+  localStorage.setItem("datatree_token", "session");
+  const summary = { id: "buscar-video", excerpt: "Oficina de música", author: "Alice", username: "alice" };
+  api.mockImplementation(async (route) => {
+    if (route === "/me") return currentUser;
+    if (route === "/search?q=musica") return {
+      people: [{ ...alice, name: "Alice Música" }], posts: [],
+      videos: [summary],
+    };
+    if (route === "/posts/buscar-video") return {
+      ...summary, author: alice, content: "Detalhes da oficina",
+      createdAt: "2026-01-01T12:00:00Z", liked: false, likes: 0, comments: 0,
+    };
+    return [];
+  });
+  render(<Root />);
+  const search = await screen.findByRole("searchbox", { name: "Pesquisar no DataTree" });
+  fireEvent.change(search, { target: { value: "musica" } });
+  await screen.findByText("Oficina de música");
+  const group = screen.getByRole("group", { name: "Tipo do resultado" });
+  fireEvent.click(within(group).getByRole("button", { name: "Vídeos" }));
+  expect(screen.queryByText("Alice Música")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /Oficina de música/ }));
+  await screen.findByText("Detalhes da oficina");
+  fireEvent.click(screen.getByRole("button", { name: "Voltar aos resultados" }));
+  await screen.findByText("Oficina de música");
+  expect(within(screen.getByRole("group", { name: "Tipo do resultado" }))
+    .getByRole("button", { name: "Vídeos" }).getAttribute("aria-pressed")).toBe("true");
+});

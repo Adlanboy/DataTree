@@ -14,6 +14,7 @@ import Videos, { ProtectedVideo } from "./Videos.jsx";
 import { croppedAvatar, isUploadedAvatar } from "./avatar-image.js";
 import { CardEditor, PublicCard } from "./Cards.jsx";
 import SavedPosts from "./SavedPosts.jsx";
+import Search from "./Search.jsx";
 import { startLiveEvents, refreshOnEvents } from "./live.js";
 const fmtSize = (b) =>
   b < 1024
@@ -144,6 +145,8 @@ function App({ user, onUser, onLogout, theme, onThemeChange }) {
   const sharedPostId = new URLSearchParams(window.location.search).get("post");
   const [tab, setTab] = useState(sharedPostId ? "shared-post" : "feed"),
     [query, setQuery] = useState(""),
+    [searchCategory, setSearchCategory] = useState("all"),
+    [searchPost, setSearchPost] = useState(null),
     [notice, setNotice] = useState(""),
     [notifications, setNotifications] = useState([]);
   const [refresh, setRefresh] = useState(0),
@@ -293,18 +296,20 @@ function App({ user, onUser, onLogout, theme, onThemeChange }) {
             <img src={logo} alt="DataTree" />
             <b>data.tree</b>
           </div>
-          <div className="search">
-            <span>⌕</span>
+          <form className="search" role="search" onSubmit={(e) => { e.preventDefault(); go("search"); }}>
+            <span aria-hidden="true">⌕</span>
             <input
+              type="search"
               value={query}
+              maxLength={100}
               onChange={(e) => {
                 setQuery(e.target.value);
-                go("explore");
+                go("search");
               }}
-              aria-label="Pesquisar pessoas"
-              placeholder="Pesquisar pessoas…"
+              aria-label="Pesquisar no DataTree"
+              placeholder="Pesquisar no DataTree…"
             />
-          </div>
+          </form>
           <div className="top-actions">
             <button className="icon-btn" aria-label="Notificações" onClick={() => go("notifications")}>
               ♡<em>{notifications.filter((n) => !n.read).length || ""}</em>
@@ -340,7 +345,7 @@ function App({ user, onUser, onLogout, theme, onThemeChange }) {
             <Explore
               onFollowChange={relationshipChanged}
               currentUserId={user.id}
-              query={query}
+              query=""
               onFlash={flash}
               onOpenProfile={openProfile}
             />
@@ -366,8 +371,21 @@ function App({ user, onUser, onLogout, theme, onThemeChange }) {
             />
           )}{" "}
           {tab === "card" && <CardEditor user={user} onBack={() => go("profile")} />}
+          {tab === "search" && (
+            <Search query={query} category={searchCategory} onCategory={setSearchCategory}
+              onProfile={(person) => { setSelectedProfile(person); go("search-profile"); }}
+              onPost={(post) => { setSearchPost(post.id); go("search-post"); }} />
+          )}
+          {tab === "search-post" && searchPost && (
+            <>
+              <button className="secondary search-back" onClick={() => go("search")}>Voltar aos resultados</button>
+              <SharedPost key={searchPost} postId={searchPost} user={user} onFlash={flash}
+                onOpenProfile={(person) => { setSelectedProfile(person); go("search-profile"); }} />
+            </>
+          )}
           {tab === "saved" && <SavedPosts user={user} onFlash={flash} onOpenProfile={openProfile} PostComponent={Post} />}
-          {tab === "user-profile" && selectedProfile && (
+          {tab === "search-profile" && <button className="secondary search-back" onClick={() => go("search")}>Voltar aos resultados</button>}
+          {["user-profile", "search-profile"].includes(tab) && selectedProfile && (
             <PublicProfile
               onFollowChange={relationshipChanged}
               key={selectedProfile.username}

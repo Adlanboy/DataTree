@@ -11,6 +11,7 @@ import { fileURLToPath } from "url";
 import dotenv from "dotenv";
 import { installCards } from "./cards.js";
 import { createLiveEvents } from "./events.js";
+import { installSearch } from "./search.js";
 import { migrateModeration, permissions, restriction, canModerate, installModeration } from "./moderation.js";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -628,6 +629,8 @@ app.post("/api/users/:id/follow", auth, (req, res) => {
   }
   res.json({ following: !exists, user: userWithStats(target, req.user.id) });
 });
+
+installSearch(app, { db, auth, invalid });
 
 // ---------- Feed / posts ----------
 app.get("/api/feed", auth, (req, res) => {
