@@ -1826,3 +1826,58 @@ test("coleções de salvos ficam na conta e excluí-las mantém as publicações
   await book(post, member);
   assert.equal((await list(member, fresh.id)).data.posts.length, 0);
 });
+
+test("busca em salvos ignora acentos, respeita coleções e não revela posts que ficaram privados", async () => {
+  const reader = await register("procura-nos-salvos");
+  const peer = await register("autora-da-busca");
+  const outsider = await register("sem-salvos-na-busca");
+  await call("/me/profile", { session: peer, method: "PATCH", body: { name: "Vitória Sá" } });
+  const collection = (await call("/bookmark-collections", {
+    session: reader, method: "POST", body: { name: "Estudo" },
+  })).data;
+  const publish = async (content) => (await call("/posts", { session: peer, method: "POST", body: { content } })).data;
+  const first = await publish("Revisão de Cálculo");
+  const second = await publish("Cálculo experimental");
+  const notSaved = await publish("Cálculo não salvo");
+  for (const post of [first, second]) {
+    assert.equal((await call(`/posts/${post.id}/bookmark`, { session: reader, method: "PUT" })).status, 200);
+  }
+  await call(`/bookmarks/${first.id}/collection`, {
+    session: reader, method: "PUT", body: { collectionId: collection.id },
+  });
+  const find = (query, extra = {}, session = reader) => call("/bookmarks/search", {
+    session, method: "POST", body: { query, ...extra },
+  });
+  const both = await find(" CALCULO ");
+  assert.equal(both.status, 200);
+  assert.equal(both.headers.get("cache-control"), "private, no-store");
+  assert.deepEqual(both.data.posts.map((row) => row.id).sort(), [first.id, second.id].sort());
+  assert.ok(!both.data.posts.some((row) => row.id === notSaved.id));
+  assert.deepEqual((await find("vitoria SA", { collection: collection.id })).data.posts.map((row) => row.id), [first.id]);
+  assert.deepEqual((await find("@autora-da", { collection: "unfiled" })).data.posts.map((row) => row.id), [second.id]);
+  assert.equal((await find("x")).status, 400);
+  assert.equal((await find("calc", { collection: collection.id }, outsider)).status, 404);
+  assert.deepEqual((await find("calc", {}, outsider)).data.posts, []);
+  await call("/me/profile", { session: peer, method: "PATCH", body: { publicProfile: false } });
+  assert.deepEqual((await find("calc")).data.posts, []);
+  assert.deepEqual((await find("vitoria", { collection: collection.id })).data.posts, []);
+});
+
+test("busca em salvos pagina dentro da consulta e não repete resultados", async () => {
+  const author = await register("autor-busca-paginada");
+  const reader = await register("leitor-busca-paginada");
+  const insert = db.prepare("INSERT INTO posts(id,author_id,content,created_at) VALUES (?,?,?,?)");
+  const mark = db.prepare("INSERT INTO bookmarks(user_id,post_id,created_at) VALUES (?,?,?)");
+  for (let i = 0; i < 24; i++) {
+    const postId = `resultado-salvo-${String(i).padStart(2, "0")}`;
+    insert.run(postId, author.user.id, `Análise ${i}`, "2026-12-11T12:00:00.000Z");
+    mark.run(reader.user.id, postId, "2026-12-11T12:00:00.000Z");
+  }
+  const search = (before) => call("/bookmarks/search", { session: reader, method: "POST", body: { query: "analise", before } });
+  const first = (await search()).data;
+  const second = (await search(first.nextCursor)).data;
+  assert.equal(first.posts.length, 20);
+  assert.equal(second.posts.length, 4);
+  assert.equal(second.nextCursor, null);
+  assert.equal(new Set([...first.posts, ...second.posts].map((p) => p.id)).size, 24);
+});

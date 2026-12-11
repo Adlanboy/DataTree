@@ -755,10 +755,11 @@ function beforeTimeline(value) {
   return values;
 }
 const bookmarkCollections = installBookmarkCollections(app, { db, auth, text, id });
-app.get("/api/bookmarks", auth, (req, res) => {
+const foldBookmarkSearch = (value) => value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+db.function("bookmark_search_text", { deterministic: true }, foldBookmarkSearch);
+function sendBookmarks(req, res, { collection, before: cursor }, search = null) {
   res.set("Cache-Control", "private, no-store");
-  const before = beforeTimeline(req.query.before);
-  const collection = req.query.collection;
+  const before = beforeTimeline(cursor);
   if (collection !== undefined && typeof collection !== "string") throw invalid("Coleção inválida.");
   if (collection !== undefined && collection !== "unfiled" && !bookmarkCollections.owns(req.user.id, collection))
     return res.status(404).json({ error: "Coleção não encontrada." });
@@ -770,8 +771,11 @@ app.get("/api/bookmarks", auth, (req, res) => {
     WHERE b.user_id=? AND p.removed_at IS NULL AND (p.author_id=? OR u.public_profile=1)
     ${collection === "unfiled" ? "AND membership.collection_id IS NULL" : collection ? "AND membership.collection_id=?" : ""}
     ${before ? "AND (b.created_at,b.post_id) < (?,?)" : ""}
+    ${search ? `AND (instr(bookmark_search_text(COALESCE(p.content,'')), ?) > 0
+      OR instr(bookmark_search_text(u.name), ?) > 0 OR instr('@' || u.username, ?) > 0)` : ""}
     ORDER BY b.created_at DESC, b.post_id DESC LIMIT ?`)
-    .all(req.user.id, req.user.id, ...(collection && collection !== "unfiled" ? [collection] : []), ...(before || []), bookmarkPageSize + 1);
+    .all(req.user.id, req.user.id, ...(collection && collection !== "unfiled" ? [collection] : []),
+      ...(before || []), ...(search ? [search, search, search] : []), bookmarkPageSize + 1);
   const page = rows.slice(0, bookmarkPageSize);
   const last = page.at(-1);
   res.json({
@@ -780,6 +784,15 @@ app.get("/api/bookmarks", auth, (req, res) => {
       ? timelineCursor(last.bookmarked_at, last.id)
       : null,
   });
+}
+app.get("/api/bookmarks", auth, (req, res) => sendBookmarks(req, res, req.query));
+app.post("/api/bookmarks/search", (_req, res, next) => {
+  res.set("Cache-Control", "private, no-store");
+  next();
+}, auth, (req, res) => {
+  const query = foldBookmarkSearch(text(req.body?.query, "Busca", 100, { required: true }));
+  if (Array.from(query).length < 2) throw invalid("Digite pelo menos dois caracteres para buscar nos salvos.");
+  return sendBookmarks(req, res, req.body, query);
 });
 app.put("/api/posts/:id/bookmark", auth, (req, res) => {
   res.set("Cache-Control", "private, no-store");

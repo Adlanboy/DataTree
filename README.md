@@ -516,3 +516,7 @@ Use **Compartilhar perfil → Copiar link** em um perfil público. O link leva a
 ## Coleções em Salvos
 
 Em **Salvos → Nova coleção**, crie uma coleção privada e use **Mover para coleção** em uma publicação já salva. O filtro **Ver coleção** mostra todos os salvos, apenas os itens sem coleção ou os itens da coleção escolhida. Cada salvo fica em uma coleção por vez. Use **Gerenciar coleção** para renomear ou excluir uma coleção; excluir não apaga nem deixa de salvar os posts que estavam nela.
+
+### Buscar publicações salvas
+
+Use **Buscar nos salvos** para encontrar texto da publicação ou o nome e @ de quem publicou. A busca ignora acentos e maiúsculas, respeita o filtro **Ver coleção** e só retorna publicações que continuam visíveis para você. O texto buscado não vai no endereço da página.

@@ -1418,3 +1418,41 @@ it("creates a private collection, moves a saved post, and deletes only the colle
   expect(screen.getByRole("combobox", { name: "Ver coleção" }).value).toBe("all");
   expect(screen.queryByRole("option", { name: "Estudo" })).toBeNull();
 });
+
+it("searches saved posts in the selected collection and clears back to that collection", async () => {
+  localStorage.setItem("datatree_token", "session");
+  const row = (id, content) => ({
+    id, content, author: alice, bookmarked: true, createdAt: "2026-12-11T12:00:00Z", likes: 0, comments: 0,
+  });
+  const result = row("match", "Revisão de álgebra salva");
+  const unrelated = row("different", "Publicação sem relação");
+  const requests = [];
+  api.mockImplementation(async (path, options) => {
+    if (path === "/me") return currentUser;
+    if (path === "/bookmark-collections") return [{ id: "math", name: "Matemática" }];
+    if (path.startsWith("/bookmarks?") || path === "/bookmarks") return { posts: [result, unrelated], nextCursor: null };
+    if (path === "/bookmarks/search") {
+      requests.push([options.method, JSON.parse(options.body)]);
+      return { posts: [result], nextCursor: null };
+    }
+    return [];
+  });
+  render(<Root />);
+  await screen.findByRole("heading", { name: "Seu feed" });
+  fireEvent.click(screen.getByRole("button", { name: "Salvos", exact: true }));
+  await within(screen.getByRole("combobox", { name: "Ver coleção" })).findByRole("option", { name: "Matemática" });
+  fireEvent.change(screen.getByRole("combobox", { name: "Ver coleção" }), { target: { value: "math" } });
+  await screen.findByText(unrelated.content);
+  const form = screen.getByRole("search", { name: "Busca nos salvos" });
+  const input = within(form).getByRole("searchbox", { name: "Buscar nos salvos" });
+  fireEvent.change(input, { target: { value: " algebra " } });
+  fireEvent.click(within(form).getByRole("button", { name: "Buscar", exact: true }));
+  await screen.findByText(result.content);
+  expect(screen.queryByText(unrelated.content)).toBeNull();
+  expect(requests).toEqual([["POST", { query: "algebra", collection: "math" }]]);
+  expect(window.location.search).toBe("");
+  fireEvent.click(within(form).getByRole("button", { name: "Limpar busca" }));
+  await screen.findByText(unrelated.content);
+  expect(screen.getByRole("combobox", { name: "Ver coleção" }).value).toBe("math");
+  expect(document.activeElement).toBe(input);
+});

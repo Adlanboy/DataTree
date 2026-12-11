@@ -8,6 +8,13 @@ function bookmarksPath(collection, before) {
   return "/bookmarks" + (params.size ? `?${params}` : "");
 }
 
+function loadBookmarks(collection, before, query, signal) {
+  if (!query) return api(bookmarksPath(collection, before), { signal });
+  return api("/bookmarks/search", { method: "POST", signal, body: JSON.stringify({
+    query, ...(collection !== "all" ? { collection } : {}), ...(before ? { before } : {}),
+  }) });
+}
+
 function CollectionEditor({ Modal, entry, onClose, onSave, onDelete }) {
   const [name, setName] = useState(entry.name || "");
   const [deleting, setDeleting] = useState(false);
@@ -56,6 +63,9 @@ export default function SavedPosts({ user, onFlash, onOpenProfile, PostComponent
   const [collectionError, setCollectionError] = useState("");
   const [collectionAttempt, retryCollections] = useState(0);
   const [filter, setFilter] = useState("all");
+  const [searchText, setSearchText] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
+  const searchInput = useRef(null);
   const [editing, setEditing] = useState(null);
   const [moving, setMoving] = useState(false);
   const controller = useRef(null);
@@ -80,7 +90,7 @@ export default function SavedPosts({ user, onFlash, onOpenProfile, PostComponent
     setError("");
     setNext(null);
     setLoading(true);
-    api(bookmarksPath(filter), { signal: request.signal }).then((result) => {
+    loadBookmarks(filter, null, searchQuery, request.signal).then((result) => {
       if (request.signal.aborted) return;
       setPosts(result.posts || []);
       setNext(result.nextCursor);
@@ -90,7 +100,7 @@ export default function SavedPosts({ user, onFlash, onOpenProfile, PostComponent
       if (!request.signal.aborted) setLoading(false);
     });
     return () => request.abort();
-  }, [attempt, filter]);
+  }, [attempt, filter, searchQuery]);
 
   async function more() {
     const signal = controller.current?.signal;
@@ -99,7 +109,7 @@ export default function SavedPosts({ user, onFlash, onOpenProfile, PostComponent
     setMoreBusy(true);
     setError("");
     try {
-      const page = await api(bookmarksPath(filter, nextCursor), { signal });
+      const page = await loadBookmarks(filter, nextCursor, searchQuery, signal);
       if (signal.aborted) return;
       setPosts((items) => [...items, ...page.posts.filter((post) => !items.some((item) => item.id === post.id))]);
       setNext(page.nextCursor);
@@ -170,6 +180,26 @@ export default function SavedPosts({ user, onFlash, onOpenProfile, PostComponent
           <button className="secondary" onClick={() => retryCollections((n) => n + 1)}>Carregar coleções novamente</button>
         </div>}
       </div>
+      <form className="card bookmark-search" role="search" aria-label="Busca nos salvos" onSubmit={(event) => {
+        event.preventDefault();
+        const query = searchText.trim();
+        if (!moving && Array.from(query).length >= 2) {
+          if (query === searchQuery) setAttempt((current) => current + 1);
+          else setSearchQuery(query);
+        }
+      }}>
+        <label>Buscar nos salvos
+          <input ref={searchInput} type="search" maxLength={100} value={searchText}
+            placeholder="Texto do post ou nome do autor" onChange={(event) => setSearchText(event.target.value)} />
+        </label>
+        <button className="primary" disabled={moving || Array.from(searchText.trim()).length < 2}>Buscar</button>
+        {searchQuery && <button type="button" className="secondary" disabled={moving} onClick={() => {
+          setSearchQuery("");
+          setSearchText("");
+          searchInput.current?.focus();
+        }}>Limpar busca</button>}
+      </form>
+      {searchQuery && <p className="bookmark-search-echo">Busca por <b>“{searchQuery}”</b> em {selected?.name || (filter === "unfiled" ? "Sem coleção" : "Todos os salvos")}.</p>}
       {editing && <CollectionEditor Modal={Modal} entry={editing} onClose={() => setEditing(null)}
         onSave={saveCollection} onDelete={removeCollection} />}
       {loading ? <p className="empty" role="status">Carregando salvos…</p> : (
@@ -181,6 +211,7 @@ export default function SavedPosts({ user, onFlash, onOpenProfile, PostComponent
           )}
           {!posts.length && !error && (
             <div className="empty">{nextCursor ? "Nenhuma publicação nesta página."
+              : searchQuery ? "Nenhuma publicação salva corresponde à busca."
               : filter !== "all" ? "Nenhum salvo neste filtro." : "Salve posts e vídeos para encontrar de novo aqui. Ninguém é avisado."}</div>
           )}
           {posts.map((post) => (
