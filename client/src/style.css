@@ -533,3 +533,8 @@ a.tree-card-link:hover, a.tree-card-link:focus-visible { outline: 2px solid var(
   .post-head:has(.post-edit-button) .post-author-link { min-width: 0; }
   .post-edit-button { min-height: 44px; }
 }
+
+.composer-draft { grid-column: 1/-1; border-top: 1px solid #929d8e62; padding-top: 8px; }
+.composer-draft p { font-size: .82rem; line-height: 1.45; margin: 0 0 .5rem; }
+.composer-draft-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.composer-draft-actions button { font-size: .81rem; min-height: 44px; }

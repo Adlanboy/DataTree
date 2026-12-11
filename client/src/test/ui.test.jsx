@@ -943,3 +943,25 @@ it("edita uma publicação e mostra o texto novo com o indicador de edição", a
   const [, options] = api.mock.calls.find(([route]) => route === "/posts/editavel");
   expect(JSON.parse(options.body)).toEqual({ content: "Texto revisto", editVersion: 0 });
 });
+
+it("guarda um rascunho no feed sem publicar e envia a revisão ao publicar de verdade", async () => {
+  localStorage.setItem("datatree_token", "session");
+  api.mockImplementation(async (route, options) => {
+    if (route === "/me") return currentUser;
+    if (route === "/me/post-draft") return options?.method === "PUT"
+      ? { draft: { content: "Meu texto privado", fileId: null, revision: "rev-teste", updatedAt: "2026-12-01" } }
+      : { draft: null };
+    return route === "/posts" ? { id: "publicado" } : [];
+  });
+  render(<Root />);
+  const input = await screen.findByPlaceholderText("Compartilhe algo com sua rede…");
+  fireEvent.change(input, { target: { value: "Meu texto privado" } });
+  await waitFor(() => expect(screen.getByRole("button", { name: "Salvar rascunho" }).disabled).toBe(false));
+  fireEvent.click(screen.getByRole("button", { name: "Salvar rascunho" }));
+  await screen.findByText("Editando o rascunho guardado.");
+  expect(api.mock.calls.some(([route]) => route === "/posts")).toBe(false);
+  fireEvent.click(screen.getByRole("button", { name: "Publicar", exact: true }));
+  await waitFor(() => expect(api.mock.calls.some(([route]) => route === "/posts")).toBe(true));
+  const [, options] = api.mock.calls.find(([route]) => route === "/posts");
+  expect(JSON.parse(options.body)).toEqual({ content: "Meu texto privado", fileId: null, draftRevision: "rev-teste" });
+});

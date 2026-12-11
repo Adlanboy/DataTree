@@ -17,6 +17,7 @@ import { installReports } from "./reports.js";
 import { createInviteStore } from "./invites.js";
 import { installMessagePrivacy } from "./message-privacy.js";
 import { installFileShares } from "./file-shares.js";
+import { installPostDrafts } from "./post-drafts.js";
 import { migrateModeration, permissions, restriction, canModerate, installModeration } from "./moderation.js";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -777,10 +778,12 @@ app.get("/api/posts/:id", auth, (req, res) => {
     return res.status(404).json({ error: "Publicação não encontrada." });
   res.json(serializePost(post, req.user.id));
 });
+const drafts = installPostDrafts(app, { db, auth, text, id, invalid, now });
 app.post("/api/posts", auth, (req, res) => {
   const body = req.body || {};
   const content = bodyText(body, "content", "", "Publicação", 5000);
   const fileId = body.fileId ?? null;
+  const usesDraft = Object.hasOwn(body, "draftRevision");
   if (fileId !== null && typeof fileId !== "string")
     throw invalid("Arquivo inválido.");
   if (!content && !fileId)
@@ -797,9 +800,14 @@ app.post("/api/posts", auth, (req, res) => {
     file_id: fileId,
     created_at: now(),
   };
-  db.prepare(
-    "INSERT INTO posts (id,author_id,content,file_id,created_at) VALUES (@id,@author_id,@content,@file_id,@created_at)",
-  ).run(post);
+  const created = db.transaction(() => {
+    if (usesDraft && !drafts.consume(req.user.id, body.draftRevision)) return false;
+    db.prepare(
+      "INSERT INTO posts (id,author_id,content,file_id,created_at) VALUES (@id,@author_id,@content,@file_id,@created_at)",
+    ).run(post);
+    return true;
+  })();
+  if (!created) return drafts.conflict(res);
   res.status(201).json(serializePost(post, req.user.id));
 });
 app.patch("/api/posts/:id", auth, (req, res) => {

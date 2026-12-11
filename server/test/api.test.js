@@ -1234,3 +1234,38 @@ test("autor edita publicação sem perder interações nem substituir uma ediç�
   assert.equal(report.excerpt, "Versão revisada soberana");
   assert.equal(report.reports[0].excerpt, "Garatuja inicial");
 });
+
+test("rascunhos pertencem à conta e só somem ao publicar a versão esperada", async () => {
+  const author = await register("rascunho-autor");
+  const other = await register("rascunho-visitante");
+  const ownerFile = await upload(author, "private");
+  const foreign = await upload(other, "public");
+  const draft = (session) => call("/me/post-draft", { session });
+  const save = (session, content, revision = null, fileId = null) =>
+    call("/me/post-draft", { session, method: "PUT", body: { content, revision, fileId } });
+  const publish = (session, body) => call("/posts", { session, method: "POST", body });
+  assert.equal((await draft(null)).status, 401);
+  assert.equal((await save(author, "Arquivo alheio", null, foreign.data.id)).status, 403);
+  const original = await save(author, "Privado enquanto é rascunho", null, ownerFile.data.id);
+  assert.equal(original.status, 200);
+  const first = original.data.draft;
+  assert.equal((await draft(author)).headers.get("cache-control"), "private, no-store");
+  assert.deepEqual((await draft(author)).data.draft, first);
+  assert.equal((await draft(other)).data.draft, null);
+  assert.ok(!(await call("/feed", { session: other })).data.some((p) => p.content === first.content));
+  assert.equal((await publish(other, { content: "Tentativa alheia", draftRevision: first.revision })).status, 409);
+  assert.equal((await save(author, "Já existe um", null)).status, 409);
+
+  const updated = await save(author, "Novo texto guardado", first.revision, ownerFile.data.id);
+  assert.notEqual(updated.data.draft.revision, first.revision);
+  const latest = updated.data.draft;
+  assert.equal((await publish(author, { content: "Rascunho antigo", draftRevision: first.revision })).status, 409);
+  assert.equal((await call(`/me/post-draft/${first.revision}`, { session: author, method: "DELETE" })).status, 409);
+  assert.equal((await publish(author, { content: "Publicação independente" })).status, 201);
+  assert.equal((await draft(author)).data.draft.revision, latest.revision);
+  const sent = await publish(author, { content: latest.content, fileId: latest.fileId, draftRevision: latest.revision });
+  assert.equal(sent.status, 201);
+  assert.equal(sent.data.file.id, ownerFile.data.id);
+  assert.equal((await draft(author)).data.draft, null);
+  assert.equal((await publish(author, { content: latest.content, draftRevision: latest.revision })).status, 409);
+});

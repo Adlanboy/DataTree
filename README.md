@@ -460,3 +460,7 @@ Você pode revogar o link quando quiser. Tornar o arquivo ou o perfil privado ta
 ## Editar uma publicação
 
 Use **Editar** numa publicação sua para corrigir o texto ou a legenda. O link, a data original, os anexos, as curtidas e os comentários continuam iguais, e o app passa a mostrar **Editada**. Se o texto mudar em outra aba, o app bloqueia a gravação até você conferir a versão atual; o rascunho fica na janela de edição. Uma denúncia preserva um trecho da versão que foi denunciada para a moderação, respeitando a privacidade atual do perfil.
+
+## Rascunho do feed
+
+Em **Feed**, use **Salvar rascunho** para guardar o texto e o anexo escolhido sem publicar. Há um rascunho por conta; ele só aparece para você. Em outro dispositivo, entre na mesma conta e toque em **Retomar rascunho**. Publicar a versão retomada retira o rascunho da conta; publicar outro post sem retomá-lo não apaga o que estava guardado. Se o rascunho mudar em outra aba, o app protege a versão mais recente.

@@ -19,6 +19,7 @@ import { ReportDialog } from "./Reports.jsx";
 import ChatSettings from "./ChatSettings.jsx";
 import FileShare from "./FileShare.jsx";
 import PostEdit from "./PostEdit.jsx";
+import { DraftControls, usePostDraft } from "./PostDraft.jsx";
 import MapView, { browserArea } from "./Nearby.jsx";
 import { UploadBatch, allFolders, unfiled, filterFiles, folderName } from "./LibraryTools.jsx";
 import { startLiveEvents, refreshOnEvents } from "./live.js";
@@ -527,6 +528,7 @@ function Feed({ user, onFlash, refresh, bump, onOpenProfile, scope, onScope, onE
     [fileId, setFileId] = useState(""),
     [myFiles, setMyFiles] = useState([]),
     [loading, setLoading] = useState(true);
+  const draft = usePostDraft({ text, fileId, setText, setFileId, onFlash });
   const [loadedScope, setLoadedScope] = useState(null);
   const [next, setNext] = useState(null);
   const [moreBusy, setMoreBusy] = useState(false);
@@ -593,7 +595,7 @@ function Feed({ user, onFlash, refresh, bump, onOpenProfile, scope, onScope, onE
   }
 
   const publish = async () => {
-    if ((!text.trim() && !fileId) || publishing) return;
+    if ((!text.trim() && !fileId) || publishing || draft.working || draft.stale) return;
     setPublishing(true);
     try {
       await api("/posts", {
@@ -601,14 +603,16 @@ function Feed({ user, onFlash, refresh, bump, onOpenProfile, scope, onScope, onE
         body: JSON.stringify({
           content: text,
           fileId: fileId || null,
+          ...(draft.revision ? { draftRevision: draft.revision } : {}),
         }),
       });
+      draft.published();
       setText("");
       setFileId("");
       bump();
       onFlash("Publicação criada.");
     } catch (e) {
-      onFlash(e.message);
+      if (!draft.publishFailure(e)) onFlash(e.message);
     } finally {
       setPublishing(false);
     }
@@ -618,7 +622,7 @@ function Feed({ user, onFlash, refresh, bump, onOpenProfile, scope, onScope, onE
       <PageTitle kicker="REDE" title="Seu feed">
         <button
           className="primary"
-          disabled={publishing || (!text.trim() && !fileId)}
+          disabled={publishing || draft.working || draft.stale || (!text.trim() && !fileId)}
           onClick={publish}
         >
           {publishing ? "Publicando…" : "Publicar"}
@@ -653,6 +657,7 @@ function Feed({ user, onFlash, refresh, bump, onOpenProfile, scope, onScope, onE
               </label>
               <span>{text.length}/5000</span>
             </div>
+            <DraftControls state={draft} canSave={!!(text.trim() || fileId)} publishing={publishing} />
           </div>
           <nav className="tabs feed-scopes" aria-label="Tipo de feed">
             {[["community", "Comunidade"], ["following", "Seguindo"]].map(([id, label]) => (
