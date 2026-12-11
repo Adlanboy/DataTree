@@ -496,3 +496,7 @@ No chat, use **Responder** numa mensagem para abrir uma prévia no campo de envi
 ## Buscar no chat
 
 Na conversa, use a lupa **Buscar na conversa**. A busca considera todo o histórico desse chat, ignora diferenças de acento e maiúsculas, e destaca o trecho encontrado. Você pode ler a mensagem inteira ou responder direto pelo resultado, mesmo quando a original não está na página atual. A busca não abre conversas de terceiros nem marca mensagens como lidas.
+
+## Anexos em conversas
+
+Use **Anexar arquivo** junto ao campo de mensagem e selecione um item dos seus arquivos. Dá para enviar só o anexo ou incluir uma mensagem. O acesso pelo chat é reservado às duas contas da conversa e não muda a visibilidade em **Arquivos**. O remetente pode usar **Retirar acesso ao anexo**; excluir o arquivo original também impede novos downloads. Nenhuma dessas ações apaga cópias já baixadas ou muda o acesso que o arquivo tenha fora desse chat.

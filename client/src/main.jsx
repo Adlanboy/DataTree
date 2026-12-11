@@ -19,6 +19,7 @@ import Search from "./Search.jsx";
 import { ReportDialog } from "./Reports.jsx";
 import ChatSettings from "./ChatSettings.jsx";
 import ChatSearch from "./ChatSearch.jsx";
+import ChatFilePicker from "./ChatFilePicker.jsx";
 import AccountExport from "./AccountExport.jsx";
 import NotificationPreferences from "./NotificationPreferences.jsx";
 import FirstSteps, { showFirstSteps, hideFirstSteps } from "./FirstSteps.jsx";
@@ -1549,6 +1550,37 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live }) {
   const viewAnchor = useRef(null);
   const followLatest = useRef(false);
   const [reply, setReply] = useState(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [attachedFile, setAttachedFile] = useState(null);
+  const chosenFile = useRef(null);
+  const [attachmentWorking, setAttachmentWorking] = useState(null);
+  function chooseFile(file) {
+    chosenFile.current = file;
+    setAttachedFile(file);
+  }
+  async function revokeAttachment(message) {
+    if (attachmentWorking) return;
+    setAttachmentWorking(message.id);
+    try {
+      await api(`/messages/attachments/${encodeURIComponent(message.id)}`, { method: "DELETE" });
+      setMsgs((rows) => rows.map((row) => row.id === message.id
+        ? { ...row, attachment: { unavailable: true } } : row));
+      onFlash("Acesso ao anexo retirado desta conversa.");
+    } catch (error) {
+      onFlash(error.message);
+    } finally {
+      setAttachmentWorking(null);
+    }
+  }
+  async function getAttachment(message) {
+    try {
+      await downloadFile(message.attachment, { cache: "no-store" });
+    } catch (error) {
+      if (error.status === 404) setMsgs((rows) => rows.map((row) => row.id === message.id
+        ? { ...row, attachment: { unavailable: true } } : row));
+      onFlash(error.message);
+    }
+  }
   const [searchOpen, setSearchOpen] = useState(false);
   const searchReplyFocus = useRef(false);
   useEffect(() => {
@@ -1564,7 +1596,7 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live }) {
     setReply(target);
   };
   const replyToMessage = (message) => {
-    const letters = Array.from(message.text.replace(/\s+/g, " ").trim());
+    const letters = Array.from((message.text || "Anexo").replace(/\s+/g, " ").trim());
     setReplyTarget({
       id: message.id,
       senderId: message.sender_id,
@@ -1615,6 +1647,8 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live }) {
     setDraft("");
     setReplyTarget(null);
     setSearchOpen(false);
+    setPickerOpen(false);
+    chooseFile(null);
     searchReplyFocus.current = false;
     setMsgs([]);
     setLoading(true);
@@ -1756,8 +1790,9 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live }) {
     const recipientId = selectedId.current,
       messageText = draftRef.current.trim(),
       originalDraft = draftRef.current,
-      originalReply = replyRef.current;
-    if (!messageText || !recipientId || sending.current || !access.canSend || blockBusy) return;
+      originalReply = replyRef.current,
+      originalFile = chosenFile.current;
+    if ((!messageText && !originalFile) || !recipientId || sending.current || !access.canSend || blockBusy) return;
     sending.current = true;
     setBusy(true);
     try {
@@ -1767,6 +1802,7 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live }) {
           to: recipientId,
           text: messageText,
           ...(originalReply ? { replyToId: originalReply.id } : {}),
+          ...(originalFile ? { attachmentFileId: originalFile.id } : {}),
         }),
       });
       if (!alive.current) return;
@@ -1776,6 +1812,7 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live }) {
           setDraft("");
         }
         if (replyRef.current === originalReply) setReplyTarget(null);
+        if (chosenFile.current === originalFile) chooseFile(null);
         await loadMessages(recipientId, undefined, true);
       }
       await loadConversations();
@@ -1841,6 +1878,8 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live }) {
                   {access.blockedByMe ? "Desbloquear mensagens" : "Bloquear mensagens"}
                 </button>}
               </div>
+              {pickerOpen && <ChatFilePicker Modal={Modal} formatSize={fmtSize} onClose={() => setPickerOpen(false)}
+                onPick={(file) => { chooseFile(file); setPickerOpen(false); }} />}
               {searchOpen && <ChatSearch Modal={Modal} key={selected.id} contact={selected} user={user}
                 onClose={() => setSearchOpen(false)} formatDate={fmtDate}
                 onReply={access.canSend ? (row) => {
@@ -1868,6 +1907,15 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live }) {
                         <span>{m.replyTo.excerpt}</span>
                       </blockquote>}
                       {m.text}
+                      {m.attachment && <div className="chat-attachment">
+                        {m.attachment.unavailable ? <span>Anexo indisponível</span> : <>
+                          <button type="button" className="chat-attachment-download" onClick={() => getAttachment(m)}>
+                            Baixar {m.attachment.name} <span>({fmtSize(m.attachment.size)})</span>
+                          </button>
+                          {m.sender_id === user.id && <button type="button" className="chat-reply-button"
+                            disabled={attachmentWorking !== null} onClick={() => revokeAttachment(m)}>Retirar acesso ao anexo</button>}
+                        </>}
+                      </div>}
                       <div className="chat-bubble-footer">
                         <small>{fmtDate(m.created_at)}</small>
                         {access.canSend && <button type="button" className="chat-reply-button"
@@ -1895,7 +1943,15 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live }) {
                   composerInput.current?.focus({ preventScroll: true });
                 }}>Cancelar resposta</button>
               </div>}
+              {attachedFile && <div className="chat-reply-preview" role="group" aria-label="Anexo selecionado">
+                <div className="chat-quote">
+                  <b>Arquivo para enviar</b><span>{attachedFile.name}</span>
+                </div>
+                <button type="button" className="secondary" onClick={() => chooseFile(null)}>Remover da mensagem</button>
+              </div>}
               <div className="chat-compose">
+                {access.canSend && <button type="button" className="chat-attach-button" aria-label="Anexar arquivo"
+                  onClick={() => setPickerOpen(true)} disabled={blockBusy}><span aria-hidden="true">＋</span></button>}
                 <input ref={composerInput} disabled={!access.canSend || blockBusy}
                   maxLength={5000}
                   value={draft}
@@ -1909,7 +1965,7 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live }) {
                   aria-label="Escreva uma mensagem"
                   placeholder="Escreva uma mensagem…"
                 />
-                <button disabled={busy || !draft.trim() || !access.canSend || blockBusy} onClick={send}>
+                <button disabled={busy || (!draft.trim() && !attachedFile) || !access.canSend || blockBusy} onClick={send}>
                   {busy ? "Enviando…" : "Enviar"}
                 </button>
               </div>

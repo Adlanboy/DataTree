@@ -600,3 +600,11 @@ a.tree-card-link:hover, a.tree-card-link:focus-visible { outline: 2px solid var(
   .chat-head { flex-wrap: wrap; }
   .chat-head .chat-privacy-action { margin-left: 0; }
 }
+
+.chat-attach-button { flex: none; min-width: 44px; min-height: 44px; }
+.chat-file-picker p { margin: 0; }
+.chat-file-picker label input { margin-top: 4px; }
+.chat-file-options { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+.chat-file-options button { display: grid; width: 100%; min-height: 44px; overflow-wrap: anywhere; text-align: left; }
+.chat-attachment { display: grid; gap: 4px; margin-top: 4px; }
+.chat-attachment-download { min-height: 44px; padding: 5px 8px; text-align: left; border: 1px solid currentColor; background: transparent; color: inherit; border-radius: 8px; overflow-wrap: anywhere; }

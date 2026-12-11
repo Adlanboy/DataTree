@@ -1239,3 +1239,30 @@ it("searches history privately and replies to an older match without losing the 
   expect(within(screen.getByRole("group", { name: "Resposta selecionada" })).getByText(result.text)).toBeTruthy();
   expect(searchCalls).toEqual([["POST", { query: "revisao" }]]);
 });
+
+it("chooses and sends a private file in chat without requiring text", async () => {
+  const file = { id: "arquivo-proprio", name: "Meu arquivo.png", size: 20, visibility: "private" };
+  const sent = [];
+  api.mockImplementation(async (route, options) => {
+    if (route === "/files") return [file];
+    if (route === "/messages" && options.method === "POST") {
+      sent.push(JSON.parse(options.body));
+      return {};
+    }
+    if (route === "/messages/alice" && sent.length) return [{
+      ...message("chat-anexo-enviado", ""), sender_id: currentUser.id, attachment: {
+        name: file.name, size: file.size, downloadUrl: "/api/messages/attachments/chat-anexo-enviado/download",
+      },
+    }];
+    return [];
+  });
+  render(<Messages user={currentUser} initialContact={alice} onFlash={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Anexar arquivo" }));
+  const dialog = screen.getByRole("dialog", { name: "Anexar dos meus arquivos" });
+  fireEvent.click(await within(dialog).findByRole("button", { name: /Meu arquivo.png/ }));
+  expect(screen.getByRole("group", { name: "Anexo selecionado" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Enviar" }));
+  expect(await screen.findByRole("button", { name: /Baixar Meu arquivo.png/ })).toBeTruthy();
+  expect(sent).toEqual([{ to: "alice", text: "", attachmentFileId: file.id }]);
+  expect(screen.queryByRole("group", { name: "Anexo selecionado" })).toBeNull();
+});

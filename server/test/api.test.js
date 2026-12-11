@@ -1610,3 +1610,55 @@ test("busca no chat encontra trechos antigos sem acentos, limita ao par e não m
   await call(`/messages/blocks/${a}`, { session: reader, method: "PUT" });
   assert.equal((await search("revisao")).data.matches.length, 1, "o bloqueio não apaga o histórico da dupla");
 });
+
+test("anexo do chat só abre para a dupla, preserva o arquivo original e pode ser revogado", async () => {
+  const owner = await register("chat-arquivo-dono");
+  const recipient = await register("chat-arquivo-destino");
+  const stranger = await register("chat-arquivo-visitante");
+  const file = (await upload(owner, "private", "text/plain", "anexo privado.txt")).data;
+  const elsewhere = (await upload(stranger, "public", "text/plain", "arquivo alheio.txt")).data;
+  const send = (session, to, attachmentFileId, text) =>
+    call("/messages", { session, method: "POST", body: { to: to.user.id, attachmentFileId, text } });
+  const denied = await send(owner, recipient, elsewhere.id);
+  assert.equal(denied.status, 404);
+  assert.equal((await send(owner, recipient, undefined, "  ")).status, 400);
+  assert.equal((await call(`/messages/${owner.user.id}`, { session: recipient })).data.length, 0);
+  const first = await send(owner, recipient, file.id);
+  assert.equal(first.status, 201, JSON.stringify(first.data));
+  assert.equal(first.data.text, "");
+  assert.equal(first.data.attachment.name, "anexo privado.txt");
+  const path = first.data.attachment.downloadUrl;
+  const download = (session, url = path) => fetch(base + url, {
+    headers: session ? { Authorization: `Bearer ${session.token}` } : {},
+  });
+  const allowed = await download(recipient);
+  assert.equal(allowed.status, 200);
+  assert.equal(allowed.headers.get("cache-control"), "private, no-store");
+  assert.match(allowed.headers.get("content-disposition"), /attachment;.*anexo privado\.txt/);
+  assert.equal(await allowed.text(), "file contents");
+  assert.equal((await download()).status, 401);
+  assert.equal((await download(stranger)).status, 404);
+  assert.equal((await download(recipient, file.downloadUrl)).status, 403);
+  assert.equal((await call("/files", { session: recipient })).data.length, 0);
+  const history = await call(`/messages/${owner.user.id}`, { session: recipient });
+  assert.deepEqual(history.data[0].attachment, first.data.attachment);
+  const quote = await call("/messages", { session: recipient, method: "POST", body: {
+    to: owner.user.id, text: "Recebi", replyToId: first.data.id,
+  }});
+  assert.equal(quote.data.replyTo.excerpt, "Anexo");
+  const second = await send(owner, recipient, file.id, "Enviei o mesmo arquivo em outra mensagem");
+  assert.equal(second.status, 201);
+  const revoke = (session) => call(`/messages/attachments/${first.data.id}`, { session, method: "DELETE" });
+  assert.equal((await revoke(recipient)).status, 404);
+  assert.equal((await revoke(owner)).status, 204);
+  assert.equal((await revoke(owner)).status, 204);
+  assert.equal((await download(recipient)).status, 404);
+  assert.equal((await download(recipient, second.data.attachment.downloadUrl)).status, 200);
+  assert.equal((await download(owner, file.downloadUrl)).status, 200);
+  const rows = (await call(`/messages/${owner.user.id}`, { session: recipient })).data;
+  assert.deepEqual(rows.find((row) => row.id === first.data.id).attachment, { unavailable: true });
+  assert.equal((await call(`/files/${file.id}`, { session: owner, method: "DELETE" })).status, 204);
+  assert.equal((await download(recipient, second.data.attachment.downloadUrl)).status, 404);
+  await call(`/messages/blocks/${owner.user.id}`, { session: recipient, method: "PUT" });
+  assert.equal((await send(owner, recipient, file.id, "bloqueado")).status, 403);
+});

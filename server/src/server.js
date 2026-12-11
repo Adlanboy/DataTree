@@ -24,6 +24,7 @@ import { installProfilePins } from "./profile-pins.js";
 import { installMessagePages } from "./message-pages.js";
 import { createMessageReplies } from "./message-replies.js";
 import { installMessageSearch } from "./message-search.js";
+import { installMessageAttachments } from "./message-attachments.js";
 import { migrateModeration, permissions, restriction, canModerate, installModeration } from "./moderation.js";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -1094,7 +1095,7 @@ app.get("/api/conversations", auth, (req, res) => {
   const rows = db
     .prepare(
       `SELECT u.id,u.name,u.username,u.avatar_url,
-    (SELECT text FROM messages m2 WHERE (m2.sender_id=u.id AND m2.receiver_id=?) OR (m2.sender_id=? AND m2.receiver_id=u.id) ORDER BY m2.created_at DESC LIMIT 1) lastText,
+    (SELECT CASE WHEN m2.text='' THEN 'Enviou um anexo' ELSE m2.text END FROM messages m2 WHERE (m2.sender_id=u.id AND m2.receiver_id=?) OR (m2.sender_id=? AND m2.receiver_id=u.id) ORDER BY m2.created_at DESC,m2.rowid DESC LIMIT 1) lastText,
     (SELECT created_at FROM messages m3 WHERE (m3.sender_id=u.id AND m3.receiver_id=?) OR (m3.sender_id=? AND m3.receiver_id=u.id) ORDER BY m3.created_at DESC LIMIT 1) lastAt
     FROM users u WHERE u.id IN (SELECT receiver_id FROM messages WHERE sender_id=? UNION SELECT sender_id FROM messages WHERE receiver_id=?) ORDER BY lastAt DESC`,
     )
@@ -1113,13 +1114,26 @@ const canSendMessage = installMessagePrivacy(app, {
   onChange: (userId) => liveEvents.signal(userId, "messages"),
 });
 const messageReplies = createMessageReplies(db);
-installMessagePages(app, { db, auth, getUser, invalid, now, withReply: messageReplies.withReply });
+const messageAttachments = installMessageAttachments(app, { db, auth, uploadDir: UPLOAD_DIR, liveEvents });
+const serializeMessage = (row) => messageAttachments.withAttachment(messageReplies.withReply(row));
+const insertChatMessage = db.prepare(
+  "INSERT INTO messages (id,sender_id,receiver_id,text,created_at,reply_to_id) VALUES (@id,@sender_id,@receiver_id,@text,@created_at,@replyId)",
+);
+const sendChatMessage = db.transaction((message, replyId, fileId) => {
+  if (fileId !== null && !messageAttachments.owns(fileId, message.sender_id)) return false;
+  insertChatMessage.run({ ...message, replyId });
+  if (fileId !== null) messageAttachments.add(message.id, fileId);
+  return true;
+});
+installMessagePages(app, { db, auth, getUser, invalid, now, serializeMessage });
 installMessageSearch(app, { db, auth, getUser, text, invalid });
 app.post("/api/messages", auth, (req, res) => {
   const to = text(req.body?.to, "Destinatário", 100, { required: true });
-  const messageText = text(req.body?.text, "Mensagem", 5000, {
-    required: true,
-  });
+  const messageText = bodyText(req.body || {}, "text", "", "Mensagem", 5000);
+  const fileId = req.body?.attachmentFileId ?? null;
+  if (fileId !== null && (typeof fileId !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(fileId)))
+    throw invalid("Arquivo inválido.");
+  if (!messageText && fileId === null) throw invalid("Escreva uma mensagem ou escolha um arquivo.");
   const other = getUser(to);
   if (!other)
     return res
@@ -1143,12 +1157,11 @@ app.post("/api/messages", auth, (req, res) => {
     created_at: now(),
     read_at: null,
   };
-  db.prepare(
-    "INSERT INTO messages (id,sender_id,receiver_id,text,created_at,reply_to_id) VALUES (@id,@sender_id,@receiver_id,@text,@created_at,@replyId)",
-  ).run({ ...m, replyId: replyTo?.id ?? null });
+  if (!sendChatMessage(m, replyTo?.id ?? null, fileId))
+    return res.status(404).json({ error: "Arquivo não encontrado entre os teus arquivos." });
   createNotification(other.id, req.user.id, "message", "enviou uma mensagem.");
   for (const person of new Set([other.id, req.user.id])) liveEvents.signal(person, "messages");
-  res.status(201).json(replyTo ? { ...m, replyTo } : m);
+  res.status(201).json(messageAttachments.withAttachment(replyTo ? { ...m, replyTo } : m));
 });
 
 // ---------- Notifications / map ----------

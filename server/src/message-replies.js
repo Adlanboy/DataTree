@@ -12,7 +12,7 @@ export function createMessageReplies(db) {
     const original = reference.get(id, first, second, second, first);
     if (!original) return null;
     const letters = Array.from(original.text.replace(/\s+/g, " ").trim());
-    const excerpt = letters.slice(0, excerptLimit).join("") + (letters.length > excerptLimit ? "…" : "");
+    const excerpt = letters.slice(0, excerptLimit).join("") + (letters.length > excerptLimit ? "…" : "") || "Anexo";
     return { id: original.id, senderId: original.sender_id, excerpt };
   }
   function withReply({ reply_to_id, ...message }) {
