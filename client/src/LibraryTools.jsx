@@ -25,13 +25,13 @@ const maxBytes = 50 * 1024 * 1024;
 const newKey = () => Array.from(crypto.getRandomValues(new Uint8Array(16)),
   (byte) => byte.toString(16).padStart(2, "0")).join("");
 
-export function UploadBatch({ Modal, onClose, onUploaded, initialFolder, fmtSize }) {
+export function UploadBatch({ Modal, onClose, onUploaded, initialFolder, fmtSize, online = true }) {
   const [pending, setPending] = useState([]);
   const [meta, setMeta] = useState({ visibility: "private", folder: initialFolder, description: "", tags: "" });
   const [status, setStatus] = useState(null);
   const [error, setError] = useState("");
   const [pauseQueued, setPauseQueued] = useState(false);
-  const [paused, setPaused] = useState(false);
+  const [pauseReason, setPauseReason] = useState("");
   const sending = useRef(null);
   const pauseRequested = useRef(false);
   const busy = Boolean(status);
@@ -53,19 +53,24 @@ export function UploadBatch({ Modal, onClose, onUploaded, initialFolder, fmtSize
 
   async function upload(event) {
     event.preventDefault();
-    if (sending.current || !pending.length) return;
+    if (sending.current || !pending.length || !online || navigator.onLine === false) return;
     const controller = new AbortController();
     sending.current = controller;
     const { signal } = controller;
     const failed = [];
     let sent = 0;
     let attempted = 0;
+    let lostNetwork = false;
     pauseRequested.current = false;
-    setPaused(false);
+    setPauseReason("");
     setPauseQueued(false);
     setError("");
     for (const [index, item] of pending.entries()) {
       if (signal.aborted || pauseRequested.current) break;
+      if (navigator.onLine === false) {
+        lostNetwork = true;
+        break;
+      }
       attempted++;
       setStatus({ index: index + 1, total: pending.length, name: item.file.name });
       const body = new FormData();
@@ -77,18 +82,20 @@ export function UploadBatch({ Modal, onClose, onUploaded, initialFolder, fmtSize
         });
         sent++;
       } catch (failure) {
-        failed.push({ ...item, error: failure.message });
+        lostNetwork = failure instanceof TypeError || navigator.onLine === false;
+        failed.push({ ...item, error: lostNetwork ? "Envio não confirmado." : failure.message });
+        if (lostNetwork) break;
       }
     }
     sending.current = null;
     if (signal.aborted) return;
-    const pausedNow = attempted < pending.length;
+    const reason = lostNetwork ? "network" : attempted < pending.length ? "manual" : "";
     const remaining = [...failed, ...pending.slice(attempted)];
     setStatus(null);
     setPauseQueued(false);
-    setPaused(pausedNow);
+    setPauseReason(reason);
     setPending(remaining);
-    if (failed.length && !pausedNow)
+    if (failed.length && !reason)
       setError(`${sent} enviado(s); ${failed.length} pendente(s). Tentar de novo envia só os pendentes.`);
     onUploaded({ sent, remaining: remaining.length });
   }
@@ -130,16 +137,19 @@ export function UploadBatch({ Modal, onClose, onUploaded, initialFolder, fmtSize
         {error && <div className="error" role="alert">{error}</div>}
         {status && <p role="status">Enviando {status.index} de {status.total}: {status.name}.
           {pauseQueued && " O lote vai pausar depois deste arquivo."}</p>}
-        {paused && pending.length > 0 &&
-          <p role="status">Envio pausado. Continue enquanto esta janela estiver aberta.</p>}
+        {!busy && pending.length > 0 && (!online || pauseReason) && <p role="status">
+          {!online ? "Sem conexão. Os arquivos selecionados ficam nesta janela."
+            : pauseReason === "network" ? "Não deu para confirmar o envio. Continue a partir dos arquivos pendentes."
+              : "Envio pausado. Continue enquanto esta janela estiver aberta."}
+        </p>}
         <div className="file-batch-controls">
           {status && status.index < status.total && <button type="button" className="secondary" disabled={pauseQueued}
             onClick={() => {
               pauseRequested.current = true;
               setPauseQueued(true);
             }}>Pausar após este arquivo</button>}
-          <button type="submit" className="primary" disabled={!pending.length || busy}>
-            {busy ? "Enviando…" : paused ? "Continuar envio"
+          <button type="submit" className="primary" disabled={!pending.length || busy || !online}>
+            {busy ? "Enviando…" : pauseReason ? "Continuar envio"
               : pending.some((item) => item.error) ? "Tentar novamente" : "Enviar arquivos"}
           </button>
         </div>

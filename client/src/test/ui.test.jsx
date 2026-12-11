@@ -2141,3 +2141,47 @@ it("opens a private image from Files on demand, retries a failed preview, and re
   expect(document.activeElement).toBe(launch);
   expect(request.mock.calls.map(([url]) => url)).toEqual([file.previewUrl, file.previewUrl]);
 });
+
+it("keeps pending files and their retry key when an upload loses its connection", async () => {
+  localStorage.setItem("datatree_token", "session");
+  const names = [];
+  let network = true;
+  Object.defineProperty(navigator, "onLine", { configurable: true, get: () => network });
+  api.mockImplementation(async (route, options) => {
+    if (route === "/me") return currentUser;
+    if (route !== "/files/upload") return [];
+    const name = options.body.get("file").name;
+    names.push({ name, key: options.headers.get("X-Upload-Key") });
+    if (names.length === 2) {
+      network = false;
+      window.dispatchEvent(new window.Event("offline"));
+      throw new TypeError("Failed to fetch");
+    }
+    return { id: name };
+  });
+  try {
+    render(<Root />);
+    fireEvent.click(await screen.findByRole("button", { name: "Arquivos", exact: true }));
+    fireEvent.click(screen.getByRole("button", { name: /Enviar arquivos/ }));
+    const dialog = screen.getByRole("dialog", { name: "Enviar arquivos" });
+    const files = ["ok.txt", "incerto.txt", "pendente.txt"].map((name) => new File(["abc"], name));
+    fireEvent.change(within(dialog).getByLabelText("Selecionar arquivos"), { target: { files } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Enviar arquivos" }));
+    const resume = await within(dialog).findByRole("button", { name: "Continuar envio" });
+    expect(resume.disabled).toBe(true);
+    expect(within(dialog).getByRole("status").textContent).toContain("Sem conexão.");
+    expect(names.map((file) => file.name)).toEqual(["ok.txt", "incerto.txt"]);
+    expect(within(dialog).queryByText("ok.txt")).toBeNull();
+    expect(within(dialog).getByText("pendente.txt")).toBeTruthy();
+    network = true;
+    fireEvent(window, new window.Event("online"));
+    expect(resume.disabled).toBe(false);
+    expect(names).toHaveLength(2);
+    fireEvent.click(resume);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(names.map((file) => file.name)).toEqual(["ok.txt", "incerto.txt", "incerto.txt", "pendente.txt"]);
+    expect(names[1].key).toBe(names[2].key);
+  } finally {
+    delete navigator.onLine;
+  }
+});

@@ -520,7 +520,7 @@ function App({ user, onUser, onLogout, theme, onThemeChange }) {
               onOpenProfile={openProfile}
             />
           )}{" "}
-          {tab === "files" && <Files onFlash={flash} refresh={refresh} />}{" "}
+          {tab === "files" && <Files onFlash={flash} refresh={refresh} online={online} />}{" "}
           {tab === "notification-post" && notificationDestination?.kind === "post" && (
             <>
               <button className="secondary notification-back" onClick={() => { go("notifications"); setFocusTarget("heading"); }}>Voltar às notificações</button>
@@ -1418,7 +1418,7 @@ function PersonCard({
     </div>
   );
 }
-function Files({ onFlash, refresh }) {
+function Files({ onFlash, refresh, online = true }) {
   const [files, setFiles] = useState([]),
     [open, setOpen] = useState(false),
     [editing, setEditing] = useState(null),
@@ -1564,7 +1564,7 @@ function Files({ onFlash, refresh }) {
         )}
       </div>
       {open && (
-        <UploadBatch Modal={Modal} fmtSize={fmtSize}
+        <UploadBatch Modal={Modal} fmtSize={fmtSize} online={online}
           initialFolder={effectiveFolder === allFolders ? "" : effectiveFolder.slice("folder:".length)}
           onClose={() => setOpen(false)}
           onUploaded={({ sent, remaining }) => {
