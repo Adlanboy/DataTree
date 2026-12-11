@@ -23,6 +23,7 @@ import ChatFilePicker from "./ChatFilePicker.jsx";
 import ChatAttachments from "./ChatAttachments.jsx";
 import AccountExport from "./AccountExport.jsx";
 import ProfileShare, { sharedProfileUsername } from "./ProfileShare.jsx";
+import NetworkStats from "./ProfileNetwork.jsx";
 import NotificationPreferences from "./NotificationPreferences.jsx";
 import FirstSteps, { showFirstSteps, hideFirstSteps } from "./FirstSteps.jsx";
 import FileShare from "./FileShare.jsx";
@@ -2139,20 +2140,7 @@ function PublicProfile({
           </div>
         </div>
       </div>
-      <div className="profile-stats">
-        <b>
-          {profile.followers || 0}
-          <span>seguidores</span>
-        </b>
-        <b>
-          {profile.following || 0}
-          <span>seguindo</span>
-        </b>
-        <b>
-          {profile.posts ?? posts.length}
-          <span>publicações</span>
-        </b>
-      </div>
+      <NetworkStats Modal={Modal} Avatar={Avatar} profile={profile} postCount={profile.posts ?? posts.length} enabled={!loading} onOpenProfile={onOpenProfile} />
       {loading ? (
         <div className="empty">Carregando perfil…</div>
       ) : (
@@ -2353,20 +2341,7 @@ function Profile({ user, onUser, onFlash, onOpenProfile, onOpenCard }) {
           Editar perfil
         </button>
       </div>
-      <div className="profile-stats">
-        <b>
-          {user.followers || 0}
-          <span>seguidores</span>
-        </b>
-        <b>
-          {user.following || 0}
-          <span>seguindo</span>
-        </b>
-        <b>
-          {posts.length}
-          <span>publicações</span>
-        </b>
-      </div>
+      <NetworkStats Modal={Modal} Avatar={Avatar} profile={user} postCount={posts.length} onOpenProfile={onOpenProfile} />
       <div className="profile-link-actions">
         {user.publicProfile && <button className="secondary profile-link-share" onClick={() => setSharing(true)}>Compartilhar perfil</button>}
         <button className="secondary profile-card-shortcut" onClick={onOpenCard}>Editar meu cartão de links</button>

@@ -1480,3 +1480,26 @@ it("adds an accessible image description in the editor and updates the displayed
   expect(await screen.findByRole("img", { name: newAlt })).toBeTruthy();
   expect(updates).toEqual([{ content: post.content, imageAlt: newAlt, editVersion: 0 }]);
 });
+
+it("opens followers and following from the profile, then opens a person from the list", async () => {
+  localStorage.setItem("datatree_token", "session");
+  api.mockImplementation(async (path) => {
+    if (path === "/me") return { ...currentUser, followers: 1, following: 1 };
+    if (path === "/users/me/network?direction=followers") return { people: [alice], nextCursor: null };
+    if (path === "/users/me/network?direction=following") return { people: [bruno], nextCursor: null };
+    if (path === "/users/bruno") return { ...bruno, bio: "Perfil aberto pela lista de pessoas", publicProfile: true };
+    return [];
+  });
+  render(<Root />);
+  await screen.findByRole("heading", { name: "Seu feed" });
+  fireEvent.click(screen.getByRole("button", { name: "Abrir meu perfil" }));
+  fireEvent.click(screen.getByRole("button", { name: "Ver seguidores (1)" }));
+  const list = screen.getByRole("dialog", { name: "Rede do perfil" });
+  expect(await within(list).findByRole("button", { name: /Alice/ })).toBeTruthy();
+  fireEvent.click(within(list).getByRole("button", { name: "Seguindo", exact: true }));
+  const person = await within(list).findByRole("button", { name: /Bruno/ });
+  expect(within(list).queryByRole("button", { name: /Alice/ })).toBeNull();
+  fireEvent.click(person);
+  await screen.findByText("Perfil aberto pela lista de pessoas");
+  expect(screen.queryByRole("dialog", { name: "Rede do perfil" })).toBeNull();
+});

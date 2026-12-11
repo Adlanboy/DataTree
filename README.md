@@ -524,3 +524,7 @@ Use **Buscar nos salvos** para encontrar texto da publicação ou o nome e @ de 
 ## Descrição de imagens nos posts
 
 Ao anexar uma imagem no Feed, use **Descrição da imagem (opcional)** para contar o que aparece nela. Leitores de tela anunciam essa descrição como texto alternativo. Dá para preencher antes de publicar, guardar com o rascunho ou mudar depois em **Editar publicação**. Se a pessoa não tem acesso à imagem, também não recebe essa descrição.
+
+## Seguidores e seguindo
+
+No perfil, toque no número de **seguidores** ou **seguindo** para abrir a lista e entrar no perfil de alguém. Você pode alternar entre as duas listas no mesmo lugar. Perfis privados não aparecem para outras contas, então o total pode ser maior que a lista de nomes. As listas de um perfil privado só abrem para o titular da conta.

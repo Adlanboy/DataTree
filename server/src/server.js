@@ -22,6 +22,7 @@ import { installAccountExport } from "./account-export.js";
 import { installNotificationPreferences } from "./notification-preferences.js";
 import { installProfilePins } from "./profile-pins.js";
 import { installBookmarkCollections } from "./bookmark-collections.js";
+import { installProfileNetwork } from "./profile-network.js";
 import { installMessagePages } from "./message-pages.js";
 import { createMessageReplies } from "./message-replies.js";
 import { installMessageSearch } from "./message-search.js";
@@ -757,6 +758,7 @@ function beforeTimeline(value) {
   }
   return values;
 }
+installProfileNetwork(app, { db, auth, canSeeUser, invalid, decodeCursor: beforeTimeline, encodeCursor: timelineCursor });
 const bookmarkCollections = installBookmarkCollections(app, { db, auth, text, id });
 const foldBookmarkSearch = (value) => value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 db.function("bookmark_search_text", { deterministic: true }, foldBookmarkSearch);

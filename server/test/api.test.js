@@ -1922,3 +1922,53 @@ test("texto alternativo é editável, acompanha rascunhos e só aparece se o ane
   await call(`/files/${image.id}`, { session: author, method: "DELETE" });
   assert.equal((await call(route, { session: author })).data.imageAlt, null);
 });
+
+test("listas de seguidores e seguindo não expõem perfis privados nem dados de contato", async () => {
+  const owner = await register("dono-da-rede");
+  const hidden = await register("oculto-na-rede");
+  const visible = await register("visivel-na-rede");
+  const reader = await register("leitor-da-rede");
+  const follow = (from, to) => call(`/users/${to.user.id}/follow`, { session: from, method: "POST" });
+  for (const [from, to] of [[hidden, owner], [visible, owner], [owner, visible], [owner, hidden]]) {
+    assert.equal((await follow(from, to)).status, 200);
+  }
+  await call("/me/profile", { session: hidden, method: "PATCH", body: { publicProfile: false } });
+  const list = (direction, session, target = owner, before) => call(
+    `/users/${target.user.username}/network?direction=${direction}${before ? "&before=" + before : ""}`, { session },
+  );
+  assert.equal((await list("followers")).status, 401);
+  const followers = await list("followers", reader);
+  assert.equal(followers.headers.get("cache-control"), "private, no-store");
+  assert.deepEqual(followers.data.people.map((row) => row.username), [visible.user.username]);
+  assert.deepEqual(Object.keys(followers.data.people[0]).sort(), ["avatarUrl", "id", "name", "username"]);
+  assert.deepEqual((await list("following", reader)).data.people.map((row) => row.username), [visible.user.username]);
+  assert.ok((await list("followers", hidden)).data.people.some((row) => row.id === hidden.user.id), "cada conta pode se ver");
+  assert.equal((await list("following", reader, hidden)).status, 404);
+  assert.equal((await list("following", hidden, hidden)).status, 200);
+  assert.equal((await list("invalido", reader)).status, 400);
+  assert.equal((await list("following", reader, owner, "cursor-invalido")).status, 400);
+});
+
+test("listas da rede paginam de forma estável, mesmo quando todos os vínculos têm o mesmo horário", async () => {
+  const owner = await register("rede-longa");
+  const reader = await register("rede-longa-leitor");
+  const make = db.prepare("INSERT INTO users(id,name,username,email,password_hash,created_at) VALUES (?,?,?,?,?,?)");
+  const follow = db.prepare("INSERT INTO follows(follower_id,following_id,created_at) VALUES (?,?,?)");
+  const at = "2026-12-11T12:00:00.000Z";
+  for (let i = 0; i < 35; i++) {
+    const id = `rede-longa-${String(i).padStart(2, "0")}`;
+    make.run(id, id, id, `${id}@example.org`, "sem-login", at);
+    follow.run(id, owner.user.id, at);
+  }
+  const page = (cursor) => call(
+    `/users/${owner.user.username}/network?direction=followers${cursor ? "&before=" + cursor : ""}`, { session: reader },
+  );
+  const first = (await page()).data;
+  const second = (await page(first.nextCursor)).data;
+  assert.equal(first.people.length, 30);
+  assert.equal(second.people.length, 5);
+  assert.equal(second.nextCursor, null);
+  assert.equal(new Set([...first.people, ...second.people].map((row) => row.id)).size, 35);
+  assert.equal(first.people[0].id, "rede-longa-34");
+  assert.equal(second.people.at(-1).id, "rede-longa-00");
+});

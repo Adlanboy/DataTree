@@ -645,3 +645,13 @@ a.tree-card-link:hover, a.tree-card-link:focus-visible { outline: 2px solid var(
 .composer .image-alt-field { grid-column: 2; }
 .composer .image-alt-field textarea { min-height: 56px; padding: 7px 9px; border: 1px solid var(--line, #dcdcd7); }
 @media (max-width: 700px) { .composer .image-alt-field { grid-column: 1/-1; } }
+
+.profile-network-count { min-height: 44px; padding: 0 8px; margin: -7px -8px; border: 0; background: transparent; color: inherit; border-radius: 8px; text-align: left; }
+.profile-network-count:not(:disabled):hover, .profile-network-count:focus-visible { text-decoration: underline; }
+.profile-network .modal-body > p { margin: 0; }
+.profile-network .tabs { margin-bottom: 0; }
+.profile-network button { min-height: 44px; }
+.network-people { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.network-person { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; overflow-wrap: anywhere; }
+.network-person > span:last-child { display: grid; min-width: 0; }
+.network-person small { color: var(--muted, #555); font-weight: 400; }
