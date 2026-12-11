@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
 import { ReportDialog } from "./Reports.jsx";
 import { api } from "./api.js";
 
@@ -120,6 +120,31 @@ function CommentContent({ comment, mine, route, onSaved, onRemoved, postId, Moda
   </div>;
 }
 
+function CommentThread({ root, replies, onReply, busy, currentUserId, contentProps }) {
+  const [expanded, setExpanded] = useState(null);
+  const region = useId();
+  const count = replies.length;
+  const shown = expanded ?? count <= 3;
+  const replyLabel = count === 1 ? "1 resposta" : `${count} respostas`;
+  return <li className="comment-thread">
+    <CommentContent comment={root} mine={!!currentUserId && root.user?.id === currentUserId} {...contentProps} />
+    {(!root.deleted || count > 0) && <div className="comment-thread-actions">
+      {!root.deleted && <button className="comment-reply-button" type="button" disabled={busy}
+        aria-label={`Responder ao comentário de ${root.user?.name || "Conta"}`}
+        onClick={() => { setExpanded(true); onReply(root); }}>Responder</button>}
+      {count > 0 && <button className="comment-reply-button comment-toggle-replies" type="button"
+        aria-controls={region} aria-expanded={shown} onClick={() => setExpanded(!shown)}>
+        {shown ? "Ocultar" : "Ver"} {replyLabel}
+      </button>}
+    </div>}
+    {count > 0 && <ul id={region} className="comment-replies" hidden={!shown} aria-label="Respostas ao comentário">
+      {replies.map((reply) => <li key={reply.id}>
+        <CommentContent comment={reply} mine={!!currentUserId && reply.user?.id === currentUserId} {...contentProps} />
+      </li>)}
+    </ul>}
+  </li>;
+}
+
 export default function CommentThreads({ comments, onReply, busy, currentUserId, postId, onSaved, onRemoved, Modal, onFlash }) {
   const roots = new Set(comments.filter((row) => !row.parentId).map((row) => row.id));
   const top = [];
@@ -132,20 +157,9 @@ export default function CommentThreads({ comments, onReply, busy, currentUserId,
     }
   }
   if (!top.length) return null;
-  const route = `/posts/${encodeURIComponent(postId)}/comments`;
+  const contentProps = { route: `/posts/${encodeURIComponent(postId)}/comments`, postId, Modal, onFlash, onSaved, onRemoved };
   return <ul className="comment-threads" aria-label="Comentários">
-    {top.map((root) => (
-      <li key={root.id} className="comment-thread">
-        <CommentContent comment={root} mine={!!currentUserId && root.user?.id === currentUserId} route={route} onSaved={onSaved} onRemoved={onRemoved} postId={postId} Modal={Modal} onFlash={onFlash} />
-        {!root.deleted && <button className="comment-reply-button" type="button" disabled={busy}
-          aria-label={`Responder ao comentário de ${root.user?.name || "Conta"}`}
-          onClick={() => onReply(root)}>Responder</button>}
-        {!!replies.get(root.id)?.length && <ul className="comment-replies" aria-label="Respostas ao comentário">
-          {replies.get(root.id).map((reply) => <li key={reply.id}>
-            <CommentContent comment={reply} mine={!!currentUserId && reply.user?.id === currentUserId} route={route} onSaved={onSaved} onRemoved={onRemoved} postId={postId} Modal={Modal} onFlash={onFlash} />
-          </li>)}
-        </ul>}
-      </li>
-    ))}
+    {top.map((root) => <CommentThread key={root.id} root={root} replies={replies.get(root.id) || []}
+      onReply={onReply} busy={busy} currentUserId={currentUserId} contentProps={contentProps} />)}
   </ul>;
 }

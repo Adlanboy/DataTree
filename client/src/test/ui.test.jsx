@@ -2185,3 +2185,32 @@ it("keeps pending files and their retry key when an upload loses its connection"
     delete navigator.onLine;
   }
 });
+
+it("collapses long comment threads and preserves an open edit when toggling replies", async () => {
+  const post = { id: "long-thread", author: alice, content: "Tópico longo", likes: 0, comments: 6 };
+  const roots = [{ id: "root", user: alice, text: "Pergunta" }, { id: "other", user: alice, text: "Outro comentário" }];
+  const replies = Array.from({ length: 4 }, (_, i) => ({
+    id: `reply-${i}`, parentId: "root", text: `Resposta ${i}`, user: i === 0 ? currentUser : bruno,
+  }));
+  api.mockImplementation(async (route) => route === "/posts/long-thread/comments" ? [...roots, ...replies] : []);
+  render(<Post post={post} currentUserId={currentUser.id} onFlash={() => {}} />);
+  fireEvent.click(screen.getByRole("button", { name: "Comentários (6)" }));
+  const toggle = await screen.findByRole("button", { name: "Ver 4 respostas" });
+  const region = document.getElementById(toggle.getAttribute("aria-controls"));
+  expect(region.hidden).toBe(true);
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  expect(screen.getByText("Outro comentário")).toBeTruthy();
+  fireEvent.click(toggle);
+  expect(region.hidden).toBe(false);
+  fireEvent.click(within(region).getByRole("button", { name: "Editar meu comentário" }));
+  fireEvent.change(within(region).getByRole("textbox", { name: "Editar comentário" }), {
+    target: { value: "Edição ainda não salva" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Ocultar 4 respostas" }));
+  expect(region.hidden).toBe(true);
+  fireEvent.click(within(region.closest(".comment-thread")).getByRole("button", { name: "Responder ao comentário de Alice" }));
+  expect(region.hidden).toBe(false);
+  expect(within(region).getByRole("textbox", { name: "Editar comentário" }).value).toBe("Edição ainda não salva");
+  expect(screen.getByRole("group", { name: "Resposta a comentário" })).toBeTruthy();
+  expect(api.mock.calls.some(([, options]) => ["POST", "PATCH"].includes(options?.method))).toBe(false);
+});
