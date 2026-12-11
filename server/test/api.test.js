@@ -872,3 +872,63 @@ test("salvos usam um cursor estável mesmo quando um item da página anterior é
   assert.equal(last.nextCursor, null);
   assert.equal((await call("/bookmarks?before=invalido", { session: person })).status, 400);
 });
+
+test("eventos ao vivo só avisam as contas afetadas e não carregam o conteúdo", async () => {
+  const sender = await register("evento-origem");
+  const recipient = await register("evento-destino");
+  const unrelated = await register("evento-outro");
+  const controllers = [];
+  async function stream(session) {
+    const controller = new AbortController();
+    controllers.push(controller);
+    const response = await fetch(base + "/api/events", {
+      headers: { Authorization: `Bearer ${session.token}` }, signal: controller.signal,
+    });
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get("content-type"), /text\/event-stream/);
+    assert.match(response.headers.get("cache-control"), /private.*no-store/);
+    const reader = response.body.getReader();
+    let buffer = "";
+    const decoder = new TextDecoder();
+    async function next() {
+      while (!buffer.includes("\n\n")) {
+        const chunk = await reader.read();
+        if (chunk.done) throw new Error("Conexão encerrada antes de receber evento");
+        buffer += decoder.decode(chunk.value, { stream: true });
+      }
+      const boundary = buffer.indexOf("\n\n");
+      const frame = buffer.slice(0, boundary);
+      buffer = buffer.slice(boundary + 2);
+      return frame;
+    }
+    assert.equal(await next(), ": ready");
+    return next;
+  }
+
+  const watchdog = setTimeout(() => controllers.forEach((c) => c.abort()), 4500);
+  try {
+    assert.equal((await call("/events")).status, 401);
+    const own = await stream(sender);
+    const incoming = await stream(recipient);
+    const strangerEvent = await stream(unrelated);
+    const sent = await call("/messages", { session: sender, method: "POST",
+      body: { to: recipient.user.id, text: "Só destinatário e remetente podem abrir esta conversa." } });
+    assert.equal(sent.status, 201);
+    assert.equal(await own(), "event: sync\ndata: messages");
+    assert.equal(await incoming(), "event: sync\ndata: notifications");
+    assert.equal(await incoming(), "event: sync\ndata: messages");
+    assert.equal((await call("/notifications/read", { session: recipient, method: "POST" })).status, 200);
+    assert.equal(await incoming(), "event: sync\ndata: notifications");
+    const otherNext = strangerEvent();
+    const expectedSilence = Symbol("sem eventos da outra conta");
+    assert.equal(await Promise.race([otherNext, new Promise((resolve) =>
+      setTimeout(() => resolve(expectedSilence), 120),
+    )]), expectedSilence);
+    assert.equal((await call("/notifications/read", { session: unrelated, method: "POST" })).status, 200);
+    assert.equal(await otherNext, "event: sync\ndata: notifications");
+    controllers.at(-1).abort();
+  } finally {
+    clearTimeout(watchdog);
+    controllers.forEach((controller) => controller.abort());
+  }
+});

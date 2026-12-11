@@ -33,8 +33,8 @@ O projeto combina recursos de rede social, perfis personalizados, mensagens priv
 | Perfis | Edição de informações, foto do dispositivo ou por URL, perfis públicos e privados e busca de usuários. |
 | Rede social | Feed, publicações, curtidas, comentários, compartilhamento por link e repostagens. |
 | Vídeos | Feed vertical, publicação com legenda, reprodução, navegação por gestos, teclado e botões. |
-| Mensagens | Conversas privadas e atualização periódica das mensagens. |
-| Notificações | Alertas de interações e marcação de leitura, com atualização periódica. |
+| Mensagens | Conversas privadas com atualização ao vivo enquanto o app está aberto. |
+| Notificações | Alertas de interações e marcação de leitura, com atualização ao vivo. |
 | Arquivos | Upload, organização, edição, visualização, download e compartilhamento com controle de visibilidade. |
 | Mapa | Descoberta de usuários que habilitaram a divulgação de sua localização. |
 | Salvos | Coleção privada de posts e vídeos para rever depois. |
@@ -91,7 +91,7 @@ flowchart LR
     C <--> E["Arquivos locais"]
 ```
 
-O armazenamento atual é local ao servidor; não depende de um serviço externo de nuvem. Mensagens e notificações utilizam consultas periódicas, não WebSockets.
+O armazenamento atual é local ao servidor; não depende de um serviço externo de nuvem. Mensagens e notificações usam um canal de eventos HTTP (SSE) com autenticação. O canal avisa o cliente para buscar os dados pela API; não inclui texto de conversas, IDs ou credenciais nas respostas. Consultas periódicas mantêm a atualização se o canal cair.
 
 ### Estrutura do repositório
 
@@ -340,7 +340,7 @@ Os itens abaixo representam possibilidades de evolução, não funcionalidades j
 - [x] Preparar piloto local isolado, em uma porta.
 - [ ] Hospedar um piloto com acesso restrito e HTTPS.
 - [x] Permitir foto de perfil direto do dispositivo, com prévia antes de salvar.
-- [ ] Evoluir mensagens e notificações para comunicação em tempo real.
+- [x] Atualizar mensagens e notificações ao vivo enquanto o app está aberto.
 - [x] Validar backup e restauração do piloto local.
 - [ ] Planejar backups automatizados, monitoramento e infraestrutura de produção.
 - [ ] Avaliar armazenamento escalável de arquivos e processamento de vídeos.
@@ -384,3 +384,8 @@ Abra **Meu perfil → Editar meu cartão de links** (ou **Meu cartão** no menu)
 ## Salvar para depois
 
 Toque no marcador de um post ou vídeo e abra **Salvos** (no menu **Mais** em telas pequenas). O autor não recebe notificação e só você vê a sua lista. Salvar não dá acesso a anexos privados nem permite continuar vendo um post depois que ele some ou o perfil do autor fecha.
+
+
+## Atualização ao vivo
+
+Mensagens e alertas aparecem nas abas abertas da conta sem esperar a próxima consulta periódica. Isso não envia notificações do sistema enquanto o aplicativo está fechado. Em um piloto por trás de proxy, não acumule a resposta de `/api/events`: ela precisa ser entregue aos poucos. Os avisos ficam no processo do backend, por isso use uma única instância para o piloto; uma implantação com várias instâncias precisa de um canal compartilhado.

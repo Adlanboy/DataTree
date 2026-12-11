@@ -106,7 +106,12 @@ test("piloto serve a aplicação, protege arquivos privados e restaura um backup
     const busy = backup();
     assert.equal(busy.status, 1);
     assert.match(busy.stderr, /Diretório ocupado/);
+    const stream = await fetch(pilot.base + "/api/events", { headers: auth });
+    assert.equal(stream.status, 200);
+    assert.match(stream.headers.get("content-type"), /text\/event-stream/);
+    // A live client must not stop the pilot from closing before a backup.
     await pilot.stop();
+    assert.match(await stream.text(), /: ready/);
     const saved = backup();
     assert.equal(saved.status, 0, saved.stderr);
     assert.equal(JSON.parse(await fs.readFile(path.join(backupDir, "backup.json"), "utf8")).format, "datatree-pilot-v1");

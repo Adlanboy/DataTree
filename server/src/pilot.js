@@ -20,7 +20,7 @@ process.env.SEED_DEMO = "false";
 process.env.NODE_ENV = "production";
 
 try {
-  const { app: api, db } = await import("./server.js");
+  const { app: api, db, closeEvents } = await import("./server.js");
   const app = express();
   app.disable("x-powered-by");
   // Keep unknown API routes in the API, not the static frontend.
@@ -51,6 +51,7 @@ try {
   const shutdown = () => {
     if (stopping) return;
     stopping = true;
+    closeEvents();
     server.close(() => {
       releaseStorage();
       process.exit(0);

@@ -1,0 +1,84 @@
+import { request } from "./api.js";
+
+const signals = new Set(["messages", "notifications"]);
+
+export function startLiveEvents(target) {
+  const controller = new AbortController();
+  const { signal } = controller;
+  let timer;
+  let delay = 1000;
+  const emit = (type) => target.dispatchEvent(new window.Event(type));
+
+  async function connect() {
+    try {
+      const response = await request("/api/events", { signal, headers: { Accept: "text/event-stream" } });
+      if (signal.aborted) return;
+      if (!response.headers.get("content-type")?.includes("text/event-stream") || !response.body) return;
+      const reader = response.body.getReader();
+      try {
+        delay = 1000;
+        emit("resync");
+        const decoder = new TextDecoder();
+        let pending = "";
+        while (!signal.aborted) {
+          const frame = await reader.read();
+          if (frame.done || signal.aborted) break;
+          pending += decoder.decode(frame.value, { stream: true });
+          let boundary;
+          while ((boundary = pending.indexOf("\n\n")) >= 0) {
+            const packet = pending.slice(0, boundary);
+            pending = pending.slice(boundary + 2);
+            const match = /^event: sync\ndata: (\w+)$/.exec(packet);
+            if (match && signals.has(match[1])) emit(match[1]);
+          }
+          if (pending.length > 8192) break;
+        }
+      } finally {
+        await reader.cancel().catch(() => {});
+      }
+    } catch (error) {
+      if (signal.aborted || error.status === 401) return;
+    }
+    if (!signal.aborted) {
+      timer = setTimeout(connect, delay);
+      delay = Math.min(delay * 2, 20000);
+    }
+  }
+  connect();
+  return () => {
+    controller.abort();
+    clearTimeout(timer);
+  };
+}
+
+export function refreshOnEvents({ target, type, interval, load }) {
+  const controller = new AbortController();
+  let running = false;
+  let queued = false;
+  const refresh = async (event) => {
+    if (controller.signal.aborted) return;
+    if (running) {
+      if (event) queued = true;
+      return;
+    }
+    running = true;
+    try {
+      do {
+        queued = false;
+        await load(controller.signal);
+      } while (queued && !controller.signal.aborted);
+    } finally {
+      running = false;
+    }
+  };
+  target?.addEventListener(type, refresh);
+  target?.addEventListener("resync", refresh);
+  refresh();
+  const timer = setInterval(refresh, interval);
+  return () => {
+    controller.abort();
+    target?.removeEventListener(type, refresh);
+    target?.removeEventListener("resync", refresh);
+    clearInterval(timer);
+  };
+}

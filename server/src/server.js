@@ -10,6 +10,7 @@ import fs from "fs";
 import { fileURLToPath } from "url";
 import dotenv from "dotenv";
 import { installCards } from "./cards.js";
+import { createLiveEvents } from "./events.js";
 import { migrateModeration, permissions, restriction, canModerate, installModeration } from "./moderation.js";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -28,6 +29,7 @@ fs.mkdirSync(DATA_DIR, { recursive: true });
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
 const app = express();
+const liveEvents = createLiveEvents();
 const PORT = Number(process.env.PORT || 3001);
 // Keep local sessions valid across restarts without using a publicly known secret.
 function sessionSecret() {
@@ -220,6 +222,7 @@ const createNotification = (userId, actorId, type, message, link = "") => {
   db.prepare(
     "INSERT INTO notifications (id,user_id,actor_id,type,message,link,created_at) VALUES (?,?,?,?,?,?,?)",
   ).run(id(), userId, actorId, type, message, link, now());
+  liveEvents.signal(userId, "notifications");
 };
 
 // Seed demo data only once.
@@ -310,6 +313,15 @@ function auth(req, res, next) {
   if (blocked) return res.status(403).json(blocked);
   next();
 }
+
+app.get("/api/events", auth, (req, res) => {
+  const accountId = req.user.id;
+  const expires = req.user.exp * 1000;
+  liveEvents.open(accountId, res, () => {
+    const account = getUser(accountId);
+    return expires > Date.now() && account && !restriction(account);
+  });
+});
 
 const upload = multer({
   defParamCharset: "utf8",
@@ -1015,6 +1027,7 @@ app.post("/api/messages", auth, (req, res) => {
     "INSERT INTO messages (id,sender_id,receiver_id,text,created_at) VALUES (@id,@sender_id,@receiver_id,@text,@created_at)",
   ).run(m);
   createNotification(other.id, req.user.id, "message", "enviou uma mensagem.");
+  for (const person of new Set([other.id, req.user.id])) liveEvents.signal(person, "messages");
   res.status(201).json(m);
 });
 
@@ -1041,6 +1054,7 @@ app.post("/api/notifications/read", auth, (req, res) => {
   db.prepare(
     "UPDATE notifications SET read_at=? WHERE user_id=? AND read_at IS NULL",
   ).run(now(), req.user.id);
+  liveEvents.signal(req.user.id, "notifications");
   res.json({ ok: true });
 });
 app.get("/api/map", auth, (req, res) => {
@@ -1083,18 +1097,21 @@ app.use((err, req, res, next) => {
   console.error(err);
   res.status(500).json({ error: "Erro interno do servidor." });
 });
-export { app, db };
+const closeEvents = liveEvents.closeAll;
+export { app, db, closeEvents };
 if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
   const server = app.listen(PORT, () =>
     console.log(
       `DataTree API 2.0 rodando em http://localhost:${server.address().port}`,
     ),
   );
-  const shutdown = () =>
+  const shutdown = () => {
+    closeEvents();
     server.close(() => {
       db.close();
       process.exit(0);
     });
+  };
   process.once("SIGINT", shutdown);
   process.once("SIGTERM", shutdown);
 }

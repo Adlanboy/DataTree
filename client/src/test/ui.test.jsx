@@ -737,3 +737,15 @@ it("salva um post do feed e desfaz direto da aba Salvos", async () => {
   await screen.findByText(/Ninguém é avisado/);
   expect(screen.queryByText("Ler de novo")).toBeNull();
 });
+
+it("atualiza uma conversa quando o servidor avisa, sem esperar o intervalo", async () => {
+  const live = new window.EventTarget();
+  let messages = [];
+  api.mockImplementation(async (route) =>
+    route === "/conversations" ? [alice] : route === "/messages/alice" ? messages : []);
+  render(<Messages user={currentUser} initialContact={alice} onFlash={vi.fn()} live={live} />);
+  await screen.findByText("Comece a conversa enviando uma mensagem.");
+  messages = [message("instantanea", "Oi, já chegou")];
+  live.dispatchEvent(new window.Event("messages"));
+  expect(await screen.findByText("Oi, já chegou")).toBeTruthy();
+});

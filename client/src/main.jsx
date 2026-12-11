@@ -14,6 +14,7 @@ import Videos, { ProtectedVideo } from "./Videos.jsx";
 import { croppedAvatar, isUploadedAvatar } from "./avatar-image.js";
 import { CardEditor, PublicCard } from "./Cards.jsx";
 import SavedPosts from "./SavedPosts.jsx";
+import { startLiveEvents, refreshOnEvents } from "./live.js";
 const fmtSize = (b) =>
   b < 1024
     ? `${b} B`
@@ -163,6 +164,8 @@ function App({ user, onUser, onLogout, theme, onThemeChange }) {
     window.addEventListener("keydown", dismiss);
     return () => window.removeEventListener("keydown", dismiss);
   }, [moreOpen]);
+  const live = useMemo(() => new window.EventTarget(), [user.id]);
+  useEffect(() => startLiveEvents(live), [live]);
   const notificationsRequest = useRef(0);
   const flash = useCallback((m) => {
     setNotice(m);
@@ -187,28 +190,20 @@ function App({ user, onUser, onLogout, theme, onThemeChange }) {
     }
   };
   useEffect(() => {
-    const controller = new AbortController();
-    let running = false;
-    const poll = async () => {
-      if (running || controller.signal.aborted) return;
-      running = true;
-      try {
-        await loadNotifications(controller.signal);
-      } catch (e) {
-        if (!controller.signal.aborted)
-          console.error("Falha ao carregar notificações:", e.message);
-      } finally {
-        running = false;
-      }
-    };
-    poll();
-    const timer = setInterval(poll, 12000);
+    const stop = refreshOnEvents({
+      target: live, type: "notifications", interval: 12000,
+      load: async (signal) => {
+        try { await loadNotifications(signal); }
+        catch (error) {
+          if (!signal.aborted) console.error("Falha ao carregar notificações:", error.message);
+        }
+      },
+    });
     return () => {
-      controller.abort();
+      stop();
       notificationsRequest.current++;
-      clearInterval(timer);
     };
-  }, []);
+  }, [live]);
   const logout = () => {
     localStorage.removeItem("datatree_token");
     onLogout();
@@ -357,6 +352,7 @@ function App({ user, onUser, onLogout, theme, onThemeChange }) {
               initialContact={messageTarget}
               onContactHandled={() => setMessageTarget(null)}
               onFlash={flash}
+              live={live}
             />
           )}{" "}
           {tab === "map" && <MapView />}{" "}
@@ -1353,7 +1349,7 @@ function Modal({ title, onClose, children, className = "", busy = false }) {
     </div>
   );
 }
-function Messages({ user, initialContact, onContactHandled, onFlash }) {
+function Messages({ user, initialContact, onContactHandled, onFlash, live }) {
   const [convs, setConvs] = useState([]),
     [selected, setSelected] = useState(null),
     [msgs, setMsgs] = useState([]);
@@ -1390,32 +1386,20 @@ function Messages({ user, initialContact, onContactHandled, onFlash }) {
       avatarUrl: contact.avatarUrl || contact.avatar_url,
     });
   };
-  const loadConversations = async () => {
+  const loadConversations = async (signal) => {
     const requestId = ++conversationsRequest.current;
     try {
-      const rows = await api("/conversations");
-      if (alive.current && requestId === conversationsRequest.current)
+      const rows = await api("/conversations", { signal });
+      if (alive.current && !signal?.aborted && requestId === conversationsRequest.current)
         setConvs(rows);
     } catch (error) {
-      if (alive.current && requestId === conversationsRequest.current)
+      if (alive.current && !signal?.aborted && requestId === conversationsRequest.current)
         onFlash(error.message);
     }
   };
-  useEffect(() => {
-    let running = false;
-    const poll = async () => {
-      if (running) return;
-      running = true;
-      try {
-        await loadConversations();
-      } finally {
-        running = false;
-      }
-    };
-    poll();
-    const timer = setInterval(poll, 10000);
-    return () => clearInterval(timer);
-  }, []);
+  useEffect(() => refreshOnEvents({
+    target: live, type: "messages", interval: 10000, load: loadConversations,
+  }), [live]);
   useEffect(() => {
     if (initialContact) {
       selectContact(initialContact);
@@ -1454,25 +1438,15 @@ function Messages({ user, initialContact, onContactHandled, onFlash }) {
   };
   useEffect(() => {
     if (!selected?.id) return;
-    const controller = new AbortController();
-    let running = false;
-    const poll = async () => {
-      if (running) return;
-      running = true;
-      try {
-        await loadMessages(selected.id, controller.signal);
-      } finally {
-        running = false;
-      }
-    };
-    poll();
-    const timer = setInterval(poll, 4000);
+    const stop = refreshOnEvents({
+      target: live, type: "messages", interval: 4000,
+      load: (signal) => loadMessages(selected.id, signal),
+    });
     return () => {
-      controller.abort();
+      stop();
       messagesRequest.current++;
-      clearInterval(timer);
     };
-  }, [selected?.id]);
+  }, [selected?.id, live]);
   useEffect(() => {
     bottom.current?.scrollIntoView?.({
       block: "nearest",
