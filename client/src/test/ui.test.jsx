@@ -1175,3 +1175,38 @@ it("prepends older chat messages without losing live updates or the unsent draft
   expect(composer.value).toBe("Rascunho mantido");
   expect(screen.queryByRole("button", { name: "Carregar mensagens anteriores" })).toBeNull();
 });
+
+it("cites an exact message, cancels without losing text, and clears the quote after sending", async () => {
+  const original = message("to-quote", "A mensagem que será citada");
+  const sent = message("quoted-reply", "A resposta digitada");
+  sent.sender_id = currentUser.id;
+  sent.replyTo = { id: original.id, senderId: alice.id, excerpt: original.text };
+  const calls = [];
+  api.mockImplementation(async (route, options) => {
+    if (route === "/messages" && options.method === "POST") {
+      calls.push(JSON.parse(options.body));
+      return sent;
+    }
+    if (route === "/messages/alice") return calls.length ? [original, sent] : [original];
+    return [];
+  });
+  render(<Messages user={currentUser} initialContact={alice} onFlash={vi.fn()} />);
+  await screen.findByText(original.text);
+  const input = screen.getByRole("textbox", { name: "Escreva uma mensagem" });
+  fireEvent.change(input, { target: { value: sent.text } });
+  const reply = screen.getByRole("button", { name: "Responder mensagem de Alice" });
+  fireEvent.click(reply);
+  const preview = screen.getByRole("group", { name: "Resposta selecionada" });
+  expect(within(preview).getByText(original.text)).toBeTruthy();
+  expect(document.activeElement).toBe(input);
+  fireEvent.click(within(preview).getByRole("button", { name: "Cancelar resposta" }));
+  expect(input.value).toBe(sent.text);
+  expect(screen.queryByRole("group", { name: "Resposta selecionada" })).toBeNull();
+  fireEvent.click(reply);
+  fireEvent.click(screen.getByRole("button", { name: "Enviar" }));
+  const bubble = (await screen.findByText(sent.text)).closest(".bubble");
+  expect(within(bubble).getByText(original.text)).toBeTruthy();
+  expect(calls).toEqual([{ to: alice.id, text: sent.text, replyToId: original.id }]);
+  expect(screen.queryByRole("group", { name: "Resposta selecionada" })).toBeNull();
+  expect(input.value).toBe("");
+});

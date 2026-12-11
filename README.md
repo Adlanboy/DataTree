@@ -488,3 +488,7 @@ Em **Meu perfil → Minhas publicações**, use **Fixar no perfil** para deixar 
 ## Histórico do chat
 
 Uma conversa abre com as 40 mensagens mais recentes. Use **Carregar mensagens anteriores** no topo para buscar outro trecho sem pular para o fim da conversa. As mensagens novas continuam chegando enquanto você lê o histórico, e uma reconexão recupera as que chegaram nesse intervalo. O histórico continua reservado aos participantes.
+
+## Responder a uma mensagem
+
+No chat, use **Responder** numa mensagem para abrir uma prévia no campo de envio. Ao enviar, a resposta leva um trecho da mensagem original junto, mesmo se ela estiver em uma página antiga do histórico. Use **Cancelar resposta** para retirar a referência sem apagar o texto que você já digitou. Só dá para citar mensagens da própria conversa, e as regras de bloqueio continuam valendo.

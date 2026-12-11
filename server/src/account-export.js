@@ -10,7 +10,7 @@ export function installAccountExport(app, { db, auth, now, readNotificationPrefe
       FROM posts WHERE author_id=? ORDER BY created_at,id`,
     files: `SELECT id,original_name AS name,mime_type AS mimeType,size_bytes AS sizeBytes,
       visibility,folder,description,tags,created_at AS createdAt FROM files WHERE owner_id=? ORDER BY created_at,id`,
-    sentMessages: `SELECT id,receiver_id AS receiverId,text,created_at AS createdAt
+    sentMessages: `SELECT id,receiver_id AS receiverId,text,reply_to_id AS replyToId,created_at AS createdAt
       FROM messages WHERE sender_id=? ORDER BY created_at,id`,
     comments: `SELECT id,post_id AS postId,text,created_at AS createdAt
       FROM comments WHERE user_id=? ORDER BY created_at,id`,

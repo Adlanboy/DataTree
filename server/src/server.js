@@ -22,6 +22,7 @@ import { installAccountExport } from "./account-export.js";
 import { installNotificationPreferences } from "./notification-preferences.js";
 import { installProfilePins } from "./profile-pins.js";
 import { installMessagePages } from "./message-pages.js";
+import { createMessageReplies } from "./message-replies.js";
 import { migrateModeration, permissions, restriction, canModerate, installModeration } from "./moderation.js";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -1110,7 +1111,8 @@ const canSendMessage = installMessagePrivacy(app, {
   db, auth, getUser, restriction, invalid, now,
   onChange: (userId) => liveEvents.signal(userId, "messages"),
 });
-installMessagePages(app, { db, auth, getUser, invalid, now });
+const messageReplies = createMessageReplies(db);
+installMessagePages(app, { db, auth, getUser, invalid, now, withReply: messageReplies.withReply });
 app.post("/api/messages", auth, (req, res) => {
   const to = text(req.body?.to, "Destinatário", 100, { required: true });
   const messageText = text(req.body?.text, "Mensagem", 5000, {
@@ -1123,6 +1125,14 @@ app.post("/api/messages", auth, (req, res) => {
       .json({ error: "Destinatário e mensagem são obrigatórios." });
   if (!canSendMessage(req.user.id, other))
     return res.status(403).json({ code: "MESSAGE_UNAVAILABLE", error: "Esta conversa não está aceitando novas mensagens." });
+  const replyId = req.body.replyToId;
+  let replyTo = null;
+  if (replyId !== undefined && replyId !== null) {
+    if (typeof replyId !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(replyId) ||
+        !(replyTo = messageReplies.find(replyId, req.user.id, other.id))) {
+      return res.status(400).json({ code: "MESSAGE_REPLY_INVALID", error: "Só dá para responder a mensagens desta conversa." });
+    }
+  }
   const m = {
     id: id(),
     sender_id: req.user.id,
@@ -1132,11 +1142,11 @@ app.post("/api/messages", auth, (req, res) => {
     read_at: null,
   };
   db.prepare(
-    "INSERT INTO messages (id,sender_id,receiver_id,text,created_at) VALUES (@id,@sender_id,@receiver_id,@text,@created_at)",
-  ).run(m);
+    "INSERT INTO messages (id,sender_id,receiver_id,text,created_at,reply_to_id) VALUES (@id,@sender_id,@receiver_id,@text,@created_at,@replyId)",
+  ).run({ ...m, replyId: replyTo?.id ?? null });
   createNotification(other.id, req.user.id, "message", "enviou uma mensagem.");
   for (const person of new Set([other.id, req.user.id])) liveEvents.signal(person, "messages");
-  res.status(201).json(m);
+  res.status(201).json(replyTo ? { ...m, replyTo } : m);
 });
 
 // ---------- Notifications / map ----------

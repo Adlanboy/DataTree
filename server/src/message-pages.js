@@ -1,7 +1,7 @@
 const pageSize = 40;
 const cursorPattern = /^[a-zA-Z0-9_-]{1,128}$/;
 
-export function installMessagePages(app, { db, auth, getUser, invalid, now }) {
+export function installMessagePages(app, { db, auth, getUser, invalid, now, withReply }) {
   // With the participants fixed, this index is ordered by insertion (rowid).
   db.exec(`CREATE INDEX IF NOT EXISTS idx_messages_history_pair ON messages(sender_id,receiver_id);
     CREATE INDEX IF NOT EXISTS idx_messages_unread ON messages(sender_id,receiver_id) WHERE read_at IS NULL`);
@@ -43,6 +43,6 @@ export function installMessagePages(app, { db, auth, getUser, invalid, now }) {
     const { page, next } = readPage(me, other.id, mode, anchor);
     if (next) res.set("X-Next-Cursor", next);
     if (page.length) res.set("X-Latest-Cursor", page.at(-1).id);
-    res.json(page.map(({ position, ...row }) => row));
+    res.json(page.map(({ position, ...row }) => withReply(row)));
   });
 }

@@ -1528,3 +1528,44 @@ test("histórico da conversa é paginado sem lacunas mesmo com horários iguais 
   assert.equal((await history("?before=hist-056&before=hist-016")).status, 400);
   assert.deepEqual((await history("", outsider)).data.map((m) => m.text), ["Mensagem 999"]);
 });
+
+test("resposta cita só mensagens da mesma conversa e preserva a citação fora da página original", async () => {
+  const alice = await register("alice-cita");
+  const bob = await register("bob-cita");
+  const eve = await register("eve-sem-citacao");
+  const send = (from, to, text, replyToId) =>
+    call("/messages", { session: from, method: "POST", body: { to: to.user.id, text, replyToId } });
+  const original = (await send(alice, bob, `Áudio?\n  Não. ${"🌳".repeat(165)}`)).data;
+  const different = (await send(alice, eve, "Segredo de outra conversa")).data;
+  const invalid = await send(bob, alice, "não pode citar", different.id);
+  assert.equal(invalid.status, 400);
+  assert.equal(invalid.data.code, "MESSAGE_REPLY_INVALID");
+  assert.deepEqual((await send(bob, alice, "não existe", "nunca-enviada")).data, invalid.data);
+  assert.equal((await send(bob, alice, "malformada", { id: original.id })).status, 400);
+  const blocked = await call(`/messages/blocks/${bob.user.id}`, { session: alice, method: "PUT" });
+  assert.equal(blocked.status, 200);
+  assert.equal((await send(bob, alice, "não passa pelo bloqueio", original.id)).status, 403);
+  await call(`/messages/blocks/${bob.user.id}`, { session: alice, method: "DELETE" });
+
+  const insert = db.prepare("INSERT INTO messages(id,sender_id,receiver_id,text,created_at) VALUES (?,?,?,?,?)");
+  for (let i = 0; i < 41; i++)
+    insert.run(`citacao-recheio-${i}`, alice.user.id, bob.user.id, `Lembrete ${i}`, new Date().toISOString());
+  const response = await send(bob, alice, "Agora deu pra entender.", original.id);
+  assert.equal(response.status, 201);
+  const quote = response.data.replyTo;
+  assert.equal(quote.id, original.id);
+  assert.equal(quote.senderId, alice.user.id);
+  assert.ok(quote.excerpt.startsWith("Áudio? Não. "));
+  assert.equal(Array.from(quote.excerpt).length, 161);
+  assert.ok(quote.excerpt.endsWith("…"));
+
+  const page = (await call(`/messages/${bob.user.id}`, { session: alice })).data;
+  assert.equal(page.length, 40);
+  assert.ok(!page.some((row) => row.id === original.id));
+  assert.deepEqual(page.at(-1).replyTo, quote);
+  const outsider = (await call(`/messages/${bob.user.id}`, { session: eve })).data;
+  assert.deepEqual(outsider, []);
+  const exportData = (await call("/me/export", { session: bob })).data;
+  assert.equal(exportData.sentMessages.find((row) => row.id === response.data.id).replyToId, original.id);
+  assert.ok(!JSON.stringify(exportData).includes("Áudio?"));
+});

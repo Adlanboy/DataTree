@@ -1547,6 +1547,23 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live }) {
   const latestCursor = useRef(null);
   const viewAnchor = useRef(null);
   const followLatest = useRef(false);
+  const [reply, setReply] = useState(null);
+  const replyRef = useRef(null);
+  const composerInput = useRef(null);
+  const setReplyTarget = (target) => {
+    replyRef.current = target;
+    setReply(target);
+  };
+  const replyToMessage = (message) => {
+    const letters = Array.from(message.text.replace(/\s+/g, " ").trim());
+    setReplyTarget({
+      id: message.id,
+      senderId: message.sender_id,
+      excerpt: letters.slice(0, 160).join("") + (letters.length > 160 ? "…" : ""),
+    });
+    composerInput.current?.focus({ preventScroll: true });
+  };
+  const replyAuthor = (sender) => sender === user.id ? "Você" : selected?.name;
   const [draft, setDraft] = useState(""),
     [busy, setBusy] = useState(false),
     [loading, setLoading] = useState(false);
@@ -1587,6 +1604,7 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live }) {
     messagesRequest.current++;
     draftRef.current = "";
     setDraft("");
+    setReplyTarget(null);
     setMsgs([]);
     setLoading(true);
     setSelected({
@@ -1726,7 +1744,8 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live }) {
   const send = async () => {
     const recipientId = selectedId.current,
       messageText = draftRef.current.trim(),
-      originalDraft = draftRef.current;
+      originalDraft = draftRef.current,
+      originalReply = replyRef.current;
     if (!messageText || !recipientId || sending.current || !access.canSend || blockBusy) return;
     sending.current = true;
     setBusy(true);
@@ -1736,6 +1755,7 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live }) {
         body: JSON.stringify({
           to: recipientId,
           text: messageText,
+          ...(originalReply ? { replyToId: originalReply.id } : {}),
         }),
       });
       if (!alive.current) return;
@@ -1744,6 +1764,7 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live }) {
           draftRef.current = "";
           setDraft("");
         }
+        if (replyRef.current === originalReply) setReplyTarget(null);
         await loadMessages(recipientId, undefined, true);
       }
       await loadConversations();
@@ -1822,8 +1843,17 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live }) {
                       key={m.id}
                       className={`bubble ${m.sender_id === user.id ? "mine" : ""}`}
                     >
+                      {m.replyTo && <blockquote className="chat-quote">
+                        <b>{replyAuthor(m.replyTo.senderId)}</b>
+                        <span>{m.replyTo.excerpt}</span>
+                      </blockquote>}
                       {m.text}
-                      <small>{fmtDate(m.created_at)}</small>
+                      <div className="chat-bubble-footer">
+                        <small>{fmtDate(m.created_at)}</small>
+                        {access.canSend && <button type="button" className="chat-reply-button"
+                          aria-label={`Responder mensagem de ${replyAuthor(m.sender_id)}`}
+                          onClick={() => replyToMessage(m)}>↪ Responder</button>}
+                      </div>
                     </div>
                   ))
                 ) : (
@@ -1835,8 +1865,18 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live }) {
               {!access.canSend && <p className="chat-privacy-notice" role="status">{access.blockedByMe
                 ? "Você bloqueou novas mensagens nesta conversa. O histórico foi mantido."
                 : "Esta conversa não está aceitando novas mensagens."}</p>}
+              {reply && <div className="chat-reply-preview" role="group" aria-label="Resposta selecionada">
+                <div className="chat-quote" role="status">
+                  <b>Respondendo a {replyAuthor(reply.senderId)}</b>
+                  <span>{reply.excerpt}</span>
+                </div>
+                <button type="button" className="secondary" onClick={() => {
+                  setReplyTarget(null);
+                  composerInput.current?.focus({ preventScroll: true });
+                }}>Cancelar resposta</button>
+              </div>}
               <div className="chat-compose">
-                <input disabled={!access.canSend || blockBusy}
+                <input ref={composerInput} disabled={!access.canSend || blockBusy}
                   maxLength={5000}
                   value={draft}
                   onChange={(e) => {

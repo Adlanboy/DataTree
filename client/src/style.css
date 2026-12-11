@@ -575,3 +575,13 @@ a.tree-card-link:hover, a.tree-card-link:focus-visible { outline: 2px solid var(
 .chat-messages { overflow-anchor: none; }
 .chat-history-controls { align-self: center; max-width: 100%; }
 .chat-history-controls button { min-height: 44px; max-width: 100%; }
+
+.chat-bubble-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 8px; }
+.chat-bubble-footer small { margin-top: 0; }
+.chat-reply-button { min-height: 44px; padding: 0 4px; border: 0; background: transparent; color: inherit; font-size: 12px; font-weight: 700; }
+.chat-reply-button:hover { text-decoration: underline; }
+.chat-quote { display: grid; gap: 4px; border-inline-start: 3px solid currentColor; padding: 4px 8px; margin: 0 0 6px; overflow-wrap: anywhere; }
+.chat-quote span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.chat-reply-preview { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px; padding: 6px 12px; border-top: 1px solid var(--line, #deded9); }
+.chat-reply-preview .chat-quote { flex: 1; min-width: 110px; margin: 0; font-size: 12px; }
+.chat-reply-preview button { min-height: 44px; font-size: 12px; }
