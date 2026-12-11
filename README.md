@@ -472,3 +472,7 @@ Em **Configurações → Seus dados**, o botão **Baixar meus dados** gera um JS
 ## Primeiros passos
 
 Na primeira semana da conta, o Feed mostra um convite para abrir o guia de perfil, descoberta de pessoas, primeira publicação e cartão de links. O guia não publica nada nem muda a privacidade da conta. **Ocultar guia** vale para essa conta neste navegador. Quem já ocultou ou tem uma conta mais antiga pode abrir de novo em **Configurações → Ajuda**.
+
+## Preferências de notificação
+
+Em **Notificações → Preferências** ou **Configurações**, escolha se quer receber avisos de curtidas, comentários, reposts, novos seguidores e mensagens. As preferências ficam na conta, valem nos outros dispositivos e afetam os próximos avisos da central, sem apagar os anteriores. Desligar o aviso de mensagens não bloqueia mensagens nem tira as conversas do chat. As preferências também entram na exportação da conta.

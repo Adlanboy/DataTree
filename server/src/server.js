@@ -19,6 +19,7 @@ import { installMessagePrivacy } from "./message-privacy.js";
 import { installFileShares } from "./file-shares.js";
 import { installPostDrafts } from "./post-drafts.js";
 import { installAccountExport } from "./account-export.js";
+import { installNotificationPreferences } from "./notification-preferences.js";
 import { migrateModeration, permissions, restriction, canModerate, installModeration } from "./moderation.js";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -228,8 +229,9 @@ const canAccessFile = (viewerId, file) => {
     return isFollowing(viewerId, file.owner_id);
   return false;
 };
+const notificationPreferences = installNotificationPreferences(app, { db, auth, invalid });
 const createNotification = (userId, actorId, type, message, link = "") => {
-  if (userId === actorId) return;
+  if (userId === actorId || notificationPreferences.isMuted(userId, type)) return;
   db.prepare(
     "INSERT INTO notifications (id,user_id,actor_id,type,message,link,created_at) VALUES (?,?,?,?,?,?,?)",
   ).run(id(), userId, actorId, type, message, link, now());
@@ -1169,7 +1171,7 @@ app.post("/api/notifications/read", auth, (req, res) => {
   res.json({ ok: true });
 });
 installNearby(app, { db, auth, invalid, restriction });
-installAccountExport(app, { db, auth, now });
+installAccountExport(app, { db, auth, now, readNotificationPreferences: notificationPreferences.read });
 
 app.use("/api", (req, res) =>
   res.status(404).json({ error: "Rota não encontrada." }),

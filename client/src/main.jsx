@@ -18,6 +18,7 @@ import Search from "./Search.jsx";
 import { ReportDialog } from "./Reports.jsx";
 import ChatSettings from "./ChatSettings.jsx";
 import AccountExport from "./AccountExport.jsx";
+import NotificationPreferences from "./NotificationPreferences.jsx";
 import FirstSteps, { showFirstSteps, hideFirstSteps } from "./FirstSteps.jsx";
 import FileShare from "./FileShare.jsx";
 import PostEdit from "./PostEdit.jsx";
@@ -199,7 +200,8 @@ function App({ user, onUser, onLogout, theme, onThemeChange }) {
   useEffect(() => {
     if (!focusTarget) return;
     const target = focusTarget === "guide" ? guideHeading.current
-      : focusTarget === "compose" ? composer.current : page.current?.querySelector("h1");
+      : focusTarget === "compose" ? composer.current
+      : page.current?.querySelector(focusTarget === "notification-preferences" ? "#notification-preferences-title" : "h1");
     if (target) {
       if (target.tagName === "H1") target.tabIndex = -1;
       target.focus();
@@ -489,6 +491,7 @@ function App({ user, onUser, onLogout, theme, onThemeChange }) {
             <Notifications
               onFlash={flash}
               items={notifications}
+              onPreferences={() => { go("settings"); setFocusTarget("notification-preferences"); }}
               refresh={loadNotifications}
               onOpenProfile={openProfile}
             />
@@ -2211,6 +2214,7 @@ function Settings({ user, onUser, onFlash, onLogout, theme, onThemeChange, onOpe
           ))}
         </div>
       </section>
+      <NotificationPreferences onFlash={onFlash} />
       <ChatSettings onFlash={onFlash} />
       <AccountExport onFlash={onFlash} />
       <section className="settings card" aria-labelledby="guide-settings-title">
@@ -2277,7 +2281,7 @@ function Settings({ user, onUser, onFlash, onLogout, theme, onThemeChange, onOpe
     </>
   );
 }
-function Notifications({ items, refresh, onOpenProfile, onFlash }) {
+function Notifications({ items, refresh, onOpenProfile, onFlash, onPreferences }) {
   const [busy, setBusy] = useState(false);
   const read = async () => {
     setBusy(true);
@@ -2295,13 +2299,16 @@ function Notifications({ items, refresh, onOpenProfile, onFlash }) {
   return (
     <>
       <PageTitle kicker="ATIVIDADE" title="Notificações">
-        <button
-          className="secondary"
-          disabled={busy || !items.some((n) => !n.read)}
-          onClick={read}
-        >
-          {busy ? "Atualizando…" : "Marcar como lidas"}
-        </button>
+        <div className="notification-header-actions">
+          <button type="button" className="secondary" onClick={onPreferences}>Preferências</button>
+          <button
+            className="secondary"
+            disabled={busy || !items.some((n) => !n.read)}
+            onClick={read}
+          >
+            {busy ? "Atualizando…" : "Marcar como lidas"}
+          </button>
+        </div>
       </PageTitle>
       <div className="notification-list">
         {items.map((n) => (

@@ -553,3 +553,11 @@ a.tree-card-link:hover, a.tree-card-link:focus-visible { outline: 2px solid var(
 .first-steps-list button { margin-top: 8px; }
 .first-steps h2, .page h1[tabindex="-1"], .composer textarea { scroll-margin-top: 82px; }
 @media (max-width: 560px) { .first-steps-list { grid-template-columns: 1fr; } }
+
+.notification-header-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.notification-header-actions button, .notification-preferences button { min-height: 44px; }
+.notification-preferences h2 { scroll-margin-top: 82px; }
+.notification-preferences fieldset { border: 0; padding: 0; margin: 0 0 8px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 4px 14px; }
+.notification-preferences legend { font-size: 14px; font-weight: 700; margin-bottom: 6px; }
+.notification-preferences label { display: flex; align-items: center; gap: 9px; min-height: 44px; cursor: pointer; }
+.notification-preferences input { width: 17px; height: 17px; accent-color: var(--accent, #111); }

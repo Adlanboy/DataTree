@@ -1041,3 +1041,39 @@ describe("primeiros passos", () => {
     expect(screen.queryByRole("region", { name: "Primeiros passos" })).toBeNull();
   });
 });
+
+it("opens preferences from notifications and submits only changed options, preserving choices on an error", async () => {
+  localStorage.setItem("datatree_token", "session");
+  const initial = { like: true, comment: true, repost: true, follow: true, message: true };
+  const edits = [];
+  async function mockedFetch(url, options) {
+    const response = (data, status = 200) => new Response(JSON.stringify(data), { status });
+    if (url === "/api/me") return response(currentUser);
+    if (url === "/api/me/message-privacy") return response({ policy: "everyone", blocked: [] });
+    if (url === "/api/me/notification-preferences") {
+      if (options.method !== "PATCH") return response(initial);
+      edits.push(JSON.parse(options.body));
+      return edits.length === 1 ? response({ error: "Falha temporária" }, 503) : response({ ...initial, ...edits.at(-1) });
+    }
+    return response([]);
+  }
+  vi.stubGlobal("fetch", mockedFetch);
+  render(<Root />);
+  await screen.findByRole("heading", { name: "Seu feed" });
+  fireEvent.click(screen.getByRole("button", { name: "Notificações" }));
+  fireEvent.click(screen.getByRole("button", { name: "Preferências" }));
+  const region = screen.getByRole("region", { name: "Preferências de notificação" });
+  expect(document.activeElement).toBe(within(region).getByRole("heading", { name: "Preferências de notificação" }));
+  const likes = await within(region).findByRole("checkbox", { name: "Curtidas" });
+  const save = within(region).getByRole("button", { name: "Salvar notificações" });
+  expect(save.disabled).toBe(true);
+  fireEvent.click(likes);
+  fireEvent.click(save);
+  expect(await within(region).findByText("Falha temporária")).toBeTruthy();
+  expect(likes.checked).toBe(false);
+  fireEvent.click(save);
+  expect(await screen.findByText("Preferências de notificação salvas.")).toBeTruthy();
+  expect(edits).toEqual([{ like: false }, { like: false }]);
+  expect(likes.checked).toBe(false);
+  expect(save.disabled).toBe(true);
+});

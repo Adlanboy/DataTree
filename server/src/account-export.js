@@ -1,4 +1,4 @@
-export function installAccountExport(app, { db, auth, now }) {
+export function installAccountExport(app, { db, auth, now, readNotificationPreferences }) {
   // Explicit projections keep this separate from internal records and admin backups.
   const sections = Object.entries({
     profile: `SELECT id,name,username,email,bio,role AS profession,city,website,
@@ -31,6 +31,7 @@ export function installAccountExport(app, { db, auth, now }) {
       result.profileCard.links = JSON.parse(result.profileCard.links);
       result.profileCard.published = Boolean(result.profileCard.published);
     }
+    result.notificationPreferences = readNotificationPreferences(id);
     return result;
   });
 

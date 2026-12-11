@@ -921,6 +921,13 @@ test("eventos ao vivo só avisam as contas afetadas e não carregam o conteúdo"
     assert.equal(await incoming(), "event: sync\ndata: messages");
     assert.equal((await call("/notifications/read", { session: recipient, method: "POST" })).status, 200);
     assert.equal(await incoming(), "event: sync\ndata: notifications");
+    const settings = await call("/me/notification-preferences", {
+      session: recipient, method: "PATCH", body: { message: false },
+    });
+    assert.equal(settings.status, 200);
+    assert.equal((await call("/messages", { session: sender, method: "POST",
+      body: { to: recipient.user.id, text: "Chega ao chat mesmo sem aviso." } })).status, 201);
+    assert.equal(await incoming(), "event: sync\ndata: messages", "um aviso silenciado não é sinalizado");
     const otherNext = strangerEvent();
     const expectedSilence = Symbol("sem eventos da outra conta");
     assert.equal(await Promise.race([otherNext, new Promise((resolve) =>
@@ -1340,4 +1347,45 @@ test("exportação é um download privado, limitado aos dados da conta autentica
   assert.deepEqual(reverse.data.sentMessages.map((m) => m.text), ["Enviada por outra conta"]);
   assert.deepEqual(reverse.data.bookmarks, []);
   assert.deepEqual(reverse.data.blockedAccounts, []);
+});
+
+test("avisos de cada tipo respeitam a preferência, preservam o histórico e não afetam os recursos", async () => {
+  const person = await register("avisos-conta");
+  const visitor = await register("avisos-outra-conta");
+  const path = "/me/notification-preferences";
+  const defaults = { like: true, comment: true, repost: true, follow: true, message: true };
+  const get = (session) => call(path, { session });
+  const set = (body, route = path) => call(route, { session: person, method: "PATCH", body });
+  const notices = async () => (await call("/notifications", { session: person })).data;
+  const act = (route, body) => call(route, { session: visitor, method: "POST", body });
+  assert.equal((await get()).status, 401);
+  assert.equal((await get(person)).headers.get("cache-control"), "private, no-store");
+  assert.deepEqual((await get(person)).data, defaults);
+  const post = (await call("/posts", { session: person, method: "POST", body: { content: "Recebe reações" } })).data;
+  const old = await act(`/posts/${post.id}/comments`, { text: "Antes de silenciar" });
+  assert.equal(old.status, 201);
+
+  for (const body of [{}, { like: false, follow: "false" }, { userId: visitor.user.id }, { other: false }]) {
+    assert.equal((await set(body)).status, 400);
+    assert.deepEqual((await get(person)).data, defaults);
+  }
+  const muted = { like: false, comment: false, repost: false, follow: false, message: false };
+  const patch = await set(muted, path + "?userId=" + visitor.user.id);
+  assert.equal(patch.status, 200);
+  assert.deepEqual(patch.data, muted);
+  assert.deepEqual((await get(visitor)).data, defaults);
+  assert.equal((await act(`/posts/${post.id}/like`)).data.liked, true);
+  assert.equal((await act(`/posts/${post.id}/repost`)).data.reposted, true);
+  assert.equal((await act(`/users/${person.user.id}/follow`)).data.following, true);
+  assert.equal((await act(`/posts/${post.id}/comments`, { text: "Depois de silenciar" })).status, 201);
+  assert.equal((await act("/messages", { to: person.user.id, text: "Aparece no chat" })).status, 201);
+  const conversation = await call(`/messages/${visitor.user.id}`, { session: person });
+  assert.ok(conversation.data.some((message) => message.text === "Aparece no chat"));
+  assert.deepEqual((await notices()).map((item) => item.type), ["comment"]);
+
+  assert.deepEqual((await set({ message: true })).data, { ...muted, message: true });
+  assert.equal((await act("/messages", { to: person.user.id, text: "Voltou a avisar" })).status, 201);
+  assert.deepEqual((await notices()).map((item) => item.type).sort(), ["comment", "message"]);
+  const exported = await call("/me/export", { session: person });
+  assert.deepEqual(exported.data.notificationPreferences, { ...muted, message: true });
 });
