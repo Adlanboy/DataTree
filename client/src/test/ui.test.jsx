@@ -18,6 +18,7 @@ import {
   Messages,
   Root,
   EditFile,
+  Files,
   Post,
   ProtectedImage,
   MapView,
@@ -467,9 +468,8 @@ it("keeps the new file list when an older refresh finishes later", async () => {
         : Promise.resolve([file])
       : Promise.resolve({}),
   );
-  const { Files } = await import("../main.jsx");
   render(<Files onFlash={vi.fn()} refresh={0} />);
-  fireEvent.click(screen.getByRole("button", { name: "＋ Enviar arquivo" }));
+  fireEvent.click(screen.getByRole("button", { name: "＋ Enviar arquivos" }));
   const input = document.querySelector('input[type="file"]');
   fireEvent.change(input, {
     target: {
@@ -477,7 +477,7 @@ it("keeps the new file list when an older refresh finishes later", async () => {
     },
   });
   fireEvent.click(
-    screen.getByRole("button", { name: "Enviar arquivo", exact: true }),
+    screen.getByRole("button", { name: "Enviar arquivos", exact: true }),
   );
   expect(await screen.findByTitle("Novo arquivo.txt")).toBeTruthy();
   await act(async () => {
@@ -779,4 +779,50 @@ it("pesquisa em categorias, abre uma publicação e volta ao mesmo filtro", asyn
   await screen.findByText("Oficina de música");
   expect(within(screen.getByRole("group", { name: "Tipo do resultado" }))
     .getByRole("button", { name: "Vídeos" }).getAttribute("aria-pressed")).toBe("true");
+});
+
+it("filtra arquivos por nome sem acento e pela pasta", async () => {
+  api.mockImplementation(async (route) => route === "/files" ? [
+    { id: "p1", name: "Álbum de música.txt", size: 10, visibility: "private", folder: "Faculdade", tags: "projeto" },
+    { id: "p2", name: "Música antiga.txt", size: 10, visibility: "private", folder: "Pessoal" },
+  ] : []);
+  render(<Files onFlash={vi.fn()} />);
+  await screen.findByTitle("Álbum de música.txt");
+  fireEvent.change(screen.getByRole("searchbox", { name: "Buscar nos meus arquivos" }), { target: { value: "musica" } });
+  expect(screen.getByTitle("Álbum de música.txt")).toBeTruthy();
+  expect(screen.getByTitle("Música antiga.txt")).toBeTruthy();
+  fireEvent.change(screen.getByRole("combobox", { name: "Pasta" }), { target: { value: "folder:Faculdade" } });
+  expect(screen.getByTitle("Álbum de música.txt")).toBeTruthy();
+  expect(screen.queryByTitle("Música antiga.txt")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Limpar filtros" }));
+  expect(screen.getByTitle("Música antiga.txt")).toBeTruthy();
+});
+
+it("envia vários arquivos e repete só o que ficou pendente com a mesma chave", async () => {
+  let failures = 0;
+  const sent = [];
+  api.mockImplementation(async (route, options) => {
+    if (route === "/files/upload") {
+      const name = options.body.get("file").name;
+      sent.push({ name, key: new Headers(options.headers).get("X-Upload-Key"), visibility: options.body.get("visibility") });
+      if (name === "segundo.txt" && failures++ === 0) throw new Error("Conexão interrompida");
+      return { id: name, name };
+    }
+    return [];
+  });
+  render(<Files onFlash={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: /Enviar arquivos/ }));
+  const dialog = screen.getByRole("dialog", { name: "Enviar arquivos" });
+  const files = [new File(["um"], "primeiro.txt"), new File(["dois"], "segundo.txt")];
+  expect(within(dialog).getByLabelText("Selecionar arquivos").multiple).toBe(true);
+  fireEvent.change(within(dialog).getByLabelText("Selecionar arquivos"), { target: { files } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Enviar arquivos" }));
+  const retry = await within(dialog).findByRole("button", { name: "Tentar novamente" });
+  expect(within(dialog).queryByText("primeiro.txt")).toBeNull();
+  expect(within(dialog).getByText("segundo.txt")).toBeTruthy();
+  fireEvent.click(retry);
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(sent.map((item) => item.name)).toEqual(["primeiro.txt", "segundo.txt", "segundo.txt"]);
+  expect(sent[1].key).toBe(sent[2].key);
+  expect(sent.every((item) => item.visibility === "private")).toBe(true);
 });

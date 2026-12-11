@@ -16,6 +16,7 @@ import { CardEditor, PublicCard } from "./Cards.jsx";
 import SavedPosts from "./SavedPosts.jsx";
 import Search from "./Search.jsx";
 import MapView, { browserArea } from "./Nearby.jsx";
+import { UploadBatch, allFolders, unfiled, filterFiles, folderName } from "./LibraryTools.jsx";
 import { startLiveEvents, refreshOnEvents } from "./live.js";
 const fmtSize = (b) =>
   b < 1024
@@ -1015,18 +1016,28 @@ function PersonCard({
 function Files({ onFlash, refresh }) {
   const [files, setFiles] = useState([]),
     [open, setOpen] = useState(false),
-    [editing, setEditing] = useState(null);
+    [editing, setEditing] = useState(null),
+    [fileSearch, setFileSearch] = useState(""),
+    [folder, setFolder] = useState(allFolders),
+    [fetching, setFetching] = useState(true),
+    [loadError, setLoadError] = useState("");
+  const folders = [...new Set(files.map(folderName).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR"));
+  const effectiveFolder = folder === unfiled || folders.includes(folder.slice("folder:".length)) ? folder : allFolders;
+  const visible = filterFiles(files, fileSearch, effectiveFolder);
   const requestId = useRef(0),
     alive = useRef(true);
   const load = async (signal) => {
     const current = ++requestId.current;
     try {
       const rows = await api("/files", { signal });
-      if (alive.current && !signal?.aborted && current === requestId.current)
+      if (alive.current && !signal?.aborted && current === requestId.current) {
         setFiles(rows);
+        setLoadError("");
+      }
     } catch (e) {
-      if (alive.current && !signal?.aborted && current === requestId.current)
-        onFlash(e.message);
+      if (alive.current && !signal?.aborted && current === requestId.current) setLoadError(e.message);
+    } finally {
+      if (alive.current && !signal?.aborted && current === requestId.current) setFetching(false);
     }
   };
   useEffect(() => {
@@ -1053,15 +1064,33 @@ function Files({ onFlash, refresh }) {
     <>
       <PageTitle kicker="SEU ESPAÇO" title="Arquivos">
         <button className="primary" onClick={() => setOpen(true)}>
-          ＋ Enviar arquivo
+          ＋ Enviar arquivos
         </button>
       </PageTitle>
+      <div className="file-library-filters">
+        <label>Buscar nos meus arquivos
+          <input type="search" placeholder="Nome, pasta ou tag…" value={fileSearch}
+            onChange={(e) => setFileSearch(e.target.value)} />
+        </label>
+        <label>Pasta
+          <select value={effectiveFolder} onChange={(e) => setFolder(e.target.value)}>
+            <option value={allFolders}>Todas as pastas</option>
+            <option value={unfiled}>Sem pasta</option>
+            {folders.map((name) => <option value={`folder:${name}`} key={name}>{name}</option>)}
+          </select>
+        </label>
+        {(fileSearch || effectiveFolder !== allFolders) && <button className="secondary" onClick={() => {
+          setFileSearch(""); setFolder(allFolders);
+        }}>Limpar filtros</button>}
+      </div>
       <div className="file-toolbar">
-        <span>{files.length} arquivo(s)</span>
+        <span role="status">{fetching ? "Carregando seus arquivos…" : `${visible.length} de ${files.length} arquivo(s)`}</span>
         <small>Até 50 MB por arquivo · público, seguidores ou privado</small>
       </div>
+      {loadError && <div className="error" role="alert">{loadError} <button className="secondary"
+        onClick={() => { setFetching(true); setLoadError(""); load(); }}>Tentar novamente</button></div>}
       <div className="file-grid">
-        {files.map((file) => (
+        {visible.map((file) => (
           <div className="file-card card" key={file.id}>
             <div className="file-icon">
               {file.name.split(".").pop()?.slice(0, 4).toUpperCase()}
@@ -1100,19 +1129,23 @@ function Files({ onFlash, refresh }) {
             </div>
           </div>
         ))}
-        {!files.length && (
-          <div className="empty">Nenhum arquivo ainda. Envie o primeiro.</div>
+        {!visible.length && !fetching && !loadError && (
+          <div className="empty">{files.length
+            ? "Nenhum arquivo bate com estes filtros."
+            : "Nenhum arquivo ainda. Envie o primeiro."}</div>
         )}
       </div>
       {open && (
-        <UploadModal
+        <UploadBatch Modal={Modal} fmtSize={fmtSize}
+          initialFolder={effectiveFolder === allFolders ? "" : effectiveFolder.slice("folder:".length)}
           onClose={() => setOpen(false)}
-          onDone={() => {
-            setOpen(false);
-            load();
-            onFlash("Arquivo enviado com sucesso.");
+          onUploaded={({ sent, failed }) => {
+            if (sent) load();
+            if (!failed) {
+              setOpen(false);
+              onFlash(sent === 1 ? "Arquivo enviado." : `${sent} arquivos enviados.`);
+            }
           }}
-          onFlash={onFlash}
         />
       )}{" "}
       {editing && (
@@ -1131,117 +1164,6 @@ function Files({ onFlash, refresh }) {
   );
 }
 
-function UploadModal({ onClose, onDone, onFlash }) {
-  const [file, setFile] = useState(null),
-    [preview, setPreview] = useState(""),
-    [meta, setMeta] = useState({
-      visibility: "private",
-      folder: "",
-      description: "",
-      tags: "",
-    }),
-    [busy, setBusy] = useState(false);
-  useEffect(() => {
-    if (!file || !file.type.startsWith("image/")) {
-      setPreview("");
-      return;
-    }
-    const url = URL.createObjectURL(file);
-    setPreview(url);
-    return () => URL.revokeObjectURL(url);
-  }, [file]);
-  const send = async () => {
-    if (busy) return;
-    if (!file) return onFlash("Selecione um arquivo.");
-    if (file.size > 50 * 1024 * 1024)
-      return onFlash("Arquivo muito grande. Limite: 50 MB.");
-    setBusy(true);
-    const fd = new FormData();
-    fd.append("file", file);
-    Object.entries(meta).forEach(([k, v]) => fd.append(k, v));
-    try {
-      await api("/files/upload", {
-        method: "POST",
-        body: fd,
-      });
-      onDone();
-    } catch (e) {
-      onFlash(e.message);
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <Modal title="Enviar arquivo" onClose={onClose}>
-      <input
-        type="file"
-        accept="image/*,.pdf,.doc,.docx,.txt,.zip"
-        onChange={(e) => setFile(e.target.files?.[0] || null)}
-      />
-      {file && (
-        <div className="selected-file">
-          {file.name} · {fmtSize(file.size)}
-        </div>
-      )}
-      {preview && (
-        <img
-          className="upload-image-preview"
-          src={preview}
-          alt="Pré-visualização do arquivo selecionado"
-        />
-      )}
-      <input
-        placeholder="Pasta (opcional)"
-        value={meta.folder}
-        onChange={(e) =>
-          setMeta({
-            ...meta,
-            folder: e.target.value,
-          })
-        }
-      />
-      <input
-        placeholder="Tags: trabalho, faculdade…"
-        value={meta.tags}
-        onChange={(e) =>
-          setMeta({
-            ...meta,
-            tags: e.target.value,
-          })
-        }
-      />
-      <textarea
-        placeholder="Descrição"
-        value={meta.description}
-        onChange={(e) =>
-          setMeta({
-            ...meta,
-            description: e.target.value,
-          })
-        }
-      />
-      <label>
-        Quem pode acessar
-        <select
-          value={meta.visibility}
-          onChange={(e) =>
-            setMeta({
-              ...meta,
-              visibility: e.target.value,
-            })
-          }
-        >
-          <option value="private">Somente eu</option>
-          <option value="followers">Seguidores</option>
-          <option value="public">Público</option>
-        </select>
-      </label>
-      <button className="primary full" disabled={busy} onClick={send}>
-        {busy ? "Enviando…" : "Enviar arquivo"}
-      </button>
-    </Modal>
-  );
-}
 function EditFile({ file, onClose, onDone, onFlash }) {
   const [f, setF] = useState(file),
     [busy, setBusy] = useState(false);

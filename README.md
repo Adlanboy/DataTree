@@ -35,7 +35,7 @@ O projeto combina recursos de rede social, perfis personalizados, mensagens priv
 | Vídeos | Feed vertical, publicação com legenda, reprodução, navegação por gestos, teclado e botões. |
 | Mensagens | Conversas privadas com atualização ao vivo enquanto o app está aberto. |
 | Notificações | Alertas de interações e marcação de leitura, com atualização ao vivo. |
-| Arquivos | Upload, organização, edição, visualização, download e compartilhamento com controle de visibilidade. |
+| Arquivos | Envio em lote, busca por nome/tag, filtro por pasta e compartilhamento com controle de visibilidade. |
 | Mapa | Descoberta de perfis participantes por faixas de distância, sem exibir coordenadas. |
 | Busca | Encontra perfis, publicações e legendas de vídeos com filtros por categoria. |
 | Salvos | Coleção privada de posts e vídeos para rever depois. |
@@ -404,3 +404,8 @@ O SQLite mantém o índice de busca com FTS5 (já incluído na dependência usad
 Em **Mais → Mapa**, você pode usar a localização do aparelho uma vez ou consultar a partir da região já salva no seu perfil. A localização temporária é arredondada no aparelho antes de ser enviada e não altera seu cadastro nem ativa sua visibilidade. A troca de posição usa apenas faixas aproximadas: **até 5 km**, **de 5 a 15 km** e **de 15 a 50 km**. O aplicativo não mostra pinos, coordenadas de outras pessoas, endereços ou distâncias exatas.
 
 Para aparecer, mantenha seu perfil público e ative **Mostrar no mapa** depois de escolher a região em **Editar perfil**. Ocultar o perfil desativa a participação; torná-lo público novamente não reativa essa opção. Você pode limpar a localização no editor. O navegador só oferece a localização do aparelho em HTTPS ou localhost.
+
+
+## Biblioteca de arquivos
+
+Em **Arquivos**, busque por nome, pasta, descrição ou tag, e use o filtro **Pasta** para restringir a lista. **Enviar arquivos** coloca até 10 itens na fila, com até 50 MB cada; nome de pasta, tags, descrição e regra de acesso são compartilhados pelo lote. A opção inicial é **Somente eu**. Se um item falhar, a janela mantém só os itens pendentes. Repetir um envio pela mesma janela não cria uma segunda cópia de um item cuja resposta se perdeu.

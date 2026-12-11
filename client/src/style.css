@@ -440,3 +440,26 @@ a.tree-card-link:hover, a.tree-card-link:focus-visible { outline: 2px solid var(
 }
 
 .profile-editor .privacy-note { display: block; }
+
+.file-library-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin-bottom: 12px; }
+.file-library-filters label { display: grid; gap: 5px; flex: 1 1 180px; min-width: 0; font-weight: 700; }
+.file-library-filters :is(input,select) {
+  width: 100%; min-height: 44px; padding: 8px; border-radius: 9px;
+  background: transparent; color: inherit; border: 1px solid #8a93876b;
+}
+.file-library-filters button { min-height: 44px; }
+.file-batch { display: grid; gap: 12px; }
+.file-batch fieldset { display: grid; border: 0; margin: 0; padding: 0; gap: 10px; min-width: 0; }
+.file-batch label { display: grid; gap: 4px; }
+.file-batch :is(input,textarea,select) { min-width: 0; }
+.file-batch-list { display: grid; gap: 6px; list-style: none; padding: 0; max-height: 13rem; overflow: auto; margin: 0; }
+.file-batch-list li {
+  display: flex; gap: 8px; justify-content: space-between; align-items: center; padding: 8px;
+  border: 1px solid #8a93876b; border-radius: 9px; overflow-wrap: anywhere;
+}
+.file-batch-list small { display: block; margin-top: 3px; }
+.file-batch-error { font-weight: 700; }
+@media(max-width:700px) {
+  .file-library-filters :is(input,select), .file-batch :is(input,textarea,select) { font-size: 16px; }
+  .file-card .file-actions button { min-width: 36px; min-height: 44px; }
+}

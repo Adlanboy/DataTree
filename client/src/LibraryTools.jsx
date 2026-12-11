@@ -1,0 +1,119 @@
+import React, { useEffect, useRef, useState } from "react";
+import { api } from "./api.js";
+
+export const allFolders = "all:";
+export const unfiled = "folder:";
+export const folderName = (file) => (file.folder || "").trim();
+const normalized = (value) => value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+export function filterFiles(files, query, folder) {
+  const words = normalized(query).trim().split(/\s+/).filter(Boolean);
+  return files.filter((file) => {
+    if (folder !== allFolders && folderName(file) !== folder.slice("folder:".length)) return false;
+    const text = normalized([file.name, folderName(file), file.tags, file.description].filter(Boolean).join(" "));
+    return words.every((word) => text.includes(word));
+  });
+}
+
+const maxFiles = 10;
+const maxBytes = 50 * 1024 * 1024;
+const newKey = () => Array.from(crypto.getRandomValues(new Uint8Array(16)),
+  (byte) => byte.toString(16).padStart(2, "0")).join("");
+
+export function UploadBatch({ Modal, onClose, onUploaded, initialFolder, fmtSize }) {
+  const [pending, setPending] = useState([]);
+  const [meta, setMeta] = useState({ visibility: "private", folder: initialFolder, description: "", tags: "" });
+  const [status, setStatus] = useState(null);
+  const [error, setError] = useState("");
+  const sending = useRef(null);
+  const busy = Boolean(status);
+  useEffect(() => () => sending.current?.abort(), []);
+
+  function select(event) {
+    const selected = Array.from(event.target.files || []);
+    event.target.value = "";
+    setError("");
+    if (!selected.length) return;
+    const valid = selected.filter((file) => file.size <= maxBytes && file.name.length <= 255);
+    if (valid.length + pending.length > maxFiles) {
+      setError("Você pode selecionar até 10 arquivos por envio. Escolha um grupo menor.");
+      return;
+    }
+    if (valid.length < selected.length) setError("Arquivos com mais de 50 MB ou nome muito longo não foram adicionados.");
+    setPending((items) => [...items, ...valid.map((file) => ({ file, key: newKey(), error: "" }))]);
+  }
+
+  async function upload(event) {
+    event.preventDefault();
+    if (sending.current || !pending.length) return;
+    const controller = new AbortController();
+    sending.current = controller;
+    const { signal } = controller;
+    const failed = [];
+    let sent = 0;
+    setError("");
+    for (const [index, item] of pending.entries()) {
+      if (signal.aborted) break;
+      setStatus({ index: index + 1, total: pending.length, name: item.file.name });
+      const body = new FormData();
+      body.append("file", item.file);
+      for (const [key, value] of Object.entries(meta)) body.append(key, value);
+      try {
+        await api("/files/upload", {
+          method: "POST", headers: { "X-Upload-Key": item.key }, body, signal,
+        });
+        sent++;
+      } catch (failure) {
+        failed.push({ ...item, error: failure.message });
+      }
+    }
+    sending.current = null;
+    if (signal.aborted) return;
+    setStatus(null);
+    setPending(failed);
+    if (failed.length) setError(`${sent} enviado(s); ${failed.length} pendente(s). Tentar de novo envia só os pendentes.`);
+    onUploaded({ sent, failed: failed.length });
+  }
+
+  function change(key) {
+    return (event) => setMeta((prev) => ({ ...prev, [key]: event.target.value }));
+  }
+
+  return (
+    <Modal title="Enviar arquivos" onClose={onClose} busy={busy}>
+      <form className="file-batch" onSubmit={upload}>
+        <fieldset disabled={busy}>
+          <label>Selecionar arquivos <input type="file" multiple onChange={select} /></label>
+          <small>Até 10 arquivos por vez, com 50 MB por arquivo.</small>
+          {pending.length > 0 && (
+            <ul className="file-batch-list">
+              {pending.map((item) => (
+                <li key={item.key}>
+                  <div><strong>{item.file.name}</strong><small>{fmtSize(item.file.size)}</small>
+                    {item.error && <small className="file-batch-error">{item.error}</small>}</div>
+                  <button type="button" className="secondary" aria-label={`Remover ${item.file.name}`}
+                    onClick={() => setPending((items) => items.filter((row) => row.key !== item.key))}>Retirar</button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <label>Pasta <input placeholder="Sem pasta" maxLength={255} value={meta.folder} onChange={change("folder")} /></label>
+          <label>Tags <input placeholder="trabalho, faculdade…" maxLength={500} value={meta.tags} onChange={change("tags")} /></label>
+          <label>Descrição <textarea maxLength={5000} value={meta.description} onChange={change("description")} /></label>
+          <label>Quem pode acessar
+            <select value={meta.visibility} onChange={change("visibility")}>
+              <option value="private">Somente eu</option>
+              <option value="followers">Seguidores</option>
+              <option value="public">Público</option>
+            </select>
+          </label>
+          <small>Esta pasta e a mesma regra de acesso valem para todo o envio.</small>
+        </fieldset>
+        {error && <div className="error" role="alert">{error}</div>}
+        {status && <p role="status">Enviando {status.index} de {status.total}: {status.name}</p>}
+        <button type="submit" className="primary full" disabled={!pending.length || busy}>
+          {busy ? "Enviando…" : pending.some((item) => item.error) ? "Tentar novamente" : "Enviar arquivos"}
+        </button>
+      </form>
+    </Modal>
+  );
+}

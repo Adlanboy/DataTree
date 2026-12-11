@@ -147,6 +147,13 @@ CREATE TABLE IF NOT EXISTS files (
   created_at TEXT NOT NULL,
   FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE
 );
+CREATE TABLE IF NOT EXISTS upload_receipts (
+  owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  upload_key TEXT NOT NULL,
+  file_id TEXT NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+  PRIMARY KEY (owner_id, upload_key)
+);
+CREATE INDEX IF NOT EXISTS idx_upload_receipt_file ON upload_receipts(file_id);
 CREATE TABLE IF NOT EXISTS messages (
   id TEXT PRIMARY KEY, sender_id TEXT NOT NULL, receiver_id TEXT NOT NULL,
   text TEXT NOT NULL, created_at TEXT NOT NULL, read_at TEXT,
@@ -847,38 +854,53 @@ app.get("/api/files", auth, (req, res) => {
     .all(req.user.id);
   res.json(rows.map(serializeFile));
 });
+const knownUpload = db.prepare(`SELECT f.* FROM upload_receipts r JOIN files f ON f.id=r.file_id
+  WHERE r.owner_id=? AND r.upload_key=?`);
+const insertFile = db.transaction((f, key) => {
+  db.prepare(
+    `INSERT INTO files (id,owner_id,original_name,stored_name,mime_type,size_bytes,visibility,folder,description,tags,created_at)
+    VALUES (@id,@owner_id,@original_name,@stored_name,@mime_type,@size_bytes,@visibility,@folder,@description,@tags,@created_at)`,
+  ).run(f);
+  if (key) db.prepare("INSERT INTO upload_receipts(owner_id,upload_key,file_id) VALUES (?,?,?)")
+    .run(f.owner_id, key, f.id);
+});
 app.post("/api/files/upload", auth, upload.single("file"), (req, res) => {
-  if (!req.file)
-    return res.status(400).json({ error: "Selecione um arquivo." });
+  if (!req.file) return res.status(400).json({ error: "Selecione um arquivo." });
+  let saved, status;
   try {
-    const body = req.body || {};
-    const visibility = body.visibility ?? "private";
-    if (!["public", "followers", "private"].includes(visibility))
-      throw invalid("Visibilidade inválida.");
-    const f = {
-      id: id(),
-      owner_id: req.user.id,
-      original_name: text(req.file.originalname, "Nome do arquivo", 255, {
-        required: true,
-      }),
-      stored_name: req.file.filename,
-      mime_type: req.file.mimetype,
-      size_bytes: req.file.size,
-      visibility,
-      folder: bodyText(body, "folder", "", "Pasta", 255),
-      description: bodyText(body, "description", "", "Descrição", 5000),
-      tags: bodyText(body, "tags", "", "Tags", 500),
-      created_at: now(),
-    };
-    db.prepare(
-      `INSERT INTO files (id,owner_id,original_name,stored_name,mime_type,size_bytes,visibility,folder,description,tags,created_at)
-      VALUES (@id,@owner_id,@original_name,@stored_name,@mime_type,@size_bytes,@visibility,@folder,@description,@tags,@created_at)`,
-    ).run(f);
-    res.status(201).json(serializeFile(f));
+    const key = req.get("X-Upload-Key");
+    if (key !== undefined && !/^[a-f0-9]{32}$/.test(key)) throw invalid("Identificador de envio inválido.");
+    const existing = key && knownUpload.get(req.user.id, key);
+    if (existing) {
+      fs.rmSync(req.file.path, { force: true });
+      saved = existing;
+      status = 200;
+    } else {
+      const body = req.body || {};
+      const visibility = body.visibility ?? "private";
+      if (!["public", "followers", "private"].includes(visibility))
+        throw invalid("Visibilidade inválida.");
+      saved = {
+        id: id(),
+        owner_id: req.user.id,
+        original_name: text(req.file.originalname, "Nome do arquivo", 255, { required: true }),
+        stored_name: req.file.filename,
+        mime_type: req.file.mimetype,
+        size_bytes: req.file.size,
+        visibility,
+        folder: bodyText(body, "folder", "", "Pasta", 255),
+        description: bodyText(body, "description", "", "Descrição", 5000),
+        tags: bodyText(body, "tags", "", "Tags", 500),
+        created_at: now(),
+      };
+      insertFile(saved, key);
+      status = 201;
+    }
   } catch (error) {
     fs.rmSync(req.file.path, { force: true });
     throw error;
   }
+  res.status(status).json(serializeFile(saved));
 });
 app.patch("/api/files/:id", auth, (req, res) => {
   const f = db

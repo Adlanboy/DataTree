@@ -1003,3 +1003,34 @@ test("descoberta usa somente faixas e não expõe coordenadas nem ativa a visibi
   const nearDateLine = await nearby(0, 179.99);
   assert.equal(nearDateLine.data.people.find((row) => row.id === resident.user.id).withinKm, 5);
 });
+
+test("repetir um envio não duplica o arquivo e a chave é isolada por conta", async () => {
+  const a = await register("envio-repetido");
+  const b = await register("envio-outra-conta");
+  const key = "0123456789abcdef0123456789abcdef";
+  const before = fs.readdirSync(process.env.UPLOAD_DIR).length;
+  async function send(session, uploadKey, visibility = "private") {
+    const body = new FormData();
+    body.set("file", new Blob(["conteúdo"], { type: "text/plain" }), "teste-lote.txt");
+    body.set("folder", "Faculdade");
+    body.set("visibility", visibility);
+    const response = await fetch(base + "/api/files/upload", {
+      method: "POST", body, headers: { Authorization: `Bearer ${session.token}`, "X-Upload-Key": uploadKey },
+    });
+    return { status: response.status, data: await response.json() };
+  }
+  assert.equal((await send(a, "invalid-key")).status, 400);
+  assert.equal(fs.readdirSync(process.env.UPLOAD_DIR).length, before);
+  const first = await send(a, key);
+  const repeated = await send(a, key, "public");
+  assert.equal(first.status, 201);
+  assert.equal(repeated.status, 200);
+  assert.equal(first.data.id, repeated.data.id);
+  assert.equal(repeated.data.visibility, "private", "uma repetição não altera a visibilidade");
+  assert.equal((await call("/files", { session: a })).data.length, 1);
+  assert.equal(fs.readdirSync(process.env.UPLOAD_DIR).length, before + 1);
+  const second = await send(b, key);
+  assert.equal(second.status, 201);
+  assert.notEqual(second.data.id, first.data.id);
+  assert.equal((await call("/files", { session: b })).data.length, 1);
+});
