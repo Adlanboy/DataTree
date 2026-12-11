@@ -4,6 +4,7 @@ const empty = Object.freeze({ text: "", reply: null, file: null, versions: Objec
 export function createChatSession() {
   const drafts = new Map();
   const listeners = new Set();
+  const sendKeys = new WeakMap();
   let send = null;
   let version = 0;
   const emit = () => listeners.forEach((listener) => listener());
@@ -28,6 +29,13 @@ export function createChatSession() {
       return () => listeners.delete(listener);
     },
     isSending: () => send !== null,
+    keyFor(snapshot) {
+      if (!sendKeys.has(snapshot)) {
+        const bytes = crypto.getRandomValues(new Uint8Array(16));
+        sendKeys.set(snapshot, Array.from(bytes, (value) => value.toString(16).padStart(2, "0")).join(""));
+      }
+      return sendKeys.get(snapshot);
+    },
     begin() {
       if (send !== null) return null;
       send = Symbol("message send");

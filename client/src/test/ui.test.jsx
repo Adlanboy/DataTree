@@ -1886,3 +1886,43 @@ it("blocks chat and feed sends while offline without clearing or automatically s
     delete navigator.onLine;
   }
 });
+
+it("reuses the same send key after a failed response but starts a new one after editing", async () => {
+  localStorage.setItem("datatree_token", "session");
+  const sent = [];
+  api.mockImplementation(async (route, options) => {
+    if (route === "/me") return currentUser;
+    if (route === "/conversations") return [alice];
+    if (route === "/messages" && options.method === "POST") {
+      sent.push([options.headers.get("X-Message-Key"), JSON.parse(options.body).text]);
+      if (sent.length < 3) throw new TypeError("A conexão caiu");
+      return { id: "sent" };
+    }
+    return [];
+  });
+  render(<Root />);
+  await screen.findByRole("heading", { name: "Seu feed" });
+  const open = async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Mensagens", exact: true }));
+    fireEvent.click(await screen.findByRole("button", { name: /Alice/ }));
+    return screen.getByRole("textbox", { name: "Escreva uma mensagem" });
+  };
+  let input = await open();
+  const send = () => fireEvent.click(screen.getByRole("button", { name: "Enviar", exact: true }));
+  fireEvent.change(input, { target: { value: "Mensagem original" } });
+  send();
+  expect(await screen.findByText(/Não deu para confirmar o envio/)).toBeTruthy();
+  await waitFor(() => expect(screen.getByRole("button", { name: "Enviar", exact: true }).disabled).toBe(false));
+  fireEvent.click(screen.getByRole("button", { name: "Feed", exact: true }));
+  input = await open();
+  expect(input.value).toBe("Mensagem original");
+  send();
+  await waitFor(() => expect(screen.getByRole("button", { name: "Enviar", exact: true }).disabled).toBe(false));
+  expect(sent[0][0]).toMatch(/^[a-f0-9]{32}$/);
+  expect(sent[1]).toEqual(sent[0]);
+  fireEvent.change(input, { target: { value: "Mensagem editada" } });
+  send();
+  await waitFor(() => expect(input.value).toBe(""));
+  expect(sent[2][0]).not.toBe(sent[0][0]);
+  expect(sent[2][1]).toBe("Mensagem editada");
+});

@@ -2154,3 +2154,38 @@ test("o indicador do topo usa a mesma visibilidade e filtros do Feed", async () 
   await call(`/posts/${oldest.id}`, { session: followed, method: "DELETE" });
   assert.equal((await check("following")).data.head, "empty");
 });
+
+test("repeat chat sends return the original message and notify only once", async () => {
+  const from = await register("retryfrom");
+  const to = await register("retryto");
+  const another = await register("retryother");
+  const existingFile = await upload(from);
+  assert.equal(existingFile.status, 201);
+  const key = "ab".repeat(16);
+  const send = (session, body, keyValue = key) => call("/messages", {
+    session, method: "POST", body, headers: { "X-Message-Key": keyValue },
+  });
+  const payload = { to: to.user.id, text: "Uma mensagem", attachmentFileId: existingFile.data.id };
+  const attempts = await Promise.all([send(from, payload), send(from, payload)]);
+  assert.deepEqual(attempts.map((r) => r.status).sort(), [200, 201]);
+  const [first, second] = attempts;
+  assert.equal(first.data.id, second.data.id);
+  assert.equal(first.data.attachment.downloadUrl, `/api/messages/attachments/${first.data.id}/download`);
+  assert.deepEqual(second.data.attachment, first.data.attachment);
+  assert.equal(second.data.payload_hash, undefined);
+  const history = await call(`/messages/${from.user.id}`, { session: to });
+  assert.deepEqual(history.data.map((message) => message.id), [first.data.id]);
+  const notices = await call("/notifications", { session: to });
+  assert.equal(notices.data.filter((n) => n.type === "message").length, 1);
+  assert.equal((await send(from, { ...payload, text: "Texto diferente" })).status, 409);
+  assert.equal((await send(from, { ...payload, attachmentFileId: null })).status, 409);
+  assert.equal((await send(from, { ...payload, to: another.user.id })).status, 409);
+  assert.equal((await send(from, { ...payload, replyToId: first.data.id })).status, 409);
+  assert.equal((await send(from, payload, "invalid")).status, 400);
+  assert.equal((await send(another, { to: to.user.id, text: "Mesma chave, outra pessoa" })).status, 201);
+  const revoke = await call(`/messages/attachments/${first.data.id}`, { session: from, method: "DELETE" });
+  assert.equal(revoke.status, 204);
+  const retry = await send(from, payload);
+  assert.equal(retry.status, 200);
+  assert.deepEqual(retry.data.attachment, { unavailable: true });
+});

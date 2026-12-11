@@ -1274,7 +1274,35 @@ function chatMessageSent({ message, replyTo }, res) {
   for (const person of new Set([message.receiver_id, message.sender_id])) liveEvents.signal(person, "messages");
   res.status(201).json(messageAttachments.withAttachment(replyTo ? { ...message, replyTo } : message));
 }
+db.exec(`CREATE TABLE IF NOT EXISTS chat_send_receipts (
+  sender_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  send_key TEXT NOT NULL,
+  payload_hash TEXT NOT NULL,
+  message_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+  PRIMARY KEY(sender_id,send_key)
+);
+CREATE INDEX IF NOT EXISTS idx_chat_send_message ON chat_send_receipts(message_id)`);
+const chatSendReceipt = db.prepare(`SELECT r.payload_hash, m.* FROM chat_send_receipts r
+  JOIN messages m ON m.id=r.message_id AND m.sender_id=r.sender_id
+  WHERE r.sender_id=? AND r.send_key=?`);
+const addChatSendReceipt = db.prepare("INSERT INTO chat_send_receipts(sender_id,send_key,payload_hash,message_id) VALUES (?,?,?,?)");
+const sendChatOnce = db.transaction((message, replyId, fileId, key) => {
+  const fingerprint = key && crypto.createHash("sha256")
+    .update(JSON.stringify([message.receiver_id, message.text, replyId, fileId])).digest("hex");
+  const prior = key && chatSendReceipt.get(message.sender_id, key);
+  if (prior) {
+    const { payload_hash, ...row } = prior;
+    return payload_hash === fingerprint ? { prior: row } : { conflict: true };
+  }
+  if (!sendChatMessage(message, replyId, fileId)) return { missingFile: true };
+  if (key) addChatSendReceipt.run(message.sender_id, key, fingerprint, message.id);
+  return {};
+});
 app.post("/api/messages", auth, (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  const key = req.get("X-Message-Key");
+  if (key !== undefined && !/^[a-f0-9]{32}$/.test(key))
+    throw invalid("Identificador de envio inválido.");
   const fileId = req.body?.attachmentFileId ?? null;
   if (fileId !== null && (typeof fileId !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(fileId)))
     throw invalid("Arquivo inválido.");
@@ -1282,8 +1310,12 @@ app.post("/api/messages", auth, (req, res) => {
   if (!prepared) return;
   if (!prepared.message.text && fileId === null) throw invalid("Escreva uma mensagem ou escolha um arquivo.");
   if (!chatSendAllowed(req, res, prepared.other)) return;
-  if (!sendChatMessage(prepared.message, prepared.replyTo?.id ?? null, fileId))
+  const result = sendChatOnce.immediate(prepared.message, prepared.replyTo?.id ?? null, fileId, key);
+  if (result.conflict)
+    return res.status(409).json({ error: "Esse envio já foi concluído com outra mensagem. Confira a conversa." });
+  if (result.missingFile)
     return res.status(404).json({ error: "Arquivo não encontrado entre os teus arquivos." });
+  if (result.prior) return res.json(serializeMessage(result.prior));
   chatMessageSent(prepared, res);
 });
 

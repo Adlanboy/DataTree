@@ -1955,6 +1955,7 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
         await api("/messages/upload", { method: "POST", headers: { "X-Upload-Key": originalFile.key }, body: form });
       } else await api("/messages", {
         method: "POST",
+        headers: { "X-Message-Key": session.keyFor(original) },
         body: JSON.stringify({ ...payload, ...(originalFile ? { attachmentFileId: originalFile.id } : {}) }),
       });
       session.confirm(recipientId, original);
@@ -1967,7 +1968,9 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
           permissionRequest.current++;
           setAccess((current) => ({ ...current, canSend: false }));
         }
-        onFlash(error.message);
+        onFlash(error instanceof TypeError
+          ? "Não deu para confirmar o envio. Tente de novo quando a conexão voltar."
+          : error.message);
       }
     } finally {
       session.finish(token);
