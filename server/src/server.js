@@ -16,6 +16,7 @@ import { installNearby } from "./nearby.js";
 import { installReports } from "./reports.js";
 import { createInviteStore } from "./invites.js";
 import { installMessagePrivacy } from "./message-privacy.js";
+import { installFileShares } from "./file-shares.js";
 import { migrateModeration, permissions, restriction, canModerate, installModeration } from "./moderation.js";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -992,6 +993,7 @@ app.delete("/api/files/:id", auth, (req, res) => {
   })();
   res.status(204).end();
 });
+installFileShares(app, { db, auth, invalid, now, uploadDir: UPLOAD_DIR, restriction });
 app.get("/api/files/:id/preview", auth, (req, res) => {
   const f = db.prepare("SELECT * FROM files WHERE id=?").get(req.params.id);
   if (!f || !canAccessFile(req.user.id, f))

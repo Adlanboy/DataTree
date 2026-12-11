@@ -17,6 +17,7 @@ import SavedPosts from "./SavedPosts.jsx";
 import Search from "./Search.jsx";
 import { ReportDialog } from "./Reports.jsx";
 import ChatSettings from "./ChatSettings.jsx";
+import FileShare from "./FileShare.jsx";
 import MapView, { browserArea } from "./Nearby.jsx";
 import { UploadBatch, allFolders, unfiled, filterFiles, folderName } from "./LibraryTools.jsx";
 import { startLiveEvents, refreshOnEvents } from "./live.js";
@@ -1119,6 +1120,7 @@ function Files({ onFlash, refresh }) {
   const [files, setFiles] = useState([]),
     [open, setOpen] = useState(false),
     [editing, setEditing] = useState(null),
+    [sharing, setSharing] = useState(null),
     [fileSearch, setFileSearch] = useState(""),
     [folder, setFolder] = useState(allFolders),
     [fetching, setFetching] = useState(true),
@@ -1208,6 +1210,8 @@ function Files({ onFlash, refresh }) {
               </small>
             </div>
             <div className="file-actions">
+              {file.visibility === "public" && <button className="file-share-button"
+                aria-label={`Compartilhar ${file.name}`} onClick={() => setSharing(file)}>↗</button>}
               <button
                 aria-label={`Baixar ${file.name}`}
                 onClick={() =>
@@ -1250,6 +1254,7 @@ function Files({ onFlash, refresh }) {
           }}
         />
       )}{" "}
+      {sharing && <FileShare Modal={Modal} key={sharing.id} file={sharing} onClose={() => setSharing(null)} />}
       {editing && (
         <EditFile
           onFlash={onFlash}

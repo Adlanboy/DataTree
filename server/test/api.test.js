@@ -1151,3 +1151,51 @@ test("preferências de mensagens e bloqueios valem para novos envios, sem apagar
   await block(receiver, sender, "DELETE");
   assert.equal((await send(sender, receiver)).status, 201);
 });
+
+test("link de arquivo público é temporário, revogável e não reativa após mudança de privacidade", async () => {
+  const publisher = await register("dono-do-link");
+  const outsider = await register("visitante-link");
+  const sharedFile = await upload(publisher, "public", "text/plain", "trabalho.txt");
+  const privateFile = await upload(publisher, "private", "text/plain", "rascunho.txt");
+  const share = (file, session, method = "GET", body) =>
+    call(`/files/${file.data.id}/share`, { session, method, body });
+  assert.equal((await share(privateFile, publisher, "POST", { hours: 1 })).status, 409);
+  assert.equal((await share(sharedFile, outsider, "POST", { hours: 1 })).status, 404);
+  assert.equal((await share(sharedFile, publisher, "POST", { hours: 20 })).status, 400);
+  const first = await share(sharedFile, publisher, "POST", { hours: 1 });
+  assert.equal(first.status, 201);
+  assert.match(first.data.path, /^\/api\/shared-files\/[a-zA-Z0-9_-]{43}$/);
+  const status = await share(sharedFile, publisher);
+  assert.deepEqual(status.data, { active: true, expiresAt: first.data.expiresAt });
+  const download = await fetch(base + first.data.path);
+  assert.equal(download.status, 200);
+  assert.match(download.headers.get("content-disposition"), /^attachment;.*trabalho.txt/);
+  assert.equal(download.headers.get("referrer-policy"), "no-referrer");
+  assert.match(download.headers.get("cache-control"), /no-store/);
+  assert.equal(await download.text(), "file contents");
+
+  assert.equal((await share(sharedFile, publisher, "POST", { hours: 1 })).status, 409);
+  const replaced = await share(sharedFile, publisher, "POST", { hours: 24, replace: true });
+  assert.equal(replaced.status, 201);
+  assert.equal((await fetch(base + first.data.path)).status, 404);
+  db.prepare("UPDATE file_share_links SET expires_at=? WHERE file_id=?")
+    .run("2000-01-01T00:00:00.000Z", sharedFile.data.id);
+  assert.equal((await fetch(base + replaced.data.path)).status, 404);
+  const third = await share(sharedFile, publisher, "POST", { hours: 1 });
+  const visibility = (value) => call(`/files/${sharedFile.data.id}`, {
+    session: publisher, method: "PATCH", body: { visibility: value },
+  });
+  assert.equal((await visibility("private")).status, 200);
+  assert.equal((await visibility("public")).status, 200);
+  assert.equal((await fetch(base + third.data.path)).status, 404);
+  const fourth = await share(sharedFile, publisher, "POST", { hours: 1 });
+  await call("/me/profile", { session: publisher, method: "PATCH", body: { publicProfile: false } });
+  assert.equal((await fetch(base + fourth.data.path)).status, 404);
+  assert.equal((await share(sharedFile, publisher, "POST", { hours: 1 })).status, 409);
+  await call("/me/profile", { session: publisher, method: "PATCH", body: { publicProfile: true } });
+  assert.equal((await fetch(base + fourth.data.path)).status, 404);
+  const last = await share(sharedFile, publisher, "POST", { hours: 168 });
+  assert.equal((await share(sharedFile, outsider, "DELETE")).status, 404);
+  assert.equal((await share(sharedFile, publisher, "DELETE")).status, 204);
+  assert.equal((await fetch(base + last.data.path)).status, 404);
+});

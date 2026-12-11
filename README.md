@@ -450,3 +450,9 @@ Com `1`, novas contas precisam colar um código em **Criar uma conta**. Contas e
 ## Privacidade do chat
 
 Em **Configurações → Privacidade das mensagens**, escolha entre aceitar novas mensagens de **qualquer conta**, de **só quem você segue** ou de **ninguém**. Isso controla o que chega até você, não o que você pode enviar. Bloquear uma conta dentro da conversa impede novos envios nos **dois sentidos**, mantém o histórico e não envia aviso. Desbloqueie na própria conversa ou na lista de bloqueios em Configurações.
+
+## Links de download
+
+Em **Arquivos**, use a seta de compartilhar de um arquivo público. Com perfil público, você pode criar um link de **1 hora**, **24 horas** ou **7 dias**. A pessoa com o link consegue baixar sem login se tiver acesso ao endereço do servidor. O endereço só aparece ao gerar; criar outro invalida o anterior. Arquivos privados ou de seguidores não têm link externo.
+
+Você pode revogar o link quando quiser. Tornar o arquivo ou o perfil privado também cancela o link sem reativá-lo depois. Isso não recupera cópias já baixadas. Antes de recolocar uma restauração de backup na rede, verifique se há links antigos que precisam ser revogados. Em proxy reverso, não registre o código de `/api/shared-files/` nos logs de acesso.

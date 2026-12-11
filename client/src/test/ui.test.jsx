@@ -901,3 +901,27 @@ it("bloqueia e desbloqueia mensagens no chat mantendo as mensagens do histórico
   fireEvent.click(screen.getByRole("button", { name: "Desbloquear mensagens" }));
   await waitFor(() => expect(screen.getByRole("textbox", { name: "Escreva uma mensagem" }).disabled).toBe(false));
 });
+
+it("gera e revoga um link externo para um arquivo público", async () => {
+  const expiresAt = "2027-01-01T12:00:00.000Z";
+  api.mockImplementation(async (route, options) => {
+    if (route === "/files") return [
+      { id: "publico", name: "Portfólio.txt", size: 20, visibility: "public" },
+      { id: "privado", name: "Pessoal.txt", size: 20, visibility: "private" },
+    ];
+    if (route === "/files/publico/share" && options?.method === "POST")
+      return { path: "/api/shared-files/any-example", expiresAt };
+    if (route === "/files/publico/share" && options?.method === "DELETE") return {};
+    return { active: false, expiresAt: null };
+  });
+  render(<Files onFlash={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Compartilhar Portfólio.txt" }));
+  const dialog = screen.getByRole("dialog", { name: "Link de download" });
+  expect(screen.queryByRole("button", { name: "Compartilhar Pessoal.txt" })).toBeNull();
+  fireEvent.click(await within(dialog).findByRole("button", { name: "Gerar link" }));
+  const input = await within(dialog).findByRole("textbox", { name: "Endereço para compartilhar" });
+  expect(input.value.endsWith("/api/shared-files/any-example")).toBe(true);
+  fireEvent.click(within(dialog).getByRole("button", { name: "Revogar link" }));
+  await within(dialog).findByText("Link revogado.");
+  expect(within(dialog).queryByRole("textbox", { name: "Endereço para compartilhar" })).toBeNull();
+});
