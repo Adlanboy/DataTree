@@ -710,3 +710,30 @@ it("abre um cartão público sem consultar a sessão", async () => {
     window.history.replaceState(null, "", previousUrl);
   }
 });
+
+it("salva um post do feed e desfaz direto da aba Salvos", async () => {
+  const sample = { id: "salvo", author: alice, content: "Ler de novo", createdAt: "2026-01-01T12:00:00Z",
+    likes: 0, comments: 0, reposts: 0, liked: false };
+  let saved = false;
+  localStorage.setItem("datatree_token", "session");
+  api.mockImplementation(async (route, options) => {
+    if (route === "/me") return currentUser;
+    if (route === "/feed") return [{ ...sample, bookmarked: saved }];
+    if (route === "/bookmarks") return { posts: saved ? [{ ...sample, bookmarked: true }] : [], nextCursor: null };
+    if (route === "/posts/salvo/bookmark") {
+      saved = options.method === "PUT";
+      return { bookmarked: saved };
+    }
+    return [];
+  });
+  render(<Root />);
+  fireEvent.click(await screen.findByRole("button", { name: "Salvar publicação" }));
+  const pressed = await screen.findByRole("button", { name: "Remover dos salvos" });
+  expect(pressed.getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(screen.getByRole("button", { name: "Salvos", exact: true }));
+  await screen.findByRole("heading", { name: "Salvos" });
+  expect(await screen.findByText("Ler de novo")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Remover dos salvos" }));
+  await screen.findByText(/Ninguém é avisado/);
+  expect(screen.queryByText("Ler de novo")).toBeNull();
+});

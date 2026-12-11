@@ -37,6 +37,7 @@ O projeto combina recursos de rede social, perfis personalizados, mensagens priv
 | Notificações | Alertas de interações e marcação de leitura, com atualização periódica. |
 | Arquivos | Upload, organização, edição, visualização, download e compartilhamento com controle de visibilidade. |
 | Mapa | Descoberta de usuários que habilitaram a divulgação de sua localização. |
+| Salvos | Coleção privada de posts e vídeos para rever depois. |
 | Cartão de links | Página pública opcional, com título, descrição, tema e até oito links escolhidos. |
 | Personalização | Configurações de perfil e alternância de tema da interface. |
 | Moderação | Controle de títulos, suspensões, banimentos, remoção de publicações e registro de ações. |
@@ -378,3 +379,8 @@ Sem conexão, a reabertura pode mostrar uma tela de reconexão. O modo offline g
 Abra **Meu perfil → Editar meu cartão de links** (ou **Meu cartão** no menu), coloque título e links HTTPS, e escolha o tema. Por padrão, fica em rascunho. Ao selecionar **Publicar cartão ao salvar**, o editor libera um endereço que abre sem login. As conversas, a localização, os arquivos, os posts e seu e-mail não entram nesse cartão.
 
 É possível tirar o cartão do ar sem apagar os links. Se o perfil virar privado, o cartão sai do ar e não volta automaticamente quando o perfil fica público de novo. O link de um piloto local só funciona em dispositivos que já conseguem acessar o servidor.
+
+
+## Salvar para depois
+
+Toque no marcador de um post ou vídeo e abra **Salvos** (no menu **Mais** em telas pequenas). O autor não recebe notificação e só você vê a sua lista. Salvar não dá acesso a anexos privados nem permite continuar vendo um post depois que ele some ou o perfil do autor fecha.

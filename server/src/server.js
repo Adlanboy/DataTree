@@ -115,6 +115,14 @@ CREATE TABLE IF NOT EXISTS posts (
   file_id TEXT, created_at TEXT NOT NULL,
   FOREIGN KEY (author_id) REFERENCES users(id) ON DELETE CASCADE
 );
+CREATE TABLE IF NOT EXISTS bookmarks (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  post_id TEXT NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, post_id)
+);
+CREATE INDEX IF NOT EXISTS idx_bookmarks_saved ON bookmarks(user_id,created_at DESC,post_id DESC);
+CREATE INDEX IF NOT EXISTS idx_bookmarks_post ON bookmarks(post_id);
 CREATE TABLE IF NOT EXISTS likes (
   post_id TEXT NOT NULL, user_id TEXT NOT NULL, created_at TEXT NOT NULL,
   PRIMARY KEY (post_id, user_id),
@@ -345,6 +353,7 @@ function serializeFile(f) {
     previewUrl: `/api/files/${f.id}/preview`,
   };
 }
+const bookmarkExists = db.prepare("SELECT 1 FROM bookmarks WHERE user_id=? AND post_id=?");
 function serializePost(p, viewerId) {
   const author = getUser(p.author_id);
   const likeCount = db
@@ -367,6 +376,7 @@ function serializePost(p, viewerId) {
     likes: likeCount,
     comments: commentCount,
     liked,
+    bookmarked: !!bookmarkExists.get(viewerId, p.id),
     reposts: db.prepare("SELECT COUNT(*) n FROM reposts WHERE post_id=?").get(p.id).n,
     reposted: !!db.prepare("SELECT 1 FROM reposts WHERE post_id=? AND user_id=?").get(p.id, viewerId),
     canRemove: canModerate(getUser(viewerId), author),
@@ -643,6 +653,54 @@ app.get("/api/users/:username/posts", auth, (req, res) => {
     )
     .all(user.id);
   res.json(rows.map((post) => serializePost(post, req.user.id)));
+});
+const bookmarkPageSize = 20;
+function beforeBookmark(value) {
+  if (value === undefined) return null;
+  if (typeof value !== "string" || !/^[A-Za-z0-9_-]{1,240}$/.test(value)) throw invalid("Página inválida.");
+  let values;
+  try { values = JSON.parse(Buffer.from(value, "base64url").toString("utf8")); }
+  catch { throw invalid("Página inválida."); }
+  if (!Array.isArray(values) || values.length !== 2 ||
+      typeof values[0] !== "string" || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(values[0]) ||
+      typeof values[1] !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(values[1])) {
+    throw invalid("Página inválida.");
+  }
+  return values;
+}
+app.get("/api/bookmarks", auth, (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  const before = beforeBookmark(req.query.before);
+  const rows = db.prepare(`SELECT p.*, b.created_at AS bookmarked_at
+    FROM bookmarks b
+    JOIN posts p ON p.id=b.post_id
+    JOIN users u ON u.id=p.author_id
+    WHERE b.user_id=? AND p.removed_at IS NULL AND (p.author_id=? OR u.public_profile=1)
+    ${before ? "AND (b.created_at,b.post_id) < (?,?)" : ""}
+    ORDER BY b.created_at DESC, b.post_id DESC LIMIT ?`)
+    .all(req.user.id, req.user.id, ...(before || []), bookmarkPageSize + 1);
+  const page = rows.slice(0, bookmarkPageSize);
+  const last = page.at(-1);
+  res.json({
+    posts: page.map((row) => serializePost(row, req.user.id)),
+    nextCursor: rows.length > bookmarkPageSize
+      ? Buffer.from(JSON.stringify([last.bookmarked_at, last.id])).toString("base64url")
+      : null,
+  });
+});
+app.put("/api/posts/:id/bookmark", auth, (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  const post = db.prepare("SELECT author_id FROM posts WHERE id=? AND removed_at IS NULL").get(req.params.id);
+  if (!post || !canSeeUser(req.user.id, post.author_id))
+    return res.status(404).json({ error: "Publicação não encontrada." });
+  db.prepare("INSERT OR IGNORE INTO bookmarks (user_id,post_id,created_at) VALUES (?,?,?)")
+    .run(req.user.id, req.params.id, now());
+  res.json({ bookmarked: true });
+});
+app.delete("/api/posts/:id/bookmark", auth, (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  db.prepare("DELETE FROM bookmarks WHERE user_id=? AND post_id=?").run(req.user.id, req.params.id);
+  res.json({ bookmarked: false });
 });
 app.get("/api/posts/:id", auth, (req, res) => {
   const post = db.prepare("SELECT * FROM posts WHERE id=? AND removed_at IS NULL").get(req.params.id);

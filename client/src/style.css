@@ -378,3 +378,19 @@ a.tree-card-link:hover, a.tree-card-link:focus-visible { outline: 2px solid var(
   .tree-editor :is(button,.secondary) { min-height: 44px; }
   .tree-editor-actions a { display: inline-flex; align-items: center; }
 }
+
+.saved-posts { max-width: 700px; }
+.post-actions { flex-wrap: wrap; }
+.post-bookmark { display: inline-flex; gap: 5px; align-items: center; justify-content: center; }
+.post-bookmark[aria-pressed="true"] { font-weight: 800; }
+.video-post .post-head .post-bookmark {
+  margin-left: auto; flex: none; border: 0; border-radius: 9px;
+  background: #191919ca; color: #fff; min-height: 44px; min-width: 44px;
+}
+@media (max-width: 700px) {
+  .post:not(.video-post) .post-actions button { min-height: 44px; }
+  .video-post .post-head .post-author-link { flex: 1; }
+}
+@media (min-width: 701px) {
+  .sidebar { overflow-y: auto; }
+}

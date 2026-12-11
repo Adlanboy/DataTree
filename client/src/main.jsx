@@ -13,6 +13,7 @@ import Moderation, { TitleBadge } from "./Moderation.jsx";
 import Videos, { ProtectedVideo } from "./Videos.jsx";
 import { croppedAvatar, isUploadedAvatar } from "./avatar-image.js";
 import { CardEditor, PublicCard } from "./Cards.jsx";
+import SavedPosts from "./SavedPosts.jsx";
 const fmtSize = (b) =>
   b < 1024
     ? `${b} B`
@@ -243,6 +244,7 @@ function App({ user, onUser, onLogout, theme, onThemeChange }) {
     ["map", "⌖", "Mapa"],
     ["profile", "◯", "Meu perfil"],
     ["card", "↗", "Meu cartão"],
+    ["saved", "◇", "Salvos"],
     ...(["dev", "staff"].includes(user.title) ? [["moderation", "⚑", "Moderação"]] : []),
   ];
   const mobilePrimary = new Set(["feed", "videos", "explore", "messages"]);
@@ -368,6 +370,7 @@ function App({ user, onUser, onLogout, theme, onThemeChange }) {
             />
           )}{" "}
           {tab === "card" && <CardEditor user={user} onBack={() => go("profile")} />}
+          {tab === "saved" && <SavedPosts user={user} onFlash={flash} onOpenProfile={openProfile} PostComponent={Post} />}
           {tab === "user-profile" && selectedProfile && (
             <PublicProfile
               onFollowChange={relationshipChanged}
@@ -609,7 +612,7 @@ function Feed({ user, onFlash, refresh, bump, onOpenProfile }) {
     </>
   );
 }
-function Post({ post, onFlash, onOpenProfile, currentUserId, onDelete, onUpdate, videoMode = false }) {
+function Post({ post, onFlash, onOpenProfile, currentUserId, onDelete, onUpdate, videoMode = false, savedView = false }) {
   const [liked, setLiked] = useState(post.liked),
     [likes, setLikes] = useState(post.likes),
     [comment, setComment] = useState(""),
@@ -622,7 +625,10 @@ function Post({ post, onFlash, onOpenProfile, currentUserId, onDelete, onUpdate,
   const [reposted, setReposted] = useState(!!post.reposted), [reposts, setReposts] = useState(post.reposts || 0),
     [reposting, setReposting] = useState(false), [removing, setRemoving] = useState(false),
     [removalReason, setRemovalReason] = useState("");
+  const [bookmarked, setBookmarked] = useState(!!post.bookmarked);
+  const [savingBookmark, setSavingBookmark] = useState(false);
   const commentsRequest = useRef(0);
+  useEffect(() => setBookmarked(!!post.bookmarked), [post.bookmarked]);
   useEffect(
     () => () => {
       commentsRequest.current++;
@@ -735,6 +741,32 @@ function Post({ post, onFlash, onOpenProfile, currentUserId, onDelete, onUpdate,
     } catch (e) { onFlash(e.message); }
     finally { setReposting(false); }
   };
+  const toggleBookmark = async () => {
+    if (savingBookmark) return;
+    setSavingBookmark(true);
+    try {
+      const data = await api(`/posts/${encodeURIComponent(post.id)}/bookmark`, {
+        method: bookmarked ? "DELETE" : "PUT",
+      });
+      setBookmarked(data.bookmarked);
+      onUpdate?.({ bookmarked: data.bookmarked });
+      onFlash(data.bookmarked ? "Adicionado aos seus Salvos." : "Removido dos seus Salvos.");
+    } catch (error) {
+      onFlash(error.message);
+    } finally {
+      setSavingBookmark(false);
+    }
+  };
+  const bookmarkLabel = bookmarked ? "Remover dos salvos" : "Salvar publicação";
+  const bookmarkButton = (
+    <button className="post-bookmark" type="button" aria-pressed={bookmarked} aria-label={bookmarkLabel}
+      disabled={savingBookmark} onClick={toggleBookmark}>
+      <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18">
+        <path d="M6 4h12v16l-6-4-6 4z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" fill={bookmarked ? "currentColor" : "none"} />
+      </svg>
+      {!videoMode && <span>{savedView && bookmarked ? "Remover dos salvos" : bookmarked ? "Salvo" : "Salvar"}</span>}
+    </button>
+  );
   const moderate = async (event) => {
     event.preventDefault();
     if (deleting || !removalReason.trim()) return;
@@ -759,6 +791,7 @@ function Post({ post, onFlash, onOpenProfile, currentUserId, onDelete, onUpdate,
           </span>
         </button>
         <TitleBadge title={post.author.title} />
+        {videoMode && bookmarkButton}
         {post.canRemove && <button className="more" onClick={() => setRemoving(!removing)}>Derrubar</button>}
         {currentUserId === post.author.id && (
           <button
@@ -815,6 +848,7 @@ function Post({ post, onFlash, onOpenProfile, currentUserId, onDelete, onUpdate,
         </button>
         <button aria-label={`Comentários (${count})`} aria-expanded={show} onClick={loadComments}>💬 {count}</button>
         <button onClick={share}>↗ Compartilhar</button>
+        {!videoMode && bookmarkButton}
         <button aria-pressed={reposted} disabled={reposting} className={reposted ? "liked" : ""} onClick={repost}>⇄ {reposted ? "Repostado" : "Repostar"} {reposts}</button>
       </div>
       {show && (

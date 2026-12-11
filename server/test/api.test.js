@@ -814,3 +814,61 @@ test("cartão é opt-in, não expõe dados do perfil e sai do ar quando o perfil
   assert.equal((await privacy(true)).status, 200);
   assert.equal((await publicView()).status, 404, "mudar a privacidade não republica o cartão sozinho");
 });
+
+test("salvos pertencem à própria conta e não mudam a privacidade nem geram notificações", async () => {
+  const author = await register("autor-salvos");
+  const collector = await register("colecionador");
+  const other = await register("outro-salvos");
+  const attachment = await upload(author, "private");
+  const created = await call("/posts", { session: author, method: "POST",
+    body: { content: "Nota pública com anexo privado", fileId: attachment.data.id } });
+  assert.equal(created.status, 201);
+  const post = created.data.id;
+  const bookmark = (session, method = "PUT") => call(`/posts/${post}/bookmark`, { session, method });
+  assert.equal((await call("/bookmarks")).status, 401);
+  assert.equal((await bookmark(null)).status, 401);
+  assert.deepEqual((await bookmark(collector)).data, { bookmarked: true });
+  assert.deepEqual((await bookmark(collector)).data, { bookmarked: true });
+  const collection = await call("/bookmarks", { session: collector });
+  assert.equal(collection.headers.get("cache-control"), "private, no-store");
+  assert.equal(collection.data.nextCursor, null);
+  assert.deepEqual(collection.data.posts.map((row) => row.id), [post]);
+  assert.equal(collection.data.posts[0].file, null);
+  assert.equal(collection.data.posts[0].fileUnavailable, true);
+  assert.equal(collection.data.posts[0].bookmarked, true);
+  assert.equal((await call(`/posts/${post}`, { session: other })).data.bookmarked, false);
+  assert.deepEqual((await call("/bookmarks", { session: other })).data.posts, []);
+  assert.deepEqual((await call("/notifications", { session: author })).data, []);
+  await bookmark(other, "DELETE");
+  assert.equal((await call("/bookmarks", { session: collector })).data.posts.length, 1);
+  await call("/me/profile", { session: author, method: "PATCH", body: { publicProfile: false } });
+  assert.deepEqual((await call("/bookmarks", { session: collector })).data.posts, []);
+  assert.equal((await bookmark(other)).status, 404);
+  await bookmark(collector, "DELETE");
+  await call("/me/profile", { session: author, method: "PATCH", body: { publicProfile: true } });
+  assert.deepEqual((await call("/bookmarks", { session: collector })).data.posts, []);
+  await bookmark(collector);
+  await call(`/posts/${post}`, { session: author, method: "DELETE" });
+  assert.deepEqual((await call("/bookmarks", { session: collector })).data.posts, []);
+});
+
+test("salvos usam um cursor estável mesmo quando um item da página anterior é removido", async () => {
+  const person = await register("paginacao-salvos");
+  const ids = [];
+  for (let i = 0; i < 21; i++) {
+    const created = await call("/posts", { session: person, method: "POST", body: { content: `Salvo ${i}` } });
+    ids.push(created.data.id);
+    const saved = await call(`/posts/${created.data.id}/bookmark`, { session: person, method: "PUT" });
+    assert.equal(saved.status, 200);
+  }
+  const first = (await call("/bookmarks", { session: person })).data;
+  assert.equal(first.posts.length, 20);
+  assert.equal(typeof first.nextCursor, "string");
+  await call(`/posts/${first.posts[19].id}/bookmark`, { session: person, method: "DELETE" });
+  const last = (await call(`/bookmarks?before=${encodeURIComponent(first.nextCursor)}`, { session: person })).data;
+  assert.equal(last.posts.length, 1);
+  assert.ok(ids.includes(last.posts[0].id));
+  assert.ok(!first.posts.some((post) => post.id === last.posts[0].id));
+  assert.equal(last.nextCursor, null);
+  assert.equal((await call("/bookmarks?before=invalido", { session: person })).status, 400);
+});
