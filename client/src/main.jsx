@@ -18,6 +18,7 @@ import SavedPosts from "./SavedPosts.jsx";
 import Search from "./Search.jsx";
 import { ReportDialog } from "./Reports.jsx";
 import ChatSettings from "./ChatSettings.jsx";
+import ChatSearch from "./ChatSearch.jsx";
 import AccountExport from "./AccountExport.jsx";
 import NotificationPreferences from "./NotificationPreferences.jsx";
 import FirstSteps, { showFirstSteps, hideFirstSteps } from "./FirstSteps.jsx";
@@ -1548,6 +1549,14 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live }) {
   const viewAnchor = useRef(null);
   const followLatest = useRef(false);
   const [reply, setReply] = useState(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchReplyFocus = useRef(false);
+  useEffect(() => {
+    if (!searchOpen && searchReplyFocus.current) {
+      searchReplyFocus.current = false;
+      composerInput.current?.focus({ preventScroll: true });
+    }
+  }, [searchOpen]);
   const replyRef = useRef(null);
   const composerInput = useRef(null);
   const setReplyTarget = (target) => {
@@ -1605,6 +1614,8 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live }) {
     draftRef.current = "";
     setDraft("");
     setReplyTarget(null);
+    setSearchOpen(false);
+    searchReplyFocus.current = false;
     setMsgs([]);
     setLoading(true);
     setSelected({
@@ -1823,11 +1834,20 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live }) {
                   <b>{selected.name}</b>
                   <span>@{selected.username}</span>
                 </div>
+                <button type="button" className="secondary chat-search-open" aria-label="Buscar na conversa"
+                  onClick={() => setSearchOpen(true)}><span aria-hidden="true">⌕</span></button>
                 {selected.id !== user.id && <button className="secondary chat-privacy-action" type="button"
                   disabled={blockBusy || busy} onClick={toggleChatBlock}>
                   {access.blockedByMe ? "Desbloquear mensagens" : "Bloquear mensagens"}
                 </button>}
               </div>
+              {searchOpen && <ChatSearch Modal={Modal} key={selected.id} contact={selected} user={user}
+                onClose={() => setSearchOpen(false)} formatDate={fmtDate}
+                onReply={access.canSend ? (row) => {
+                  replyToMessage(row);
+                  searchReplyFocus.current = true;
+                  setSearchOpen(false);
+                } : undefined} />}
               <div className="chat-messages" ref={chatScroll}>
                 {olderCursor && <div className="chat-history-controls">
                   <button type="button" className="secondary" disabled={olderBusy} aria-busy={olderBusy} onClick={loadOlder}>

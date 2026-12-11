@@ -492,3 +492,7 @@ Uma conversa abre com as 40 mensagens mais recentes. Use **Carregar mensagens an
 ## Responder a uma mensagem
 
 No chat, use **Responder** numa mensagem para abrir uma prévia no campo de envio. Ao enviar, a resposta leva um trecho da mensagem original junto, mesmo se ela estiver em uma página antiga do histórico. Use **Cancelar resposta** para retirar a referência sem apagar o texto que você já digitou. Só dá para citar mensagens da própria conversa, e as regras de bloqueio continuam valendo.
+
+## Buscar no chat
+
+Na conversa, use a lupa **Buscar na conversa**. A busca considera todo o histórico desse chat, ignora diferenças de acento e maiúsculas, e destaca o trecho encontrado. Você pode ler a mensagem inteira ou responder direto pelo resultado, mesmo quando a original não está na página atual. A busca não abre conversas de terceiros nem marca mensagens como lidas.

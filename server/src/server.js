@@ -23,6 +23,7 @@ import { installNotificationPreferences } from "./notification-preferences.js";
 import { installProfilePins } from "./profile-pins.js";
 import { installMessagePages } from "./message-pages.js";
 import { createMessageReplies } from "./message-replies.js";
+import { installMessageSearch } from "./message-search.js";
 import { migrateModeration, permissions, restriction, canModerate, installModeration } from "./moderation.js";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -1113,6 +1114,7 @@ const canSendMessage = installMessagePrivacy(app, {
 });
 const messageReplies = createMessageReplies(db);
 installMessagePages(app, { db, auth, getUser, invalid, now, withReply: messageReplies.withReply });
+installMessageSearch(app, { db, auth, getUser, text, invalid });
 app.post("/api/messages", auth, (req, res) => {
   const to = text(req.body?.to, "Destinatário", 100, { required: true });
   const messageText = text(req.body?.text, "Mensagem", 5000, {

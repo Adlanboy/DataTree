@@ -1210,3 +1210,32 @@ it("cites an exact message, cancels without losing text, and clears the quote af
   expect(screen.queryByRole("group", { name: "Resposta selecionada" })).toBeNull();
   expect(input.value).toBe("");
 });
+
+it("searches history privately and replies to an older match without losing the draft", async () => {
+  const result = {
+    ...message("antiga-no-chat", "Revisão do trabalho em grupo"),
+    snippet: { before: "", match: "Revisão", after: " do trabalho em grupo", clipped: false },
+  };
+  const searchCalls = [];
+  api.mockImplementation(async (route, options) => {
+    if (route === "/messages/alice/search") {
+      searchCalls.push([options.method, JSON.parse(options.body)]);
+      return { matches: [result], nextCursor: null };
+    }
+    return [];
+  });
+  render(<Messages user={currentUser} initialContact={alice} onFlash={vi.fn()} />);
+  const composer = await screen.findByRole("textbox", { name: "Escreva uma mensagem" });
+  fireEvent.change(composer, { target: { value: "Meu texto ainda não enviado" } });
+  fireEvent.click(screen.getByRole("button", { name: "Buscar na conversa" }));
+  const dialog = screen.getByRole("dialog", { name: "Buscar na conversa" });
+  fireEvent.change(within(dialog).getByRole("searchbox", { name: "Palavra ou trecho" }), { target: { value: "revisao" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Buscar", exact: true }));
+  expect((await within(dialog).findByText("Revisão")).tagName).toBe("MARK");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Responder a esta mensagem" }));
+  expect(screen.queryByRole("dialog", { name: "Buscar na conversa" })).toBeNull();
+  expect(composer.value).toBe("Meu texto ainda não enviado");
+  expect(document.activeElement).toBe(composer);
+  expect(within(screen.getByRole("group", { name: "Resposta selecionada" })).getByText(result.text)).toBeTruthy();
+  expect(searchCalls).toEqual([["POST", { query: "revisao" }]]);
+});

@@ -1569,3 +1569,44 @@ test("resposta cita só mensagens da mesma conversa e preserva a citação fora 
   assert.equal(exportData.sentMessages.find((row) => row.id === response.data.id).replyToId, original.id);
   assert.ok(!JSON.stringify(exportData).includes("Áudio?"));
 });
+
+test("busca no chat encontra trechos antigos sem acentos, limita ao par e não marca como lido", async () => {
+  const reader = await register("busca-chat-leitor");
+  const author = await register("busca-chat-autor");
+  const stranger = await register("busca-chat-fora");
+  const insert = db.prepare("INSERT INTO messages(id,sender_id,receiver_id,text,created_at) VALUES (?,?,?,?,?)");
+  const a = author.user.id, b = reader.user.id, c = stranger.user.id;
+  const at = "2026-12-11T16:00:00.000Z";
+  insert.run("busca-chat-exata", a, b, "x".repeat(120) + " Revisão do trabalho " + "z".repeat(120), at);
+  for (let i = 1; i <= 52; i++) {
+    insert.run(`busca-chat-${i}`, i % 2 ? a : b, i % 2 ? b : a, i <= 23 ? `Café ${i}` : `Outro assunto ${i}`, at);
+  }
+  insert.run("busca-chat-de-fora", a, c, "Revisão de outra pessoa", at);
+  insert.run("busca-chat-percent", a, b, "100% pronto", at);
+  const search = (query, before, session = reader) => call(`/messages/${a}/search`, {
+    session, method: "POST", body: { query, before },
+  });
+  const found = await search("REVISAO");
+  assert.equal(found.status, 200);
+  assert.equal(found.headers.get("cache-control"), "private, no-store");
+  assert.deepEqual(found.data.matches.map((row) => row.id), ["busca-chat-exata"]);
+  assert.equal(found.data.matches[0].snippet.match, "Revisão");
+  assert.equal(found.data.matches[0].snippet.clipped, true);
+  assert.match(found.data.matches[0].snippet.before, /^…/);
+  assert.deepEqual((await search("0%")).data.matches.map((row) => row.id), ["busca-chat-percent"]);
+  assert.equal((await search("x")).status, 400);
+  assert.equal((await search("a".repeat(97))).status, 400);
+  assert.equal((await search("revisao", "busca-chat-de-fora")).status, 400);
+  assert.deepEqual((await search("revisao", undefined, stranger)).data.matches.map((row) => row.id), ["busca-chat-de-fora"]);
+  assert.equal((await call(`/messages/${a}/search`, { method: "POST", body: { query: "revisao" } })).status, 401);
+
+  const coffee = (await search("cafe")).data;
+  assert.equal(coffee.matches.length, 20);
+  assert.equal(coffee.nextCursor, "busca-chat-4");
+  const rest = (await search("cafe", coffee.nextCursor)).data;
+  assert.deepEqual(rest.matches.map((row) => row.id), ["busca-chat-3", "busca-chat-2", "busca-chat-1"]);
+  assert.equal(rest.nextCursor, null);
+  assert.equal(db.prepare("SELECT read_at FROM messages WHERE id='busca-chat-exata'").get().read_at, null);
+  await call(`/messages/blocks/${a}`, { session: reader, method: "PUT" });
+  assert.equal((await search("revisao")).data.matches.length, 1, "o bloqueio não apaga o histórico da dupla");
+});
