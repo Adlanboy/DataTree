@@ -508,3 +508,7 @@ No mesmo seletor do chat, use **Escolher arquivo do aparelho** para anexar um ar
 ### Anexos da conversa
 
 Abra **Anexos** no cabeçalho do chat para achar os arquivos que vocês trocaram, inclusive os de páginas antigas. Filtre pelo nome ou por **Enviados** e **Recebidos**. A lista mostra só anexos ainda disponíveis nessa conversa, não os arquivos pessoais da outra conta.
+
+## Link do perfil
+
+Use **Compartilhar perfil → Copiar link** em um perfil público. O link leva a pessoa direto ao perfil depois de entrar no DataTree, desde que ela consiga acessar a mesma instância. Tornar o perfil privado impede que outras contas abram o link. O cartão de links continua sendo a opção pública para pessoas sem conta, quando publicado.

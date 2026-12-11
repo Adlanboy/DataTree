@@ -1757,3 +1757,24 @@ test("a lista de anexos é limitada à conversa e filtra inclusive arquivos de p
   await call(`/messages/attachments/${first.id}`, { session: sender, method: "DELETE" });
   assert.deepEqual((await list({ before: initial.nextCursor })).data.files.map((row) => row.messageId), [newest.id]);
 });
+
+test("o endereço de um perfil não libera email, arquivos privados ou acesso após ocultar o perfil", async () => {
+  const profileOwner = await register("compartilha-perfil");
+  const visitor = await register("visita-perfil");
+  await upload(profileOwner, "private", "text/plain", "privado-perfil.txt");
+  const route = `/users/${profileOwner.user.username}`;
+  assert.equal((await call(route)).status, 401);
+  const before = await call(route, { session: visitor });
+  assert.equal(before.status, 200);
+  assert.equal(before.headers.get("cache-control"), "private, no-store");
+  assert.equal(before.data.email, undefined);
+  assert.equal(before.data.latitude, null);
+  assert.deepEqual((await call(route + "/files", { session: visitor })).data, []);
+  await call("/me/profile", { session: profileOwner, method: "PATCH", body: { publicProfile: false } });
+  for (const path of [route, route + "/files", route + "/posts"]) {
+    const after = await call(path, { session: visitor });
+    assert.equal(after.status, 404);
+    assert.equal(after.headers.get("cache-control"), "private, no-store");
+  }
+  assert.equal((await call(route, { session: profileOwner })).status, 200);
+});

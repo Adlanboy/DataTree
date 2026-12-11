@@ -637,6 +637,7 @@ app.get("/api/users", auth, (req, res) => {
   res.json(rows.map((u) => userWithStats(u, req.user.id)));
 });
 app.get("/api/users/:username", auth, (req, res) => {
+  res.set("Cache-Control", "private, no-store");
   const u = db
     .prepare("SELECT * FROM users WHERE username=?")
     .get(req.params.username.toLowerCase());
@@ -1079,6 +1080,7 @@ app.get("/api/files/:id/download", auth, (req, res) => {
   res.download(absolute, f.original_name);
 });
 app.get("/api/users/:username/files", auth, (req, res) => {
+  res.set("Cache-Control", "private, no-store");
   const u = db
     .prepare("SELECT * FROM users WHERE username=?")
     .get(req.params.username.toLowerCase());

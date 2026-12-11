@@ -1328,3 +1328,47 @@ it("finds files shared in the open chat and filters sent vs. received without ch
   expect(input.value).toBe("Rascunho não enviado");
   expect(document.activeElement).toBe(screen.getByRole("button", { name: "Anexos", exact: true }));
 });
+
+it("shares a clean profile link and opens the intended profile after login", async () => {
+  window.history.replaceState(null, "", "/?profile=Alice&from=invite");
+  api.mockImplementation(async (route) => {
+    if (route === "/auth/login") return { user: currentUser, token: "session" };
+    if (route === "/users/alice") return { ...alice, publicProfile: true, bio: "Bio da Alice no perfil compartilhado" };
+    return [];
+  });
+  render(<Root />);
+  expect(await screen.findByText("Entre ou crie uma conta para abrir o perfil compartilhado.")).toBeTruthy();
+  expect(api.mock.calls.some(([route]) => route === "/users/alice")).toBe(false);
+  fireEvent.change(screen.getByPlaceholderText("Email"), { target: { value: "me@example.com" } });
+  fireEvent.change(screen.getByPlaceholderText("Senha"), { target: { value: "test-secret" } });
+  fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+  await screen.findByText("Bio da Alice no perfil compartilhado");
+  fireEvent.click(screen.getByRole("button", { name: "Compartilhar perfil" }));
+  const dialog = screen.getByRole("dialog", { name: "Compartilhar perfil" });
+  expect(within(dialog).getByRole("textbox", { name: "Link do perfil" }).value).toBe("http://localhost:5173/?profile=alice");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Copiar link" }));
+  expect(await within(dialog).findByText("Link selecionado. Copie pelo menu do aparelho.")).toBeTruthy();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Fechar" }));
+  fireEvent.click(screen.getByRole("button", { name: "Ir para o Feed" }));
+  await screen.findByRole("heading", { name: "Seu feed" });
+  expect(window.location.search).toBe("?from=invite");
+});
+
+it("handles unavailable and invalid shared profiles without showing private details", async () => {
+  localStorage.setItem("datatree_token", "session");
+  vi.stubGlobal("fetch", async (url) => {
+    const json = (data, status = 200) => new Response(JSON.stringify(data), { status });
+    if (url === "/api/me") return json(currentUser);
+    if (url.startsWith("/api/users/")) return json({ error: "Perfil não encontrado." }, 404);
+    return json([]);
+  });
+  window.history.replaceState(null, "", "/?profile=alice");
+  const valid = render(<Root />);
+  await screen.findByRole("alert");
+  expect(screen.getByText("Perfil não encontrado ou privado.")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Compartilhar perfil" })).toBeNull();
+  valid.unmount();
+  window.history.replaceState(null, "", "/?profile=https%3A%2F%2Fexample.org");
+  render(<Root />);
+  expect(await screen.findByText("Esse link de perfil não é válido.")).toBeTruthy();
+});

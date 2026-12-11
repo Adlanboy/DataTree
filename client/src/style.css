@@ -618,3 +618,10 @@ a.tree-card-link:hover, a.tree-card-link:focus-visible { outline: 2px solid var(
 .chat-attachments-panel .chat-search-form label:nth-child(2) { flex: 0 1 130px; }
 .chat-attachments-panel li { overflow-wrap: anywhere; }
 .chat-attachments-panel .secondary { min-height: 44px; }
+
+.profile-link-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
+.profile-link-share, .profile-link-back, .profile-share button { min-height: 44px; }
+.profile-link-back { margin-bottom: 12px; }
+.profile-share p { margin: 0; }
+.profile-share input { margin-top: 4px; }
+@media (max-width: 560px) { .profile-link-share { flex: none; } }

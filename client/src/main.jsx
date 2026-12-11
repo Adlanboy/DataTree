@@ -22,6 +22,7 @@ import ChatSearch from "./ChatSearch.jsx";
 import ChatFilePicker from "./ChatFilePicker.jsx";
 import ChatAttachments from "./ChatAttachments.jsx";
 import AccountExport from "./AccountExport.jsx";
+import ProfileShare, { sharedProfileUsername } from "./ProfileShare.jsx";
 import NotificationPreferences from "./NotificationPreferences.jsx";
 import FirstSteps, { showFirstSteps, hideFirstSteps } from "./FirstSteps.jsx";
 import FileShare from "./FileShare.jsx";
@@ -43,7 +44,7 @@ const fmtDate = (d) =>
     hour: "2-digit",
     minute: "2-digit",
   });
-function Auth({ onLogin, initialError = "" }) {
+function Auth({ onLogin, initialError = "", profileLink = false }) {
   const [mode, setMode] = useState("login"),
     [form, setForm] = useState({
       name: "",
@@ -95,9 +96,9 @@ function Auth({ onLogin, initialError = "" }) {
           {mode === "register" ? "Crie seu espaço." : "Bem-vindo de volta."}
         </h1>
         <p>
-          {mode === "register"
-            ? "Pessoas, conteúdo e arquivos em um só lugar."
-            : "Entre na sua rede e acesse seus arquivos."}
+          {profileLink ? "Entre ou crie uma conta para abrir o perfil compartilhado."
+            : mode === "register" ? "Pessoas, conteúdo e arquivos em um só lugar."
+              : "Entre na sua rede e acesse seus arquivos."}
         </p>
         <form onSubmit={submit}>
           {mode === "register" && (
@@ -180,8 +181,11 @@ function Auth({ onLogin, initialError = "" }) {
   );
 }
 function App({ user, onUser, onLogout, theme, onThemeChange }) {
-  const sharedPostId = new URLSearchParams(window.location.search).get("post");
-  const [tab, setTab] = useState(sharedPostId ? "shared-post" : "feed"),
+  const linkParams = new URLSearchParams(window.location.search);
+  const sharedPostId = linkParams.get("post");
+  const profileFromLink = sharedProfileUsername();
+  const isProfileLink = linkParams.has("profile");
+  const [tab, setTab] = useState(sharedPostId ? "shared-post" : isProfileLink ? "shared-profile" : "feed"),
     [query, setQuery] = useState(""),
     [searchCategory, setSearchCategory] = useState("all"),
     [searchPost, setSearchPost] = useState(null),
@@ -292,10 +296,11 @@ function App({ user, onUser, onLogout, theme, onThemeChange }) {
   const go = (t) => {
     setMoreOpen(false);
     setTab(t);
-    if (sharedPostId) {
+    if (linkParams.has("post") || linkParams.has("profile")) {
       const url = new URL(window.location.href);
       url.searchParams.delete("post");
-      history.replaceState(null, "", url);
+      url.searchParams.delete("profile");
+      window.history.replaceState(null, "", url);
     }
   };
   async function markNotification(item) {
@@ -325,11 +330,11 @@ function App({ user, onUser, onLogout, theme, onThemeChange }) {
   }
   const openProfile = (person) => {
     setSelectedProfile(person);
-    setTab("user-profile");
+    go("user-profile");
   };
   const startMessage = (person) => {
     setMessageTarget(person);
-    setTab("messages");
+    go("messages");
   };
   const relationshipChanged = (following) =>
     onUser((current) => ({
@@ -433,6 +438,18 @@ function App({ user, onUser, onLogout, theme, onThemeChange }) {
               onOpenProfile={openProfile}
             />
           )}{" "}
+          {tab === "shared-profile" && (
+            <>
+              <button className="secondary profile-link-back" onClick={() => { go("feed"); setFocusTarget("heading"); }}>Ir para o Feed</button>
+              {profileFromLink ? (
+                <PublicProfile key={profileFromLink} linked person={{ username: profileFromLink, name: "Perfil compartilhado" }}
+                  currentUser={user} onOpenProfile={openProfile} onMessage={startMessage}
+                  onFollowChange={relationshipChanged} onFlash={flash} />
+              ) : (
+                <div className="empty" role="alert">Esse link de perfil não é válido.</div>
+              )}
+            </>
+          )}
           {tab === "feed" && (
             <Feed
               user={user}
@@ -2003,6 +2020,7 @@ function PublicProfile({
   onFlash,
   onOpenProfile,
   onFollowChange,
+  linked = false,
 }) {
   const [profile, setProfile] = useState(person),
     [posts, setPosts] = useState([]),
@@ -2011,6 +2029,7 @@ function PublicProfile({
     [followingBusy, setFollowingBusy] = useState(false),
     [error, setError] = useState(""),
     [loading, setLoading] = useState(true);
+  const [sharing, setSharing] = useState(false);
   const filesRequest = useRef(0);
   const refreshFiles = async () => {
     const current = ++filesRequest.current;
@@ -2039,15 +2058,15 @@ function PublicProfile({
       })
       .catch((e) => {
         if (active) {
-          setError(e.message);
-          onFlash(e.message);
+          setError(e.status === 404 && linked ? "Perfil não encontrado ou privado." : e.message);
+          if (!linked) onFlash(e.message);
         }
       })
       .finally(() => {
         if (active) setLoading(false);
       });
     refreshFiles().catch((e) => {
-      if (active)
+      if (active && !linked)
         console.error("Falha ao carregar arquivos do perfil:", e.message);
     });
     return () => {
@@ -2072,6 +2091,7 @@ function PublicProfile({
       setFollowingBusy(false);
     }
   };
+  if (linked && loading && !error) return <div className="empty" role="status">Abrindo perfil compartilhado…</div>;
   if (error)
     return (
       <div className="empty" role="alert">
@@ -2081,6 +2101,8 @@ function PublicProfile({
   return (
     <>
       <PageTitle kicker="PERFIL" title={profile.name}>
+        {!loading && profile.publicProfile &&
+          <button className="secondary profile-link-share" onClick={() => setSharing(true)}>Compartilhar perfil</button>}
         {!loading && profile.id && profile.id !== currentUser.id && (
           <button className="secondary" onClick={() => onMessage(profile)}>
             Enviar mensagem
@@ -2096,6 +2118,7 @@ function PublicProfile({
           </button>
         )}
       </PageTitle>
+      {sharing && profile.publicProfile && <ProfileShare username={profile.username} Modal={Modal} onClose={() => setSharing(false)} />}
       <div className="profile-head public-profile-head">
         <Avatar user={profile} large />
         <div className="profile-main">
@@ -2196,6 +2219,7 @@ function Profile({ user, onUser, onFlash, onOpenProfile, onOpenCard }) {
     [locating, setLocating] = useState(false),
     [posts, setPosts] = useState([]);
   const [pinBusy, setPinBusy] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const pinRequest = useRef(null);
   useEffect(() => () => pinRequest.current?.abort(), []);
   async function togglePin(post) {
@@ -2337,7 +2361,11 @@ function Profile({ user, onUser, onFlash, onOpenProfile, onOpenCard }) {
           <span>publicações</span>
         </b>
       </div>
-      <button className="secondary profile-card-shortcut" onClick={onOpenCard}>Editar meu cartão de links</button>
+      <div className="profile-link-actions">
+        {user.publicProfile && <button className="secondary profile-link-share" onClick={() => setSharing(true)}>Compartilhar perfil</button>}
+        <button className="secondary profile-card-shortcut" onClick={onOpenCard}>Editar meu cartão de links</button>
+      </div>
+      {sharing && user.publicProfile && <ProfileShare username={user.username} Modal={Modal} onClose={() => setSharing(false)} />}
       {editing && (
         <Modal title="Personalizar perfil" className="profile-editor" busy={saving || converting || locating} onClose={() => setEditing(false)}>
           <form onSubmit={(e) => { e.preventDefault(); save(); }}>
@@ -2683,7 +2711,7 @@ function SessionRoot() {
   return user ? (
     <App key={user.id} user={user} onUser={setUser} onLogout={() => setUser(null)} theme={theme} onThemeChange={setTheme} />
   ) : (
-    <Auth onLogin={setUser} initialError={sessionMessage} />
+    <Auth onLogin={setUser} initialError={sessionMessage} profileLink={!!sharedProfileUsername()} />
   );
 }
 function SharedPost({ postId, user, onFlash, onOpenProfile, openComments = false }) {
