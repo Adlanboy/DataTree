@@ -1729,6 +1729,20 @@ function Modal({ title, onClose, children, className = "", busy = false }) {
   );
 }
 const mergeMessages = (rows) => [...new Map(rows.map((row) => [row.id, row])).values()];
+const chatDayFormat = new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "long", year: "numeric" });
+const chatClockFormat = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" });
+function chatTimeline(rows) {
+  let previousDay = "";
+  return rows.map((message) => {
+    const date = new Date(message.created_at ?? "");
+    if (!Number.isFinite(date.valueOf())) return { message, day: null, clock: "" };
+    const dateKey = [date.getFullYear(), date.getMonth() + 1, date.getDate()]
+      .map((value, index) => String(value).padStart(index === 0 ? 4 : 2, "0")).join("-");
+    const day = previousDay === dateKey ? null : { key: dateKey, label: chatDayFormat.format(date) };
+    previousDay = dateKey;
+    return { message, day, clock: chatClockFormat.format(date) };
+  });
+}
 const nearChatEnd = (box) => !box || box.scrollHeight - box.clientHeight - box.scrollTop <= 72;
 
 async function fetchMessagePage(contact, signal, mode, cursor) {
@@ -1761,6 +1775,7 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
   const [convs, setConvs] = useState([]),
     [selected, setSelected] = useState(null),
     [msgs, setMsgs] = useState([]);
+  const timeline = useMemo(() => chatTimeline(msgs), [msgs]);
   const [conversationQuery, setConversationQuery] = useState("");
   const [unreadOnly, setUnreadOnly] = useState(false);
   const conversationSearch = useRef(null);
@@ -2224,37 +2239,39 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
                   {loading && !msgs.length ? (
                     <div className="empty">Carregando mensagens…</div>
                   ) : msgs.length ? (
-                    msgs.map((m) => (
-                      <div
-                        key={m.id}
-                        className={`bubble ${m.sender_id === user.id ? "mine" : ""}`}
-                      >
-                        {m.replyTo && <blockquote className="chat-quote">
-                          <b>{replyAuthor(m.replyTo.senderId)}</b>
-                          <span>{m.replyTo.excerpt}</span>
-                        </blockquote>}
-                        {m.text && <div className="chat-message-text">{m.text}</div>}
-                        {m.attachment && <div className="chat-attachment">
-                          {m.attachment.unavailable ? <span>Anexo indisponível</span> : <>
-                            <button type="button" className="chat-attachment-download" onClick={() => getAttachment(m)}>
-                              Baixar {m.attachment.name} <span>({fmtSize(m.attachment.size)})</span>
-                            </button>
-                            {m.sender_id === user.id && <button type="button" className="chat-reply-button"
-                              disabled={attachmentWorking !== null} onClick={() => revokeAttachment(m)}>Retirar acesso ao anexo</button>}
-                          </>}
+                    timeline.map(({ message: m, day, clock }) => (
+                      <React.Fragment key={m.id}>
+                        {day && <div className="chat-day" role="separator" aria-label={day.label}>
+                          <time dateTime={day.key}>{day.label}</time>
                         </div>}
-                        <div className="chat-bubble-footer">
-                          <small>{fmtDate(m.created_at)}</small>
-                          {(m.text?.trim() || access.canSend) && <div className="chat-message-actions">
-                            {m.text?.trim() && <button type="button" className="chat-reply-button"
-                              aria-label={`Copiar texto da mensagem de ${replyAuthor(m.sender_id)}`}
-                              onClick={() => copyMessage(m)}>Copiar</button>}
-                            {access.canSend && <button type="button" className="chat-reply-button"
-                              aria-label={`Responder mensagem de ${replyAuthor(m.sender_id)}`}
-                              onClick={() => replyToMessage(m)}>↪ Responder</button>}
+                        <div className={`bubble ${m.sender_id === user.id ? "mine" : ""}`}>
+                          {m.replyTo && <blockquote className="chat-quote">
+                            <b>{replyAuthor(m.replyTo.senderId)}</b>
+                            <span>{m.replyTo.excerpt}</span>
+                          </blockquote>}
+                          {m.text && <div className="chat-message-text">{m.text}</div>}
+                          {m.attachment && <div className="chat-attachment">
+                            {m.attachment.unavailable ? <span>Anexo indisponível</span> : <>
+                              <button type="button" className="chat-attachment-download" onClick={() => getAttachment(m)}>
+                                Baixar {m.attachment.name} <span>({fmtSize(m.attachment.size)})</span>
+                              </button>
+                              {m.sender_id === user.id && <button type="button" className="chat-reply-button"
+                                disabled={attachmentWorking !== null} onClick={() => revokeAttachment(m)}>Retirar acesso ao anexo</button>}
+                            </>}
                           </div>}
+                          <div className="chat-bubble-footer">
+                            {clock && <small><time dateTime={m.created_at} aria-label={fmtDate(m.created_at)}>{clock}</time></small>}
+                            {(m.text?.trim() || access.canSend) && <div className="chat-message-actions">
+                              {m.text?.trim() && <button type="button" className="chat-reply-button"
+                                aria-label={`Copiar texto da mensagem de ${replyAuthor(m.sender_id)}`}
+                                onClick={() => copyMessage(m)}>Copiar</button>}
+                              {access.canSend && <button type="button" className="chat-reply-button"
+                                aria-label={`Responder mensagem de ${replyAuthor(m.sender_id)}`}
+                                onClick={() => replyToMessage(m)}>↪ Responder</button>}
+                            </div>}
+                          </div>
                         </div>
-                      </div>
+                      </React.Fragment>
                     ))
                   ) : (
                     <div className="empty">

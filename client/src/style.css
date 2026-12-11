@@ -827,3 +827,15 @@ a.tree-card-link:hover, a.tree-card-link:focus-visible { outline: 2px solid var(
 .comment-target-note { font-size: 13px; color: var(--muted); }
 
 .install-app-settings button { min-height: 44px; }
+
+.chat-day {
+  align-self: center;
+  flex: none;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--surface-muted);
+  color: var(--muted);
+  text-align: center;
+  font-size: 11px;
+  font-weight: 700;
+}

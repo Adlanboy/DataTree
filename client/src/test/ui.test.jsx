@@ -2297,3 +2297,25 @@ it("opens the browser's installation dialog only after an explicit click in Sett
   fireEvent(window, new window.Event("appinstalled"));
   expect(within(card).getByText(/já está instalado/)).toBeTruthy();
 });
+
+it("groups messages by the local date without repeating the separator when an older page is loaded", async () => {
+  const item = (id, date, time) => ({ ...message(id, id), created_at: new Date(2026, 11, date, time).toISOString() });
+  const recent = [item("um", 10, 23), item("dois", 11, 0), item("três", 11, 1)];
+  const older = [item("mais antigo", 9, 23), item("mesmo dia", 10, 10)];
+  vi.stubGlobal("fetch", async (url) => {
+    const respond = (rows, headers) => new Response(JSON.stringify(rows), { headers });
+    if (url === "/api/messages/alice") return respond(recent, { "X-Next-Cursor": "um", "X-Latest-Cursor": "três" });
+    if (url === "/api/messages/alice?before=um") return respond(older);
+    return respond([]);
+  });
+  render(<Messages user={currentUser} initialContact={alice} onFlash={() => {}} />);
+  const history = await screen.findByRole("region", { name: "Histórico da conversa" });
+  await within(history).findByRole("separator", { name: "11 de dezembro de 2026" });
+  expect(within(history).getAllByRole("separator")).toHaveLength(2);
+  fireEvent.click(within(history).getByRole("button", { name: "Carregar mensagens anteriores" }));
+  await within(history).findByRole("separator", { name: "9 de dezembro de 2026" });
+  expect(within(history).getAllByRole("separator").map((node) => node.textContent)).toEqual([
+    "9 de dezembro de 2026", "10 de dezembro de 2026", "11 de dezembro de 2026",
+  ]);
+  expect(history.querySelectorAll(".bubble")).toHaveLength(5);
+});
