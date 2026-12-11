@@ -552,3 +552,7 @@ Use **Apagar meu comentário** e confirme. O texto deixa de ser mostrado e as re
 ## Atualizar o Feed sem interromper a leitura
 
 Enquanto o Feed está visível, o DataTree confere se mudou a publicação no topo da aba atual. O botão **Atualizar Feed** carrega as mudanças quando você quiser, sem apagar o texto que já começou a digitar. A conferência usa as mesmas regras de visibilidade de perfis, silenciados e abas do Feed.
+
+### Voltar ao post que você estava escrevendo
+
+Trocar de tela na mesma sessão não apaga o texto, o anexo ou a descrição da imagem que estão no compositor do Feed. Nada é enviado só por navegar. Para fechar o aplicativo, recarregar a página ou continuar em outro aparelho, use **Salvar rascunho**: o que ainda não foi salvo fica apenas na sessão atual.

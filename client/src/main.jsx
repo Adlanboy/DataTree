@@ -32,7 +32,7 @@ import FileShare from "./FileShare.jsx";
 import PostEdit from "./PostEdit.jsx";
 import CommentThreads from "./CommentThreads.jsx";
 import ImageAltField from "./ImageAltField.jsx";
-import { DraftControls, usePostDraft } from "./PostDraft.jsx";
+import { DraftControls, useFeedComposer } from "./PostDraft.jsx";
 import MapView, { browserArea } from "./Nearby.jsx";
 import { UploadBatch, allFolders, unfiled, filterFiles, folderName } from "./LibraryTools.jsx";
 import { startLiveEvents, refreshOnEvents } from "./live.js";
@@ -268,6 +268,7 @@ function App({ user, onUser, onLogout, theme, onThemeChange }) {
     },
     [],
   );
+  const feedComposer = useFeedComposer(tab === "feed", flash);
   const loadNotifications = async (signal) => {
     const requestId = ++notificationsRequest.current;
     try {
@@ -464,6 +465,7 @@ function App({ user, onUser, onLogout, theme, onThemeChange }) {
               onScope={setScope}
               onExplore={() => go("explore")}
               composerRef={composer}
+              compose={feedComposer}
               guide={guideVisible && <FirstSteps expanded={guideExpanded} headingRef={guideHeading}
                 onOpen={openGuide} onHide={dismissGuide} onStep={guideStep} />}
               bump={() => setRefresh((x) => x + 1)}
@@ -684,16 +686,12 @@ async function fetchFeed(scope, signal, cursor) {
   const response = await request(`/api/feed${params.size ? `?${params}` : ""}`, { signal });
   return { posts: await response.json(), next: response.headers.get("X-Next-Cursor"), head: response.headers.get("X-Feed-Head") };
 }
-function Feed({ user, onFlash, refresh, bump, onOpenProfile, scope, onScope, onExplore, composerRef, guide }) {
-  const [publishing, setPublishing] = useState(false),
-    [posts, setPosts] = useState([]),
-    [text, setText] = useState(""),
-    [fileId, setFileId] = useState(""),
+function Feed({ user, onFlash, refresh, bump, onOpenProfile, scope, onScope, onExplore, composerRef, compose, guide }) {
+  const { text, fileId, imageAlt, publishing, draft, setText, chooseFile, setImageAlt, publish } = compose;
+  const [posts, setPosts] = useState([]),
     [myFiles, setMyFiles] = useState([]),
     [loading, setLoading] = useState(true);
-  const [imageAlt, setImageAlt] = useState("");
   const hasImage = myFiles.some((file) => file.id === fileId && file.type?.startsWith("image/"));
-  const draft = usePostDraft({ text, fileId, imageAlt, setText, setFileId, setImageAlt, onFlash });
   const [loadedScope, setLoadedScope] = useState(null);
   const [next, setNext] = useState(null);
   const [head, setHead] = useState(null);
@@ -792,38 +790,13 @@ function Feed({ user, onFlash, refresh, bump, onOpenProfile, scope, onScope, onE
     }
   }
 
-  const publish = async () => {
-    if ((!text.trim() && !fileId) || publishing || draft.working || draft.stale) return;
-    setPublishing(true);
-    try {
-      await api("/posts", {
-        method: "POST",
-        body: JSON.stringify({
-          content: text,
-          fileId: fileId || null,
-          ...(fileId && imageAlt ? { imageAlt } : {}),
-          ...(draft.revision ? { draftRevision: draft.revision } : {}),
-        }),
-      });
-      draft.published();
-      setText("");
-      setFileId("");
-      setImageAlt("");
-      bump();
-      onFlash("Publicação criada.");
-    } catch (e) {
-      if (!draft.publishFailure(e)) onFlash(e.message);
-    } finally {
-      setPublishing(false);
-    }
-  };
   return (
     <>
       <PageTitle kicker="REDE" title="Seu feed">
         <button
           className="primary"
           disabled={publishing || draft.working || draft.stale || (!text.trim() && !fileId)}
-          onClick={publish}
+          onClick={() => publish(bump)}
         >
           {publishing ? "Publicando…" : "Publicar"}
         </button>
@@ -847,7 +820,7 @@ function Feed({ user, onFlash, refresh, bump, onOpenProfile, scope, onScope, onE
                 <select
                   disabled={publishing}
                   value={fileId}
-                  onChange={(e) => { setFileId(e.target.value); setImageAlt(""); }}
+                  onChange={(e) => chooseFile(e.target.value)}
                 >
                   <option value="">Sem arquivo</option>
                   {myFiles.map((f) => (

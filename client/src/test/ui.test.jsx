@@ -1688,3 +1688,58 @@ it("offers to refresh the current feed without replacing posts or clearing the c
   expect(input.value).toBe("Escrevendo sem publicar");
   expect(reloads).toBe(2);
 });
+
+it("preserves text, image and description when navigating away from the feed", async () => {
+  localStorage.setItem("datatree_token", "session");
+  const photo = { id: "composing-photo", name: "Imagem do rascunho.png", type: "image/png", size: 20, visibility: "private" };
+  api.mockImplementation(async (route) => {
+    if (route === "/me") return currentUser;
+    if (route === "/me/post-draft") return { draft: null };
+    if (route === "/files") return [photo];
+    return [];
+  });
+  render(<Root />);
+  const input = await screen.findByPlaceholderText("Compartilhe algo com sua rede…");
+  fireEvent.change(input, { target: { value: "Texto não enviado" } });
+  await screen.findByRole("option", { name: photo.name });
+  fireEvent.change(screen.getByRole("combobox", { name: /Anexar arquivo/ }), { target: { value: photo.id } });
+  fireEvent.change(screen.getByRole("textbox", { name: /Descrição da imagem/ }), { target: { value: "Uma foto de atividade" } });
+  fireEvent.click(screen.getByRole("button", { name: "Explorar", exact: true }));
+  await screen.findByRole("heading", { name: "Explore" });
+  fireEvent.click(screen.getByRole("button", { name: "Feed", exact: true }));
+  expect((await screen.findByPlaceholderText("Compartilhe algo com sua rede…")).value).toBe("Texto não enviado");
+  expect((await screen.findByRole("textbox", { name: /Descrição da imagem/ })).value).toBe("Uma foto de atividade");
+  expect(screen.getByRole("combobox", { name: /Anexar arquivo/ }).value).toBe(photo.id);
+  expect(api.mock.calls.some(([, options]) => /POST|PUT|PATCH|DELETE/.test(options?.method || ""))).toBe(false);
+});
+
+it("keeps the resumed revision and prevents a duplicate send after leaving and returning", async () => {
+  localStorage.setItem("datatree_token", "session");
+  const saved = { revision: "saved-revision", fileId: null, content: "Rascunho retomado" };
+  const pending = deferred();
+  const sends = [];
+  api.mockImplementation(async (route, options) => {
+    if (route === "/me") return currentUser;
+    if (route === "/me/post-draft") return { draft: saved };
+    if (route === "/posts") {
+      sends.push(JSON.parse(options.body));
+      return pending.promise;
+    }
+    return [];
+  });
+  render(<Root />);
+  fireEvent.click(await screen.findByRole("button", { name: "Retomar rascunho" }));
+  fireEvent.click(screen.getByRole("button", { name: "Explorar", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Feed", exact: true }));
+  const input = screen.getByPlaceholderText("Compartilhe algo com sua rede…");
+  expect(input.value).toBe(saved.content);
+  fireEvent.click(screen.getByRole("button", { name: "Publicar", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Explorar", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Feed", exact: true }));
+  const working = screen.getByRole("button", { name: "Publicando…" });
+  expect(working.disabled).toBe(true);
+  fireEvent.click(working);
+  expect(sends).toEqual([{ content: saved.content, fileId: null, draftRevision: saved.revision }]);
+  await act(async () => pending.resolve({ id: "só-uma-publicação" }));
+  await waitFor(() => expect(screen.getByPlaceholderText("Compartilhe algo com sua rede…").value).toBe(""));
+});
