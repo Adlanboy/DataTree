@@ -2117,3 +2117,40 @@ test("apagar o próprio comentário tira texto e autoria, mas preserva respostas
   assert.deepEqual((await call(base, { session: reader })).data, []);
   assert.equal((await call(`/posts/${post.id}`, { session: reader })).data.comments, 0);
 });
+
+test("o indicador do topo usa a mesma visibilidade e filtros do Feed", async () => {
+  const reader = await register("leitor-aviso-do-feed");
+  const followed = await register("autor-que-e-seguido");
+  const outsider = await register("autor-que-nao-segue");
+  const hidden = await register("perfil-reservado-feed");
+  async function make(owner, content, at) {
+    const result = await call("/posts", { session: owner, method: "POST", body: { content } });
+    assert.equal(result.status, 201);
+    db.prepare("UPDATE posts SET created_at=? WHERE id=?").run(at, result.data.id);
+    return result.data;
+  }
+  const check = (scope) => call(`/feed/head?scope=${scope}`, { session: reader });
+  const page = (scope) => call(`/feed?scope=${scope}`, { session: reader });
+  const which = (head) => JSON.parse(Buffer.from(head, "base64url").toString("utf8"))[1];
+  assert.equal((await call("/feed/head")).status, 401);
+  assert.equal((await check("outra")).status, 400);
+  assert.equal((await check("following")).data.head, "empty");
+  assert.equal((await page("following")).headers.get("x-feed-head"), "empty");
+  await call(`/users/${followed.user.id}/follow`, { session: reader, method: "POST" });
+  const oldest = await make(followed, "Post de quem sigo", "2300-01-01T00:00:00.000Z");
+  const newest = await make(outsider, "Post público de outra conta", "2310-01-01T00:00:00.000Z");
+  await call("/me/profile", { session: hidden, method: "PATCH", body: { publicProfile: false } });
+  await make(hidden, "Post que não pode aparecer no indicador", "2320-01-01T00:00:00.000Z");
+  for (const [scope, expected] of [["community", newest.id], ["following", oldest.id]]) {
+    const result = await check(scope);
+    assert.equal(result.status, 200);
+    assert.equal(result.headers.get("cache-control"), "private, no-store");
+    assert.deepEqual(Object.keys(result.data), ["head"]);
+    assert.equal(which(result.data.head), expected);
+    assert.equal((await page(scope)).headers.get("x-feed-head"), result.data.head);
+  }
+  await call(`/me/feed-mutes/${outsider.user.id}`, { session: reader, method: "PUT" });
+  assert.equal(which((await check("community")).data.head), oldest.id);
+  await call(`/posts/${oldest.id}`, { session: followed, method: "DELETE" });
+  assert.equal((await check("following")).data.head, "empty");
+});

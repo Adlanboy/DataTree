@@ -67,7 +67,7 @@ const db = new Database(path.join(DATA_DIR, "datatree.sqlite"));
 db.pragma("journal_mode = WAL");
 db.pragma("foreign_keys = ON");
 
-app.use(cors({ origin: process.env.CLIENT_ORIGIN || "http://localhost:5173", exposedHeaders: ["X-Next-Cursor", "X-Latest-Cursor"] }));
+app.use(cors({ origin: process.env.CLIENT_ORIGIN || "http://localhost:5173", exposedHeaders: ["X-Next-Cursor", "X-Latest-Cursor", "X-Feed-Head"] }));
 app.use(express.json({ limit: "2mb" }));
 app.use((req, res, next) => {
   if (
@@ -684,13 +684,12 @@ installSearch(app, { db, auth, invalid });
 
 // ---------- Feed / posts ----------
 const timelineLimit = 50;
-app.get("/api/feed", auth, (req, res) => {
-  res.set("Cache-Control", "private, no-store");
-  const scope = req.query.scope ?? "community";
+const feedQueries = new Map();
+function getTimeline(viewer, scope, before, headOnly) {
   if (!["community", "following"].includes(scope)) throw invalid("Tipo de feed inválido.");
-  const before = beforeTimeline(req.query.before);
   const following = scope === "following";
-  const rows = db.prepare(`
+  const key = `${scope}:${!!before}:${headOnly}`;
+  if (!feedQueries.has(key)) feedQueries.set(key, db.prepare(`
     WITH muted AS (SELECT target_id FROM feed_mutes WHERE owner_id=@viewer), timeline AS (
       SELECT p.*,
         ${following ? "p.created_at" : `COALESCE((SELECT MAX(r.created_at) FROM reposts r
@@ -704,12 +703,25 @@ app.get("/api/feed", auth, (req, res) => {
       AND u.banned_at IS NULL AND (u.suspended_until IS NULL OR u.suspended_until<=@now)
       ${following ? "AND (p.author_id=@viewer OR EXISTS (SELECT 1 FROM follows WHERE follower_id=@viewer AND following_id=p.author_id))" : ""}
     )
-    SELECT * FROM timeline
+    SELECT ${headOnly ? "id,timeline_at" : "*"} FROM timeline
     ${before ? "WHERE (timeline_at,id) < (@beforeAt,@beforeId)" : ""}
-    ORDER BY timeline_at DESC,id DESC LIMIT ${timelineLimit + 1}
-  `).all({
-    viewer: req.user.id, now: now(), ...(before ? { beforeAt: before[0], beforeId: before[1] } : {}),
+    ORDER BY timeline_at DESC,id DESC LIMIT ${headOnly ? 1 : timelineLimit + 1}
+  `));
+  return feedQueries.get(key).all({
+    viewer, now: now(), ...(before ? { beforeAt: before[0], beforeId: before[1] } : {}),
   });
+}
+const feedHead = (row) => row ? timelineCursor(row.timeline_at, row.id) : "empty";
+app.get("/api/feed/head", auth, (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  const [top] = getTimeline(req.user.id, req.query.scope ?? "community", null, true);
+  res.json({ head: feedHead(top) });
+});
+app.get("/api/feed", auth, (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  const before = beforeTimeline(req.query.before);
+  const rows = getTimeline(req.user.id, req.query.scope ?? "community", before, false);
+  if (!before) res.set("X-Feed-Head", feedHead(rows[0]));
   const page = rows.slice(0, timelineLimit);
   if (rows.length > timelineLimit) {
     const last = page.at(-1);

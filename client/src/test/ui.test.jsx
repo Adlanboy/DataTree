@@ -1655,3 +1655,36 @@ it("confirms deleting a comment, removes its text, and leaves the existing repli
   expect(within(screen.getByRole("list", { name: "Respostas ao comentário" })).getByText(answer.text)).toBeTruthy();
   expect(screen.getByRole("button", { name: "Comentários (1)" })).toBeTruthy();
 });
+
+it("offers to refresh the current feed without replacing posts or clearing the composer", async () => {
+  localStorage.setItem("datatree_token", "session");
+  const post = (id, content) => ({ id, content, author: alice, comments: 0, likes: 0, createdAt: "2026-12-11T12:00:00Z" });
+  const first = post("first-feed", "Post visto antes");
+  const fresh = post("new-feed", "Post novo que apareceu");
+  let incoming = false;
+  let reloads = 0;
+  vi.stubGlobal("fetch", async (url) => {
+    const json = (data, headers) => new Response(JSON.stringify(data), { headers });
+    if (url === "/api/me") return json(currentUser);
+    if (url === "/api/feed/head") return json({ head: incoming ? "newest" : "previous" });
+    if (url === "/api/feed") {
+      reloads++;
+      return json(incoming ? [fresh, first] : [first], { "X-Feed-Head": incoming ? "newest" : "previous" });
+    }
+    return json([]);
+  });
+  render(<Root />);
+  await screen.findByText(first.content);
+  const input = screen.getByPlaceholderText("Compartilhe algo com sua rede…");
+  fireEvent.change(input, { target: { value: "Escrevendo sem publicar" } });
+  incoming = true;
+  window.dispatchEvent(new window.Event("focus"));
+  await screen.findByText("Há mudanças no topo do Feed.");
+  expect(screen.queryByText(fresh.content)).toBeNull();
+  expect(reloads).toBe(1);
+  fireEvent.click(screen.getByRole("button", { name: "Atualizar Feed" }));
+  await screen.findByText(fresh.content);
+  expect(screen.queryByText("Há mudanças no topo do Feed.")).toBeNull();
+  expect(input.value).toBe("Escrevendo sem publicar");
+  expect(reloads).toBe(2);
+});

@@ -548,3 +548,7 @@ Em um post com imagem, use **Ampliar imagem** para abrir uma visualização maio
 ### Apagar um comentário
 
 Use **Apagar meu comentário** e confirme. O texto deixa de ser mostrado e as respostas de outras pessoas ficam no lugar. Se houver respostas, aparece apenas **Comentário apagado** como referência, sem exibir o nome ou o texto original.
+
+## Atualizar o Feed sem interromper a leitura
+
+Enquanto o Feed está visível, o DataTree confere se mudou a publicação no topo da aba atual. O botão **Atualizar Feed** carrega as mudanças quando você quiser, sem apagar o texto que já começou a digitar. A conferência usa as mesmas regras de visibilidade de perfis, silenciados e abas do Feed.

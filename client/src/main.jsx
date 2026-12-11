@@ -682,7 +682,7 @@ async function fetchFeed(scope, signal, cursor) {
   if (scope === "following") params.set("scope", scope);
   if (cursor) params.set("before", cursor);
   const response = await request(`/api/feed${params.size ? `?${params}` : ""}`, { signal });
-  return { posts: await response.json(), next: response.headers.get("X-Next-Cursor") };
+  return { posts: await response.json(), next: response.headers.get("X-Next-Cursor"), head: response.headers.get("X-Feed-Head") };
 }
 function Feed({ user, onFlash, refresh, bump, onOpenProfile, scope, onScope, onExplore, composerRef, guide }) {
   const [publishing, setPublishing] = useState(false),
@@ -696,6 +696,8 @@ function Feed({ user, onFlash, refresh, bump, onOpenProfile, scope, onScope, onE
   const draft = usePostDraft({ text, fileId, imageAlt, setText, setFileId, setImageAlt, onFlash });
   const [loadedScope, setLoadedScope] = useState(null);
   const [next, setNext] = useState(null);
+  const [head, setHead] = useState(null);
+  const [changed, setChanged] = useState(false);
   const [moreBusy, setMoreBusy] = useState(false);
   const [error, setError] = useState("");
   const [moreError, setMoreError] = useState("");
@@ -707,6 +709,8 @@ function Feed({ user, onFlash, refresh, bump, onOpenProfile, scope, onScope, onE
     const { signal } = controller;
     active.current = controller;
     setLoading(true);
+    setHead(null);
+    setChanged(false);
     setError("");
     setMoreBusy(false);
     setMoreError("");
@@ -715,6 +719,7 @@ function Feed({ user, onFlash, refresh, bump, onOpenProfile, scope, onScope, onE
       if (signal.aborted) return;
       setPosts(page.posts);
       setNext(page.next);
+      setHead(page.head);
     }).catch((e) => {
       if (!signal.aborted) setError(e.message);
     }).finally(() => {
@@ -725,6 +730,34 @@ function Feed({ user, onFlash, refresh, bump, onOpenProfile, scope, onScope, onE
     });
     return () => controller.abort();
   }, [refresh, scope]);
+
+  useEffect(() => {
+    if (head === null || loadedScope !== scope || loading || error) return;
+    const controller = new AbortController();
+    let checking = false;
+    async function check() {
+      if (checking || document.visibilityState === "hidden" || controller.signal.aborted) return;
+      checking = true;
+      try {
+        const suffix = scope === "following" ? "?scope=following" : "";
+        const result = await api(`/feed/head${suffix}`, { signal: controller.signal });
+        if (!controller.signal.aborted && typeof result.head === "string")
+          setChanged(result.head !== head);
+      } catch { /* A background check never interrupts drafting or reading. */ }
+      finally { checking = false; }
+    }
+    const timer = setInterval(check, 30_000);
+    window.addEventListener("focus", check);
+    window.addEventListener("online", check);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      controller.abort();
+      clearInterval(timer);
+      window.removeEventListener("focus", check);
+      window.removeEventListener("online", check);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [head, loadedScope, loading, error, scope]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -835,6 +868,12 @@ function Feed({ user, onFlash, refresh, bump, onOpenProfile, scope, onScope, onE
                 onClick={() => onScope(id)}>{label}</button>
             ))}
           </nav>
+          <div className="feed-refresh">
+            <p role="status">{changed && !loading && loadedScope === scope ? "Há mudanças no topo do Feed." : ""}</p>
+            <button type="button" className="secondary" disabled={loading || loadedScope !== scope} onClick={bump}>
+              Atualizar Feed
+            </button>
+          </div>
           {loading || loadedScope !== scope ? (
             <div className="empty" role="status">Carregando feed…</div>
           ) : error ? (

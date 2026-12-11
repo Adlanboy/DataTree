@@ -689,3 +689,7 @@ a.tree-card-link:hover, a.tree-card-link:focus-visible { outline: 2px solid var(
 .post-image-viewer-stage[data-original="true"] img { max-width: none; max-height: none; margin: 0; }
 
 .comment-removed { color: var(--muted, #555); font-style: italic; }
+
+.feed-refresh { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 12px; margin: 0 0 12px; }
+.feed-refresh p { margin: 0; font-size: 13px; font-weight: 700; }
+.feed-refresh button { min-height: 44px; }
