@@ -17,6 +17,7 @@ import SavedPosts from "./SavedPosts.jsx";
 import Search from "./Search.jsx";
 import { ReportDialog } from "./Reports.jsx";
 import ChatSettings from "./ChatSettings.jsx";
+import AccountExport from "./AccountExport.jsx";
 import FileShare from "./FileShare.jsx";
 import PostEdit from "./PostEdit.jsx";
 import { DraftControls, usePostDraft } from "./PostDraft.jsx";
@@ -2167,6 +2168,7 @@ function Settings({ user, onUser, onFlash, onLogout, theme, onThemeChange, onOpe
         </div>
       </section>
       <ChatSettings onFlash={onFlash} />
+      <AccountExport onFlash={onFlash} />
       <div className="settings card">
         <h2>Privacidade e perfil</h2>
         <p>Você controla o que aparece na busca e no mapa.</p>

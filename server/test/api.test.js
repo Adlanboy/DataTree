@@ -1269,3 +1269,75 @@ test("rascunhos pertencem à conta e só somem ao publicar a versão esperada", 
   assert.equal((await draft(author)).data.draft, null);
   assert.equal((await publish(author, { content: latest.content, draftRevision: latest.revision })).status, 409);
 });
+
+test("exportação é um download privado, limitado aos dados da conta autenticada", async () => {
+  const account = await register("titular-exportacao");
+  const other = await register("outra-exportacao");
+  const own = account.user.id;
+  const target = other.user.id;
+  async function write(path, session, method, body, status = 200) {
+    const response = await call(path, { session, method, body });
+    assert.equal(response.status, status, JSON.stringify(response.data));
+    return response.data;
+  }
+  const file = await upload(account, "public", "text/plain", "próprio.txt");
+  await upload(other, "private", "text/plain", "arquivo alheio.txt");
+  const link = await write(`/files/${file.data.id}/share`, account, "POST", { hours: 1 }, 201);
+  await write("/me/profile", account, "PATCH", { latitude: -5.8, longitude: -35.2 });
+  await write("/me/card", account, "PUT", {
+    published: false, title: "Cartão privado", description: "", theme: "grafite",
+    links: [{ label: "Meu site", url: "https://example.com" }],
+  });
+  await write("/me/post-draft", account, "PUT", { content: "Meu rascunho", revision: null, fileId: file.data.id });
+  await write("/me/post-draft", other, "PUT", { content: "Rascunho de outra conta", revision: null });
+  const post = await write("/posts", account, "POST", { content: "Meu post" }, 201);
+  const foreign = await write("/posts", other, "POST", { content: "Texto do post alheio" }, 201);
+  await write(`/posts/${foreign.id}/bookmark`, account, "PUT");
+  await write(`/posts/${foreign.id}/comments`, account, "POST", { text: "Comentário meu" }, 201);
+  await write(`/posts/${post.id}/comments`, other, "POST", { text: "Comentário alheio" }, 201);
+  await write(`/posts/${foreign.id}/like`, account, "POST");
+  await write(`/users/${target}/follow`, account, "POST");
+  await write("/messages", account, "POST", { to: target, text: "Enviada por mim" }, 201);
+  await write("/messages", other, "POST", { to: own, text: "Enviada por outra conta" }, 201);
+  await write(`/messages/blocks/${target}`, account, "PUT");
+
+  const anonymous = await call("/me/export");
+  assert.equal(anonymous.status, 401);
+  assert.equal(anonymous.headers.get("cache-control"), "private, no-store");
+  const result = await call(`/me/export?userId=${target}`, { session: account });
+  assert.equal(result.status, 200);
+  assert.match(result.headers.get("content-disposition"), /^attachment; filename=("?)datatree-dados-\d{4}-\d{2}-\d{2}\.json\1$/);
+  assert.equal(result.headers.get("cache-control"), "private, no-store");
+  assert.equal(result.headers.get("x-content-type-options"), "nosniff");
+  const data = result.data;
+  assert.equal(data.version, 1);
+  assert.equal(data.profile.id, own);
+  assert.equal(data.profile.email, account.user.email);
+  assert.equal(data.profile.latitude, -5.8);
+  assert.equal(data.profile.showOnMap, false);
+  assert.deepEqual(data.profileCard.links, [{ label: "Meu site", url: "https://example.com/" }]);
+  assert.equal(data.profileCard.published, false);
+  assert.equal(data.postDraft.content, "Meu rascunho");
+  assert.equal(data.postDraft.fileId, file.data.id);
+  assert.deepEqual(data.posts.map((p) => p.id), [post.id]);
+  assert.deepEqual(data.files.map((f) => f.name), ["próprio.txt"]);
+  assert.deepEqual(data.sentMessages.map((m) => m.text), ["Enviada por mim"]);
+  assert.deepEqual(data.comments.map((c) => c.text), ["Comentário meu"]);
+  assert.deepEqual(data.likes.map((l) => l.postId), [foreign.id]);
+  assert.deepEqual(data.bookmarks.map((b) => b.postId), [foreign.id]);
+  assert.deepEqual(data.following.map((f) => f.accountId), [target]);
+  assert.deepEqual(data.blockedAccounts.map((b) => b.accountId), [target]);
+
+  const serialized = JSON.stringify(data);
+  for (const privateValue of [
+    "password_hash", "stored_name", "revision", "file contents", "token_hash",
+    account.token, link.path.split("/").at(-1), other.user.email,
+    "Texto do post alheio", "Rascunho de outra conta", "Comentário alheio",
+    "arquivo alheio.txt", "Enviada por outra conta",
+  ]) assert.ok(!serialized.includes(privateValue), `não exporta: ${privateValue}`);
+  const reverse = await call("/me/export", { session: other });
+  assert.equal(reverse.data.profile.id, target);
+  assert.deepEqual(reverse.data.sentMessages.map((m) => m.text), ["Enviada por outra conta"]);
+  assert.deepEqual(reverse.data.bookmarks, []);
+  assert.deepEqual(reverse.data.blockedAccounts, []);
+});

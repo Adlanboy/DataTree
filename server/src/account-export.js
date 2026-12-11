@@ -1,0 +1,46 @@
+export function installAccountExport(app, { db, auth, now }) {
+  // Explicit projections keep this separate from internal records and admin backups.
+  const sections = Object.entries({
+    profile: `SELECT id,name,username,email,bio,role AS profession,city,website,
+      public_profile AS publicProfile,show_on_map AS showOnMap,latitude,longitude,
+      message_policy AS messagePolicy,created_at AS createdAt FROM users WHERE id=?`,
+    profileCard: `SELECT title,description,theme,links,published FROM profile_cards WHERE user_id=?`,
+    postDraft: `SELECT content,file_id AS fileId,updated_at AS updatedAt FROM post_drafts WHERE owner_id=?`,
+    posts: `SELECT id,content,file_id AS fileId,created_at AS createdAt,edited_at AS editedAt
+      FROM posts WHERE author_id=? ORDER BY created_at,id`,
+    files: `SELECT id,original_name AS name,mime_type AS mimeType,size_bytes AS sizeBytes,
+      visibility,folder,description,tags,created_at AS createdAt FROM files WHERE owner_id=? ORDER BY created_at,id`,
+    sentMessages: `SELECT id,receiver_id AS receiverId,text,created_at AS createdAt
+      FROM messages WHERE sender_id=? ORDER BY created_at,id`,
+    comments: `SELECT id,post_id AS postId,text,created_at AS createdAt
+      FROM comments WHERE user_id=? ORDER BY created_at,id`,
+    likes: `SELECT post_id AS postId,created_at AS createdAt FROM likes WHERE user_id=? ORDER BY created_at,post_id`,
+    bookmarks: `SELECT post_id AS postId,created_at AS createdAt FROM bookmarks WHERE user_id=? ORDER BY created_at,post_id`,
+    following: `SELECT following_id AS accountId,created_at AS createdAt FROM follows WHERE follower_id=? ORDER BY created_at,following_id`,
+    blockedAccounts: `SELECT blocked_id AS accountId,created_at AS createdAt FROM message_blocks WHERE blocker_id=? ORDER BY created_at,blocked_id`,
+  }).map(([key, sql]) => [key, db.prepare(sql)]);
+  const single = new Set(["profile", "profileCard", "postDraft"]);
+  const snapshot = db.transaction((id) => {
+    const result = { format: "datatree-account-export", version: 1, exportedAt: now() };
+    for (const [key, query] of sections) {
+      result[key] = single.has(key) ? query.get(id) ?? null : query.all(id);
+    }
+    result.profile.publicProfile = Boolean(result.profile.publicProfile);
+    result.profile.showOnMap = Boolean(result.profile.showOnMap);
+    if (result.profileCard) {
+      result.profileCard.links = JSON.parse(result.profileCard.links);
+      result.profileCard.published = Boolean(result.profileCard.published);
+    }
+    return result;
+  });
+
+  app.get("/api/me/export", (_req, res, next) => {
+    res.set({ "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" });
+    next();
+  }, auth, (req, res) => {
+    const result = snapshot(req.user.id);
+    // Export is generated on request; there is no stored archive or share link.
+    res.attachment(`datatree-dados-${result.exportedAt.slice(0, 10)}.json`)
+      .send(JSON.stringify(result, null, 2) + "\n");
+  });
+}

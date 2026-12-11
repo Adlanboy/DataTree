@@ -18,6 +18,7 @@ import { createInviteStore } from "./invites.js";
 import { installMessagePrivacy } from "./message-privacy.js";
 import { installFileShares } from "./file-shares.js";
 import { installPostDrafts } from "./post-drafts.js";
+import { installAccountExport } from "./account-export.js";
 import { migrateModeration, permissions, restriction, canModerate, installModeration } from "./moderation.js";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -1168,6 +1169,7 @@ app.post("/api/notifications/read", auth, (req, res) => {
   res.json({ ok: true });
 });
 installNearby(app, { db, auth, invalid, restriction });
+installAccountExport(app, { db, auth, now });
 
 app.use("/api", (req, res) =>
   res.status(404).json({ error: "Rota não encontrada." }),

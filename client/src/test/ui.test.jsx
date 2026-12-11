@@ -965,3 +965,28 @@ it("guarda um rascunho no feed sem publicar e envia a revisão ao publicar de ve
   const [, options] = api.mock.calls.find(([route]) => route === "/posts");
   expect(JSON.parse(options.body)).toEqual({ content: "Meu texto privado", fileId: null, draftRevision: "rev-teste" });
 });
+
+it("allows retrying a failed private export from Settings", async () => {
+  localStorage.setItem("datatree_token", "session");
+  const pending = deferred();
+  const routes = vi.fn(async (url, options) => {
+    if (url === "/api/me/export") return pending.promise;
+    return new Response(JSON.stringify(url === "/api/me" ? currentUser : []));
+  });
+  vi.stubGlobal("fetch", routes);
+  render(<Root />);
+  await screen.findByRole("heading", { name: "Seu feed" });
+  fireEvent.click(screen.getByRole("button", { name: /Configurações/ }));
+  const region = screen.getByRole("region", { name: "Seus dados" });
+  fireEvent.click(within(region).getByRole("button", { name: "Baixar meus dados" }));
+  const busy = within(region).getByRole("button", { name: "Preparando cópia…" });
+  expect(busy.disabled).toBe(true);
+  fireEvent.click(busy);
+  const attempts = routes.mock.calls.filter(([url]) => url === "/api/me/export");
+  expect(attempts.length).toBe(1);
+  expect(attempts[0][1].headers.get("Authorization")).toBe("Bearer session");
+  expect(attempts[0][1].cache).toBe("no-store");
+  pending.resolve(new Response(JSON.stringify({ error: "Tente de novo" }), { status: 503 }));
+  expect(await screen.findByText("Tente de novo")).toBeTruthy();
+  expect(within(region).getByRole("button", { name: "Baixar meus dados" }).disabled).toBe(false);
+});
