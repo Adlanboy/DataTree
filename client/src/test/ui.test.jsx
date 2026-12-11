@@ -2042,3 +2042,23 @@ it("copies only the message body and provides manual selection when the clipboar
     delete navigator.clipboard;
   }
 });
+
+it("jumps to recent messages without changing the current composer", async () => {
+  api.mockImplementation(async (route) => route === "/conversations" ? [alice]
+    : route === "/messages/alice" ? [message("latest-jump", "Último recado")] : []);
+  render(<Messages user={currentUser} onFlash={() => {}} />);
+  fireEvent.click(await screen.findByRole("button", { name: /Alice/ }));
+  await screen.findByText("Último recado", { exact: true, selector: ".chat-message-text" });
+  const history = screen.getByRole("region", { name: "Histórico da conversa" });
+  Object.defineProperties(history, { scrollHeight: { value: 1000 }, clientHeight: { value: 300 } });
+  const composer = screen.getByRole("textbox", { name: "Escreva uma mensagem" });
+  fireEvent.change(composer, { target: { value: "Rascunho que fica" } });
+  history.scrollTop = 250;
+  fireEvent.scroll(history);
+  const jump = screen.getByRole("button", { name: /Ir para as mais recentes/ });
+  fireEvent.click(jump);
+  expect(history.scrollTop).toBeGreaterThanOrEqual(700);
+  expect(document.activeElement).toBe(history);
+  expect(screen.queryByRole("button", { name: /Ir para as mais recentes/ })).toBeNull();
+  expect(composer.value).toBe("Rascunho que fica");
+});

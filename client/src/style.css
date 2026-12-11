@@ -791,3 +791,15 @@ a.tree-card-link:hover, a.tree-card-link:focus-visible { outline: 2px solid var(
 .chat-message-text { white-space: pre-wrap; }
 .chat-message-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; }
 .chat-message-actions button { min-width: 44px; }
+
+.chat-history { flex: 1; position: relative; min-height: 0; display: flex; flex-direction: column; }
+.chat-messages:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.chat-jump-latest {
+  position: absolute;
+  right: 9px;
+  bottom: 8px;
+  max-width: calc(100% - 18px);
+  min-height: 44px;
+  box-shadow: 0 3px 12px #0002;
+  font-size: 12px;
+}

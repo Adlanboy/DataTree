@@ -1683,6 +1683,7 @@ function Modal({ title, onClose, children, className = "", busy = false }) {
   );
 }
 const mergeMessages = (rows) => [...new Map(rows.map((row) => [row.id, row])).values()];
+const nearChatEnd = (box) => !box || box.scrollHeight - box.clientHeight - box.scrollTop <= 72;
 
 async function fetchMessagePage(contact, signal, mode, cursor) {
   const params = mode && cursor ? `?${mode}=${encodeURIComponent(cursor)}` : "";
@@ -1737,6 +1738,20 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
   const latestCursor = useRef(null);
   const viewAnchor = useRef(null);
   const followLatest = useRef(false);
+  const [awayFromLatest, setAwayFromLatest] = useState(false);
+  const [newBelow, setNewBelow] = useState(false);
+  function syncHistoryPosition() {
+    const away = !nearChatEnd(chatScroll.current);
+    setAwayFromLatest(away);
+    if (!away) setNewBelow(false);
+  }
+  function jumpToLatest() {
+    const history = chatScroll.current;
+    if (!history) return;
+    history.scrollTop = history.scrollHeight;
+    history.focus({ preventScroll: true });
+    syncHistoryPosition();
+  }
   const localSession = useMemo(createChatSession, []);
   const session = chatSession || localSession;
   const { text: draft, reply, file: attachedFile } = useSyncExternalStore(
@@ -1842,6 +1857,8 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
     latestCursor.current = null;
     viewAnchor.current = null;
     followLatest.current = false;
+    setAwayFromLatest(false);
+    setNewBelow(false);
     setOlderCursor(null);
     setOlderBusy(false);
     setOlderError("");
@@ -1896,8 +1913,8 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
         if (!cursor) setOlderCursor(page.next);
         const box = chatScroll.current;
         if (page.rows.length) {
-          followLatest.current ||= forceBottom || !cursor || !box ||
-            box.scrollHeight - box.clientHeight - box.scrollTop < 72;
+          followLatest.current ||= forceBottom || !cursor || nearChatEnd(box);
+          if (!followLatest.current) setNewBelow(true);
           setMsgs((rows) => mergeMessages([...rows, ...page.rows]));
         }
         if (page.latest) latestCursor.current = page.latest;
@@ -1954,7 +1971,8 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
     else if (box && followLatest.current) box.scrollTop = box.scrollHeight;
     viewAnchor.current = null;
     followLatest.current = false;
-  }, [msgs]);
+    if (threadVisible) syncHistoryPosition();
+  }, [msgs, threadVisible]);
   useEffect(() => {
     if (!selected?.id) return;
     const contact = selected.id;
@@ -2148,53 +2166,58 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
                   copyField.current?.select();
                 }}>Selecionar texto</button>
               </Modal>}
-              <div className="chat-messages" ref={chatScroll}>
-                {olderCursor && <div className="chat-history-controls">
-                  <button type="button" className="secondary" disabled={olderBusy} aria-busy={olderBusy} onClick={loadOlder}>
-                    Carregar mensagens anteriores
-                  </button>
-                  {olderError && <p className="error" role="alert">{olderError}</p>}
-                </div>}
-                {loading && !msgs.length ? (
-                  <div className="empty">Carregando mensagens…</div>
-                ) : msgs.length ? (
-                  msgs.map((m) => (
-                    <div
-                      key={m.id}
-                      className={`bubble ${m.sender_id === user.id ? "mine" : ""}`}
-                    >
-                      {m.replyTo && <blockquote className="chat-quote">
-                        <b>{replyAuthor(m.replyTo.senderId)}</b>
-                        <span>{m.replyTo.excerpt}</span>
-                      </blockquote>}
-                      {m.text && <div className="chat-message-text">{m.text}</div>}
-                      {m.attachment && <div className="chat-attachment">
-                        {m.attachment.unavailable ? <span>Anexo indisponível</span> : <>
-                          <button type="button" className="chat-attachment-download" onClick={() => getAttachment(m)}>
-                            Baixar {m.attachment.name} <span>({fmtSize(m.attachment.size)})</span>
-                          </button>
-                          {m.sender_id === user.id && <button type="button" className="chat-reply-button"
-                            disabled={attachmentWorking !== null} onClick={() => revokeAttachment(m)}>Retirar acesso ao anexo</button>}
-                        </>}
-                      </div>}
-                      <div className="chat-bubble-footer">
-                        <small>{fmtDate(m.created_at)}</small>
-                        {(m.text?.trim() || access.canSend) && <div className="chat-message-actions">
-                          {m.text?.trim() && <button type="button" className="chat-reply-button"
-                            aria-label={`Copiar texto da mensagem de ${replyAuthor(m.sender_id)}`}
-                            onClick={() => copyMessage(m)}>Copiar</button>}
-                          {access.canSend && <button type="button" className="chat-reply-button"
-                            aria-label={`Responder mensagem de ${replyAuthor(m.sender_id)}`}
-                            onClick={() => replyToMessage(m)}>↪ Responder</button>}
+              <div className="chat-history">
+                <div className="chat-messages" ref={chatScroll} onScroll={syncHistoryPosition}
+                  role="region" aria-label="Histórico da conversa" tabIndex={0}>
+                  {olderCursor && <div className="chat-history-controls">
+                    <button type="button" className="secondary" disabled={olderBusy} aria-busy={olderBusy} onClick={loadOlder}>
+                      Carregar mensagens anteriores
+                    </button>
+                    {olderError && <p className="error" role="alert">{olderError}</p>}
+                  </div>}
+                  {loading && !msgs.length ? (
+                    <div className="empty">Carregando mensagens…</div>
+                  ) : msgs.length ? (
+                    msgs.map((m) => (
+                      <div
+                        key={m.id}
+                        className={`bubble ${m.sender_id === user.id ? "mine" : ""}`}
+                      >
+                        {m.replyTo && <blockquote className="chat-quote">
+                          <b>{replyAuthor(m.replyTo.senderId)}</b>
+                          <span>{m.replyTo.excerpt}</span>
+                        </blockquote>}
+                        {m.text && <div className="chat-message-text">{m.text}</div>}
+                        {m.attachment && <div className="chat-attachment">
+                          {m.attachment.unavailable ? <span>Anexo indisponível</span> : <>
+                            <button type="button" className="chat-attachment-download" onClick={() => getAttachment(m)}>
+                              Baixar {m.attachment.name} <span>({fmtSize(m.attachment.size)})</span>
+                            </button>
+                            {m.sender_id === user.id && <button type="button" className="chat-reply-button"
+                              disabled={attachmentWorking !== null} onClick={() => revokeAttachment(m)}>Retirar acesso ao anexo</button>}
+                          </>}
                         </div>}
+                        <div className="chat-bubble-footer">
+                          <small>{fmtDate(m.created_at)}</small>
+                          {(m.text?.trim() || access.canSend) && <div className="chat-message-actions">
+                            {m.text?.trim() && <button type="button" className="chat-reply-button"
+                              aria-label={`Copiar texto da mensagem de ${replyAuthor(m.sender_id)}`}
+                              onClick={() => copyMessage(m)}>Copiar</button>}
+                            {access.canSend && <button type="button" className="chat-reply-button"
+                              aria-label={`Responder mensagem de ${replyAuthor(m.sender_id)}`}
+                              onClick={() => replyToMessage(m)}>↪ Responder</button>}
+                          </div>}
+                        </div>
                       </div>
+                    ))
+                  ) : (
+                    <div className="empty">
+                      Comece a conversa enviando uma mensagem.
                     </div>
-                  ))
-                ) : (
-                  <div className="empty">
-                    Comece a conversa enviando uma mensagem.
-                  </div>
-                )}
+                  )}
+                </div>
+                {awayFromLatest && msgs.length > 0 && <button type="button" className="secondary chat-jump-latest"
+                  onClick={jumpToLatest}>{newBelow ? "↓ Ver novas mensagens" : "↓ Ir para as mais recentes"}</button>}
               </div>
               {!access.canSend && <p className="chat-privacy-notice" role="status">{access.blockedByMe
                 ? "Você bloqueou novas mensagens nesta conversa. O histórico foi mantido."
