@@ -2115,3 +2115,29 @@ it("pauses an upload after the file in progress and resumes only the remaining f
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(names).toEqual(["primeiro.txt", "segundo.txt", "terceiro.txt"]);
 });
+
+it("opens a private image from Files on demand, retries a failed preview, and restores focus", async () => {
+  const file = { id: "private-photo", name: "Foto privada.png", visibility: "private",
+    type: "image/png", size: 20, previewUrl: "/api/files/private-photo/preview", downloadUrl: "/api/files/private-photo/download" };
+  api.mockImplementation(async (route) => route === "/files" ? [file, { ...file, id: "doc",
+    name: "Documento.txt", type: "text/plain" }] : []);
+  request.mockImplementationOnce(async () => new Response(JSON.stringify({ error: "Prévia indisponível" }), {
+    status: 503, headers: { "Content-Type": "application/json" },
+  })).mockImplementationOnce(async () => new Response(new Blob(["image"], { type: "image/png" })));
+  render(<Files onFlash={vi.fn()} />);
+  const launch = await screen.findByRole("button", { name: "Visualizar Foto privada.png" });
+  expect(screen.queryByRole("button", { name: "Visualizar Documento.txt" })).toBeNull();
+  expect(request.mock.calls).toHaveLength(0);
+  launch.focus();
+  fireEvent.click(launch);
+  const dialog = screen.getByRole("dialog", { name: "Prévia da imagem" });
+  expect((await within(dialog).findByRole("alert")).textContent).toContain("Prévia indisponível");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Tentar novamente" }));
+  expect(await within(dialog).findByRole("img", { name: file.name })).toBeTruthy();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Tamanho original" }));
+  expect(within(dialog).getByRole("button", { name: "Tamanho original" }).getAttribute("aria-pressed")).toBe("true");
+  fireEvent.keyDown(dialog, { key: "Escape" });
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(document.activeElement).toBe(launch);
+  expect(request.mock.calls.map(([url]) => url)).toEqual([file.previewUrl, file.previewUrl]);
+});

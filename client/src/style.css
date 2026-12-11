@@ -517,7 +517,7 @@ a.tree-card-link:hover, a.tree-card-link:focus-visible { outline: 2px solid var(
 .file-share-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .file-share-actions button { min-height: 44px; }
 @media(max-width:700px) {
-  .file-card .file-actions:has(.file-share-button) { display: grid; grid-template-columns: repeat(2, 36px); }
+  .file-card .file-actions:has(.file-share-button, .file-preview-button) { display: grid; grid-template-columns: repeat(2, 36px); }
   .file-share-form :is(input,select) { font-size: 16px; }
 }
 

@@ -605,14 +605,16 @@ function App({ user, onUser, onLogout, theme, onThemeChange }) {
     </div>
   );
 }
-function ProtectedImage({ file, imageAlt }) {
+function ProtectedImage({ file, imageAlt, onClose }) {
   const [src, setSrc] = useState(""),
     [error, setError] = useState(""),
     [open, setOpen] = useState(false),
     [original, setOriginal] = useState(false),
     [saving, setSaving] = useState(false),
     [viewerError, setViewerError] = useState("");
+  const [attempt, setAttempt] = useState(0);
   const alt = imageAlt || file.name;
+  const fileViewer = Boolean(onClose);
   const download = useRef(null);
   useEffect(() => () => download.current?.abort(), []);
   function closeViewer() {
@@ -647,7 +649,7 @@ function ProtectedImage({ file, imageAlt }) {
     (async () => {
       try {
         const response = await request(file.previewUrl, {
-          signal: controller.signal,
+          signal: controller.signal, cache: "no-store",
         });
         const blob = await response.blob();
         if (controller.signal.aborted) return;
@@ -661,36 +663,51 @@ function ProtectedImage({ file, imageAlt }) {
       controller.abort();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [file.previewUrl]);
-  return src ? (
-    <div className="post-image-block">
-      <img className="post-image-preview" src={src} alt={alt} />
-      <button type="button" className="secondary post-image-expand" onClick={() => {
-        setOriginal(false);
-        setViewerError("");
-        setOpen(true);
-      }}>Ampliar imagem</button>
-      {open && createPortal(<Modal title="Imagem da publicação" onClose={closeViewer} className="post-image-viewer">
+  }, [file.previewUrl, attempt]);
+  const imageError = () => setError("Não foi possível exibir esta imagem.");
+  const viewer = (open || fileViewer) && createPortal(
+    <Modal title={fileViewer ? "Prévia da imagem" : "Imagem da publicação"} onClose={() => {
+      closeViewer();
+      onClose?.();
+    }} className="post-image-viewer">
+      {error ? <div className="image-preview-loading" role="alert">
+        {error} {fileViewer && <button type="button" className="secondary" onClick={() => {
+          setOriginal(false);
+          setAttempt((value) => value + 1);
+        }}>Tentar novamente</button>}
+      </div> : src ? <>
         <div className="post-image-viewer-actions" role="group" aria-label="Tamanho da imagem">
           <button className="secondary" type="button" aria-pressed={!original} onClick={() => setOriginal(false)}>Ajustar à tela</button>
           <button className="secondary" type="button" aria-pressed={original} onClick={() => setOriginal(true)}>Tamanho original</button>
         </div>
         <div className="post-image-viewer-stage" data-original={original} tabIndex={0} aria-label="Área da imagem">
-          <img src={src} alt={alt} />
+          <img src={src} alt={alt} onError={imageError} />
         </div>
-        <div className="post-image-viewer-footer">
-          <small>{file.name}</small>
-          {file.downloadUrl && <button className="secondary" type="button" aria-disabled={saving} onClick={saveImage}>
-            {saving ? "Baixando…" : "Baixar imagem"}
-          </button>}
-        </div>
-        {viewerError && <p className="error" role="alert">{viewerError}</p>}
-      </Modal>, document.body)}
-    </div>
-  ) : (
-    <div className="image-preview-loading">{error || "Carregando imagem…"}</div>
+      </> : <p role="status">Carregando imagem…</p>}
+      <div className="post-image-viewer-footer">
+        <small>{file.name}</small>
+        {file.downloadUrl && <button className="secondary" type="button" aria-disabled={saving} onClick={saveImage}>
+          {saving ? "Baixando…" : "Baixar imagem"}
+        </button>}
+      </div>
+      {viewerError && <p className="error" role="alert">{viewerError}</p>}
+    </Modal>, document.body);
+  if (fileViewer) return viewer;
+  return (
+    <>
+      {src && !error ? <div className="post-image-block">
+        <img className="post-image-preview" src={src} alt={alt} onError={imageError} />
+        <button type="button" className="secondary post-image-expand" onClick={() => {
+          setOriginal(false);
+          setViewerError("");
+          setOpen(true);
+        }}>Ampliar imagem</button>
+      </div> : <div className="image-preview-loading">{error || "Carregando imagem…"}</div>}
+      {viewer}
+    </>
   );
 }
+
 function Avatar({ user, large = false, previewSource }) {
   const [failedUrl, setFailedUrl] = useState("");
   const url = previewSource || user?.avatarUrl?.trim();
@@ -1406,6 +1423,7 @@ function Files({ onFlash, refresh }) {
     [open, setOpen] = useState(false),
     [editing, setEditing] = useState(null),
     [sharing, setSharing] = useState(null),
+    [previewing, setPreviewing] = useState(null),
     [fileSearch, setFileSearch] = useState(""),
     [folder, setFolder] = useState(allFolders),
     [accessFilter, setAccessFilter] = useState("all"),
@@ -1511,6 +1529,9 @@ function Files({ onFlash, refresh }) {
               </small>
             </div>
             <div className="file-actions">
+              {file.type?.startsWith("image/") && file.previewUrl &&
+                <button type="button" className="file-preview-button" aria-label={`Visualizar ${file.name}`}
+                  onClick={() => setPreviewing(file)}>◉</button>}
               {file.visibility === "public" && <button className="file-share-button"
                 aria-label={`Compartilhar ${file.name}`} onClick={() => setSharing(file)}>↗</button>}
               <button
@@ -1556,6 +1577,7 @@ function Files({ onFlash, refresh }) {
         />
       )}{" "}
       {sharing && <FileShare Modal={Modal} key={sharing.id} file={sharing} onClose={() => setSharing(null)} />}
+      {previewing && <ProtectedImage key={previewing.id} file={previewing} onClose={() => setPreviewing(null)} />}
       {editing && (
         <EditFile
           onFlash={onFlash}
