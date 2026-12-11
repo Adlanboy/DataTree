@@ -41,7 +41,7 @@ O projeto combina recursos de rede social, perfis personalizados, mensagens priv
 | Salvos | Coleção privada de posts e vídeos para rever depois. |
 | Cartão de links | Página pública opcional, com título, descrição, tema e até oito links escolhidos. |
 | Personalização | Configurações de perfil e alternância de tema da interface. |
-| Moderação | Controle de títulos, suspensões, banimentos, remoção de publicações e registro de ações. |
+| Moderação | Fila de denúncias, controle de títulos, suspensões, banimentos, remoção de publicações e registro de ações. |
 
 ### Vídeos e arquivos
 
@@ -414,3 +414,8 @@ Em **Arquivos**, busque por nome, pasta, descrição ou tag, e use o filtro **Pa
 ## Filtros do feed
 
 Em **Feed**, alterne **Comunidade** e **Seguindo**. Comunidade mostra publicações disponíveis na rede, incluindo a circulação por repostagens. Seguindo mostra somente seus próprios posts e posts de contas que você segue, em ordem de publicação, sem incluir publicações de terceiros por causa de repostagens. Perfis privados de outras pessoas e conteúdos removidos não entram em nenhuma lista. Use **Carregar mais** para continuar sem reiniciar o feed.
+
+
+## Denunciar publicações e vídeos
+
+Use **Denunciar** em uma publicação ou o ícone de bandeira em um vídeo. Escolha o motivo e descreva o problema se necessário, sem colocar dados pessoais. O autor não recebe aviso sobre a denúncia. Só a moderação vê a fila, sem o nome de quem denunciou. Enviar não derruba o conteúdo sozinho: a equipe de moderação registra o motivo e decide se mantém ou remove a publicação.

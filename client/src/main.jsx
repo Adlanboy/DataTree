@@ -15,6 +15,7 @@ import { croppedAvatar, isUploadedAvatar } from "./avatar-image.js";
 import { CardEditor, PublicCard } from "./Cards.jsx";
 import SavedPosts from "./SavedPosts.jsx";
 import Search from "./Search.jsx";
+import { ReportDialog } from "./Reports.jsx";
 import MapView, { browserArea } from "./Nearby.jsx";
 import { UploadBatch, allFolders, unfiled, filterFiles, folderName } from "./LibraryTools.jsx";
 import { startLiveEvents, refreshOnEvents } from "./live.js";
@@ -704,6 +705,8 @@ function Post({ post, onFlash, onOpenProfile, currentUserId, onDelete, onUpdate,
     [removalReason, setRemovalReason] = useState("");
   const [bookmarked, setBookmarked] = useState(!!post.bookmarked);
   const [savingBookmark, setSavingBookmark] = useState(false);
+  const [reporting, setReporting] = useState(false);
+  const [reported, setReported] = useState(false);
   const commentsRequest = useRef(0);
   useEffect(() => setBookmarked(!!post.bookmarked), [post.bookmarked]);
   useEffect(
@@ -844,6 +847,12 @@ function Post({ post, onFlash, onOpenProfile, currentUserId, onDelete, onUpdate,
       {!videoMode && <span>{savedView && bookmarked ? "Remover dos salvos" : bookmarked ? "Salvo" : "Salvar"}</span>}
     </button>
   );
+  const reportButton = currentUserId && currentUserId !== post.author.id && (
+    <button type="button" className="post-report" onClick={() => setReporting(true)} disabled={reported}
+      aria-label={reported ? "Denúncia recebida" : "Denunciar publicação"}>
+      {videoMode ? <span aria-hidden="true">⚑</span> : reported ? "Denúncia recebida" : "Denunciar"}
+    </button>
+  );
   const moderate = async (event) => {
     event.preventDefault();
     if (deleting || !removalReason.trim()) return;
@@ -869,6 +878,7 @@ function Post({ post, onFlash, onOpenProfile, currentUserId, onDelete, onUpdate,
         </button>
         <TitleBadge title={post.author.title} />
         {videoMode && bookmarkButton}
+        {videoMode && reportButton}
         {post.canRemove && <button className="more" onClick={() => setRemoving(!removing)}>Derrubar</button>}
         {currentUserId === post.author.id && (
           <button
@@ -881,6 +891,11 @@ function Post({ post, onFlash, onOpenProfile, currentUserId, onDelete, onUpdate,
           </button>
         )}
       </div>
+      {reporting && <ReportDialog Modal={Modal} post={post} onClose={() => setReporting(false)} onSent={() => {
+        setReported(true);
+        setReporting(false);
+        onFlash("Denúncia recebida pela moderação.");
+      }} />}
       {removing && <form className="post-removal" onSubmit={moderate}><label>Motivo da remoção<input required maxLength={1000} value={removalReason} onChange={(e) => setRemovalReason(e.target.value)} /></label><button className="danger" disabled={deleting || !removalReason.trim()}>Confirmar remoção</button><button type="button" className="secondary" onClick={() => setRemoving(false)}>Cancelar</button></form>}
       {post.content && <p className="post-text">{post.content}</p>}
       {post.fileUnavailable && (
@@ -926,6 +941,7 @@ function Post({ post, onFlash, onOpenProfile, currentUserId, onDelete, onUpdate,
         <button aria-label={`Comentários (${count})`} aria-expanded={show} onClick={loadComments}>💬 {count}</button>
         <button onClick={share}>↗ Compartilhar</button>
         {!videoMode && bookmarkButton}
+        {!videoMode && reportButton}
         <button aria-pressed={reposted} disabled={reposting} className={reposted ? "liked" : ""} onClick={repost}>⇄ {reposted ? "Repostado" : "Repostar"} {reposts}</button>
       </div>
       {show && (

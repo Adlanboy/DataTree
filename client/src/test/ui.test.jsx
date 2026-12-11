@@ -630,7 +630,7 @@ it("staff removes a post with a required reason and updates the displayed list",
 
 it("shows staff only the permitted account actions and sends suspension duration and reason", async () => {
   api.mockImplementation(async (route) => route.startsWith("/moderation/users?") ? [{ ...alice, title: "usuario" }]
-    : route === "/moderation/log" ? [] : alice);
+    : (route === "/moderation/log" || route === "/moderation/reports") ? [] : alice);
   render(<Moderation user={{ ...currentUser, title: "staff" }} onFlash={vi.fn()} />);
   await screen.findByText("Alice");
   expect(screen.queryByRole("button", { name: "Banir" })).toBeNull();
@@ -852,4 +852,20 @@ it("troca Comunidade e Seguindo sem que uma resposta antiga misture as duas list
   fireEvent.click(within(filters).getByRole("button", { name: "Seguindo" }));
   await screen.findByText("Das contas que sigo");
   expect(screen.queryByText("Da comunidade")).toBeNull();
+});
+
+it("envia denúncia de um post sem remover sua publicação automaticamente", async () => {
+  const onFlash = vi.fn();
+  api.mockImplementation(async () => ({ received: true }));
+  render(<Post post={{ id: "reported", author: alice, content: "Post em revisão", likes: 0, comments: 0 }}
+    currentUserId={currentUser.id} onFlash={onFlash} />);
+  fireEvent.click(screen.getByRole("button", { name: "Denunciar publicação" }));
+  const dialog = screen.getByRole("dialog", { name: "Denunciar publicação" });
+  expect(within(dialog).getByRole("button", { name: "Enviar denúncia" }).disabled).toBe(true);
+  fireEvent.change(within(dialog).getByRole("combobox", { name: "Motivo" }), { target: { value: "spam" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Enviar denúncia" }));
+  await screen.findByRole("button", { name: "Denúncia recebida" });
+  const [, call] = api.mock.calls.find(([route]) => route === "/posts/reported/report");
+  expect(JSON.parse(call.body)).toEqual({ category: "spam", details: "" });
+  expect(screen.getByText("Post em revisão")).toBeTruthy();
 });

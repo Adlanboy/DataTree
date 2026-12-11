@@ -1073,3 +1073,44 @@ test("cursor do feed carrega a próxima página sem duplicar após uma nova publ
   assert.equal(last.headers.get("x-next-cursor"), null);
   assert.ok(!last.data.some((item) => first.data.some((oldItem) => oldItem.id === item.id)));
 });
+
+test("denúncias não revelam quem enviou, não duplicam e só a moderação pode revisar", async () => {
+  const reporter = await register("denuncia-leitor");
+  const second = await register("denuncia-leitor2");
+  const target = await register("denuncia-autor");
+  const publish = async (session, content) =>
+    (await call("/posts", { session, method: "POST", body: { content } })).data.id;
+  const reported = await publish(target, "Publicação a revisar");
+  const send = (postId, session, body = { category: "spam", details: "Relato para revisar." }) =>
+    call(`/posts/${postId}/report`, { session, method: "POST", body });
+  const review = (postId, session) =>
+    call(`/moderation/reports/${postId}/close`, { session, method: "POST", body: { reason: "Registo da revisão" } });
+  assert.equal((await send(reported, null)).status, 401);
+  assert.equal((await send(reported, target)).status, 400);
+  assert.equal((await send(reported, reporter, { category: "other" })).status, 400);
+  assert.equal((await send(reported, reporter)).status, 201);
+  assert.equal((await send(reported, reporter)).status, 200);
+  assert.equal((await send(reported, second)).status, 201);
+  assert.equal((await call("/moderation/reports", { session: target })).status, 403);
+  assert.equal((await review(reported, reporter)).status, 403);
+
+  const queue = await call("/moderation/reports", { session: staff });
+  const item = queue.data.find((row) => row.id === reported);
+  assert.equal(queue.headers.get("cache-control"), "private, no-store");
+  assert.equal(item.count, 2);
+  assert.equal(item.canReview, true);
+  assert.ok(item.reports.every((r) => Object.keys(r).sort().join(",") === "category,details"));
+  assert.ok(!JSON.stringify(item).includes(reporter.user.id));
+  assert.equal((await call("/notifications", { session: target })).data.length, 0);
+  assert.equal((await call("/me/profile", { session: target, method: "PATCH", body: { publicProfile: false } })).status, 200);
+  assert.equal((await call("/moderation/reports", { session: dev })).data.find((row) => row.id === reported).excerpt, null);
+  assert.equal((await review(reported, staff)).status, 204);
+  assert.ok(!(await call("/moderation/reports", { session: staff })).data.some((row) => row.id === reported));
+  assert.equal((await call(`/posts/${reported}`, { session: target })).status, 200);
+  assert.ok((await call("/moderation/log", { session: dev })).data.some((row) => row.action === "close-reports" && row.post_id === reported));
+
+  const protectedPost = await publish(dev, "Publicação de conta protegida");
+  assert.equal((await send(protectedPost, reporter)).status, 201);
+  assert.equal((await call("/moderation/reports", { session: staff })).data.find((row) => row.id === protectedPost).canReview, false);
+  assert.equal((await review(protectedPost, staff)).status, 403);
+});

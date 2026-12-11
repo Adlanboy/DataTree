@@ -13,6 +13,7 @@ import { installCards } from "./cards.js";
 import { createLiveEvents } from "./events.js";
 import { installSearch } from "./search.js";
 import { installNearby } from "./nearby.js";
+import { installReports } from "./reports.js";
 import { migrateModeration, permissions, restriction, canModerate, installModeration } from "./moderation.js";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -490,6 +491,7 @@ app.post("/api/auth/login", async (req, res) => {
 
 // ---------- Profile ----------
 installModeration(app, { db, auth, getUser, publicUser, text, invalid, id, now });
+installReports(app, { db, auth, canSeeUser, getUser, text, invalid, id, now });
 const unpublishCard = installCards(app, { db, auth, invalid, text, restriction });
 app.get("/api/me", auth, (req, res) => {
   const u = getUser(req.user.id);
