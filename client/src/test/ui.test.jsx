@@ -1606,3 +1606,23 @@ it("preserves an edited comment draft after a conflict and keeps replies in plac
   expect(within(screen.getByRole("list", { name: "Respostas ao comentário" })).getByText(child.text)).toBeTruthy();
   expect(edits).toEqual([{ text: "Minha correção", editVersion: 0 }, { text: "Minha correção", editVersion: 1 }]);
 });
+
+it("opens a photo at two sizes, preserves its accessible text, and restores focus after Escape", async () => {
+  request.mockImplementation(async () => new Response(new Blob(["image"], { type: "image/png" })));
+  const file = { name: "atividade.png", previewUrl: "/api/files/photo/preview", downloadUrl: "/api/files/photo/download" };
+  const alt = "Grupo de estudantes diante da bancada";
+  render(<ProtectedImage file={file} imageAlt={alt} />);
+  expect(await screen.findByRole("img", { name: alt })).toBeTruthy();
+  const trigger = screen.getByRole("button", { name: "Ampliar imagem" });
+  trigger.focus();
+  fireEvent.click(trigger);
+  const dialog = screen.getByRole("dialog", { name: "Imagem da publicação" });
+  expect(within(dialog).getByRole("img", { name: alt })).toBeTruthy();
+  expect(within(dialog).getByRole("button", { name: "Ajustar à tela" }).getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Tamanho original" }));
+  expect(within(dialog).getByRole("button", { name: "Tamanho original" }).getAttribute("aria-pressed")).toBe("true");
+  expect(within(dialog).getByLabelText("Área da imagem").getAttribute("data-original")).toBe("true");
+  fireEvent.keyDown(dialog, { key: "Escape" });
+  expect(screen.queryByRole("dialog", { name: "Imagem da publicação" })).toBeNull();
+  expect(document.activeElement).toBe(trigger);
+});

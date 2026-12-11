@@ -540,3 +540,7 @@ Abra os comentários de um post e use **Responder** em um comentário principal.
 ### Editar um comentário
 
 Use **Editar meu comentário** para corrigir um comentário ou uma resposta que você enviou. O item fica marcado como **Editado**, sem mover a conversa nem enviar outro aviso. Se o texto tiver sido alterado em outra aba, confira a versão atual antes de salvar.
+
+### Ampliar fotos
+
+Em um post com imagem, use **Ampliar imagem** para abrir uma visualização maior. **Ajustar à tela** cabe no aparelho; **Tamanho original** permite rolar a foto maior que a tela. A descrição para leitores de tela acompanha a imagem e o download continua usando o acesso autorizado ao anexo.

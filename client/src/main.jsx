@@ -7,6 +7,7 @@ import React, {
   useState,
 } from "react";
 import { createRoot } from "react-dom/client";
+import { createPortal } from "react-dom";
 import "./style.css";
 import logo from "./logo.jpeg";
 import { api, request, token, downloadFile } from "./api.js";
@@ -565,12 +566,43 @@ function App({ user, onUser, onLogout, theme, onThemeChange }) {
 }
 function ProtectedImage({ file, imageAlt }) {
   const [src, setSrc] = useState(""),
-    [error, setError] = useState("");
+    [error, setError] = useState(""),
+    [open, setOpen] = useState(false),
+    [original, setOriginal] = useState(false),
+    [saving, setSaving] = useState(false),
+    [viewerError, setViewerError] = useState("");
+  const alt = imageAlt || file.name;
+  const download = useRef(null);
+  useEffect(() => () => download.current?.abort(), []);
+  function closeViewer() {
+    download.current?.abort();
+    download.current = null;
+    setSaving(false);
+    setOpen(false);
+  }
+  async function saveImage() {
+    if (download.current) return;
+    const request = new AbortController();
+    download.current = request;
+    setSaving(true);
+    setViewerError("");
+    try {
+      await downloadFile(file, { signal: request.signal, cache: "no-store" });
+    } catch (reason) {
+      if (!request.signal.aborted) setViewerError(reason.message);
+    } finally {
+      if (download.current === request) {
+        download.current = null;
+        setSaving(false);
+      }
+    }
+  }
   useEffect(() => {
     const controller = new AbortController();
     let objectUrl = "";
     setSrc("");
     setError("");
+    closeViewer();
     (async () => {
       try {
         const response = await request(file.previewUrl, {
@@ -590,7 +622,30 @@ function ProtectedImage({ file, imageAlt }) {
     };
   }, [file.previewUrl]);
   return src ? (
-    <img className="post-image-preview" src={src} alt={imageAlt || file.name} />
+    <div className="post-image-block">
+      <img className="post-image-preview" src={src} alt={alt} />
+      <button type="button" className="secondary post-image-expand" onClick={() => {
+        setOriginal(false);
+        setViewerError("");
+        setOpen(true);
+      }}>Ampliar imagem</button>
+      {open && createPortal(<Modal title="Imagem da publicação" onClose={closeViewer} className="post-image-viewer">
+        <div className="post-image-viewer-actions" role="group" aria-label="Tamanho da imagem">
+          <button className="secondary" type="button" aria-pressed={!original} onClick={() => setOriginal(false)}>Ajustar à tela</button>
+          <button className="secondary" type="button" aria-pressed={original} onClick={() => setOriginal(true)}>Tamanho original</button>
+        </div>
+        <div className="post-image-viewer-stage" data-original={original} tabIndex={0} aria-label="Área da imagem">
+          <img src={src} alt={alt} />
+        </div>
+        <div className="post-image-viewer-footer">
+          <small>{file.name}</small>
+          {file.downloadUrl && <button className="secondary" type="button" aria-disabled={saving} onClick={saveImage}>
+            {saving ? "Baixando…" : "Baixar imagem"}
+          </button>}
+        </div>
+        {viewerError && <p className="error" role="alert">{viewerError}</p>}
+      </Modal>, document.body)}
+    </div>
   ) : (
     <div className="image-preview-loading">{error || "Carregando imagem…"}</div>
   );

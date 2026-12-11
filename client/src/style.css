@@ -677,3 +677,13 @@ a.tree-card-link:hover, a.tree-card-link:focus-visible { outline: 2px solid var(
 .comment-editor-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .comment-editor-actions button { min-height: 44px; }
 .comment-edited { color: var(--muted, #555); margin-inline-end: 6px; }
+
+.post-image-expand, .post-image-viewer button { min-height: 44px; }
+.post-image-expand { margin: 5px 0 4px; }
+.modal.post-image-viewer { width: min(1000px, 94vw); }
+.post-image-viewer-actions, .post-image-viewer-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+.post-image-viewer-footer { justify-content: space-between; overflow-wrap: anywhere; }
+.post-image-viewer-actions button[aria-pressed="true"] { outline: 2px solid currentColor; outline-offset: -3px; }
+.post-image-viewer-stage { width: 100%; max-height: 64vh; padding: 7px; overflow: auto; overscroll-behavior: contain; border: 1px solid var(--line, #deded9); border-radius: 10px; }
+.post-image-viewer-stage img { display: block; max-width: 100%; max-height: calc(64vh - 16px); width: auto; height: auto; margin: auto; object-fit: contain; }
+.post-image-viewer-stage[data-original="true"] img { max-width: none; max-height: none; margin: 0; }
