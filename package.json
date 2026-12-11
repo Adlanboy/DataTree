@@ -2,6 +2,9 @@
   "name": "datatree",
   "private": true,
   "scripts": {
-    "test": "npm --prefix server test && npm --prefix client test && npm --prefix client run build"
+    "test": "npm --prefix server test && npm --prefix client test && npm run build && npm run test:pilot",
+    "build": "npm --prefix client run build",
+    "start:pilot": "node server/src/pilot.js",
+    "test:pilot": "node --test test/pilot.test.mjs"
   }
 }

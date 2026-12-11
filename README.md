@@ -302,6 +302,24 @@ A versão atual inclui autenticação JWT, senhas armazenadas com hash bcrypt, v
 
 Para uma publicação pública, ainda é necessário planejar e validar HTTPS, limites de requisições, proteção contra abusos, backups, tratamento de dados pessoais, monitoramento e infraestrutura adequada. O ambiente de desenvolvimento não deve ser tratado como hospedagem de produção.
 
+## Piloto local em uma porta
+
+O modo piloto serve a interface compilada e a API juntas, sem o processo de desenvolvimento do Vite. Depois de instalar as dependências de `server` e `client` com `npm ci`, rode na **raiz**:
+
+```bash
+npm run build
+npm run start:pilot
+```
+
+Abra `http://127.0.0.1:3001`. Cadastre uma conta nova: o piloto não cria as contas de demonstração e não lê `server/.env`. Ele usa `.pilot/data` e `.pilot/uploads` por padrão, separados do ambiente de desenvolvimento. O build precisa ser refeito após mudanças no frontend.
+
+- `PORT` e `PILOT_HOST` definem onde o processo escuta. Por padrão, fica acessível apenas no próprio computador. A verificação de funcionamento é em `/api/health`.
+- Para experimentar com dados persistentes, configure `PILOT_DATA_DIR` e `PILOT_UPLOAD_DIR` com caminhos absolutos dedicados ao piloto. Não aponte para o banco da faculdade ou para cópias antigas com contas demo.
+- O SQLite, os uploads e a chave de sessão precisam sobreviver a reinicializações. Se não passar `JWT_SECRET` pelo ambiente, preserve o arquivo `.jwt-secret` junto dos dados. Faça e teste backups de dados e uploads com o processo parado antes de usar dados reais.
+- Isso não publica o site nem configura HTTPS. Antes de abrir acesso externo, use HTTPS via proxy reverso, mantenha o piloto restrito a convidados, e valide proteção contra abuso e restauração de backup. Não exponha diretamente esta porta à internet.
+
+`npm test` executa os testes da API e da interface, compila o frontend e verifica o piloto real. Se o build já estiver pronto, rode somente `npm run test:pilot`.
+
 ## Roadmap
 
 Os itens abaixo representam possibilidades de evolução, não funcionalidades já entregues:
@@ -309,7 +327,8 @@ Os itens abaixo representam possibilidades de evolução, não funcionalidades j
 - [x] Rede social, perfis, feed e autenticação.
 - [x] Mensagens, notificações, arquivos e mapa.
 - [x] Vídeos verticais, repostagens e moderação.
-- [ ] Preparar ambiente isolado de demonstração pública com HTTPS.
+- [x] Preparar piloto local isolado, em uma porta.
+- [ ] Hospedar um piloto com acesso restrito e HTTPS.
 - [ ] Implementar upload direto de foto de perfil.
 - [ ] Evoluir mensagens e notificações para comunicação em tempo real.
 - [ ] Planejar backups, monitoramento e infraestrutura de produção.

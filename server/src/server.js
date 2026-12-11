@@ -14,7 +14,9 @@ import { migrateModeration, permissions, restriction, canModerate, installModera
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT = path.resolve(__dirname, "..");
-dotenv.config({ path: path.join(ROOT, ".env") });
+if (process.env.DATATREE_USE_LOCAL_ENV !== "false") {
+  dotenv.config({ path: path.join(ROOT, ".env") });
+}
 const DATA_DIR = process.env.DATA_DIR
   ? path.resolve(process.env.DATA_DIR)
   : path.join(ROOT, "data");
@@ -208,7 +210,11 @@ const createNotification = (userId, actorId, type, message, link = "") => {
 };
 
 // Seed demo data only once.
-if (db.prepare("SELECT COUNT(*) n FROM users").get().n === 0) {
+if (
+  process.env.SEED_DEMO !== "false" &&
+  process.env.NODE_ENV !== "production" &&
+  db.prepare("SELECT COUNT(*) n FROM users").get().n === 0
+) {
   const insert = db.prepare(`INSERT INTO users
     (id,name,username,email,password_hash,bio,role,city,website,public_profile,show_on_map,latitude,longitude,created_at)
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
