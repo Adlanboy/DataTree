@@ -176,6 +176,9 @@ CREATE INDEX IF NOT EXISTS idx_messages_pair ON messages(sender_id, receiver_id,
 CREATE INDEX IF NOT EXISTS idx_files_owner ON files(owner_id, created_at DESC);
 `);
 migrateModeration(db);
+const postColumns = db.prepare("PRAGMA table_info(posts)").all().map((column) => column.name);
+if (!postColumns.includes("edited_at")) db.exec("ALTER TABLE posts ADD COLUMN edited_at TEXT");
+if (!postColumns.includes("edit_version")) db.exec("ALTER TABLE posts ADD COLUMN edit_version INTEGER NOT NULL DEFAULT 0");
 
 const now = () => new Date().toISOString();
 const id = () => crypto.randomUUID();
@@ -390,6 +393,8 @@ function serializePost(p, viewerId) {
     id: p.id,
     content: p.content,
     createdAt: p.created_at,
+    editedAt: p.edited_at ?? null,
+    editVersion: p.edit_version ?? 0,
     author: userWithStats(author, viewerId),
     likes: likeCount,
     comments: commentCount,
@@ -796,6 +801,29 @@ app.post("/api/posts", auth, (req, res) => {
     "INSERT INTO posts (id,author_id,content,file_id,created_at) VALUES (@id,@author_id,@content,@file_id,@created_at)",
   ).run(post);
   res.status(201).json(serializePost(post, req.user.id));
+});
+app.patch("/api/posts/:id", auth, (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  const post = db.prepare("SELECT * FROM posts WHERE id=? AND author_id=? AND removed_at IS NULL")
+    .get(req.params.id, req.user.id);
+  if (!post) return res.status(404).json({ error: "Publicação não encontrada." });
+  const { editVersion } = req.body || {};
+  if (!Number.isSafeInteger(editVersion) || editVersion < 0) throw invalid("Versão da publicação inválida.");
+  const content = text(req.body?.content, "Publicação", 5000);
+  const hasFile = post.file_id && db.prepare("SELECT 1 FROM files WHERE id=? AND owner_id=?")
+    .get(post.file_id, req.user.id);
+  if (!content && !hasFile) throw invalid("Escreva algo para salvar esta publicação.");
+  const conflict = () => res.status(409).json({
+    code: "POST_EDIT_CONFLICT", error: "Esta publicação mudou em outra sessão. Confira a versão atual antes de salvar.",
+  });
+  if (post.edit_version !== editVersion) return conflict();
+  if (post.content === content) return res.json(serializePost(post, req.user.id));
+  const update = db.prepare(`UPDATE posts SET content=?, edited_at=?, edit_version=edit_version+1
+    WHERE id=? AND author_id=? AND removed_at IS NULL AND edit_version=?`)
+    .run(content, now(), post.id, req.user.id, editVersion);
+  if (!update.changes) return conflict();
+  const saved = db.prepare("SELECT * FROM posts WHERE id=?").get(post.id);
+  res.json(serializePost(saved, req.user.id));
 });
 app.delete("/api/posts/:id", auth, (req, res) => {
   const p = db

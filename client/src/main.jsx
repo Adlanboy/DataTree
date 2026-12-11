@@ -18,6 +18,7 @@ import Search from "./Search.jsx";
 import { ReportDialog } from "./Reports.jsx";
 import ChatSettings from "./ChatSettings.jsx";
 import FileShare from "./FileShare.jsx";
+import PostEdit from "./PostEdit.jsx";
 import MapView, { browserArea } from "./Nearby.jsx";
 import { UploadBatch, allFolders, unfiled, filterFiles, folderName } from "./LibraryTools.jsx";
 import { startLiveEvents, refreshOnEvents } from "./live.js";
@@ -732,6 +733,14 @@ function Post({ post, onFlash, onOpenProfile, currentUserId, onDelete, onUpdate,
   const [bookmarked, setBookmarked] = useState(!!post.bookmarked);
   const [savingBookmark, setSavingBookmark] = useState(false);
   const [reporting, setReporting] = useState(false);
+  const [editingPost, setEditingPost] = useState(false);
+  const [revision, setRevision] = useState(() => ({
+    content: post.content, editedAt: post.editedAt, editVersion: post.editVersion,
+  }));
+  useEffect(() => setRevision({
+    content: post.content, editedAt: post.editedAt, editVersion: post.editVersion,
+  }), [post.content, post.editedAt, post.editVersion]);
+  const isVideo = videoMode || post.file?.type?.startsWith("video/");
   const [reported, setReported] = useState(false);
   const commentsRequest = useRef(0);
   useEffect(() => setBookmarked(!!post.bookmarked), [post.bookmarked]);
@@ -900,12 +909,17 @@ function Post({ post, onFlash, onOpenProfile, currentUserId, onDelete, onUpdate,
           <b>{post.author.name}</b>
           <span>
             @{post.author.username} · {fmtDate(post.createdAt)}
+            {revision.editedAt && <span className="post-edited"> · Editada</span>}
           </span>
         </button>
         <TitleBadge title={post.author.title} />
         {videoMode && bookmarkButton}
         {videoMode && reportButton}
         {post.canRemove && <button className="more" onClick={() => setRemoving(!removing)}>Derrubar</button>}
+        {currentUserId === post.author.id && (
+          <button className="more post-edit-button" onClick={() => setEditingPost(true)}
+            aria-label={isVideo ? "Editar legenda" : "Editar publicação"}>Editar</button>
+        )}
         {currentUserId === post.author.id && (
           <button
             className="more"
@@ -917,13 +931,20 @@ function Post({ post, onFlash, onOpenProfile, currentUserId, onDelete, onUpdate,
           </button>
         )}
       </div>
+      {editingPost && <PostEdit Modal={Modal} post={{ ...post, ...revision }} isVideo={isVideo}
+        onClose={() => setEditingPost(false)} onSaved={(saved) => {
+          setRevision(saved);
+          onUpdate?.(saved);
+          setEditingPost(false);
+          onFlash("Publicação atualizada.");
+        }} />}
       {reporting && <ReportDialog Modal={Modal} post={post} onClose={() => setReporting(false)} onSent={() => {
         setReported(true);
         setReporting(false);
         onFlash("Denúncia recebida pela moderação.");
       }} />}
       {removing && <form className="post-removal" onSubmit={moderate}><label>Motivo da remoção<input required maxLength={1000} value={removalReason} onChange={(e) => setRemovalReason(e.target.value)} /></label><button className="danger" disabled={deleting || !removalReason.trim()}>Confirmar remoção</button><button type="button" className="secondary" onClick={() => setRemoving(false)}>Cancelar</button></form>}
-      {post.content && <p className="post-text">{post.content}</p>}
+      {revision.content && <p className="post-text">{revision.content}</p>}
       {post.fileUnavailable && (
         <p className="privacy-note">
           Você não tem acesso ao anexo desta publicação.

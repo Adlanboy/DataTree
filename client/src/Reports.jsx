@@ -80,6 +80,8 @@ function Review({ item, onReviewed }) {
         : <p>{item.excerpt || "Publicação sem texto."}</p>}
       <ul>{item.reports.map((report, index) => <li key={index}>
         <b>{labels[report.category] || "Outro motivo"}</b>{report.details && <p>{report.details}</p>}
+        {report.excerpt != null && report.excerpt !== item.excerpt &&
+          <p><small>Trecho no momento da denúncia: {report.excerpt || "(sem texto)"}</small></p>}
       </li>)}</ul>
       {item.reports.length < item.count && <small>Mostrando as primeiras {item.reports.length} denúncias.</small>}
       {item.canReview ? (

@@ -9,11 +9,13 @@ export function installReports(app, { db, auth, canSeeUser, getUser, invalid, te
     post_id TEXT NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
     reporter_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     category TEXT NOT NULL, details TEXT NOT NULL, created_at TEXT NOT NULL,
-    closed_at TEXT,
+    closed_at TEXT, content_snapshot TEXT,
     PRIMARY KEY (post_id, reporter_id)
   );
   CREATE INDEX IF NOT EXISTS idx_reports_reporter ON post_reports(reporter_id,created_at);
   CREATE INDEX IF NOT EXISTS idx_reports_open ON post_reports(post_id,created_at) WHERE closed_at IS NULL;`);
+  if (!db.prepare("PRAGMA table_info(post_reports)").all().some((column) => column.name === "content_snapshot"))
+    db.exec("ALTER TABLE post_reports ADD COLUMN content_snapshot TEXT");
   const activePost = db.prepare("SELECT * FROM posts WHERE id=? AND removed_at IS NULL");
   const moderator = (req, res, next) => {
     if (!permissions(req.account).moderatePosts)
@@ -37,8 +39,8 @@ export function installReports(app, { db, auth, canSeeUser, getUser, invalid, te
     const count = db.prepare("SELECT COUNT(*) n FROM post_reports WHERE reporter_id=? AND created_at>?")
       .get(req.user.id, since).n;
     if (count >= dailyLimit) return res.status(429).json({ error: "Você atingiu o limite diário de denúncias." });
-    db.prepare("INSERT OR IGNORE INTO post_reports(post_id,reporter_id,category,details,created_at) VALUES (?,?,?,?,?)")
-      .run(post.id, req.user.id, category, details, now());
+    db.prepare("INSERT OR IGNORE INTO post_reports(post_id,reporter_id,category,details,created_at,content_snapshot) VALUES (?,?,?,?,?,?)")
+      .run(post.id, req.user.id, category, details, now(), (post.content || "").slice(0, 220));
     res.status(201).json({ received: true });
   });
 
@@ -48,12 +50,14 @@ export function installReports(app, { db, auth, canSeeUser, getUser, invalid, te
       FROM post_reports r JOIN posts p ON p.id=r.post_id JOIN users u ON u.id=p.author_id
       WHERE r.closed_at IS NULL AND p.removed_at IS NULL GROUP BY p.id
       ORDER BY firstReport ASC,p.id LIMIT 30`).all();
-    const summaries = db.prepare(`SELECT category,details FROM post_reports
+    const summaries = db.prepare(`SELECT category,details,content_snapshot FROM post_reports
       WHERE post_id=? AND closed_at IS NULL ORDER BY created_at ASC, rowid ASC LIMIT 5`);
     res.json(rows.map((row) => ({
       id: row.id, author: row.username, count: row.count,
       excerpt: row.public_profile ? (row.content || "").slice(0, 220) : null,
-      reports: summaries.all(row.id),
+      reports: summaries.all(row.id).map(({ category, details, content_snapshot }) => ({
+        category, details, excerpt: row.public_profile ? content_snapshot : null,
+      })),
       canReview: canModerate(req.account, { id: row.authorId, account_role: row.account_role }),
     })));
   });

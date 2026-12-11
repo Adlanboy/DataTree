@@ -925,3 +925,21 @@ it("gera e revoga um link externo para um arquivo público", async () => {
   await within(dialog).findByText("Link revogado.");
   expect(within(dialog).queryByRole("textbox", { name: "Endereço para compartilhar" })).toBeNull();
 });
+
+it("edita uma publicação e mostra o texto novo com o indicador de edição", async () => {
+  const post = { id: "editavel", author: currentUser, content: "Texto antes", likes: 4, comments: 2,
+    createdAt: "2026-01-01T12:00:00Z", editVersion: 0 };
+  api.mockImplementation(async (route) => route === "/posts/editavel"
+    ? { ...post, content: "Texto revisto", editedAt: "2026-01-02T12:00:00Z", editVersion: 1 }
+    : {});
+  render(<Post post={post} currentUserId={currentUser.id} onFlash={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "Editar publicação" }));
+  const dialog = screen.getByRole("dialog", { name: "Editar publicação" });
+  fireEvent.change(within(dialog).getByRole("textbox", { name: "Texto da publicação" }), { target: { value: "Texto revisto" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Salvar edição" }));
+  await screen.findByText("Texto revisto");
+  expect(screen.getByText(/Editada/)).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Comentários (2)" })).toBeTruthy();
+  const [, options] = api.mock.calls.find(([route]) => route === "/posts/editavel");
+  expect(JSON.parse(options.body)).toEqual({ content: "Texto revisto", editVersion: 0 });
+});

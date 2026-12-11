@@ -1099,7 +1099,7 @@ test("denúncias não revelam quem enviou, não duplicam e só a moderação pod
   assert.equal(queue.headers.get("cache-control"), "private, no-store");
   assert.equal(item.count, 2);
   assert.equal(item.canReview, true);
-  assert.ok(item.reports.every((r) => Object.keys(r).sort().join(",") === "category,details"));
+  assert.ok(item.reports.every((r) => Object.keys(r).sort().join(",") === "category,details,excerpt"));
   assert.ok(!JSON.stringify(item).includes(reporter.user.id));
   assert.equal((await call("/notifications", { session: target })).data.length, 0);
   assert.equal((await call("/me/profile", { session: target, method: "PATCH", body: { publicProfile: false } })).status, 200);
@@ -1198,4 +1198,39 @@ test("link de arquivo público é temporário, revogável e não reativa após m
   assert.equal((await share(sharedFile, outsider, "DELETE")).status, 404);
   assert.equal((await share(sharedFile, publisher, "DELETE")).status, 204);
   assert.equal((await fetch(base + last.data.path)).status, 404);
+});
+
+test("autor edita publicação sem perder interações nem substituir uma edição mais recente", async () => {
+  const writer = await register("autor-edita");
+  const reader = await register("leitor-do-post");
+  const original = (await call("/posts", { session: writer, method: "POST", body: { content: "Garatuja inicial" } })).data;
+  const postRoute = `/posts/${original.id}`;
+  await call(postRoute + "/like", { session: reader, method: "POST" });
+  await call(postRoute + "/comments", { session: reader, method: "POST", body: { text: "Bom trabalho" } });
+  await call(postRoute + "/report", { session: reader, method: "POST", body: { category: "other", details: "Fila de teste" } });
+
+  const patch = (session, content, editVersion = 0) => call(postRoute, {
+    session, method: "PATCH", body: { content, editVersion },
+  });
+  assert.equal((await patch(reader, "Não é meu")).status, 404);
+  assert.equal((await patch(writer, "   ")).status, 400);
+  const changed = await patch(writer, "Versão revisada soberana");
+  assert.equal(changed.status, 200);
+  assert.equal(changed.data.content, "Versão revisada soberana");
+  const viewed = (await call(postRoute, { session: reader })).data;
+  assert.equal(viewed.id, original.id);
+  assert.equal(viewed.createdAt, original.createdAt);
+  assert.ok(viewed.editedAt);
+  assert.equal(viewed.editVersion, 1);
+  assert.equal(viewed.likes, 1);
+  assert.equal(viewed.comments, 1);
+  assert.equal((await patch(writer, "Rascunho antigo", 0)).data.code, "POST_EDIT_CONFLICT");
+  assert.equal((await patch(writer, "Versão revisada soberana", 1)).data.editVersion, 1);
+  const newSearch = await call("/search?q=soberana", { session: reader });
+  assert.ok(newSearch.data.posts.some((row) => row.id === original.id));
+  const oldSearch = await call("/search?q=garatuja", { session: reader });
+  assert.ok(!oldSearch.data.posts.some((row) => row.id === original.id));
+  const report = (await call("/moderation/reports", { session: staff })).data.find((row) => row.id === original.id);
+  assert.equal(report.excerpt, "Versão revisada soberana");
+  assert.equal(report.reports[0].excerpt, "Garatuja inicial");
 });

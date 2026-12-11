@@ -520,3 +520,16 @@ a.tree-card-link:hover, a.tree-card-link:focus-visible { outline: 2px solid var(
   .file-card .file-actions:has(.file-share-button) { display: grid; grid-template-columns: repeat(2, 36px); }
   .file-share-form :is(input,select) { font-size: 16px; }
 }
+
+.post-edited { white-space: nowrap; }
+.post-edit-form { display: grid; gap: .8rem; }
+.post-edit-form label { display: grid; gap: .4rem; }
+.post-edit-form textarea { min-height: 110px; }
+.post-edit-form .selected-file p { max-height: 12rem; overflow: auto; white-space: pre-wrap; }
+.post-head .post-edit-button { margin-left: auto; }
+.post-head .post-edit-button + .more { margin-left: 0; }
+@media(max-width:700px) {
+  .post-edit-form textarea { font-size: 16px; }
+  .post-head:has(.post-edit-button) .post-author-link { min-width: 0; }
+  .post-edit-button { min-height: 44px; }
+}
