@@ -1,6 +1,6 @@
 import { request } from "./api.js";
 
-const signals = new Set(["messages", "notifications"]);
+const signals = new Set(["messages", "notifications", "inbox"]);
 
 export function startLiveEvents(target) {
   const controller = new AbortController();
@@ -71,14 +71,13 @@ export function refreshOnEvents({ target, type, interval, load }) {
       running = false;
     }
   };
-  target?.addEventListener(type, refresh);
-  target?.addEventListener("resync", refresh);
+  const events = [...new Set([type].flat().concat("resync"))];
+  for (const event of events) target?.addEventListener(event, refresh);
   refresh();
   const timer = setInterval(refresh, interval);
   return () => {
     controller.abort();
-    target?.removeEventListener(type, refresh);
-    target?.removeEventListener("resync", refresh);
+    for (const event of events) target?.removeEventListener(event, refresh);
     clearInterval(timer);
   };
 }

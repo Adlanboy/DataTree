@@ -928,6 +928,8 @@ test("eventos ao vivo só avisam as contas afetadas e não carregam o conteúdo"
     assert.equal((await call("/messages", { session: sender, method: "POST",
       body: { to: recipient.user.id, text: "Chega ao chat mesmo sem aviso." } })).status, 201);
     assert.equal(await incoming(), "event: sync\ndata: messages", "um aviso silenciado não é sinalizado");
+    assert.equal((await call(`/messages/${sender.user.id}`, { session: recipient })).status, 200);
+    assert.equal(await incoming(), "event: sync\ndata: inbox");
     const otherNext = strangerEvent();
     const expectedSilence = Symbol("sem eventos da outra conta");
     assert.equal(await Promise.race([otherNext, new Promise((resolve) =>
@@ -2215,4 +2217,34 @@ test("conversation badges count only incoming messages and clear only the viewed
   assert.deepEqual(await counts(first), { [me.user.id]: 1 });
   const again = await call(`/messages/${first.user.id}`, { session: me });
   assert.equal(again.headers.get("x-messages-read"), null);
+});
+
+test("unread inbox total counts conversations, is private, and is independent of notification settings", async () => {
+  const incoming = await register("badgeincoming");
+  const another = await register("badgeanother");
+  const account = await register("badgeaccount");
+  const send = async (from, to) => assert.equal((await call("/messages", {
+    session: from, method: "POST", body: { to: to.user.id, text: "Recado do menu" },
+  })).status, 201);
+  const badge = async (session, expected) => {
+    const result = await call("/conversations/unread", { session });
+    assert.equal(result.status, 200);
+    assert.equal(result.headers.get("cache-control"), "private, no-store");
+    assert.deepEqual(result.data, { count: expected });
+  };
+  assert.equal((await call("/conversations/unread")).status, 401);
+  await badge(account, 0);
+  assert.equal((await call("/me/notification-preferences", {
+    session: account, method: "PATCH", body: { message: false },
+  })).status, 200);
+  await send(incoming, account);
+  await send(incoming, account);
+  await send(another, account);
+  await badge(account, 2);
+  await badge(incoming, 0);
+  await badge(stranger, 0);
+  await call(`/messages/${incoming.user.id}`, { session: account });
+  await badge(account, 1);
+  await call(`/messages/${another.user.id}`, { session: account });
+  await badge(account, 0);
 });

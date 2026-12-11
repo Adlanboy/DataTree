@@ -1205,6 +1205,12 @@ app.get("/api/users/:username/files", auth, (req, res) => {
 });
 
 // ---------- Messages ----------
+db.exec("CREATE INDEX IF NOT EXISTS idx_messages_unread_inbox ON messages(receiver_id,sender_id) WHERE read_at IS NULL");
+const unreadConversations = db.prepare(`SELECT COUNT(DISTINCT sender_id) AS count FROM messages
+  WHERE receiver_id=? AND sender_id<>receiver_id AND read_at IS NULL`);
+app.get("/api/conversations/unread", auth, (req, res) => {
+  res.set("Cache-Control", "private, no-store").json(unreadConversations.get(req.user.id));
+});
 app.get("/api/conversations", auth, (req, res) => {
   res.set("Cache-Control", "private, no-store");
   const rows = db.prepare(`SELECT u.id,u.name,u.username,u.avatar_url,
@@ -1236,7 +1242,9 @@ const sendChatMessage = db.transaction((message, replyId, fileId) => {
   if (fileId !== null) messageAttachments.add(message.id, fileId);
   return true;
 });
-installMessagePages(app, { db, auth, getUser, invalid, now, serializeMessage });
+installMessagePages(app, { db, auth, getUser, invalid, now, serializeMessage,
+  onRead: (userId) => liveEvents.signal(userId, "inbox"),
+});
 installMessageSearch(app, { db, auth, getUser, text, invalid });
 function prepareChatMessage(req, res) {
   const to = text(req.body?.to, "Destinatário", 100, { required: true });

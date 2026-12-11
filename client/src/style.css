@@ -768,3 +768,22 @@ a.tree-card-link:hover, a.tree-card-link:focus-visible { outline: 2px solid var(
   overflow: hidden;
   clip-path: inset(50%);
 }
+
+.sidebar nav i { position: relative; }
+.nav-unread-badge {
+  position: absolute;
+  top: -5px;
+  left: 11px;
+  border-radius: 999px;
+  min-width: 15px;
+  background: var(--accent);
+  color: var(--surface);
+  padding: 1px 3px;
+  line-height: 13px;
+  font-size: 9px;
+  font-weight: 800;
+  text-align: center;
+}
+@media (min-width: 701px) {
+  .sidebar nav button[aria-describedby="nav-messages-description"] { gap: 15px; }
+}

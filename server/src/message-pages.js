@@ -1,7 +1,7 @@
 const pageSize = 40;
 const cursorPattern = /^[a-zA-Z0-9_-]{1,128}$/;
 
-export function installMessagePages(app, { db, auth, getUser, invalid, now, serializeMessage }) {
+export function installMessagePages(app, { db, auth, getUser, invalid, now, serializeMessage, onRead }) {
   // With the participants fixed, this index is ordered by insertion (rowid).
   db.exec("CREATE INDEX IF NOT EXISTS idx_messages_unread ON messages(sender_id,receiver_id) WHERE read_at IS NULL");
   const cursor = db.prepare(`SELECT rowid AS position FROM messages WHERE id=?
@@ -40,7 +40,10 @@ export function installMessagePages(app, { db, auth, getUser, invalid, now, seri
       }
     }
     const { page, next, didRead } = readPage(me, other.id, mode, anchor);
-    if (didRead) res.set("X-Messages-Read", "1");
+    if (didRead) {
+      res.set("X-Messages-Read", "1");
+      onRead?.(me);
+    }
     if (next) res.set("X-Next-Cursor", next);
     if (page.length) res.set("X-Latest-Cursor", page.at(-1).id);
     res.json(page.map(({ position, ...row }) => serializeMessage(row)));

@@ -209,6 +209,7 @@ function App({ user, onUser, onLogout, theme, onThemeChange }) {
     [notice, setNotice] = useState(""),
     [notifications, setNotifications] = useState([]);
   const [notificationDestination, setNotificationDestination] = useState(null);
+  const [unreadConversations, setUnreadConversations] = useState(0);
   const chatSession = useMemo(createChatSession, []);
   const online = useSyncExternalStore(subscribeToNetwork, browserIsOnline);
   const [scope, setScope] = useState("community");
@@ -270,6 +271,17 @@ function App({ user, onUser, onLogout, theme, onThemeChange }) {
   }, [moreOpen]);
   const live = useMemo(() => new window.EventTarget(), [user.id]);
   useEffect(() => startLiveEvents(live), [live]);
+  useEffect(() => refreshOnEvents({
+    target: live, type: ["messages", "inbox"], interval: 12000,
+    load: async (signal) => {
+      try {
+        const result = await api("/conversations/unread", { signal });
+        if (!signal.aborted && Number.isSafeInteger(result?.count) && result.count >= 0) {
+          setUnreadConversations(result.count);
+        }
+      } catch { /* Keep the last count until the connection returns. */ }
+    },
+  }), [live]);
   const notificationsRequest = useRef(0);
   const flash = useCallback((m) => {
     setNotice(m);
@@ -387,11 +399,15 @@ function App({ user, onUser, onLogout, theme, onThemeChange }) {
             <button
               key={id}
               aria-label={label}
+              aria-describedby={id === "messages" && unreadConversations > 0 ? "nav-messages-description" : undefined}
               aria-current={tab === id ? "page" : undefined}
               className={`${tab === id ? "active" : ""}${mobilePrimary.has(id) ? "" : " desktop-nav-item"}`}
               onClick={() => go(id)}
             >
-              <i aria-hidden="true">{ic}</i>
+              <i aria-hidden="true">{ic}
+                {id === "messages" && unreadConversations > 0 &&
+                  <span className="nav-unread-badge">{unreadConversations > 99 ? "99+" : unreadConversations}</span>}
+              </i>
               {label}
             </button>
           ))}
@@ -400,6 +416,9 @@ function App({ user, onUser, onLogout, theme, onThemeChange }) {
             <i aria-hidden="true">•••</i>Mais
           </button>
         </nav>
+        {unreadConversations > 0 && <span id="nav-messages-description" className="conversation-badge-description">
+          {unreadConversations === 1 ? "1 conversa não lida" : `${unreadConversations} conversas não lidas`}
+        </span>}
         <div id="mobile-more-panel" className="mobile-more-panel" ref={morePanel} hidden={!moreOpen}
           role="group" aria-label="Mais opções">
           {extraNav.map(([id, icon, label]) => (
@@ -1835,7 +1854,7 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
     }
   };
   useEffect(() => refreshOnEvents({
-    target: live, type: "messages", interval: 10000, load: loadConversations,
+    target: live, type: ["messages", "inbox"], interval: 10000, load: loadConversations,
   }), [live]);
   useEffect(() => {
     if (initialContact) {

@@ -1947,3 +1947,16 @@ it("combines the unread conversations filter with name search and keeps the open
   fireEvent.click(filter);
   expect(within(sidebar).getByRole("button", { name: /Bruno/ })).toBeTruthy();
 });
+
+it("shows the unread conversation count on the main Messages button without changing its accessible name", async () => {
+  localStorage.setItem("datatree_token", "session");
+  api.mockImplementation(async (route) => route === "/me" ? currentUser
+    : route === "/conversations/unread" ? { count: 105 } : []);
+  render(<Root />);
+  const nav = await screen.findByRole("navigation", { name: "Navegação principal" });
+  const button = within(nav).getByRole("button", { name: "Mensagens", exact: true });
+  expect(await within(button).findByText("99+")).toBeTruthy();
+  expect(document.getElementById(button.getAttribute("aria-describedby")).textContent.trim()).toBe("105 conversas não lidas");
+  expect(screen.getByRole("heading", { name: "Seu feed" })).toBeTruthy();
+  expect(api.mock.calls.some(([route]) => route === "/conversations")).toBe(false);
+});
