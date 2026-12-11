@@ -544,3 +544,7 @@ Use **Editar meu comentário** para corrigir um comentário ou uma resposta que 
 ### Ampliar fotos
 
 Em um post com imagem, use **Ampliar imagem** para abrir uma visualização maior. **Ajustar à tela** cabe no aparelho; **Tamanho original** permite rolar a foto maior que a tela. A descrição para leitores de tela acompanha a imagem e o download continua usando o acesso autorizado ao anexo.
+
+### Apagar um comentário
+
+Use **Apagar meu comentário** e confirme. O texto deixa de ser mostrado e as respostas de outras pessoas ficam no lugar. Se houver respostas, aparece apenas **Comentário apagado** como referência, sem exibir o nome ou o texto original.

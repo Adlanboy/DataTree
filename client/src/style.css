@@ -687,3 +687,5 @@ a.tree-card-link:hover, a.tree-card-link:focus-visible { outline: 2px solid var(
 .post-image-viewer-stage { width: 100%; max-height: 64vh; padding: 7px; overflow: auto; overscroll-behavior: contain; border: 1px solid var(--line, #deded9); border-radius: 10px; }
 .post-image-viewer-stage img { display: block; max-width: 100%; max-height: calc(64vh - 16px); width: auto; height: auto; margin: auto; object-fit: contain; }
 .post-image-viewer-stage[data-original="true"] img { max-width: none; max-height: none; margin: 0; }
+
+.comment-removed { color: var(--muted, #555); font-style: italic; }

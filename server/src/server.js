@@ -395,7 +395,7 @@ function serializePost(p, viewerId) {
     .prepare("SELECT COUNT(*) n FROM likes WHERE post_id=?")
     .get(p.id).n;
   const commentCount = db
-    .prepare("SELECT COUNT(*) n FROM comments WHERE post_id=?")
+    .prepare("SELECT COUNT(*) n FROM comments WHERE post_id=? AND deleted_at IS NULL")
     .get(p.id).n;
   const liked = !!db
     .prepare("SELECT 1 FROM likes WHERE post_id=? AND user_id=?")
@@ -939,6 +939,8 @@ if (!commentColumns.some((column) => column.name === "edited_at"))
   db.exec("ALTER TABLE comments ADD COLUMN edited_at TEXT");
 if (!commentColumns.some((column) => column.name === "edit_version"))
   db.exec("ALTER TABLE comments ADD COLUMN edit_version INTEGER NOT NULL DEFAULT 0");
+if (!commentColumns.some((column) => column.name === "deleted_at"))
+  db.exec("ALTER TABLE comments ADD COLUMN deleted_at TEXT");
 db.exec(`CREATE INDEX IF NOT EXISTS idx_comments_parent ON comments(parent_id) WHERE parent_id IS NOT NULL;
   CREATE INDEX IF NOT EXISTS idx_comments_post_time ON comments(post_id,created_at)`);
 app.get("/api/posts/:id/comments", auth, (req, res) => {
@@ -948,11 +950,13 @@ app.get("/api/posts/:id/comments", auth, (req, res) => {
     return res.status(404).json({ error: "Publicação não encontrada." });
   const rows = db
     .prepare(
-      `SELECT c.*,u.name,u.username FROM comments c JOIN users u ON u.id=c.user_id WHERE c.post_id=? ORDER BY c.created_at ASC,c.rowid ASC`,
+      `SELECT c.*,u.name,u.username FROM comments c JOIN users u ON u.id=c.user_id WHERE c.post_id=?
+       AND (c.deleted_at IS NULL OR EXISTS (SELECT 1 FROM comments r WHERE r.parent_id=c.id AND r.deleted_at IS NULL))
+       ORDER BY c.created_at ASC,c.rowid ASC`,
     )
     .all(req.params.id);
   res.json(
-    rows.map((c) => ({
+    rows.map((c) => c.deleted_at ? { id: c.id, parentId: c.parent_id, deleted: true } : {
       id: c.id,
       text: c.text,
       createdAt: c.created_at,
@@ -960,7 +964,7 @@ app.get("/api/posts/:id/comments", auth, (req, res) => {
       editedAt: c.edited_at,
       editVersion: c.edit_version,
       user: { id: c.user_id, name: c.name, username: c.username },
-    })),
+    }),
   );
 });
 app.post("/api/posts/:id/comments", auth, (req, res) => {
@@ -975,7 +979,7 @@ app.post("/api/posts/:id/comments", auth, (req, res) => {
   if (requestedParent !== null) {
     if (typeof requestedParent !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(requestedParent))
       throw invalid("Comentário inválido.");
-    parent = db.prepare("SELECT id,user_id FROM comments WHERE id=? AND post_id=? AND parent_id IS NULL")
+    parent = db.prepare("SELECT id,user_id FROM comments WHERE id=? AND post_id=? AND parent_id IS NULL AND deleted_at IS NULL")
       .get(requestedParent, p.id);
     if (!parent) return res.status(404).json({ error: "Comentário original não encontrado nesta publicação." });
   }
@@ -1005,7 +1009,7 @@ app.patch("/api/posts/:id/comments/:commentId", auth, (req, res) => {
   const post = db.prepare("SELECT author_id FROM posts WHERE id=? AND removed_at IS NULL").get(req.params.id);
   if (!post || !canSeeUser(req.user.id, post.author_id))
     return res.status(404).json({ error: "Publicação não encontrada." });
-  const current = db.prepare("SELECT id,text,edited_at,edit_version FROM comments WHERE id=? AND post_id=? AND user_id=?")
+  const current = db.prepare("SELECT id,text,edited_at,edit_version FROM comments WHERE id=? AND post_id=? AND user_id=? AND deleted_at IS NULL")
     .get(req.params.commentId, req.params.id, req.user.id);
   if (!current) return res.status(404).json({ error: "Comentário não encontrado." });
   const nextText = text(req.body?.text, "Comentário", 2000, { required: true });
@@ -1020,10 +1024,21 @@ app.patch("/api/posts/:id/comments/:commentId", auth, (req, res) => {
   });
   const editedAt = now();
   const saved = db.prepare(`UPDATE comments SET text=?,edited_at=?,edit_version=edit_version+1
-    WHERE id=? AND post_id=? AND user_id=? AND edit_version=?`)
+    WHERE id=? AND post_id=? AND user_id=? AND edit_version=? AND deleted_at IS NULL`)
     .run(nextText, editedAt, current.id, req.params.id, req.user.id, editVersion);
   if (!saved.changes) return conflict();
   return res.json({ id: current.id, text: nextText, editedAt, editVersion: editVersion + 1 });
+});
+
+app.delete("/api/posts/:id/comments/:commentId", auth, (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  const post = db.prepare("SELECT author_id FROM posts WHERE id=? AND removed_at IS NULL").get(req.params.id);
+  if (!post || !canSeeUser(req.user.id, post.author_id))
+    return res.status(404).json({ error: "Publicação não encontrada." });
+  const result = db.prepare(`UPDATE comments SET text='',edited_at=NULL,deleted_at=COALESCE(deleted_at,?)
+    WHERE id=? AND post_id=? AND user_id=?`).run(now(), req.params.commentId, req.params.id, req.user.id);
+  if (!result.changes) return res.status(404).json({ error: "Comentário não encontrado." });
+  return res.status(204).end();
 });
 
 // ---------- Files ----------

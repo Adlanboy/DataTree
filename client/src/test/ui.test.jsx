@@ -1626,3 +1626,32 @@ it("opens a photo at two sizes, preserves its accessible text, and restores focu
   expect(screen.queryByRole("dialog", { name: "Imagem da publicação" })).toBeNull();
   expect(document.activeElement).toBe(trigger);
 });
+
+it("confirms deleting a comment, removes its text, and leaves the existing replies", async () => {
+  const post = { id: "deletes-thread", author: alice, content: "Discussão revisada", likes: 0, comments: 2, createdAt: "2026-12-11T12:00:00Z" };
+  let root = { id: "own-hidden-comment", user: currentUser, text: "Meu texto vai sumir", parentId: null };
+  const answer = { id: "child-visible", user: bruno, text: "A resposta permanece", parentId: root.id };
+  let deletions = 0;
+  vi.stubGlobal("fetch", async (url, options) => {
+    if (url === "/api/posts/deletes-thread/comments/own-hidden-comment" && options.method === "DELETE") {
+      deletions++;
+      root = { id: root.id, deleted: true, parentId: null };
+      return new Response(null, { status: 204 });
+    }
+    const data = url === "/api/posts/deletes-thread/comments" ? [root, answer] : {};
+    return new Response(JSON.stringify(data));
+  });
+  render(<Post post={post} currentUserId={currentUser.id} onFlash={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "Comentários (2)" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Apagar meu comentário" }));
+  const prompt = screen.getByRole("group", { name: "Apagar comentário" });
+  expect(deletions).toBe(0);
+  fireEvent.click(within(prompt).getByRole("button", { name: "Cancelar" }));
+  expect(screen.getByText("Meu texto vai sumir")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Apagar meu comentário" }));
+  fireEvent.click(screen.getByRole("button", { name: "Apagar comentário", exact: true }));
+  expect(await screen.findByText("Comentário apagado.")).toBeTruthy();
+  expect(screen.queryByText("Meu texto vai sumir")).toBeNull();
+  expect(within(screen.getByRole("list", { name: "Respostas ao comentário" })).getByText(answer.text)).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Comentários (1)" })).toBeTruthy();
+});

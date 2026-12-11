@@ -932,8 +932,9 @@ function Post({ post, onFlash, onOpenProfile, currentUserId, onDelete, onUpdate,
     const rows = await api(`/posts/${post.id}/comments`, { signal });
     if (!signal?.aborted && current === commentsRequest.current) {
       setComments(rows);
-      setCount(rows.length);
-      onUpdate?.({ comments: rows.length });
+      const total = rows.filter((row) => !row.deleted).length;
+      setCount(total);
+      onUpdate?.({ comments: total });
     }
   };
   useEffect(() => {
@@ -1191,6 +1192,15 @@ function Post({ post, onFlash, onOpenProfile, currentUserId, onDelete, onUpdate,
               setComments((rows) => rows.map((row) => row.id === patch.id ? { ...row, ...patch } : row));
               refreshComments().catch(() => { /* The confirmed edit already appears in the thread. */ });
               onFlash("Comentário atualizado.");
+            }} onRemoved={(id) => {
+              setComments((rows) => rows.some((row) => row.parentId === id && !row.deleted)
+                ? rows.map((row) => row.id === id ? { id, deleted: true } : row)
+                : rows.filter((row) => row.id !== id && (!row.deleted || rows.some((replying) => replying.parentId === row.id && replying.id !== id && !replying.deleted))));
+              setCount((value) => Math.max(0, value - 1));
+              if (reply?.id === id) setReply(null);
+              commentInput.current?.focus();
+              refreshComments().catch(() => { /* The confirmed removal already appears in the thread. */ });
+              onFlash("Comentário apagado.");
             }} onReply={(target) => {
             setReply(target);
             commentInput.current?.focus();

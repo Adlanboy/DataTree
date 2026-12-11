@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
 import { api } from "./api.js";
 
-function CommentContent({ comment, mine, route, onSaved }) {
+function CommentContent({ comment, mine, route, onSaved, onRemoved }) {
   const [editing, setEditing] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const [value, setValue] = useState("");
   const [version, setVersion] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -72,6 +73,11 @@ function CommentContent({ comment, mine, route, onSaved }) {
     if (!signal.aborted) setLatest(current);
   });
 
+  if (comment.deleted) return <p className="comment comment-removed">Comentário apagado.</p>;
+  const remove = () => run(async (signal) => {
+    await api(`${route}/${encodeURIComponent(comment.id)}`, { method: "DELETE", signal });
+    if (!signal.aborted) onRemoved(comment.id);
+  });
   return <div className="comment">
     <b>{comment.user?.name || "Conta"}</b>{comment.editedAt && <small className="comment-edited"> · Editado</small>}
     {editing ? <form className="comment-editor" onSubmit={save}>
@@ -87,12 +93,21 @@ function CommentContent({ comment, mine, route, onSaved }) {
       </div>
     </form> : <>
       <span>{comment.text}</span>
-      {mine && <button type="button" ref={editButton} className="comment-reply-button" onClick={open}>Editar meu comentário</button>}
+      {mine && !confirming && <>
+        <button type="button" ref={editButton} className="comment-reply-button" onClick={open}>Editar meu comentário</button>
+        <button type="button" className="comment-reply-button" onClick={() => { setError(""); setConfirming(true); }}>Apagar meu comentário</button>
+      </>}
+      {confirming && <div className="comment-editor-actions" role="group" aria-label="Apagar comentário">
+        <p>Apagar o texto deste comentário? As respostas de outras pessoas ficam.</p>
+        <button type="button" className="secondary" disabled={busy} onClick={() => setConfirming(false)}>Cancelar</button>
+        <button type="button" className="primary" disabled={busy} onClick={remove}>Apagar comentário</button>
+        {error && <p className="error" role="alert">{error}</p>}
+      </div>}
     </>}
   </div>;
 }
 
-export default function CommentThreads({ comments, onReply, busy, currentUserId, postId, onSaved }) {
+export default function CommentThreads({ comments, onReply, busy, currentUserId, postId, onSaved, onRemoved }) {
   const roots = new Set(comments.filter((row) => !row.parentId).map((row) => row.id));
   const top = [];
   const replies = new Map();
@@ -108,13 +123,13 @@ export default function CommentThreads({ comments, onReply, busy, currentUserId,
   return <ul className="comment-threads" aria-label="Comentários">
     {top.map((root) => (
       <li key={root.id} className="comment-thread">
-        <CommentContent comment={root} mine={!!currentUserId && root.user?.id === currentUserId} route={route} onSaved={onSaved} />
-        <button className="comment-reply-button" type="button" disabled={busy}
+        <CommentContent comment={root} mine={!!currentUserId && root.user?.id === currentUserId} route={route} onSaved={onSaved} onRemoved={onRemoved} />
+        {!root.deleted && <button className="comment-reply-button" type="button" disabled={busy}
           aria-label={`Responder ao comentário de ${root.user?.name || "Conta"}`}
-          onClick={() => onReply(root)}>Responder</button>
+          onClick={() => onReply(root)}>Responder</button>}
         {!!replies.get(root.id)?.length && <ul className="comment-replies" aria-label="Respostas ao comentário">
           {replies.get(root.id).map((reply) => <li key={reply.id}>
-            <CommentContent comment={reply} mine={!!currentUserId && reply.user?.id === currentUserId} route={route} onSaved={onSaved} />
+            <CommentContent comment={reply} mine={!!currentUserId && reply.user?.id === currentUserId} route={route} onSaved={onSaved} onRemoved={onRemoved} />
           </li>)}
         </ul>}
       </li>

@@ -2088,3 +2088,32 @@ test("só o autor edita o comentário, com versão concorrente e sem disparar no
   assert.equal((await call("/notifications", { session: author })).data.length, 1);
   assert.equal((await call("/notifications", { session: commenter })).data.length, 1);
 });
+
+test("apagar o próprio comentário tira texto e autoria, mas preserva respostas já enviadas", async () => {
+  const publisher = await register("dono-post-apaga");
+  const writer = await register("dona-comentario-apaga");
+  const reader = await register("leitor-com-resposta");
+  const post = (await call("/posts", { session: publisher, method: "POST", body: { content: "Discussão testável" } })).data;
+  const base = `/posts/${post.id}/comments`;
+  const root = (await call(base, { session: writer, method: "POST", body: { text: "Conteúdo que deixa de aparecer" } })).data;
+  const leaf = (await call(base, { session: reader, method: "POST", body: { text: "Resposta que fica", parentId: root.id } })).data;
+  const remove = (comment, session) => call(base + "/" + comment.id, { session, method: "DELETE" });
+  assert.equal((await remove(root)).status, 401);
+  assert.equal((await remove(root, publisher)).status, 404);
+  assert.equal((await remove(root, reader)).status, 404);
+  assert.equal((await remove(root, writer)).status, 204);
+  assert.equal((await remove(root, writer)).status, 204);
+  const rows = (await call(base, { session: reader })).data;
+  assert.deepEqual(rows.find((row) => row.id === root.id), { id: root.id, parentId: null, deleted: true });
+  assert.equal(rows.find((row) => row.id === leaf.id).text, "Resposta que fica");
+  assert.equal((await call(`/posts/${post.id}`, { session: reader })).data.comments, 1);
+  assert.ok(!JSON.stringify(rows).includes(writer.user.username));
+  assert.ok(!(await call("/me/export", { session: writer })).data.comments.some((row) => row.id === root.id));
+  assert.equal(db.prepare("SELECT text FROM comments WHERE id=?").get(root.id).text, "");
+  const patch = await call(base + "/" + root.id, { session: writer, method: "PATCH", body: { text: "Não volta", editVersion: 0 } });
+  assert.equal(patch.status, 404);
+  assert.equal((await call(base, { session: reader, method: "POST", body: { text: "Resposta tardia", parentId: root.id } })).status, 404);
+  assert.equal((await remove(leaf, reader)).status, 204);
+  assert.deepEqual((await call(base, { session: reader })).data, []);
+  assert.equal((await call(`/posts/${post.id}`, { session: reader })).data.comments, 0);
+});
