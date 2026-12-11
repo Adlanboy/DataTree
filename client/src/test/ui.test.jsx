@@ -1456,3 +1456,27 @@ it("searches saved posts in the selected collection and clears back to that coll
   expect(screen.getByRole("combobox", { name: "Ver coleção" }).value).toBe("math");
   expect(document.activeElement).toBe(input);
 });
+
+it("adds an accessible image description in the editor and updates the displayed image name", async () => {
+  const file = { id: "photo", type: "image/png", name: "photo.png", previewUrl: "/api/files/photo/preview", size: 100 };
+  const post = { id: "alt-post", author: currentUser, content: "Texto existente", editVersion: 0, file, likes: 0,
+    comments: 0, createdAt: "2026-12-11T12:00:00Z", imageAlt: "Uma foto sem detalhes" };
+  const newAlt = "Dois alunos seguram uma maquete azul.";
+  request.mockImplementation(async () => new Response(new Blob(["image"], { type: "image/png" })));
+  const updates = [];
+  api.mockImplementation(async (route, options) => {
+    if (route === "/posts/alt-post" && options.method === "PATCH") {
+      updates.push(JSON.parse(options.body));
+      return { ...post, imageAlt: newAlt, editedAt: "2026-12-11T12:05:00Z", editVersion: 1 };
+    }
+    return {};
+  });
+  render(<Post post={post} currentUserId={currentUser.id} onFlash={vi.fn()} />);
+  expect(await screen.findByRole("img", { name: post.imageAlt })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Editar publicação" }));
+  const dialog = screen.getByRole("dialog", { name: "Editar publicação" });
+  fireEvent.change(within(dialog).getByRole("textbox", { name: /Descrição da imagem/ }), { target: { value: newAlt } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Salvar edição" }));
+  expect(await screen.findByRole("img", { name: newAlt })).toBeTruthy();
+  expect(updates).toEqual([{ content: post.content, imageAlt: newAlt, editVersion: 0 }]);
+});

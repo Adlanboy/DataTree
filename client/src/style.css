@@ -639,3 +639,9 @@ a.tree-card-link:hover, a.tree-card-link:focus-visible { outline: 2px solid var(
 .bookmark-search input { width: 100%; min-width: 0; min-height: 44px; padding: 8px 10px; border: 1px solid var(--line, #d8d8d3); border-radius: 8px; background: var(--surface, #fff); color: var(--text, #111); font-size: 16px; }
 .bookmark-search button { min-height: 44px; }
 .bookmark-search-echo { font-size: 13px; overflow-wrap: anywhere; }
+
+.image-alt-field { display: grid; gap: 4px; font-size: 13px; font-weight: 700; min-width: 0; }
+.image-alt-field small { color: var(--muted, #555); font-size: 12px; font-weight: 400; }
+.composer .image-alt-field { grid-column: 2; }
+.composer .image-alt-field textarea { min-height: 56px; padding: 7px 9px; border: 1px solid var(--line, #dcdcd7); }
+@media (max-width: 700px) { .composer .image-alt-field { grid-column: 1/-1; } }

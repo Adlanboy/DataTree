@@ -189,6 +189,7 @@ migrateModeration(db);
 const postColumns = db.prepare("PRAGMA table_info(posts)").all().map((column) => column.name);
 if (!postColumns.includes("edited_at")) db.exec("ALTER TABLE posts ADD COLUMN edited_at TEXT");
 if (!postColumns.includes("edit_version")) db.exec("ALTER TABLE posts ADD COLUMN edit_version INTEGER NOT NULL DEFAULT 0");
+if (!postColumns.includes("image_alt")) db.exec("ALTER TABLE posts ADD COLUMN image_alt TEXT NOT NULL DEFAULT ''");
 
 const now = () => new Date().toISOString();
 const id = () => crypto.randomUUID();
@@ -400,6 +401,7 @@ function serializePost(p, viewerId) {
   const file = p.file_id
     ? db.prepare("SELECT * FROM files WHERE id=?").get(p.file_id)
     : null;
+  const fileVisible = canAccessFile(viewerId, file);
   return {
     id: p.id,
     content: p.content,
@@ -414,8 +416,9 @@ function serializePost(p, viewerId) {
     reposts: db.prepare("SELECT COUNT(*) n FROM reposts WHERE post_id=?").get(p.id).n,
     reposted: !!db.prepare("SELECT 1 FROM reposts WHERE post_id=? AND user_id=?").get(p.id, viewerId),
     canRemove: canModerate(getUser(viewerId), author),
-    file: canAccessFile(viewerId, file) ? serializeFile(file) : null,
-    fileUnavailable: !!file && !canAccessFile(viewerId, file),
+    file: fileVisible ? serializeFile(file) : null,
+    fileUnavailable: !!file && !fileVisible,
+    imageAlt: fileVisible && file.mime_type?.startsWith("image/") ? (p.image_alt || "") : null,
   };
 }
 
@@ -809,6 +812,7 @@ app.delete("/api/posts/:id/bookmark", auth, (req, res) => {
   res.json({ bookmarked: false });
 });
 app.get("/api/posts/:id", auth, (req, res) => {
+  res.set("Cache-Control", "private, no-store");
   const post = db.prepare("SELECT * FROM posts WHERE id=? AND removed_at IS NULL").get(req.params.id);
   if (!post || !canSeeUser(req.user.id, post.author_id))
     return res.status(404).json({ error: "Publicação não encontrada." });
@@ -824,22 +828,23 @@ app.post("/api/posts", auth, (req, res) => {
     throw invalid("Arquivo inválido.");
   if (!content && !fileId)
     return res.status(400).json({ error: "Escreva algo ou anexe um arquivo." });
-  if (fileId) {
-    const f = db.prepare("SELECT * FROM files WHERE id=?").get(fileId);
-    if (!f || f.owner_id !== req.user.id)
-      return res.status(403).json({ error: "Arquivo inválido." });
-  }
+  const file = fileId && db.prepare("SELECT * FROM files WHERE id=?").get(fileId);
+  if (fileId && (!file || file.owner_id !== req.user.id))
+    return res.status(403).json({ error: "Arquivo inválido." });
+  const imageAlt = bodyText(body, "imageAlt", "", "Descrição da imagem", 300);
+  if (imageAlt && !file?.mime_type?.startsWith("image/")) throw invalid("A descrição precisa de uma imagem anexada.");
   const post = {
     id: id(),
     author_id: req.user.id,
     content: String(content).trim(),
     file_id: fileId,
+    image_alt: imageAlt,
     created_at: now(),
   };
   const created = db.transaction(() => {
     if (usesDraft && !drafts.consume(req.user.id, body.draftRevision)) return false;
     db.prepare(
-      "INSERT INTO posts (id,author_id,content,file_id,created_at) VALUES (@id,@author_id,@content,@file_id,@created_at)",
+      "INSERT INTO posts (id,author_id,content,file_id,image_alt,created_at) VALUES (@id,@author_id,@content,@file_id,@image_alt,@created_at)",
     ).run(post);
     return true;
   })();
@@ -853,18 +858,20 @@ app.patch("/api/posts/:id", auth, (req, res) => {
   if (!post) return res.status(404).json({ error: "Publicação não encontrada." });
   const { editVersion } = req.body || {};
   if (!Number.isSafeInteger(editVersion) || editVersion < 0) throw invalid("Versão da publicação inválida.");
-  const content = text(req.body?.content, "Publicação", 5000);
-  const hasFile = post.file_id && db.prepare("SELECT 1 FROM files WHERE id=? AND owner_id=?")
+  const content = bodyText(req.body || {}, "content", post.content, "Publicação", 5000);
+  const file = post.file_id && db.prepare("SELECT mime_type FROM files WHERE id=? AND owner_id=?")
     .get(post.file_id, req.user.id);
-  if (!content && !hasFile) throw invalid("Escreva algo para salvar esta publicação.");
+  const imageAlt = bodyText(req.body || {}, "imageAlt", post.image_alt, "Descrição da imagem", 300);
+  if (imageAlt && !file?.mime_type?.startsWith("image/")) throw invalid("A descrição precisa de uma imagem anexada.");
+  if (!content && !file) throw invalid("Escreva algo para salvar esta publicação.");
   const conflict = () => res.status(409).json({
     code: "POST_EDIT_CONFLICT", error: "Esta publicação mudou em outra sessão. Confira a versão atual antes de salvar.",
   });
   if (post.edit_version !== editVersion) return conflict();
-  if (post.content === content) return res.json(serializePost(post, req.user.id));
-  const update = db.prepare(`UPDATE posts SET content=?, edited_at=?, edit_version=edit_version+1
+  if (post.content === content && post.image_alt === imageAlt) return res.json(serializePost(post, req.user.id));
+  const update = db.prepare(`UPDATE posts SET content=?, image_alt=?, edited_at=?, edit_version=edit_version+1
     WHERE id=? AND author_id=? AND removed_at IS NULL AND edit_version=?`)
-    .run(content, now(), post.id, req.user.id, editVersion);
+    .run(content, imageAlt, now(), post.id, req.user.id, editVersion);
   if (!update.changes) return conflict();
   const saved = db.prepare("SELECT * FROM posts WHERE id=?").get(post.id);
   res.json(serializePost(saved, req.user.id));
@@ -1060,7 +1067,8 @@ app.delete("/api/files/:id", auth, (req, res) => {
     db.prepare("DELETE FROM posts WHERE file_id=? AND trim(content)=''").run(
       f.id,
     );
-    db.prepare("UPDATE posts SET file_id=NULL WHERE file_id=?").run(f.id);
+    db.prepare("UPDATE posts SET file_id=NULL, image_alt='' WHERE file_id=?").run(f.id);
+    db.prepare("UPDATE post_drafts SET image_alt='' WHERE file_id=?").run(f.id);
     db.prepare("DELETE FROM files WHERE id=?").run(f.id);
   })();
   res.status(204).end();

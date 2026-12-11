@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { api } from "./api.js";
 
-export function usePostDraft({ text, fileId, setText, setFileId, onFlash }) {
+export function usePostDraft({ text, fileId, imageAlt, setText, setFileId, setImageAlt, onFlash }) {
   const [draft, setDraft] = useState(undefined);
   const [revision, setRevision] = useState(null);
   const [attempt, setAttempt] = useState(0);
@@ -24,10 +24,11 @@ export function usePostDraft({ text, fileId, setText, setFileId, onFlash }) {
   }
   function resume() {
     if (!draft) return;
-    if ((text.trim() || fileId) && (text !== draft.content || (fileId || null) !== draft.fileId) &&
+    if ((text.trim() || fileId) && (text !== draft.content || (fileId || null) !== draft.fileId || (imageAlt || "") !== (draft.imageAlt || "")) &&
         !confirm("Retomar o rascunho salvo no lugar do que está escrito aqui?")) return;
     setText(draft.content);
     setFileId(draft.fileId || "");
+    setImageAlt(draft.imageAlt || "");
     setRevision(draft.revision);
     setError("");
   }
@@ -44,7 +45,8 @@ export function usePostDraft({ text, fileId, setText, setFileId, onFlash }) {
     try {
       const data = await api("/me/post-draft", {
         method: "PUT",
-        body: JSON.stringify({ content: text, fileId: fileId || null, revision: revision ?? draft?.revision ?? null }),
+        body: JSON.stringify({ content: text, fileId: fileId || null, revision: revision ?? draft?.revision ?? null,
+          ...(fileId && imageAlt ? { imageAlt } : {}) }),
       });
       setDraft(data.draft);
       setRevision(data.draft.revision);

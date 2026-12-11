@@ -27,6 +27,7 @@ import NotificationPreferences from "./NotificationPreferences.jsx";
 import FirstSteps, { showFirstSteps, hideFirstSteps } from "./FirstSteps.jsx";
 import FileShare from "./FileShare.jsx";
 import PostEdit from "./PostEdit.jsx";
+import ImageAltField from "./ImageAltField.jsx";
 import { DraftControls, usePostDraft } from "./PostDraft.jsx";
 import MapView, { browserArea } from "./Nearby.jsx";
 import { UploadBatch, allFolders, unfiled, filterFiles, folderName } from "./LibraryTools.jsx";
@@ -559,7 +560,7 @@ function App({ user, onUser, onLogout, theme, onThemeChange }) {
     </div>
   );
 }
-function ProtectedImage({ file }) {
+function ProtectedImage({ file, imageAlt }) {
   const [src, setSrc] = useState(""),
     [error, setError] = useState("");
   useEffect(() => {
@@ -586,7 +587,7 @@ function ProtectedImage({ file }) {
     };
   }, [file.previewUrl]);
   return src ? (
-    <img className="post-image-preview" src={src} alt={file.name} />
+    <img className="post-image-preview" src={src} alt={imageAlt || file.name} />
   ) : (
     <div className="image-preview-loading">{error || "Carregando imagem…"}</div>
   );
@@ -632,7 +633,9 @@ function Feed({ user, onFlash, refresh, bump, onOpenProfile, scope, onScope, onE
     [fileId, setFileId] = useState(""),
     [myFiles, setMyFiles] = useState([]),
     [loading, setLoading] = useState(true);
-  const draft = usePostDraft({ text, fileId, setText, setFileId, onFlash });
+  const [imageAlt, setImageAlt] = useState("");
+  const hasImage = myFiles.some((file) => file.id === fileId && file.type?.startsWith("image/"));
+  const draft = usePostDraft({ text, fileId, imageAlt, setText, setFileId, setImageAlt, onFlash });
   const [loadedScope, setLoadedScope] = useState(null);
   const [next, setNext] = useState(null);
   const [moreBusy, setMoreBusy] = useState(false);
@@ -707,12 +710,14 @@ function Feed({ user, onFlash, refresh, bump, onOpenProfile, scope, onScope, onE
         body: JSON.stringify({
           content: text,
           fileId: fileId || null,
+          ...(fileId && imageAlt ? { imageAlt } : {}),
           ...(draft.revision ? { draftRevision: draft.revision } : {}),
         }),
       });
       draft.published();
       setText("");
       setFileId("");
+      setImageAlt("");
       bump();
       onFlash("Publicação criada.");
     } catch (e) {
@@ -751,7 +756,7 @@ function Feed({ user, onFlash, refresh, bump, onOpenProfile, scope, onScope, onE
                 <select
                   disabled={publishing}
                   value={fileId}
-                  onChange={(e) => setFileId(e.target.value)}
+                  onChange={(e) => { setFileId(e.target.value); setImageAlt(""); }}
                 >
                   <option value="">Sem arquivo</option>
                   {myFiles.map((f) => (
@@ -763,6 +768,7 @@ function Feed({ user, onFlash, refresh, bump, onOpenProfile, scope, onScope, onE
               </label>
               <span>{text.length}/5000</span>
             </div>
+            {hasImage && <ImageAltField value={imageAlt} onChange={setImageAlt} disabled={publishing || draft.working} />}
             <DraftControls state={draft} canSave={!!(text.trim() || fileId)} publishing={publishing} />
           </div>
           <nav className="tabs feed-scopes" aria-label="Tipo de feed">
@@ -846,11 +852,11 @@ function Post({ post, onFlash, onOpenProfile, currentUserId, onDelete, onUpdate,
   const [reporting, setReporting] = useState(false);
   const [editingPost, setEditingPost] = useState(false);
   const [revision, setRevision] = useState(() => ({
-    content: post.content, editedAt: post.editedAt, editVersion: post.editVersion,
+    content: post.content, imageAlt: post.imageAlt, editedAt: post.editedAt, editVersion: post.editVersion,
   }));
   useEffect(() => setRevision({
-    content: post.content, editedAt: post.editedAt, editVersion: post.editVersion,
-  }), [post.content, post.editedAt, post.editVersion]);
+    content: post.content, imageAlt: post.imageAlt, editedAt: post.editedAt, editVersion: post.editVersion,
+  }), [post.content, post.imageAlt, post.editedAt, post.editVersion]);
   const isVideo = videoMode || post.file?.type?.startsWith("video/");
   const [reported, setReported] = useState(false);
   const commentsRequest = useRef(0);
@@ -1078,7 +1084,7 @@ function Post({ post, onFlash, onOpenProfile, currentUserId, onDelete, onUpdate,
       {post.file && (
         <>
           {post.file.type?.startsWith("image/") && post.file.previewUrl && (
-            <ProtectedImage file={post.file} />
+            <ProtectedImage file={post.file} imageAlt={revision.imageAlt} />
           )}
           {post.file.type?.startsWith("video/") && post.file.previewUrl && <ProtectedVideo file={post.file} autoPlay={videoMode} />}
           {!videoMode && (

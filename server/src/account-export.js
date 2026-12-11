@@ -5,8 +5,8 @@ export function installAccountExport(app, { db, auth, now, readNotificationPrefe
       public_profile AS publicProfile,show_on_map AS showOnMap,latitude,longitude,
       message_policy AS messagePolicy,created_at AS createdAt FROM users WHERE id=?`,
     profileCard: `SELECT title,description,theme,links,published FROM profile_cards WHERE user_id=?`,
-    postDraft: `SELECT content,file_id AS fileId,updated_at AS updatedAt FROM post_drafts WHERE owner_id=?`,
-    posts: `SELECT id,content,file_id AS fileId,created_at AS createdAt,edited_at AS editedAt
+    postDraft: `SELECT content,file_id AS fileId,image_alt AS imageAlt,updated_at AS updatedAt FROM post_drafts WHERE owner_id=?`,
+    posts: `SELECT id,content,file_id AS fileId,image_alt AS imageAlt,created_at AS createdAt,edited_at AS editedAt
       FROM posts WHERE author_id=? ORDER BY created_at,id`,
     files: `SELECT id,original_name AS name,mime_type AS mimeType,size_bytes AS sizeBytes,
       visibility,folder,description,tags,created_at AS createdAt FROM files WHERE owner_id=? ORDER BY created_at,id`,

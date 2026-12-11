@@ -7,10 +7,13 @@ export function installPostDrafts(app, { db, auth, text, id, invalid, now }) {
     file_id TEXT REFERENCES files(id) ON DELETE SET NULL,
     revision TEXT NOT NULL, updated_at TEXT NOT NULL
   )`);
-  const findDraft = db.prepare("SELECT content,file_id,revision,updated_at FROM post_drafts WHERE owner_id=?");
+  if (!db.prepare("PRAGMA table_info(post_drafts)").all().some((column) => column.name === "image_alt")) {
+    db.exec("ALTER TABLE post_drafts ADD COLUMN image_alt TEXT NOT NULL DEFAULT ''");
+  }
+  const findDraft = db.prepare("SELECT content,file_id,image_alt,revision,updated_at FROM post_drafts WHERE owner_id=?");
   const removeDraft = db.prepare("DELETE FROM post_drafts WHERE owner_id=? AND revision=?");
   function serialize(draft) {
-    return draft ? { content: draft.content, fileId: draft.file_id, revision: draft.revision, updatedAt: draft.updated_at } : null;
+    return draft ? { content: draft.content, fileId: draft.file_id, imageAlt: draft.image_alt, revision: draft.revision, updatedAt: draft.updated_at } : null;
   }
   const conflict = (res) => res.status(409).json({
     code: "DRAFT_CONFLICT", error: "Este rascunho mudou em outro dispositivo. Confira a versão salva antes de continuar.",
@@ -29,17 +32,19 @@ export function installPostDrafts(app, { db, auth, text, id, invalid, now }) {
     if (revision !== null) validateRevision(revision);
     const content = text(req.body?.content, "Rascunho", 5000, { trim: false });
     if (!content.trim() && !fileId) throw invalid("Escreva algo ou escolha um arquivo para guardar.");
-    if (fileId !== null && (typeof fileId !== "string" ||
-        !db.prepare("SELECT 1 FROM files WHERE id=? AND owner_id=?").get(fileId, req.user.id)))
-      return res.status(403).json({ error: "Arquivo inválido." });
+    const file = typeof fileId === "string" && db.prepare("SELECT mime_type FROM files WHERE id=? AND owner_id=?")
+      .get(fileId, req.user.id);
+    if (fileId !== null && !file) return res.status(403).json({ error: "Arquivo inválido." });
+    const imageAlt = Object.hasOwn(req.body, "imageAlt") ? text(req.body.imageAlt, "Descrição da imagem", 300) : "";
+    if (imageAlt && !file?.mime_type?.startsWith("image/")) throw invalid("A descrição precisa de uma imagem anexada.");
     const saved = db.transaction(() => {
       const current = findDraft.get(req.user.id);
       if ((current?.revision ?? null) !== revision) return null;
-      const row = { content, file_id: fileId, revision: id(), updated_at: now() };
-      db.prepare(`INSERT INTO post_drafts(owner_id,content,file_id,revision,updated_at) VALUES (?,?,?,?,?)
+      const row = { content, file_id: fileId, image_alt: imageAlt, revision: id(), updated_at: now() };
+      db.prepare(`INSERT INTO post_drafts(owner_id,content,file_id,image_alt,revision,updated_at) VALUES (?,?,?,?,?,?)
         ON CONFLICT(owner_id) DO UPDATE SET content=excluded.content,file_id=excluded.file_id,
-          revision=excluded.revision,updated_at=excluded.updated_at`)
-        .run(req.user.id, row.content, row.file_id, row.revision, row.updated_at);
+          image_alt=excluded.image_alt,revision=excluded.revision,updated_at=excluded.updated_at`)
+        .run(req.user.id, row.content, row.file_id, row.image_alt, row.revision, row.updated_at);
       return row;
     })();
     if (!saved) return conflict(res);

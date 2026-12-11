@@ -1881,3 +1881,44 @@ test("busca em salvos pagina dentro da consulta e não repete resultados", async
   assert.equal(second.nextCursor, null);
   assert.equal(new Set([...first.posts, ...second.posts].map((p) => p.id)).size, 24);
 });
+
+test("texto alternativo é editável, acompanha rascunhos e só aparece se o anexo estiver acessível", async () => {
+  const author = await register("autor-imagem-acessivel");
+  const reader = await register("leitor-imagem-acessivel");
+  const image = (await upload(author, "private", "image/png", "imagem-de-teste.png")).data;
+  const document = (await upload(author, "public", "text/plain", "texto-sem-img.txt")).data;
+  const publish = (body) => call("/posts", { session: author, method: "POST", body });
+  assert.equal((await publish({ content: "Sem foto", imageAlt: "Pessoa na mesa" })).status, 400);
+  assert.equal((await publish({ fileId: document.id, imageAlt: "Pessoa na mesa" })).status, 400);
+  assert.equal((await publish({ fileId: image.id, imageAlt: "a".repeat(301) })).status, 400);
+  const draft = await call("/me/post-draft", { session: author, method: "PUT", body: {
+    content: "Atividade de aula", fileId: image.id, imageAlt: "Duas pessoas observam uma maquete.", revision: null,
+  } });
+  assert.equal(draft.status, 200);
+  const restored = (await call("/me/post-draft", { session: author })).data.draft;
+  assert.equal(restored.imageAlt, "Duas pessoas observam uma maquete.");
+  assert.equal((await call("/me/post-draft", { session: reader })).data.draft, null);
+  const posted = await publish({
+    content: restored.content, fileId: restored.fileId, imageAlt: restored.imageAlt, draftRevision: restored.revision,
+  });
+  assert.equal(posted.status, 201);
+  assert.equal(posted.data.imageAlt, restored.imageAlt);
+  const route = `/posts/${posted.data.id}`;
+  const hidden = await call(route, { session: reader });
+  assert.equal(hidden.data.file, null);
+  assert.equal(hidden.data.imageAlt, null);
+  assert.ok(!JSON.stringify(hidden.data).includes("maquete"));
+  assert.equal((await call(route, { session: reader, method: "PATCH", body: { imageAlt: "Não pertence ao leitor", editVersion: 0 } })).status, 404);
+  await call(`/files/${image.id}`, { session: author, method: "PATCH", body: { visibility: "public" } });
+  assert.equal((await call(route, { session: reader })).data.imageAlt, restored.imageAlt);
+  const changed = await call(route, { session: author, method: "PATCH", body: { imageAlt: "A maquete está sobre uma mesa azul.", editVersion: 0 } });
+  assert.equal(changed.status, 200);
+  assert.equal(changed.data.content, restored.content);
+  assert.equal(changed.data.editVersion, 1);
+  assert.equal((await call(route, { session: author, method: "PATCH", body: { imageAlt: "Edição antiga", editVersion: 0 } })).status, 409);
+  const caption = await call(route, { session: author, method: "PATCH", body: { content: "Novo texto", editVersion: 1 } });
+  assert.equal(caption.data.imageAlt, changed.data.imageAlt);
+  assert.equal((await call(route, { session: reader })).data.imageAlt, changed.data.imageAlt);
+  await call(`/files/${image.id}`, { session: author, method: "DELETE" });
+  assert.equal((await call(route, { session: author })).data.imageAlt, null);
+});

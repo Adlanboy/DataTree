@@ -520,3 +520,7 @@ Em **Salvos → Nova coleção**, crie uma coleção privada e use **Mover para 
 ### Buscar publicações salvas
 
 Use **Buscar nos salvos** para encontrar texto da publicação ou o nome e @ de quem publicou. A busca ignora acentos e maiúsculas, respeita o filtro **Ver coleção** e só retorna publicações que continuam visíveis para você. O texto buscado não vai no endereço da página.
+
+## Descrição de imagens nos posts
+
+Ao anexar uma imagem no Feed, use **Descrição da imagem (opcional)** para contar o que aparece nela. Leitores de tela anunciam essa descrição como texto alternativo. Dá para preencher antes de publicar, guardar com o rascunho ou mudar depois em **Editar publicação**. Se a pessoa não tem acesso à imagem, também não recebe essa descrição.
