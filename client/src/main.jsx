@@ -1672,7 +1672,20 @@ async function fetchMessagePage(contact, signal, mode, cursor) {
     rows: await response.json(),
     latest: response.headers.get("X-Latest-Cursor"),
     next: response.headers.get("X-Next-Cursor"),
+    didRead: response.headers.get("X-Messages-Read") === "1",
   };
+}
+
+const compactChat = () => window.matchMedia?.("(max-width: 700px)")?.matches ?? false;
+const conversationPageVisible = () => document.visibilityState !== "hidden";
+function subscribeToChatViewport(notify) {
+  const media = window.matchMedia?.("(max-width: 700px)");
+  media?.addEventListener?.("change", notify);
+  return () => media?.removeEventListener?.("change", notify);
+}
+function subscribeToPageVisibility(notify) {
+  document.addEventListener("visibilitychange", notify);
+  return () => document.removeEventListener("visibilitychange", notify);
 }
 
 const foldConversationQuery = (value = "") => value
@@ -1683,15 +1696,16 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
     [selected, setSelected] = useState(null),
     [msgs, setMsgs] = useState([]);
   const [conversationQuery, setConversationQuery] = useState("");
+  const [unreadOnly, setUnreadOnly] = useState(false);
   const conversationSearch = useRef(null);
   const query = foldConversationQuery(conversationQuery);
   const visibleConversations = useMemo(() => {
-    if (!query) return convs;
     const byHandle = query.startsWith("@");
     const handle = byHandle ? query.slice(1).trim() : query;
-    return convs.filter((contact) => foldConversationQuery(contact.username).includes(handle)
-      || (!byHandle && foldConversationQuery(contact.name).includes(query)));
-  }, [convs, query]);
+    return convs.filter((contact) => (!unreadOnly || contact.unreadCount > 0) &&
+      (!query || foldConversationQuery(contact.username).includes(handle)
+        || (!byHandle && foldConversationQuery(contact.name).includes(query))));
+  }, [convs, query, unreadOnly]);
   function clearConversationQuery() {
     setConversationQuery("");
     conversationSearch.current?.focus();
@@ -1761,6 +1775,11 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
   const replyAuthor = (sender) => sender === user.id ? "Você" : selected?.name;
   const [loading, setLoading] = useState(false);
   const [mobileThread, setMobileThread] = useState(false);
+  const compact = useSyncExternalStore(subscribeToChatViewport, compactChat);
+  const pageVisible = useSyncExternalStore(subscribeToPageVisibility, conversationPageVisible);
+  const threadVisible = pageVisible && (!compact || mobileThread);
+  const threadShowing = useRef(threadVisible);
+  useLayoutEffect(() => { threadShowing.current = threadVisible; }, [threadVisible]);
   const [access, setAccess] = useState({ canSend: true, blockedByMe: false });
   const [blockBusy, setBlockBusy] = useState(false);
   const permissionRequest = useRef(0);
@@ -1835,6 +1854,7 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
       for (let batch = 0; batch < 5; batch++) {
         const page = await fetchMessagePage(contact, signal, "after", cursor);
         if (!matches()) return;
+        if (page.didRead) void loadConversations();
         if (!cursor) setOlderCursor(page.next);
         const box = chatScroll.current;
         if (page.rows.length) {
@@ -1853,7 +1873,7 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
     }
   };
   useEffect(() => {
-    if (!selected?.id) return;
+    if (!selected?.id || !threadVisible) return;
     const stop = refreshOnEvents({
       target: live, type: "messages", interval: 4000,
       load: (signal) => loadMessages(selected.id, signal),
@@ -1862,7 +1882,7 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
       stop();
       messagesRequest.current++;
     };
-  }, [selected?.id, live]);
+  }, [selected?.id, live, threadVisible]);
 
   async function loadOlder() {
     const contact = selectedId.current;
@@ -1960,7 +1980,7 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
       });
       session.confirm(recipientId, original);
       if (!alive.current) return;
-      if (selectedId.current === recipientId) await loadMessages(recipientId, undefined, true);
+      if (threadShowing.current && selectedId.current === recipientId) await loadMessages(recipientId, undefined, true);
       await loadConversations();
     } catch (error) {
       if (alive.current) {
@@ -1998,6 +2018,12 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
                 onClick={clearConversationQuery}>×</button>}
             </div>
           )}
+          {convs.length > 0 && (
+            <label className="conversation-unread-filter">
+              <input type="checkbox" checked={unreadOnly} onChange={(event) => setUnreadOnly(event.target.checked)} />
+              Só não lidas
+            </label>
+          )}
           {visibleConversations.map((c) => (
             <button
               key={c.id}
@@ -2015,10 +2041,18 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
                 <b>{c.name}</b>
                 <span>{session.hasDraft(c.id) ? "Rascunho" : (c.lastText || "Conversa iniciada")}</span>
               </div>
+              {c.unreadCount > 0 && <strong className="conversation-badge">
+                <span aria-hidden="true">{c.unreadCount > 99 ? "99+" : c.unreadCount}</span>
+                <span className="conversation-badge-description">
+                  {c.unreadCount === 1 ? "1 mensagem não lida" : `${c.unreadCount} mensagens não lidas`}
+                </span>
+              </strong>}
             </button>
           ))}
           {convs.length > 0 && visibleConversations.length === 0 && (
-            <div className="empty" role="status">Nenhuma conversa encontrada.</div>
+            <div className="empty" role="status">
+              {unreadOnly ? "Nenhuma conversa não lida encontrada." : "Nenhuma conversa encontrada."}
+            </div>
           )}
           {!convs.length && (
             <div className="empty">

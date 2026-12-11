@@ -2189,3 +2189,30 @@ test("repeat chat sends return the original message and notify only once", async
   assert.equal(retry.status, 200);
   assert.deepEqual(retry.data.attachment, { unavailable: true });
 });
+
+test("conversation badges count only incoming messages and clear only the viewed conversation", async () => {
+  const first = await register("unreadfirst");
+  const second = await register("unreadsecond");
+  const me = await register("unreadme");
+  const send = async (from, to, text) => assert.equal((await call("/messages", {
+    session: from, method: "POST", body: { to: to.user.id, text },
+  })).status, 201);
+  await send(first, me, "Primeira");
+  await send(first, me, "Segunda");
+  await send(second, me, "Outra conversa");
+  await send(me, first, "Saída");
+  async function counts(session) {
+    const res = await call("/conversations", { session });
+    assert.equal(res.headers.get("cache-control"), "private, no-store");
+    return Object.fromEntries(res.data.map((row) => [row.id, row.unreadCount]));
+  }
+  assert.deepEqual(await counts(me), { [first.user.id]: 2, [second.user.id]: 1 });
+  assert.deepEqual(await counts(first), { [me.user.id]: 1 });
+  assert.deepEqual(await counts(stranger), {});
+  const opened = await call(`/messages/${first.user.id}`, { session: me });
+  assert.equal(opened.headers.get("x-messages-read"), "1");
+  assert.deepEqual(await counts(me), { [first.user.id]: 0, [second.user.id]: 1 });
+  assert.deepEqual(await counts(first), { [me.user.id]: 1 });
+  const again = await call(`/messages/${first.user.id}`, { session: me });
+  assert.equal(again.headers.get("x-messages-read"), null);
+});

@@ -1926,3 +1926,24 @@ it("reuses the same send key after a failed response but starts a new one after 
   expect(sent[2][0]).not.toBe(sent[0][0]);
   expect(sent[2][1]).toBe("Mensagem editada");
 });
+
+it("combines the unread conversations filter with name search and keeps the open chat", async () => {
+  const contacts = [{ ...alice, unreadCount: 2 }, { ...bruno, unreadCount: 0 }];
+  api.mockImplementation(async (route) => route === "/conversations" ? contacts : []);
+  render(<Messages user={currentUser} onFlash={() => {}} />);
+  const sidebar = screen.getByRole("region", { name: "Conversas" });
+  const row = await within(sidebar).findByRole("button", { name: /Alice.*2 mensagens não lidas/ });
+  const filter = within(sidebar).getByRole("checkbox", { name: "Só não lidas" });
+  expect(within(sidebar).getByRole("button", { name: /Bruno/ })).toBeTruthy();
+  fireEvent.click(filter);
+  expect(within(sidebar).queryByRole("button", { name: /Bruno/ })).toBeNull();
+  fireEvent.click(row);
+  const composer = await screen.findByRole("textbox", { name: "Escreva uma mensagem" });
+  fireEvent.change(composer, { target: { value: "rascunho" } });
+  const search = within(sidebar).getByRole("searchbox");
+  fireEvent.change(search, { target: { value: "bruno" } });
+  expect(within(sidebar).getByRole("status").textContent.trim()).toBe("Nenhuma conversa não lida encontrada.");
+  expect(composer.value).toBe("rascunho");
+  fireEvent.click(filter);
+  expect(within(sidebar).getByRole("button", { name: /Bruno/ })).toBeTruthy();
+});

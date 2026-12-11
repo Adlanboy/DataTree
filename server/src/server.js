@@ -67,7 +67,7 @@ const db = new Database(path.join(DATA_DIR, "datatree.sqlite"));
 db.pragma("journal_mode = WAL");
 db.pragma("foreign_keys = ON");
 
-app.use(cors({ origin: process.env.CLIENT_ORIGIN || "http://localhost:5173", exposedHeaders: ["X-Next-Cursor", "X-Latest-Cursor", "X-Feed-Head"] }));
+app.use(cors({ origin: process.env.CLIENT_ORIGIN || "http://localhost:5173", exposedHeaders: ["X-Next-Cursor", "X-Latest-Cursor", "X-Feed-Head", "X-Messages-Read"] }));
 app.use(express.json({ limit: "2mb" }));
 app.use((req, res, next) => {
   if (
@@ -1206,21 +1206,17 @@ app.get("/api/users/:username/files", auth, (req, res) => {
 
 // ---------- Messages ----------
 app.get("/api/conversations", auth, (req, res) => {
-  const rows = db
-    .prepare(
-      `SELECT u.id,u.name,u.username,u.avatar_url,
-    (SELECT CASE WHEN m2.text='' THEN 'Enviou um anexo' ELSE m2.text END FROM messages m2 WHERE (m2.sender_id=u.id AND m2.receiver_id=?) OR (m2.sender_id=? AND m2.receiver_id=u.id) ORDER BY m2.created_at DESC,m2.rowid DESC LIMIT 1) lastText,
-    (SELECT created_at FROM messages m3 WHERE (m3.sender_id=u.id AND m3.receiver_id=?) OR (m3.sender_id=? AND m3.receiver_id=u.id) ORDER BY m3.created_at DESC LIMIT 1) lastAt
-    FROM users u WHERE u.id IN (SELECT receiver_id FROM messages WHERE sender_id=? UNION SELECT sender_id FROM messages WHERE receiver_id=?) ORDER BY lastAt DESC`,
-    )
-    .all(
-      req.user.id,
-      req.user.id,
-      req.user.id,
-      req.user.id,
-      req.user.id,
-      req.user.id,
-    );
+  res.set("Cache-Control", "private, no-store");
+  const rows = db.prepare(`SELECT u.id,u.name,u.username,u.avatar_url,
+    (SELECT CASE WHEN m2.text='' THEN 'Enviou um anexo' ELSE m2.text END FROM messages m2
+      WHERE (m2.sender_id=u.id AND m2.receiver_id=@me) OR (m2.sender_id=@me AND m2.receiver_id=u.id)
+      ORDER BY m2.created_at DESC,m2.rowid DESC LIMIT 1) lastText,
+    (SELECT created_at FROM messages m3 WHERE (m3.sender_id=u.id AND m3.receiver_id=@me)
+      OR (m3.sender_id=@me AND m3.receiver_id=u.id) ORDER BY m3.created_at DESC LIMIT 1) lastAt,
+    (SELECT COUNT(*) FROM messages incoming WHERE incoming.sender_id=u.id
+      AND incoming.receiver_id=@me AND incoming.sender_id<>@me AND incoming.read_at IS NULL) unreadCount
+    FROM users u WHERE u.id IN (SELECT receiver_id FROM messages WHERE sender_id=@me
+      UNION SELECT sender_id FROM messages WHERE receiver_id=@me) ORDER BY lastAt DESC`).all({ me: req.user.id });
   res.json(rows);
 });
 const canSendMessage = installMessagePrivacy(app, {

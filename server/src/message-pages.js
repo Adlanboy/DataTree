@@ -14,14 +14,14 @@ export function installMessagePages(app, { db, auth, getUser, invalid, now, seri
   const readIncoming = db.prepare("UPDATE messages SET read_at=? WHERE sender_id=? AND receiver_id=? AND read_at IS NULL");
   const readPage = db.transaction((me, other, mode, anchor) => {
     const args = anchor ? [anchor.position, pageSize + 1] : [pageSize + 1];
-    if (mode !== "before") readIncoming.run(now(), other, me);
+    const didRead = mode !== "before" && readIncoming.run(now(), other, me).changes > 0;
     const rows = scans[mode].all(me, other, ...args);
     if (me !== other) rows.push(...scans[mode].all(other, me, ...args));
     rows.sort((a, b) => mode === "after" ? a.position - b.position : b.position - a.position);
     const page = rows.slice(0, pageSize);
     const next = rows.length > pageSize ? page.at(-1).id : null;
     if (mode !== "after") page.reverse();
-    return { page, next };
+    return { page, next, didRead };
   });
 
   app.get("/api/messages/:userId", auth, (req, res) => {
@@ -39,7 +39,8 @@ export function installMessagePages(app, { db, auth, getUser, invalid, now, seri
         throw invalid("Página do histórico inválida.");
       }
     }
-    const { page, next } = readPage(me, other.id, mode, anchor);
+    const { page, next, didRead } = readPage(me, other.id, mode, anchor);
+    if (didRead) res.set("X-Messages-Read", "1");
     if (next) res.set("X-Next-Cursor", next);
     if (page.length) res.set("X-Latest-Cursor", page.at(-1).id);
     res.json(page.map(({ position, ...row }) => serializeMessage(row)));
