@@ -14,6 +14,7 @@ import { createLiveEvents } from "./events.js";
 import { installSearch } from "./search.js";
 import { installNearby } from "./nearby.js";
 import { installReports } from "./reports.js";
+import { createInviteStore } from "./invites.js";
 import { migrateModeration, permissions, restriction, canModerate, installModeration } from "./moderation.js";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -405,8 +406,20 @@ app.get("/api/health", (req, res) =>
 );
 
 // ---------- Auth ----------
+const registrationInvites = createInviteStore(db);
+const inviteOnly = process.env.DATATREE_INVITE_ONLY === "1";
+const inviteRequired = (res) => res.status(403).json({
+  code: "INVITE_REQUIRED", error: "Use um convite válido, dentro do prazo e ainda não utilizado.",
+});
+app.get("/api/auth/options", (req, res) => {
+  res.set("Cache-Control", "no-store");
+  res.json({ inviteOnly });
+});
 app.post("/api/auth/register", async (req, res) => {
+  res.set("Cache-Control", "no-store");
   const body = req.body || {};
+  const invite = inviteOnly ? registrationInvites.validate(body.inviteCode) : null;
+  if (inviteOnly && !invite) return inviteRequired(res);
   const name = text(body.name, "Nome", 100, { required: true });
   const cleanUsername = text(body.username, "Usuário", 31, { required: true })
     .replace(/^@/, "")
@@ -450,10 +463,15 @@ app.post("/api/auth/register", async (req, res) => {
     created_at: now(),
   };
   try {
-    db.prepare(
-      `INSERT INTO users (id,name,username,email,password_hash,bio,role,city,website,avatar_url,public_profile,show_on_map,latitude,longitude,created_at)
-      VALUES (@id,@name,@username,@email,@password_hash,@bio,@role,@city,@website,@avatar_url,@public_profile,@show_on_map,@latitude,@longitude,@created_at)`,
-    ).run(user);
+    const created = db.transaction(() => {
+      if (inviteOnly && !registrationInvites.claim(invite)) return false;
+      db.prepare(
+        `INSERT INTO users (id,name,username,email,password_hash,bio,role,city,website,avatar_url,public_profile,show_on_map,latitude,longitude,created_at)
+        VALUES (@id,@name,@username,@email,@password_hash,@bio,@role,@city,@website,@avatar_url,@public_profile,@show_on_map,@latitude,@longitude,@created_at)`,
+      ).run(user);
+      return true;
+    })();
+    if (!created) return inviteRequired(res);
   } catch (error) {
     if (error.code === "SQLITE_CONSTRAINT_UNIQUE")
       return res.status(409).json({ error: "Email ou usuário já cadastrado." });

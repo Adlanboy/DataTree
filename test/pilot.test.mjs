@@ -7,10 +7,11 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-async function launch(t, directory) {
+async function launch(t, directory, inviteOnly = false) {
   const child = spawn(process.execPath, [fileURLToPath(new URL("../server/src/pilot.js", import.meta.url))], {
     env: {
       ...process.env, PORT: "0", PILOT_HOST: "127.0.0.1", JWT_SECRET: "",
+      PILOT_INVITE_ONLY: inviteOnly ? "1" : "0",
       PILOT_DATA_DIR: path.join(directory, "data"),
       PILOT_UPLOAD_DIR: path.join(directory, "uploads"),
     },
@@ -134,6 +135,65 @@ test("piloto serve a aplicação, protege arquivos privados e restaura um backup
     assert.equal(await download.text(), "public");
     const blocked = await fetch(pilot.base + privateFile.downloadUrl, { headers: visitor });
     assert.equal(blocked.status, 403);
+  } finally {
+    await pilot?.stop();
+    await fs.rm(directory, { recursive: true, force: true });
+  }
+});
+
+
+test("piloto opcional restringe cadastro, recusa convite revogado e consome cada código uma única vez", async (t) => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "datatree-invites-"));
+  let pilot;
+  try {
+    const cli = (...args) => spawnSync(process.execPath,
+      [fileURLToPath(new URL("../server/src/invite-pilot.js", import.meta.url)), ...args],
+      {
+        env: { ...process.env, PILOT_DATA_DIR: path.join(directory, "data"),
+          PILOT_UPLOAD_DIR: path.join(directory, "uploads") },
+        encoding: "utf8", timeout: 5000,
+      });
+    function create() {
+      const output = cli("create", "--days", "2");
+      assert.equal(output.status, 0, output.stderr);
+      return {
+        id: output.stdout.match(/ID: ([a-f0-9-]+)/)[1],
+        code: output.stdout.match(/Código: ([a-zA-Z0-9_-]+)/)[1],
+      };
+    }
+    const revoked = create();
+    const active = create();
+    assert.equal(cli("revoke", "--id", revoked.id).status, 0);
+    const listing = cli("list");
+    assert.match(listing.stdout, /revogado/);
+    assert.ok(!listing.stdout.includes(active.code));
+
+    pilot = await launch(t, directory, true);
+    const { base } = pilot;
+    const headers = { "Content-Type": "application/json" };
+    const options = await fetch(base + "/api/auth/options");
+    assert.deepEqual(await options.json(), { inviteOnly: true });
+    assert.equal(options.headers.get("cache-control"), "no-store");
+    const submit = (name, inviteCode, password = "temporary-qa-123") => fetch(base + "/api/auth/register", {
+      method: "POST", headers, body: JSON.stringify({
+        name, username: name, email: `${name}@example.org`, password, inviteCode,
+      }),
+    });
+    assert.equal((await submit("sem-convite")).status, 403);
+    assert.equal((await submit("revogado-qa", revoked.code)).status, 403);
+    assert.equal((await submit("senha-invalida", active.code, "123")).status, 400);
+    // Both requests may finish password hashing before trying to claim the same code.
+    const attempts = await Promise.all([submit("convidado-a", active.code), submit("convidado-b", active.code)]);
+    assert.deepEqual(attempts.map((response) => response.status).sort(), [201, 403]);
+    const winner = (await attempts.find((response) => response.status === 201).json()).user;
+    assert.equal((await submit("convite-reutilizado", active.code)).status, 403);
+    const login = await fetch(base + "/api/auth/login", {
+      method: "POST", headers, body: JSON.stringify({ email: winner.email, password: "temporary-qa-123" }),
+    });
+    assert.equal(login.status, 200);
+
+    await pilot.stop();
+    assert.match(cli("list").stdout, /usado/);
   } finally {
     await pilot?.stop();
     await fs.rm(directory, { recursive: true, force: true });

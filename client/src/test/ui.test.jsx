@@ -869,3 +869,15 @@ it("envia denúncia de um post sem remover sua publicação automaticamente", as
   expect(JSON.parse(call.body)).toEqual({ category: "spam", details: "" });
   expect(screen.getByText("Post em revisão")).toBeTruthy();
 });
+
+it("pede código para cadastrar em modo convite, sem pedir no login", async () => {
+  api.mockImplementation(async (route) => route === "/auth/options" ? { inviteOnly: true } : {});
+  render(<Root />);
+  const signUp = await screen.findByRole("button", { name: "Criar uma conta" });
+  expect(screen.queryByLabelText("Código de convite")).toBeNull();
+  fireEvent.click(signUp);
+  await screen.findByText("Este piloto aceita cadastro só por convite.");
+  expect(screen.getByLabelText("Código de convite").required).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Já tenho uma conta" }));
+  expect(screen.queryByLabelText("Código de convite")).toBeNull();
+});

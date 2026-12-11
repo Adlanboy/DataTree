@@ -30,7 +30,7 @@ export function lockStorage(data) {
   try {
     fs.writeFileSync(lock, String(process.pid) + "\n", { flag: "wx", mode: 0o600 });
   } catch (error) {
-    if (error.code === "EEXIST") throw new Error("Diretório ocupado pelo piloto ou pelo backup. Pare o piloto antes de copiar.");
+    if (error.code === "EEXIST") throw new Error("Diretório ocupado pelo piloto ou por outra operação. Pare o piloto antes de continuar.");
     throw error;
   }
   return { lock, release: () => fs.rmSync(lock, { force: true }) };

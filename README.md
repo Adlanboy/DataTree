@@ -419,3 +419,30 @@ Em **Feed**, alterne **Comunidade** e **Seguindo**. Comunidade mostra publicaç�
 ## Denunciar publicações e vídeos
 
 Use **Denunciar** em uma publicação ou o ícone de bandeira em um vídeo. Escolha o motivo e descreva o problema se necessário, sem colocar dados pessoais. O autor não recebe aviso sobre a denúncia. Só a moderação vê a fila, sem o nome de quem denunciou. Enviar não derruba o conteúdo sozinho: a equipe de moderação registra o motivo e decide se mantém ou remove a publicação.
+
+## Piloto por convite
+
+A opção é local à instância e não muda o cadastro de desenvolvimento. Com o piloto parado e usando os mesmos diretórios de dados do ambiente, rode na raiz:
+
+```bash
+npm run invite:pilot -- create --days 7
+npm run invite:pilot -- list
+npm run invite:pilot -- revoke --id ID_DO_CONVITE
+```
+
+O comando de criação imprime um código uma vez: envie-o em privado a uma pessoa. Cada código pode criar **uma conta**, tem validade de 1 a 30 dias e pode ser revogado antes de ser usado. A listagem mostra o identificador e o estado, não o código. Se perdeu o código, revogue o convite e crie outro. Uma falha no cadastro não gasta o convite.
+
+Para iniciar com cadastro restrito, use o build de sempre e defina o modo no terminal que inicia o piloto:
+
+```bash
+PILOT_INVITE_ONLY=1 npm run start:pilot
+```
+
+No PowerShell:
+
+```powershell
+$env:PILOT_INVITE_ONLY = "1"
+npm.cmd run start:pilot
+```
+
+Com `1`, novas contas precisam colar um código em **Criar uma conta**. Contas existentes continuam entrando normalmente. Sem a opção (ou com `0`), o cadastro do piloto fica aberto e não consome convites. Cartões de links que seus donos publicaram continuam acessíveis sem login para quem tiver o endereço. Convites não configuram HTTPS nem substituem proteção de acesso ao host.

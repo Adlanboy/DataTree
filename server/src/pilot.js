@@ -10,12 +10,19 @@ if (!fs.existsSync(path.join(dist, "index.html"))) {
   process.exit(1);
 }
 
+const inviteMode = process.env.PILOT_INVITE_ONLY ?? "0";
+if (!["0", "1"].includes(inviteMode)) {
+  console.error("Use PILOT_INVITE_ONLY=1 para exigir convite ou 0 para permitir cadastro aberto.");
+  process.exit(1);
+}
+
 // The pilot must not fall back to the development database or demo accounts.
 const { data, uploads } = pilotStorage({ create: true });
 const lock = lockStorage(data);
 process.env.DATA_DIR = data;
 process.env.UPLOAD_DIR = uploads;
 process.env.DATATREE_USE_LOCAL_ENV = "false";
+process.env.DATATREE_INVITE_ONLY = inviteMode;
 process.env.SEED_DEMO = "false";
 process.env.NODE_ENV = "production";
 

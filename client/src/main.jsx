@@ -39,12 +39,23 @@ function Auth({ onLogin, initialError = "" }) {
       username: "",
       email: "",
       password: "",
+      inviteCode: "",
     }),
     [error, setError] = useState(initialError),
     [busy, setBusy] = useState(false);
+  const [inviteOnly, setInviteOnly] = useState(null);
+  useEffect(() => {
+    if (mode !== "register") return;
+    const controller = new AbortController();
+    api("/auth/options", { signal: controller.signal }).then((options) => {
+      if (!controller.signal.aborted && typeof options?.inviteOnly === "boolean") setInviteOnly(options.inviteOnly);
+    }).catch(() => { /* The server still enforces the invitation requirement on registration. */ });
+    return () => controller.abort();
+  }, [mode]);
   useEffect(() => setError(initialError), [initialError]);
   const submit = async (e) => {
     e.preventDefault();
+    if (busy) return;
     setError("");
     setBusy(true);
     try {
@@ -52,12 +63,13 @@ function Auth({ onLogin, initialError = "" }) {
         mode === "register" ? "/auth/register" : "/auth/login",
         {
           method: "POST",
-          body: JSON.stringify(form),
+          body: JSON.stringify(mode === "register" ? form : { email: form.email, password: form.password }),
         },
       );
       localStorage.setItem("datatree_token", d.token);
       onLogin(d.user);
     } catch (err) {
+      if (err.code === "INVITE_REQUIRED") setInviteOnly(true);
       setError(err.message);
     } finally {
       setBusy(false);
@@ -119,6 +131,7 @@ function Auth({ onLogin, initialError = "" }) {
             required
             minLength="6"
             type="password"
+            autoComplete={mode === "register" ? "new-password" : "current-password"}
             placeholder="Senha"
             value={form.password}
             onChange={(e) =>
@@ -128,13 +141,24 @@ function Auth({ onLogin, initialError = "" }) {
               })
             }
           />
-          {error && <div className="error">{error}</div>}
+          {mode === "register" && inviteOnly !== false && (
+            <label className="auth-invite">
+              Código de convite
+              <input aria-label="Código de convite" value={form.inviteCode} required={inviteOnly === true} maxLength={70}
+                autoComplete="off" autoCapitalize="none" spellCheck={false}
+                placeholder="Cole o código recebido"
+                onChange={(e) => setForm((previous) => ({ ...previous, inviteCode: e.target.value }))} />
+              {inviteOnly && <small>Este piloto aceita cadastro só por convite.</small>}
+            </label>
+          )}
+          {error && <div className="error" role="alert">{error}</div>}
           <button disabled={busy}>{busy ? "Aguarde…" : "Continuar"}</button>
         </form>
         <button
           className="link"
           onClick={() => {
             setMode(mode === "login" ? "register" : "login");
+            setForm((previous) => ({ ...previous, inviteCode: "" }));
             setError("");
           }}
         >
