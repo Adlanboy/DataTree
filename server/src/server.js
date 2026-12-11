@@ -20,6 +20,7 @@ import { installFileShares } from "./file-shares.js";
 import { installPostDrafts } from "./post-drafts.js";
 import { installAccountExport } from "./account-export.js";
 import { installNotificationPreferences } from "./notification-preferences.js";
+import { installProfilePins } from "./profile-pins.js";
 import { migrateModeration, permissions, restriction, canModerate, installModeration } from "./moderation.js";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -713,7 +714,9 @@ app.get("/api/videos", auth, (req, res) => {
   res.json({ posts: rows.slice(0, 10).map((p) => serializePost(p, req.user.id)),
     nextOffset: rows.length > 10 ? offset + 10 : null });
 });
+const readProfilePin = installProfilePins(app, { db, auth });
 app.get("/api/users/:username/posts", auth, (req, res) => {
+  res.set("Cache-Control", "private, no-store");
   const user = db
     .prepare("SELECT * FROM users WHERE username=?")
     .get(req.params.username.toLowerCase());
@@ -721,10 +724,13 @@ app.get("/api/users/:username/posts", auth, (req, res) => {
     return res.status(404).json({ error: "Perfil não encontrado." });
   const rows = db
     .prepare(
-      "SELECT * FROM posts WHERE author_id=? AND removed_at IS NULL ORDER BY created_at DESC, rowid DESC",
+      `SELECT p.*, (p.id IS pin.post_id) AS pinned FROM posts p
+      LEFT JOIN profile_pins pin ON pin.owner_id=p.author_id
+      WHERE p.author_id=? AND p.removed_at IS NULL
+      ORDER BY pinned DESC, p.created_at DESC, p.id DESC`,
     )
     .all(user.id);
-  res.json(rows.map((post) => serializePost(post, req.user.id)));
+  res.json(rows.map((post) => ({ ...serializePost(post, req.user.id), pinned: Boolean(post.pinned) })));
 });
 const bookmarkPageSize = 20;
 const timelineCursor = (timestamp, postId) => Buffer.from(JSON.stringify([timestamp, postId])).toString("base64url");
@@ -1194,7 +1200,7 @@ app.post("/api/notifications/read", auth, (req, res) => {
   res.json({ ok: true });
 });
 installNearby(app, { db, auth, invalid, restriction });
-installAccountExport(app, { db, auth, now, readNotificationPreferences: notificationPreferences.read });
+installAccountExport(app, { db, auth, now, readNotificationPreferences: notificationPreferences.read, readProfilePin });
 
 app.use("/api", (req, res) =>
   res.status(404).json({ error: "Rota não encontrada." }),

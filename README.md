@@ -480,3 +480,7 @@ Em **Notificações → Preferências** ou **Configurações**, escolha se quer 
 ## Abrir uma notificação
 
 Na central, **Ver publicação**, **Ver comentários**, **Abrir conversa** e **Ver perfil** levam ao destino do aviso e marcam apenas aquele item como lido. Também dá para tocar em **Marcar como lida** sem sair da lista. Se uma publicação foi removida ou deixou de estar disponível, o aviso não dá acesso ao conteúdo antigo.
+
+## Publicação fixada no perfil
+
+Em **Meu perfil → Minhas publicações**, use **Fixar no perfil** para deixar um post seu no topo. O perfil tem um destaque por vez; fixar outro troca o destaque anterior. Você pode desafixar sem excluir o post. A ordem no Feed e as permissões do perfil ou dos anexos não mudam. Se o post for removido ou excluído, o destaque acaba.

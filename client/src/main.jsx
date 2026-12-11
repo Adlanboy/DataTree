@@ -807,7 +807,7 @@ function Feed({ user, onFlash, refresh, bump, onOpenProfile, scope, onScope, onE
     </>
   );
 }
-function Post({ post, onFlash, onOpenProfile, currentUserId, onDelete, onUpdate, videoMode = false, savedView = false, openComments = false }) {
+function Post({ post, onFlash, onOpenProfile, currentUserId, onDelete, onUpdate, videoMode = false, savedView = false, openComments = false, onTogglePin, pinBusy = false }) {
   const [liked, setLiked] = useState(post.liked),
     [likes, setLikes] = useState(post.likes),
     [comment, setComment] = useState(""),
@@ -998,6 +998,12 @@ function Post({ post, onFlash, onOpenProfile, currentUserId, onDelete, onUpdate,
   };
   return (
     <article className={`post${videoMode ? " video-post" : ""}`}>
+      {(post.pinned || onTogglePin) && <div className="post-pin-controls">
+        {post.pinned && <span className="profile-pin-badge"><span aria-hidden="true">◆ </span>Fixada no perfil</span>}
+        {onTogglePin && <button type="button" className="secondary" disabled={pinBusy} onClick={onTogglePin}>
+          {post.pinned ? "Desafixar do perfil" : "Fixar no perfil"}
+        </button>}
+      </div>}
       <div className="post-head">
         <Avatar user={post.author} />
         <button
@@ -1996,6 +2002,30 @@ function Profile({ user, onUser, onFlash, onOpenProfile, onOpenCard }) {
     [converting, setConverting] = useState(false),
     [locating, setLocating] = useState(false),
     [posts, setPosts] = useState([]);
+  const [pinBusy, setPinBusy] = useState(false);
+  const pinRequest = useRef(null);
+  useEffect(() => () => pinRequest.current?.abort(), []);
+  async function togglePin(post) {
+    if (pinRequest.current) return;
+    const controller = new AbortController();
+    pinRequest.current = controller;
+    setPinBusy(true);
+    try {
+      const result = await api(`/posts/${encodeURIComponent(post.id)}/pin`, {
+        method: post.pinned ? "DELETE" : "PUT", signal: controller.signal,
+      });
+      if (controller.signal.aborted) return;
+      setPosts((rows) => rows.map((row) => ({ ...row, pinned: row.id === result.pinnedPostId }))
+        .sort((a, b) => Number(b.pinned) - Number(a.pinned) ||
+          (b.createdAt > a.createdAt ? 1 : b.createdAt < a.createdAt ? -1 : a.id < b.id ? 1 : a.id > b.id ? -1 : 0)));
+      onFlash(post.pinned ? "Destaque atualizado." : "Publicação fixada no perfil.");
+    } catch (error) {
+      if (!controller.signal.aborted) onFlash(error.message);
+    } finally {
+      pinRequest.current = null;
+      if (!controller.signal.aborted) setPinBusy(false);
+    }
+  }
   useEffect(() => {
     setForm(user);
     let active = true;
@@ -2219,12 +2249,15 @@ function Profile({ user, onUser, onFlash, onOpenProfile, onOpenCard }) {
           </form>
         </Modal>
       )}
+      <h2 className="subsection-title">Minhas publicações</h2>
       <div className="profile-posts">
         {posts.map((p) => (
           <Post
             key={p.id}
             post={p}
             currentUserId={user.id}
+            onTogglePin={() => togglePin(p)}
+            pinBusy={pinBusy}
             onOpenProfile={onOpenProfile}
             onDelete={() =>
               setPosts((rows) => rows.filter((row) => row.id !== p.id))

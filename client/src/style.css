@@ -567,3 +567,7 @@ a.tree-card-link:hover, a.tree-card-link:focus-visible { outline: 2px solid var(
 .notification-row-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
 .notification-row-actions:empty { display: none; }
 .notification-row-actions button { min-height: 44px; text-align: left; }
+
+.post-pin-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-bottom: 10px; }
+.post-pin-controls button { min-height: 44px; margin-left: auto; font-size: 13px; }
+.profile-pin-badge { border-radius: 20px; padding: 5px 9px; background: var(--accent-soft, #ebeee8); color: var(--text, #222); font-size: 12px; font-weight: 750; }

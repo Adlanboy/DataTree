@@ -1108,3 +1108,35 @@ it("opens the notification's comment thread and chat, only marking the selected 
   expect(await screen.findByText("Conversa aberta direto")).toBeTruthy();
   expect([...seen]).toEqual(["comment-note", "message-note"]);
 });
+
+it("pins an older post on the profile and restores the order when unpinned", async () => {
+  localStorage.setItem("datatree_token", "session");
+  let pinned = null;
+  const row = (id, content, date) => ({
+    id, content, author: currentUser, createdAt: date, likes: 0, comments: 0, pinned: false,
+  });
+  const later = row("new", "Publicação recente do perfil", "2026-12-11T12:00:00Z");
+  const older = row("old", "Publicação antiga do perfil", "2026-11-11T12:00:00Z");
+  api.mockImplementation(async (url, options) => {
+    if (url === "/me") return currentUser;
+    if (url === "/users/me/posts") return [later, older];
+    if (url === "/posts/old/pin") {
+      pinned = options.method === "PUT" ? older.id : null;
+      return { pinnedPostId: pinned };
+    }
+    return [];
+  });
+  render(<Root />);
+  await screen.findByRole("heading", { name: "Seu feed" });
+  fireEvent.click(screen.getByRole("button", { name: "Abrir meu perfil" }));
+  const olderText = await screen.findByText(older.content);
+  const olderPost = olderText.closest("article");
+  fireEvent.click(within(olderPost).getByRole("button", { name: "Fixar no perfil" }));
+  await within(olderPost).findByText(/Fixada no perfil/);
+  expect(pinned).toBe("old");
+  expect(screen.getAllByRole("article")[0]).toBe(olderPost);
+  fireEvent.click(within(olderPost).getByRole("button", { name: "Desafixar do perfil" }));
+  await waitFor(() => expect(screen.getAllByRole("article")[1]).toBe(olderPost));
+  expect(pinned).toBeNull();
+  expect(within(olderPost).queryByText(/Fixada no perfil/)).toBeNull();
+});

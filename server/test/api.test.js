@@ -1427,3 +1427,57 @@ test("a central indica destinos internos e só o titular pode marcar um aviso es
   db.prepare("UPDATE notifications SET link=? WHERE id=?").run("https://example.org/", byType.like.id);
   assert.equal((await rows()).find((row) => row.type === "like").target, null);
 });
+
+test("um destaque por perfil, sem reordenar o feed ou alterar a privacidade", async () => {
+  const author = await register("autor-fixa-post");
+  const other = await register("visitante-do-destaque");
+  const privateFile = (await upload(author, "private", "text/plain", "não revelar.txt")).data;
+  async function publish(content, fileId) {
+    const response = await call("/posts", { session: author, method: "POST", body: { content, fileId } });
+    assert.equal(response.status, 201);
+    return response.data;
+  }
+  const older = await publish("Vai para o topo do perfil", privateFile.id);
+  const later = await publish("Post recente", null);
+  db.prepare("UPDATE posts SET created_at=? WHERE id=?").run("2001-01-01T00:00:00.000Z", older.id);
+  const profile = (session) => call(`/users/${author.user.username}/posts`, { session });
+  const change = (post, session, method = "PUT") => call(`/posts/${post.id}/pin`, { session, method });
+  const ids = (rows) => rows.map((row) => [row.id, row.pinned]);
+
+  assert.equal((await change(older)).status, 401);
+  assert.equal((await change(older, other)).status, 404);
+  assert.deepEqual(ids((await profile(other)).data), [[later.id, false], [older.id, false]]);
+  const pinned = await change(older, author);
+  assert.equal(pinned.status, 200);
+  assert.deepEqual(pinned.data, { pinnedPostId: older.id });
+  const listed = (await profile(other)).data;
+  assert.deepEqual(ids(listed), [[older.id, true], [later.id, false]]);
+  assert.equal(listed[0].file, null);
+  assert.equal(listed[0].fileUnavailable, true);
+  assert.ok(!JSON.stringify(listed).includes("não revelar.txt"));
+  const feed = (await call("/feed", { session: other })).data;
+  assert.ok(feed.some((post) => post.id === later.id));
+  assert.ok(!feed.some((post) => post.pinned), "destaque só aparece no perfil");
+  assert.equal((await call("/me/export", { session: author })).data.pinnedPostId, older.id);
+
+  assert.equal((await change(later, author)).data.pinnedPostId, later.id);
+  assert.equal((await change(older, author, "DELETE")).data.pinnedPostId, later.id, "uma aba velha não limpa outro destaque");
+  assert.equal((await change(later, other, "DELETE")).data.pinnedPostId, null);
+  assert.deepEqual(ids((await profile(author)).data), [[later.id, true], [older.id, false]]);
+  assert.equal((await change(later, author, "DELETE")).data.pinnedPostId, null);
+  assert.deepEqual(ids((await profile(author)).data), [[later.id, false], [older.id, false]]);
+
+  await change(older, author);
+  await call("/me/profile", { session: author, method: "PATCH", body: { publicProfile: false } });
+  assert.equal((await profile(other)).status, 404);
+  assert.deepEqual(ids((await profile(author)).data), [[older.id, true], [later.id, false]]);
+  assert.equal((await call(`/moderation/posts/${older.id}/remove`, {
+    session: staff, method: "POST", body: { reason: "Removido em teste" },
+  })).status, 204);
+  assert.equal((await change(older, author)).status, 404);
+  assert.equal((await call("/me/export", { session: author })).data.pinnedPostId, null);
+  assert.deepEqual(ids((await profile(author)).data), [[later.id, false]]);
+  await change(later, author);
+  assert.equal((await call(`/posts/${later.id}`, { session: author, method: "DELETE" })).status, 204);
+  assert.equal((await call("/me/export", { session: author })).data.pinnedPostId, null);
+});
