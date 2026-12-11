@@ -31,7 +31,7 @@ O projeto combina recursos de rede social, perfis personalizados, mensagens priv
 | --- | --- |
 | Autenticação | Cadastro, login, sessões JWT e encerramento de sessão. |
 | Perfis | Edição de informações, foto do dispositivo ou por URL, perfis públicos e privados e busca de usuários. |
-| Rede social | Feed, publicações, curtidas, comentários, compartilhamento por link e repostagens. |
+| Rede social | Feed da comunidade ou de contas seguidas, publicações, curtidas, comentários, compartilhamento por link e repostagens. |
 | Vídeos | Feed vertical, publicação com legenda, reprodução, navegação por gestos, teclado e botões. |
 | Mensagens | Conversas privadas com atualização ao vivo enquanto o app está aberto. |
 | Notificações | Alertas de interações e marcação de leitura, com atualização ao vivo. |
@@ -409,3 +409,8 @@ Para aparecer, mantenha seu perfil público e ative **Mostrar no mapa** depois d
 ## Biblioteca de arquivos
 
 Em **Arquivos**, busque por nome, pasta, descrição ou tag, e use o filtro **Pasta** para restringir a lista. **Enviar arquivos** coloca até 10 itens na fila, com até 50 MB cada; nome de pasta, tags, descrição e regra de acesso são compartilhados pelo lote. A opção inicial é **Somente eu**. Se um item falhar, a janela mantém só os itens pendentes. Repetir um envio pela mesma janela não cria uma segunda cópia de um item cuja resposta se perdeu.
+
+
+## Filtros do feed
+
+Em **Feed**, alterne **Comunidade** e **Seguindo**. Comunidade mostra publicações disponíveis na rede, incluindo a circulação por repostagens. Seguindo mostra somente seus próprios posts e posts de contas que você segue, em ordem de publicação, sem incluir publicações de terceiros por causa de repostagens. Perfis privados de outras pessoas e conteúdos removidos não entram em nenhuma lista. Use **Carregar mais** para continuar sem reiniciar o feed.

@@ -1034,3 +1034,42 @@ test("repetir um envio não duplica o arquivo e a chave é isolada por conta", a
   assert.notEqual(second.data.id, first.data.id);
   assert.equal((await call("/files", { session: b })).data.length, 1);
 });
+
+test("feed Seguindo mostra os próprios posts e as contas seguidas, sem expor perfis privados", async () => {
+  const follower = await register("feed-seguidor");
+  const followed = await register("feed-seguido");
+  const other = await register("feed-outro");
+  const post = async (session, content) => (await call("/posts", { session, method: "POST", body: { content } })).data;
+  const a = await post(follower, "Meu conteúdo");
+  const b = await post(followed, "Conta seguida");
+  const c = await post(other, "Outra conta");
+  const scope = (name) => call(`/feed?scope=${name}`, { session: follower });
+  assert.equal((await scope("wrong")).status, 400);
+  assert.deepEqual((await scope("following")).data.map((item) => item.id), [a.id]);
+  assert.equal((await call(`/users/${followed.user.id}/follow`, { session: follower, method: "POST" })).status, 200);
+  assert.equal((await call(`/posts/${c.id}/repost`, { session: followed, method: "POST" })).status, 200);
+  const following = (await scope("following")).data;
+  assert.deepEqual(new Set(following.map((item) => item.id)), new Set([a.id, b.id]));
+  assert.ok((await scope("community")).data.some((item) => item.id === c.id));
+  assert.equal((await call("/me/profile", { session: followed, method: "PATCH", body: { publicProfile: false } })).status, 200);
+  assert.deepEqual((await scope("following")).data.map((item) => item.id), [a.id]);
+});
+
+test("cursor do feed carrega a próxima página sem duplicar após uma nova publicação", async () => {
+  const session = await register("feed-paginacao");
+  const insert = db.prepare("INSERT INTO posts(id,author_id,content,created_at) VALUES (?,?,?,?)");
+  for (let i = 0; i < 53; i++) insert.run(`feed-test-${String(i).padStart(2,"0")}`, session.user.id, "Teste de página", "2026-04-01T15:00:00.000Z");
+  const first = await call("/feed?scope=following", { session });
+  assert.equal(first.status, 200);
+  assert.equal(first.data.length, 50);
+  assert.equal(first.headers.get("cache-control"), "private, no-store");
+  const cursor = first.headers.get("x-next-cursor");
+  assert.ok(cursor);
+  const old = await call("/feed?scope=following&before=nao-e-cursor", { session });
+  assert.equal(old.status, 400);
+  await call("/posts", { session, method: "POST", body: { content: "Um post mais novo" } });
+  const last = await call(`/feed?scope=following&before=${encodeURIComponent(cursor)}`, { session });
+  assert.deepEqual(last.data.map((item) => item.id), ["feed-test-02", "feed-test-01", "feed-test-00"]);
+  assert.equal(last.headers.get("x-next-cursor"), null);
+  assert.ok(!last.data.some((item) => first.data.some((oldItem) => oldItem.id === item.id)));
+});

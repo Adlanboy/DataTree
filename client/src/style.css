@@ -463,3 +463,8 @@ a.tree-card-link:hover, a.tree-card-link:focus-visible { outline: 2px solid var(
   .file-library-filters :is(input,select), .file-batch :is(input,textarea,select) { font-size: 16px; }
   .file-card .file-actions button { min-width: 36px; min-height: 44px; }
 }
+
+.feed-scopes { margin: 0 0 14px; }
+.feed-scopes button, .feed-more, .feed-empty button { min-height: 44px; }
+.feed-more { display: block; margin: 0 auto; }
+.feed-empty p { margin-top: 0; }

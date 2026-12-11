@@ -52,7 +52,7 @@ const db = new Database(path.join(DATA_DIR, "datatree.sqlite"));
 db.pragma("journal_mode = WAL");
 db.pragma("foreign_keys = ON");
 
-app.use(cors({ origin: process.env.CLIENT_ORIGIN || "http://localhost:5173" }));
+app.use(cors({ origin: process.env.CLIENT_ORIGIN || "http://localhost:5173", exposedHeaders: ["X-Next-Cursor"] }));
 app.use(express.json({ limit: "2mb" }));
 app.use((req, res, next) => {
   if (
@@ -167,6 +167,7 @@ CREATE TABLE IF NOT EXISTS notifications (
   FOREIGN KEY (actor_id) REFERENCES users(id) ON DELETE SET NULL
 );
 CREATE INDEX IF NOT EXISTS idx_posts_created ON posts(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_posts_author_timeline ON posts(author_id,created_at DESC,id DESC);
 CREATE INDEX IF NOT EXISTS idx_messages_pair ON messages(sender_id, receiver_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_files_owner ON files(owner_id, created_at DESC);
 `);
@@ -637,16 +638,37 @@ app.post("/api/users/:id/follow", auth, (req, res) => {
 installSearch(app, { db, auth, invalid });
 
 // ---------- Feed / posts ----------
+const timelineLimit = 50;
 app.get("/api/feed", auth, (req, res) => {
-  const rows = db
-    .prepare(
-      `SELECT p.* FROM posts p JOIN users u ON u.id=p.author_id
-    WHERE p.removed_at IS NULL AND (p.author_id=? OR u.public_profile=1)
-    ORDER BY COALESCE((SELECT MAX(r.created_at) FROM reposts r
-      JOIN users ru ON ru.id=r.user_id WHERE r.post_id=p.id AND (ru.public_profile=1 OR ru.id=?)),p.created_at) DESC, p.rowid DESC LIMIT 50`,
+  res.set("Cache-Control", "private, no-store");
+  const scope = req.query.scope ?? "community";
+  if (!["community", "following"].includes(scope)) throw invalid("Tipo de feed inválido.");
+  const before = beforeTimeline(req.query.before);
+  const following = scope === "following";
+  const rows = db.prepare(`
+    WITH timeline AS (
+      SELECT p.*,
+        ${following ? "p.created_at" : `COALESCE((SELECT MAX(r.created_at) FROM reposts r
+          JOIN users ru ON ru.id=r.user_id WHERE r.post_id=p.id
+          AND (ru.public_profile=1 OR ru.id=@viewer)
+          AND ru.banned_at IS NULL AND (ru.suspended_until IS NULL OR ru.suspended_until<=@now)),p.created_at)`} AS timeline_at
+      FROM posts p JOIN users u ON u.id=p.author_id
+      WHERE p.removed_at IS NULL AND (p.author_id=@viewer OR u.public_profile=1)
+      AND u.banned_at IS NULL AND (u.suspended_until IS NULL OR u.suspended_until<=@now)
+      ${following ? "AND (p.author_id=@viewer OR EXISTS (SELECT 1 FROM follows WHERE follower_id=@viewer AND following_id=p.author_id))" : ""}
     )
-    .all(req.user.id, req.user.id);
-  res.json(rows.map((p) => serializePost(p, req.user.id)));
+    SELECT * FROM timeline
+    ${before ? "WHERE (timeline_at,id) < (@beforeAt,@beforeId)" : ""}
+    ORDER BY timeline_at DESC,id DESC LIMIT ${timelineLimit + 1}
+  `).all({
+    viewer: req.user.id, now: now(), ...(before ? { beforeAt: before[0], beforeId: before[1] } : {}),
+  });
+  const page = rows.slice(0, timelineLimit);
+  if (rows.length > timelineLimit) {
+    const last = page.at(-1);
+    res.set("X-Next-Cursor", timelineCursor(last.timeline_at, last.id));
+  }
+  res.json(page.map((p) => serializePost(p, req.user.id)));
 });
 app.get("/api/videos", auth, (req, res) => {
   const offset = Number(req.query.offset || 0);
@@ -674,7 +696,8 @@ app.get("/api/users/:username/posts", auth, (req, res) => {
   res.json(rows.map((post) => serializePost(post, req.user.id)));
 });
 const bookmarkPageSize = 20;
-function beforeBookmark(value) {
+const timelineCursor = (timestamp, postId) => Buffer.from(JSON.stringify([timestamp, postId])).toString("base64url");
+function beforeTimeline(value) {
   if (value === undefined) return null;
   if (typeof value !== "string" || !/^[A-Za-z0-9_-]{1,240}$/.test(value)) throw invalid("Página inválida.");
   let values;
@@ -689,7 +712,7 @@ function beforeBookmark(value) {
 }
 app.get("/api/bookmarks", auth, (req, res) => {
   res.set("Cache-Control", "private, no-store");
-  const before = beforeBookmark(req.query.before);
+  const before = beforeTimeline(req.query.before);
   const rows = db.prepare(`SELECT p.*, b.created_at AS bookmarked_at
     FROM bookmarks b
     JOIN posts p ON p.id=b.post_id
@@ -703,7 +726,7 @@ app.get("/api/bookmarks", auth, (req, res) => {
   res.json({
     posts: page.map((row) => serializePost(row, req.user.id)),
     nextCursor: rows.length > bookmarkPageSize
-      ? Buffer.from(JSON.stringify([last.bookmarked_at, last.id])).toString("base64url")
+      ? timelineCursor(last.bookmarked_at, last.id)
       : null,
   });
 });

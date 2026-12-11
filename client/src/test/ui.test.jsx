@@ -826,3 +826,30 @@ it("envia vários arquivos e repete só o que ficou pendente com a mesma chave",
   expect(sent[1].key).toBe(sent[2].key);
   expect(sent.every((item) => item.visibility === "private")).toBe(true);
 });
+
+it("troca Comunidade e Seguindo sem que uma resposta antiga misture as duas listas", async () => {
+  const slow = deferred();
+  const model = { author: alice, createdAt: "2026-01-01T12:00:00Z", liked: false, likes: 0, comments: 0 };
+  let followingLoads = 0;
+  localStorage.setItem("datatree_token", "session");
+  api.mockImplementation(async (route) => {
+    if (route === "/me") return currentUser;
+    if (route === "/feed") return [{ ...model, id: "geral", content: "Da comunidade" }];
+    if (route === "/feed?scope=following") return ++followingLoads === 1
+      ? slow.promise : [{ ...model, id: "segue", content: "Das contas que sigo" }];
+    return [];
+  });
+  render(<Root />);
+  await screen.findByText("Da comunidade");
+  const filters = screen.getByRole("navigation", { name: "Tipo de feed" });
+  fireEvent.click(within(filters).getByRole("button", { name: "Seguindo" }));
+  await waitFor(() => expect(followingLoads).toBe(1));
+  expect(screen.queryByText("Da comunidade")).toBeNull();
+  fireEvent.click(within(filters).getByRole("button", { name: "Comunidade" }));
+  await screen.findByText("Da comunidade");
+  await act(async () => { slow.resolve([{ ...model, id: "antigo", content: "Resposta tardia" }]); });
+  expect(screen.queryByText("Resposta tardia")).toBeNull();
+  fireEvent.click(within(filters).getByRole("button", { name: "Seguindo" }));
+  await screen.findByText("Das contas que sigo");
+  expect(screen.queryByText("Da comunidade")).toBeNull();
+});

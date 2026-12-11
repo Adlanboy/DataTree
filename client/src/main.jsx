@@ -151,6 +151,7 @@ function App({ user, onUser, onLogout, theme, onThemeChange }) {
     [searchPost, setSearchPost] = useState(null),
     [notice, setNotice] = useState(""),
     [notifications, setNotifications] = useState([]);
+  const [scope, setScope] = useState("community");
   const [refresh, setRefresh] = useState(0),
     [selectedProfile, setSelectedProfile] = useState(null),
     [messageTarget, setMessageTarget] = useState(null);
@@ -337,6 +338,9 @@ function App({ user, onUser, onLogout, theme, onThemeChange }) {
               user={user}
               onFlash={flash}
               refresh={refresh}
+              scope={scope}
+              onScope={setScope}
+              onExplore={() => go("explore")}
               bump={() => setRefresh((x) => x + 1)}
               onOpenProfile={openProfile}
             />
@@ -481,39 +485,85 @@ function PageTitle({ kicker, title, children }) {
     </div>
   );
 }
-function Feed({ user, onFlash, refresh, bump, onOpenProfile }) {
+async function fetchFeed(scope, signal, cursor) {
+  const params = new URLSearchParams();
+  if (scope === "following") params.set("scope", scope);
+  if (cursor) params.set("before", cursor);
+  const response = await request(`/api/feed${params.size ? `?${params}` : ""}`, { signal });
+  return { posts: await response.json(), next: response.headers.get("X-Next-Cursor") };
+}
+function Feed({ user, onFlash, refresh, bump, onOpenProfile, scope, onScope, onExplore }) {
   const [publishing, setPublishing] = useState(false),
     [posts, setPosts] = useState([]),
     [text, setText] = useState(""),
     [fileId, setFileId] = useState(""),
     [myFiles, setMyFiles] = useState([]),
     [loading, setLoading] = useState(true);
-  const load = async (signal) => {
-    setLoading(true);
-    try {
-      const [p, f] = await Promise.all([
-        api("/feed", {
-          signal,
-        }),
-        api("/files", {
-          signal,
-        }),
-      ]);
-      if (!signal?.aborted) {
-        setPosts(p);
-        setMyFiles(f);
-      }
-    } catch (e) {
-      if (e.name !== "AbortError" && !signal?.aborted) onFlash(e.message);
-    } finally {
-      if (!signal?.aborted) setLoading(false);
-    }
-  };
+  const [loadedScope, setLoadedScope] = useState(null);
+  const [next, setNext] = useState(null);
+  const [moreBusy, setMoreBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [moreError, setMoreError] = useState("");
+  const active = useRef(null);
+  const moreRequest = useRef(null);
+
   useEffect(() => {
     const controller = new AbortController();
-    load(controller.signal);
+    const { signal } = controller;
+    active.current = controller;
+    setLoading(true);
+    setError("");
+    setMoreBusy(false);
+    setMoreError("");
+    moreRequest.current = null;
+    fetchFeed(scope, signal).then((page) => {
+      if (signal.aborted) return;
+      setPosts(page.posts);
+      setNext(page.next);
+    }).catch((e) => {
+      if (!signal.aborted) setError(e.message);
+    }).finally(() => {
+      if (!signal.aborted) {
+        setLoadedScope(scope);
+        setLoading(false);
+      }
+    });
+    return () => controller.abort();
+  }, [refresh, scope]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    api("/files", { signal }).then((files) => {
+      if (!signal.aborted) setMyFiles(files);
+    }).catch((e) => {
+      if (!signal.aborted) onFlash(e.message);
+    });
     return () => controller.abort();
   }, [refresh]);
+
+  async function more() {
+    const signal = active.current?.signal;
+    if (!next || signal?.aborted || !signal || moreRequest.current) return;
+    const current = Symbol();
+    moreRequest.current = current;
+    setMoreBusy(true);
+    setMoreError("");
+    try {
+      const page = await fetchFeed(scope, signal, next);
+      if (signal.aborted) return;
+      setPosts((items) => [...items, ...page.posts.filter((p) => !items.some((row) => row.id === p.id))]);
+      setNext(page.next);
+    } catch (e) {
+      if (!signal.aborted) setMoreError(e.message);
+    } finally {
+      if (moreRequest.current === current) {
+        moreRequest.current = null;
+        if (!signal.aborted) setMoreBusy(false);
+      }
+    }
+  }
+
   const publish = async () => {
     if ((!text.trim() && !fileId) || publishing) return;
     setPublishing(true);
@@ -576,24 +626,35 @@ function Feed({ user, onFlash, refresh, bump, onOpenProfile }) {
               <span>{text.length}/5000</span>
             </div>
           </div>
-          {loading ? (
-            <div className="empty">Carregando feed…</div>
+          <nav className="tabs feed-scopes" aria-label="Tipo de feed">
+            {[["community", "Comunidade"], ["following", "Seguindo"]].map(([id, label]) => (
+              <button key={id} className={scope === id ? "active" : ""} aria-pressed={scope === id}
+                onClick={() => onScope(id)}>{label}</button>
+            ))}
+          </nav>
+          {loading || loadedScope !== scope ? (
+            <div className="empty" role="status">Carregando feed…</div>
+          ) : error ? (
+            <div className="error" role="alert">{error} <button className="secondary" onClick={bump}>Tentar novamente</button></div>
           ) : posts.length ? (
-            posts.map((p) => (
-              <Post
-                key={p.id}
-                post={p}
-                currentUserId={user.id}
-                onDelete={() =>
-                  setPosts((rows) => rows.filter((row) => row.id !== p.id))
-                }
-                onFlash={onFlash}
-                onOpenProfile={onOpenProfile}
-              />
-            ))
+            <>
+              {posts.map((p) => (
+                <Post key={p.id} post={p} currentUserId={user.id}
+                  onDelete={() => setPosts((rows) => rows.filter((row) => row.id !== p.id))}
+                  onUpdate={(patch) => setPosts((rows) => rows.map((row) => row.id === p.id ? { ...row, ...patch } : row))}
+                  onFlash={onFlash} onOpenProfile={onOpenProfile} />
+              ))}
+              {moreError && <div className="error" role="alert">{moreError}</div>}
+              {next && <button className="secondary feed-more" disabled={moreBusy} onClick={more}>
+                {moreBusy ? "Carregando…" : moreError ? "Tentar carregar mais" : "Carregar mais"}
+              </button>}
+            </>
           ) : (
-            <div className="empty">
-              Seu feed está vazio. Publique algo ou explore pessoas.
+            <div className="empty feed-empty">
+              <p>{scope === "following"
+                ? "As suas publicações e as das contas que você segue aparecem aqui."
+                : "Seu feed está vazio. Publique algo ou explore pessoas."}</p>
+              {scope === "following" && <button className="secondary" onClick={onExplore}>Encontrar pessoas</button>}
             </div>
           )}
         </div>
