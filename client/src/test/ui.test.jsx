@@ -1960,3 +1960,50 @@ it("shows the unread conversation count on the main Messages button without chan
   expect(screen.getByRole("heading", { name: "Seu feed" })).toBeTruthy();
   expect(api.mock.calls.some(([route]) => route === "/conversations")).toBe(false);
 });
+
+it("reports a reply without marking it removed or reporting its parent", async () => {
+  const post = { id: "discuss", author: alice, content: "Post aberto", likes: 0, comments: 2 };
+  const onFlash = vi.fn();
+  api.mockImplementation(async (route, options) => {
+    if (route === "/posts/discuss/comments") return [
+      { id: "mine", user: currentUser, text: "Meu comentário" },
+      { id: "reply", user: bruno, text: "Resposta de Bruno", parentId: "mine" },
+    ];
+    if (route.endsWith("/report") && options.method === "POST") return { received: true };
+    return [];
+  });
+  render(<Post post={post} currentUserId={currentUser.id} onFlash={onFlash} />);
+  fireEvent.click(screen.getByRole("button", { name: "Comentários (2)" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Denunciar comentário" }));
+  const modal = screen.getByRole("dialog", { name: "Denunciar comentário" });
+  fireEvent.change(within(modal).getByRole("combobox", { name: "Motivo" }), { target: { value: "spam" } });
+  fireEvent.click(within(modal).getByRole("button", { name: "Enviar denúncia" }));
+  expect((await screen.findByRole("button", { name: "Denúncia enviada" })).disabled).toBe(true);
+  expect(api.mock.calls.filter(([route]) => route.endsWith("/report")).map(([route]) => route))
+    .toEqual(["/posts/discuss/comments/reply/report"]);
+  expect(screen.getByText("Meu comentário")).toBeTruthy();
+  expect(screen.getByText("Resposta de Bruno")).toBeTruthy();
+});
+
+it("lets a moderator close a reported comment without sending a post moderation action", async () => {
+  const onFlash = vi.fn();
+  let closed = false;
+  api.mockImplementation(async (route) => {
+    if (route === "/moderation/reports" && !closed) return [{
+      id: "reported-comment", kind: "comment", author: "bruno", excerpt: "Texto para revisar",
+      count: 1, canReview: true, reports: [{ category: "spam", details: "" }],
+    }];
+    if (route === "/moderation/comment-reports/reported-comment/close") closed = true;
+    return [];
+  });
+  render(<Moderation user={{ ...currentUser, title: "staff" }} onFlash={onFlash} />);
+  const item = (await screen.findByText("Texto para revisar")).closest("article");
+  expect(within(item).getByRole("button", { name: "Remover comentário" })).toBeTruthy();
+  fireEvent.change(within(item).getByRole("textbox", { name: "Motivo da revisão" }), {
+    target: { value: "Revisado sem remoção" },
+  });
+  fireEvent.click(within(item).getByRole("button", { name: "Encerrar sem remover" }));
+  await screen.findByText("Nenhuma denúncia aguardando revisão.");
+  expect(closed).toBe(true);
+  expect(onFlash).toHaveBeenCalledWith("Denúncias encerradas. O comentário continua visível.");
+});

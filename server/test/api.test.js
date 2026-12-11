@@ -2248,3 +2248,54 @@ test("unread inbox total counts conversations, is private, and is independent of
   await call(`/messages/${another.user.id}`, { session: account });
   await badge(account, 0);
 });
+
+test("comment reports hide the reporter, obey visibility and let moderation remove one comment without removing replies", async () => {
+  const publisher = await register("reportpostuser");
+  const writer = await register("reportcommentuser");
+  const observer = await register("reportobserver");
+  const second = await register("reportcommentsecond");
+  const create = await call("/posts", { session: publisher, method: "POST", body: { content: "Debate preservado" } });
+  const postId = create.data.id;
+  const comments = `/posts/${postId}/comments`;
+  const add = async (session, body) => {
+    const response = await call(comments, { session, method: "POST", body });
+    assert.equal(response.status, 201);
+    return response.data.id;
+  };
+  const root = await add(writer, { text: "Comentário para analisar" });
+  const reply = await add(second, { text: "Resposta que permanece", parentId: root });
+  const report = (session, target = root, post = postId) => call(`/posts/${post}/comments/${target}/report`, {
+    session, method: "POST", body: { category: "harassment", details: "Revisar por favor" },
+  });
+  assert.equal((await report(writer)).status, 400);
+  assert.equal((await report(observer, root, "outro-post")).status, 404);
+  assert.equal((await report(observer)).status, 201);
+  assert.equal((await report(observer)).status, 200);
+  assert.equal((await report(observer, reply)).status, 201);
+  assert.equal((await call("/moderation/reports", { session: publisher })).status, 403);
+  const queue = async () => (await call("/moderation/reports", { session: staff })).data;
+  let row = (await queue()).find((item) => item.id === root);
+  assert.equal(row.kind, "comment");
+  assert.equal(row.count, 1);
+  assert.equal(row.excerpt, "Comentário para analisar");
+  assert.ok(!JSON.stringify(row).includes(observer.user.id));
+  assert.ok(!JSON.stringify(row).includes(observer.user.username));
+  await call("/me/profile", { session: publisher, method: "PATCH", body: { publicProfile: false } });
+  assert.equal((await report(stranger)).status, 404);
+  row = (await queue()).find((item) => item.id === root);
+  assert.equal(row.excerpt, null);
+  assert.equal(row.reports[0].excerpt, null);
+  const review = (session, id, action) => call(`/moderation/comment-reports/${id}/${action}`, {
+    session, method: "POST", body: { reason: "Revisão de comentário" },
+  });
+  assert.equal((await review(observer, root, "remove")).status, 403);
+  assert.equal((await review(staff, reply, "close")).status, 204);
+  assert.equal((await review(staff, root, "remove")).status, 204);
+  assert.equal((await review(staff, root, "remove")).status, 404);
+  assert.ok(!(await queue()).some((item) => item.id === root || item.id === reply));
+  const rows = (await call(comments, { session: publisher })).data;
+  assert.deepEqual(rows.find((item) => item.id === root), { id: root, parentId: null, deleted: true });
+  assert.equal(rows.find((item) => item.id === reply).text, "Resposta que permanece");
+  const history = (await call("/moderation/log", { session: staff })).data;
+  assert.ok(history.some((entry) => entry.action === "remove-comment" && entry.post_id === postId && entry.comment_id === root));
+});

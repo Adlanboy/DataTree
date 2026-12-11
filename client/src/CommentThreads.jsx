@@ -1,8 +1,11 @@
 import React, { useEffect, useRef, useState } from "react";
+import { ReportDialog } from "./Reports.jsx";
 import { api } from "./api.js";
 
-function CommentContent({ comment, mine, route, onSaved, onRemoved }) {
+function CommentContent({ comment, mine, route, onSaved, onRemoved, postId, Modal, onFlash }) {
   const [editing, setEditing] = useState(false);
+  const [reporting, setReporting] = useState(false);
+  const [reported, setReported] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [value, setValue] = useState("");
   const [version, setVersion] = useState(0);
@@ -97,6 +100,16 @@ function CommentContent({ comment, mine, route, onSaved, onRemoved }) {
         <button type="button" ref={editButton} className="comment-reply-button" onClick={open}>Editar meu comentário</button>
         <button type="button" className="comment-reply-button" onClick={() => { setError(""); setConfirming(true); }}>Apagar meu comentário</button>
       </>}
+      {!mine && Modal && <>
+        <button type="button" className="comment-reply-button" disabled={reported}
+          onClick={() => setReporting(true)}>{reported ? "Denúncia enviada" : "Denunciar comentário"}</button>
+        {reporting && <ReportDialog Modal={Modal} post={{ id: postId }} comment={comment}
+          onClose={() => setReporting(false)} onSent={() => {
+            setReporting(false);
+            setReported(true);
+            onFlash("Comentário enviado para revisão.");
+          }} />}
+      </>}
       {confirming && <div className="comment-editor-actions" role="group" aria-label="Apagar comentário">
         <p>Apagar o texto deste comentário? As respostas de outras pessoas ficam.</p>
         <button type="button" className="secondary" disabled={busy} onClick={() => setConfirming(false)}>Cancelar</button>
@@ -107,7 +120,7 @@ function CommentContent({ comment, mine, route, onSaved, onRemoved }) {
   </div>;
 }
 
-export default function CommentThreads({ comments, onReply, busy, currentUserId, postId, onSaved, onRemoved }) {
+export default function CommentThreads({ comments, onReply, busy, currentUserId, postId, onSaved, onRemoved, Modal, onFlash }) {
   const roots = new Set(comments.filter((row) => !row.parentId).map((row) => row.id));
   const top = [];
   const replies = new Map();
@@ -123,13 +136,13 @@ export default function CommentThreads({ comments, onReply, busy, currentUserId,
   return <ul className="comment-threads" aria-label="Comentários">
     {top.map((root) => (
       <li key={root.id} className="comment-thread">
-        <CommentContent comment={root} mine={!!currentUserId && root.user?.id === currentUserId} route={route} onSaved={onSaved} onRemoved={onRemoved} />
+        <CommentContent comment={root} mine={!!currentUserId && root.user?.id === currentUserId} route={route} onSaved={onSaved} onRemoved={onRemoved} postId={postId} Modal={Modal} onFlash={onFlash} />
         {!root.deleted && <button className="comment-reply-button" type="button" disabled={busy}
           aria-label={`Responder ao comentário de ${root.user?.name || "Conta"}`}
           onClick={() => onReply(root)}>Responder</button>}
         {!!replies.get(root.id)?.length && <ul className="comment-replies" aria-label="Respostas ao comentário">
           {replies.get(root.id).map((reply) => <li key={reply.id}>
-            <CommentContent comment={reply} mine={!!currentUserId && reply.user?.id === currentUserId} route={route} onSaved={onSaved} onRemoved={onRemoved} />
+            <CommentContent comment={reply} mine={!!currentUserId && reply.user?.id === currentUserId} route={route} onSaved={onSaved} onRemoved={onRemoved} postId={postId} Modal={Modal} onFlash={onFlash} />
           </li>)}
         </ul>}
       </li>

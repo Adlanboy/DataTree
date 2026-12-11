@@ -1238,7 +1238,7 @@ function Post({ post, onFlash, onOpenProfile, currentUserId, onDelete, onUpdate,
       </div>
       {show && (
         <div className="comments">
-          <CommentThreads comments={comments} busy={sending} currentUserId={currentUserId} postId={post.id}
+          <CommentThreads comments={comments} busy={sending} currentUserId={currentUserId} postId={post.id} Modal={Modal} onFlash={onFlash}
             onSaved={(patch) => {
               setComments((rows) => rows.map((row) => row.id === patch.id ? { ...row, ...patch } : row));
               refreshComments().catch(() => { /* The confirmed edit already appears in the thread. */ });

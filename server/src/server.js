@@ -532,7 +532,6 @@ app.post("/api/auth/login", async (req, res) => {
 
 // ---------- Profile ----------
 installModeration(app, { db, auth, getUser, publicUser, text, invalid, id, now });
-installReports(app, { db, auth, canSeeUser, getUser, text, invalid, id, now });
 const unpublishCard = installCards(app, { db, auth, invalid, text, restriction });
 app.get("/api/me", auth, (req, res) => {
   const u = getUser(req.user.id);
@@ -1052,6 +1051,8 @@ app.delete("/api/posts/:id/comments/:commentId", auth, (req, res) => {
   if (!result.changes) return res.status(404).json({ error: "Comentário não encontrado." });
   return res.status(204).end();
 });
+
+installReports(app, { db, auth, canSeeUser, getUser, text, invalid, id, now });
 
 // ---------- Files ----------
 app.get("/api/files", auth, (req, res) => {
