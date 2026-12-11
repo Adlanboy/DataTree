@@ -12,6 +12,7 @@ import { api, request, token, downloadFile } from "./api.js";
 import Moderation, { TitleBadge } from "./Moderation.jsx";
 import Videos, { ProtectedVideo } from "./Videos.jsx";
 import { croppedAvatar, isUploadedAvatar } from "./avatar-image.js";
+import { CardEditor, PublicCard } from "./Cards.jsx";
 const fmtSize = (b) =>
   b < 1024
     ? `${b} B`
@@ -241,6 +242,7 @@ function App({ user, onUser, onLogout, theme, onThemeChange }) {
     ["messages", "✉", "Mensagens"],
     ["map", "⌖", "Mapa"],
     ["profile", "◯", "Meu perfil"],
+    ["card", "↗", "Meu cartão"],
     ...(["dev", "staff"].includes(user.title) ? [["moderation", "⚑", "Moderação"]] : []),
   ];
   const mobilePrimary = new Set(["feed", "videos", "explore", "messages"]);
@@ -362,8 +364,10 @@ function App({ user, onUser, onLogout, theme, onThemeChange }) {
               onUser={onUser}
               onFlash={flash}
               onOpenProfile={openProfile}
+              onOpenCard={() => go("card")}
             />
           )}{" "}
+          {tab === "card" && <CardEditor user={user} onBack={() => go("profile")} />}
           {tab === "user-profile" && selectedProfile && (
             <PublicProfile
               onFollowChange={relationshipChanged}
@@ -1832,7 +1836,7 @@ function MapView() {
     </>
   );
 }
-function Profile({ user, onUser, onFlash, onOpenProfile }) {
+function Profile({ user, onUser, onFlash, onOpenProfile, onOpenCard }) {
   const [saving, setSaving] = useState(false),
     [saveError, setSaveError] = useState(""),
     [editing, setEditing] = useState(false),
@@ -1945,6 +1949,7 @@ function Profile({ user, onUser, onFlash, onOpenProfile }) {
           <span>publicações</span>
         </b>
       </div>
+      <button className="secondary profile-card-shortcut" onClick={onOpenCard}>Editar meu cartão de links</button>
       {editing && (
         <Modal title="Personalizar perfil" className="profile-editor" busy={saving || converting} onClose={() => setEditing(false)}>
           <form onSubmit={(e) => { e.preventDefault(); save(); }}>
@@ -2199,6 +2204,10 @@ function Notifications({ items, refresh, onOpenProfile, onFlash }) {
   );
 }
 function Root() {
+  const card = new URLSearchParams(window.location.search).get("card");
+  return card ? <PublicCard username={card} /> : <SessionRoot />;
+}
+function SessionRoot() {
   const [theme, setTheme] = useState(() =>
     localStorage.getItem("datatree_theme") === "dark" ? "dark" : "light",
   );

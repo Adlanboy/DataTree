@@ -9,6 +9,7 @@ import path from "path";
 import fs from "fs";
 import { fileURLToPath } from "url";
 import dotenv from "dotenv";
+import { installCards } from "./cards.js";
 import { migrateModeration, permissions, restriction, canModerate, installModeration } from "./moderation.js";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -465,6 +466,7 @@ app.post("/api/auth/login", async (req, res) => {
 
 // ---------- Profile ----------
 installModeration(app, { db, auth, getUser, publicUser, text, invalid, id, now });
+const unpublishCard = installCards(app, { db, auth, invalid, text, restriction });
 app.get("/api/me", auth, (req, res) => {
   const u = getUser(req.user.id);
   if (!u) return res.status(404).json({ error: "Usuário não encontrado." });
@@ -550,6 +552,7 @@ app.patch("/api/me/profile", auth, (req, res) => {
     } else if (hasUrl) {
       db.prepare("DELETE FROM profile_avatars WHERE user_id=?").run(req.user.id);
     }
+    if (!data.public_profile) unpublishCard(req.user.id);
   })();
   res.json({
     ...userWithStats(getUser(req.user.id), req.user.id),

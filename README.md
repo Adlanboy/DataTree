@@ -37,6 +37,7 @@ O projeto combina recursos de rede social, perfis personalizados, mensagens priv
 | Notificações | Alertas de interações e marcação de leitura, com atualização periódica. |
 | Arquivos | Upload, organização, edição, visualização, download e compartilhamento com controle de visibilidade. |
 | Mapa | Descoberta de usuários que habilitaram a divulgação de sua localização. |
+| Cartão de links | Página pública opcional, com título, descrição, tema e até oito links escolhidos. |
 | Personalização | Configurações de perfil e alternância de tema da interface. |
 | Moderação | Controle de títulos, suspensões, banimentos, remoção de publicações e registro de ações. |
 
@@ -371,3 +372,9 @@ Para escolher uma foto, vá em **Meu perfil → Editar perfil → Escolher foto 
 O build web inclui o manifesto de instalação e ícones do DataTree. Depois de hospedar o piloto com **HTTPS**, abra o endereço no navegador do celular e use a opção de instalar ou adicionar à tela inicial, quando disponível. Isso instala a versão web, não uma versão nativa da Play Store.
 
 Sem conexão, a reabertura pode mostrar uma tela de reconexão. O modo offline guarda somente essa página estática: mensagens, arquivos e demais dados continuam dependendo da conexão.
+
+## Cartão público de links
+
+Abra **Meu perfil → Editar meu cartão de links** (ou **Meu cartão** no menu), coloque título e links HTTPS, e escolha o tema. Por padrão, fica em rascunho. Ao selecionar **Publicar cartão ao salvar**, o editor libera um endereço que abre sem login. As conversas, a localização, os arquivos, os posts e seu e-mail não entram nesse cartão.
+
+É possível tirar o cartão do ar sem apagar os links. Se o perfil virar privado, o cartão sai do ar e não volta automaticamente quando o perfil fica público de novo. O link de um piloto local só funciona em dispositivos que já conseguem acessar o servidor.

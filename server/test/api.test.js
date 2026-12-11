@@ -771,3 +771,46 @@ test("avatar escolhido no dispositivo é atualizado e removido junto do perfil",
   assert.equal((await patch({ avatarUrl: "" })).data.avatarUrl, "");
   assert.equal((await fetch(base + url)).status, 404);
 });
+
+test("cartão é opt-in, não expõe dados do perfil e sai do ar quando o perfil fica privado", async () => {
+  const person = await register("cartaoqa");
+  const another = await register("cartao-outro");
+  const changes = {
+    title: "Portfólio QA", description: "Links de teste",
+    theme: "floresta", published: false,
+    links: [
+      { label: "Projetos", url: "https://example.com/projetos" },
+      { label: "Textos", url: "https://example.org/textos" },
+    ],
+  };
+  const save = (body) => call("/me/card", { session: person, method: "PUT", body });
+  const publicView = () => call("/public/cards/cartaoqa");
+  assert.equal((await publicView()).status, 404);
+  assert.equal((await call("/me/card", { method: "PUT", body: changes })).status, 401);
+  const blank = await call("/me/card", { session: person });
+  assert.equal(blank.data.published, false);
+  assert.equal((await save(changes)).status, 200);
+  assert.equal((await publicView()).status, 404);
+  const nonHttps = { title: "Inválido", description: "", theme: "grafite", published: true, links: [{ label: "Site", url: "http://example.org" }] };
+  assert.equal((await save(nonHttps)).status, 400);
+  assert.equal((await save({ ...changes, links: [], published: true })).status, 400);
+  assert.equal((await save({ ...changes, published: true })).status, 200);
+  const visible = await publicView();
+  assert.equal(visible.status, 200);
+  assert.equal(visible.headers.get("cache-control"), "no-store");
+  assert.deepEqual(Object.keys(visible.data).sort(), ["description", "links", "theme", "title", "username"]);
+  assert.deepEqual(visible.data.links, changes.links);
+  assert.equal((await call("/me/card/unpublish", { session: another, method: "POST" })).status, 200);
+  assert.equal((await publicView()).status, 200);
+  const offline = await call("/me/card/unpublish", { session: person, method: "POST" });
+  assert.equal(offline.data.published, false);
+  assert.deepEqual(offline.data.links, changes.links);
+  assert.equal((await publicView()).status, 404);
+  assert.equal((await save({ ...changes, published: true })).status, 200);
+  const privacy = (publicProfile) => call("/me/profile", { session: person, method: "PATCH", body: { publicProfile } });
+  assert.equal((await privacy(false)).status, 200);
+  assert.equal((await publicView()).status, 404);
+  assert.equal((await save({ ...changes, published: true })).status, 409);
+  assert.equal((await privacy(true)).status, 200);
+  assert.equal((await publicView()).status, 404, "mudar a privacidade não republica o cartão sozinho");
+});

@@ -301,3 +301,80 @@
   .chat-compose input { min-width: 0; font-size: 16px; }
   .chat-compose button { min-height: 44px; }
 }
+
+/* Public link cards use their chosen palette independently of the app theme. */
+.tree-card {
+  --card-bg: #171b19;
+  --card-fg: #f2f4ef;
+  --card-muted: #c0ccc4;
+  --card-accent: #bcebd0;
+  --card-border: #ffffff2c;
+  --card-button: #ffffff12;
+  width: min(100%, 35rem);
+  min-width: 0;
+  isolation: isolate;
+  padding: clamp(1.2rem, 5vw, 2.8rem);
+  border: 1px solid var(--card-border);
+  border-radius: 2rem;
+  color: var(--card-fg);
+  background: radial-gradient(ellipse at 100% 0%, #6d9b6c26, transparent 52%), var(--card-bg);
+  overflow-wrap: anywhere;
+  box-shadow: 0 16px 50px #0002;
+}
+.tree-card[data-card-theme="claro"] {
+  --card-bg: #faf8ef; --card-fg: #17201c; --card-muted: #4f6157;
+  --card-accent: #204c37; --card-border: #23453135; --card-button: #ffffffa8;
+}
+.tree-card[data-card-theme="floresta"] {
+  --card-bg: #123727; --card-fg: #f1fcf3; --card-muted: #c0deca;
+  --card-accent: #c2f59d; --card-border: #c7f9cd4a; --card-button: #d5f9e218;
+}
+.tree-card-badge {
+  display: inline-block; padding: .45rem .7rem; border: 1px solid var(--card-border);
+  border-radius: 2rem; font-size: .86rem; color: var(--card-accent);
+}
+.tree-card :is(h1,h2) { font-size: clamp(1.7rem, 6vw, 2.7rem); letter-spacing: -.03em; margin: .9rem 0 .6rem; line-height: 1.14; }
+.tree-card p { color: var(--card-muted); line-height: 1.55; white-space: pre-wrap; }
+.tree-card-links { display: grid; gap: .7rem; list-style: none; margin: 1.35rem 0; padding: 0; }
+.tree-card-link {
+  display: flex; justify-content: space-between; align-items: center; gap: 1rem;
+  min-height: 64px; padding: .75rem 1rem; border: 1px solid var(--card-border);
+  border-radius: 1rem; background: var(--card-button); color: var(--card-fg); font-weight: 750;
+}
+a.tree-card-link:hover, a.tree-card-link:focus-visible { outline: 2px solid var(--card-accent); outline-offset: 2px; }
+.tree-card-link small { display: block; color: var(--card-muted); font-size: .76rem; margin-top: .28rem; font-weight: 500; }
+.tree-card-signature { display: flex; gap: .5rem; align-items: center; color: var(--card-muted); font-size: .83rem; margin-top: 1rem; }
+.tree-card-signature img { width: 24px; height: 24px; border-radius: 6px; object-fit: cover; }
+.tree-card-public {
+  min-height: 100dvh; display: grid; align-content: center; justify-items: center; gap: 1.1rem;
+  padding: max(18px, env(safe-area-inset-top)) 14px max(18px, env(safe-area-inset-bottom));
+}
+.tree-card-home { padding: .65rem 1rem; text-decoration: underline; text-underline-offset: .2em; }
+.tree-card-message { text-align: center; }
+.tree-editor { max-width: 970px; margin: auto; }
+.tree-editor > p, .tree-editor-form fieldset p { line-height: 1.5; }
+.tree-editor-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .9fr); gap: 20px; align-items: start; }
+.tree-editor-preview { position: sticky; top: 80px; min-width: 0; }
+.tree-editor-form { display: grid; gap: 16px; min-width: 0; }
+.tree-editor-form fieldset { min-width: 0; margin: 0; padding: 0; border: 0; display: grid; gap: 10px; }
+.tree-editor-form legend { margin-bottom: .5rem; font-weight: 750; }
+.tree-editor :is(label,.tree-editor-share) { display: grid; gap: .35rem; }
+.tree-editor :is(input:not([type="checkbox"]),textarea,select) {
+  width: 100%; min-width: 0; padding: .62rem .75rem; color: inherit;
+  border-radius: .65rem; border: 1px solid #8a93876b; background: transparent;
+}
+.tree-editor textarea { min-height: 5rem; resize: vertical; }
+.tree-editor-form .tree-editor-switch { display: flex; align-items: center; font-weight: 750; }
+.tree-editor-switch input { flex: none; width: 18px; height: 18px; }
+.tree-editor-link { display: grid; gap: .55rem; padding: .75rem; border: 1px solid #8a93876b; border-radius: .8rem; }
+.tree-editor-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; }
+.tree-editor-share { margin-top: .9rem; }
+.tree-editor-feedback { line-height: 1.5; font-weight: 750; }
+.profile-card-shortcut { margin: 0 0 1.1rem; }
+@media (max-width: 700px) {
+  .tree-editor-grid { grid-template-columns: minmax(0, 1fr); }
+  .tree-editor-preview { position: static; }
+  .tree-editor :is(input,textarea,select) { font-size: 16px; }
+  .tree-editor :is(button,.secondary) { min-height: 44px; }
+  .tree-editor-actions a { display: inline-flex; align-items: center; }
+}

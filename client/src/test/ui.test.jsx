@@ -690,3 +690,23 @@ it("publishes a video with its caption and selected privacy", async () => {
   expect(upload.body.get("visibility")).toBe("followers");
   expect(upload.body.get("file").name).toBe("clip.webm");
 });
+
+it("abre um cartão público sem consultar a sessão", async () => {
+  const previousUrl = window.location.href;
+  window.history.replaceState(null, "", "/?card=alice");
+  api.mockImplementation(async (path) => path === "/public/cards/alice" ? {
+    username: "alice", title: "Portfólio da Alice", description: "Meu trabalho", theme: "grafite",
+    links: [{ label: "Arquivos de referência", url: "https://example.org/material" }],
+  } : []);
+  const app = render(<Root />);
+  try {
+    await screen.findByRole("heading", { name: "Portfólio da Alice" });
+    const anchor = screen.getByRole("link", { name: /Arquivos de referência/ });
+    expect(anchor.href).toBe("https://example.org/material");
+    expect(anchor.rel.includes("noopener")).toBeTruthy();
+    expect(api.mock.calls.map(([path]) => path)).toEqual(["/public/cards/alice"]);
+  } finally {
+    app.unmount();
+    window.history.replaceState(null, "", previousUrl);
+  }
+});
