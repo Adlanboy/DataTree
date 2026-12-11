@@ -1659,10 +1659,27 @@ async function fetchMessagePage(contact, signal, mode, cursor) {
   };
 }
 
+const foldConversationQuery = (value = "") => value
+  .normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim().replace(/\s+/g, " ");
+
 function Messages({ user, initialContact, onContactHandled, onFlash, live, chatSession }) {
   const [convs, setConvs] = useState([]),
     [selected, setSelected] = useState(null),
     [msgs, setMsgs] = useState([]);
+  const [conversationQuery, setConversationQuery] = useState("");
+  const conversationSearch = useRef(null);
+  const query = foldConversationQuery(conversationQuery);
+  const visibleConversations = useMemo(() => {
+    if (!query) return convs;
+    const byHandle = query.startsWith("@");
+    const handle = byHandle ? query.slice(1).trim() : query;
+    return convs.filter((contact) => foldConversationQuery(contact.username).includes(handle)
+      || (!byHandle && foldConversationQuery(contact.name).includes(query)));
+  }, [convs, query]);
+  function clearConversationQuery() {
+    setConversationQuery("");
+    conversationSearch.current?.focus();
+  }
   const [olderCursor, setOlderCursor] = useState(null);
   const [olderBusy, setOlderBusy] = useState(false);
   const [olderError, setOlderError] = useState("");
@@ -1943,8 +1960,25 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
     <>
       <PageTitle kicker="CONEXÕES" title="Mensagens" />
       <div className="messages" data-mobile-pane={selected && mobileThread ? "thread" : "list"}>
-        <div className="conversation-list" aria-label="Conversas">
-          {convs.map((c) => (
+        <section className="conversation-list" aria-label="Conversas">
+          {convs.length > 0 && (
+            <div className="conversation-filter">
+              <input ref={conversationSearch} type="search" aria-label="Buscar conversas"
+                placeholder="Buscar por nome ou @"
+                value={conversationQuery} maxLength={100}
+                onChange={(event) => setConversationQuery(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape" && conversationQuery) {
+                    event.preventDefault();
+                    clearConversationQuery();
+                  }
+                }}
+              />
+              {conversationQuery && <button type="button" aria-label="Limpar busca de conversas"
+                onClick={clearConversationQuery}>×</button>}
+            </div>
+          )}
+          {visibleConversations.map((c) => (
             <button
               key={c.id}
               className={selected?.id === c.id ? "selected" : ""}
@@ -1963,13 +1997,16 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
               </div>
             </button>
           ))}
+          {convs.length > 0 && visibleConversations.length === 0 && (
+            <div className="empty" role="status">Nenhuma conversa encontrada.</div>
+          )}
           {!convs.length && (
             <div className="empty">
               Suas conversas aparecerão aqui. Abra um perfil em Explorar e toque
               em “Enviar mensagem”.
             </div>
           )}
-        </div>
+        </section>
         <div className="chat-window">
           {selected ? (
             <>

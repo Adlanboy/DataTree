@@ -1809,3 +1809,34 @@ it("keeps one chat send in flight across navigation and only clears the confirme
   await act(async () => pending.resolve({ id: "enviada-uma-vez" }));
   await waitFor(() => expect(screen.getByRole("textbox", { name: "Escreva uma mensagem" }).value).toBe(""));
 });
+
+it("filters existing conversations locally by accent-insensitive name or @handle", async () => {
+  const jose = { id: "jose", name: "José  Álvares", username: "jota_42", lastText: "Chave secreta" };
+  const other = { id: "segundo", name: "Jota 42", username: "segundo", lastText: "Olá" };
+  api.mockImplementation(async (route) => route === "/conversations" ? [jose, other, bruno] : []);
+  render(<Messages user={currentUser} onFlash={() => {}} />);
+  const sidebar = screen.getByRole("region", { name: "Conversas" });
+  const search = await within(sidebar).findByRole("searchbox", { name: "Buscar conversas" });
+  const input = (value) => fireEvent.change(search, { target: { value } });
+  const results = () => within(sidebar).getAllByRole("button").filter((b) => b.hasAttribute("aria-pressed"));
+  expect(results()).toHaveLength(3);
+  input("  JOSE alv  ");
+  expect(results()).toHaveLength(1);
+  expect(results()[0].textContent).toContain("José");
+  input("@JOTA_42");
+  expect(results()).toHaveLength(1);
+  fireEvent.click(results()[0]);
+  expect(await screen.findByRole("textbox", { name: "Escreva uma mensagem" })).toBeTruthy();
+  fireEvent.change(screen.getByRole("textbox", { name: "Escreva uma mensagem" }), { target: { value: "Ainda não enviado" } });
+  input("chave secreta");
+  expect(within(sidebar).getByRole("status").textContent).toBe("Nenhuma conversa encontrada.");
+  expect(screen.getByRole("textbox", { name: "Escreva uma mensagem" }).value).toBe("Ainda não enviado");
+  fireEvent.click(within(sidebar).getByRole("button", { name: "Limpar busca de conversas" }));
+  expect(search.value).toBe("");
+  expect(document.activeElement).toBe(search);
+  expect(results()).toHaveLength(3);
+  input("bruno");
+  fireEvent.keyDown(search, { key: "Escape" });
+  expect(results()).toHaveLength(3);
+  expect(api.mock.calls.filter(([route]) => route.startsWith("/search"))).toHaveLength(0);
+});
