@@ -17,7 +17,19 @@
     <p>DataTree</p>
     <h1>Você está sem conexão</h1>
     <p>Reconecte-se para acessar o feed, as conversas e os arquivos.</p>
-    <a href="/">Tentar novamente</a>
+    <a id="retry-offline" href="/">Tentar novamente</a>
   </main>
+  <script>
+    // The service worker serves this document at the URL the person requested.
+    if (location.pathname === "/") {
+      const retry = document.getElementById("retry-offline");
+      retry.setAttribute("href", location.pathname + location.search + location.hash);
+      retry.addEventListener("click", (event) => {
+        if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        location.reload();
+      });
+    }
+  </script>
 </body>
 </html>

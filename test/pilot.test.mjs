@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { runInNewContext } from "node:vm";
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import fs from "node:fs/promises";
@@ -73,7 +74,26 @@ test("piloto serve a aplicação, protege arquivos privados e restaura um backup
       assert.equal(image.readUInt32BE(16), size);
       assert.equal(image.readUInt32BE(20), size);
     }
-    assert.equal((await fetch(pilot.base + "/offline.html")).status, 200);
+    const offline = await fetch(pilot.base + "/offline.html");
+    assert.equal(offline.status, 200);
+    const fallback = await offline.text();
+    assert.match(fallback, /id="retry-offline" href="\/"/);
+    const retryScript = fallback.match(/<script>([\s\S]+?)<\/script>/)?.[1];
+    assert.ok(retryScript);
+    let retryHref, onRetry, reloaded = 0, prevented = 0;
+    runInNewContext(retryScript, {
+      location: { pathname: "/", search: "?post=link-original", hash: "#ponto", reload: () => { reloaded++; } },
+      document: { getElementById: () => ({
+        setAttribute: (name, value) => { assert.equal(name, "href"); retryHref = value; },
+        addEventListener: (name, handler) => { assert.equal(name, "click"); onRetry = handler; },
+      }) },
+    });
+    assert.equal(retryHref, "/?post=link-original#ponto");
+    onRetry({ button: 0, ctrlKey: true, preventDefault: () => { prevented++; } });
+    assert.equal(reloaded, 0);
+    onRetry({ button: 0, preventDefault: () => { prevented++; } });
+    assert.equal(reloaded, 1);
+    assert.equal(prevented, 1);
     const missing = await fetch(pilot.base + "/api/not-a-route");
     assert.equal(missing.status, 404);
     assert.match(missing.headers.get("content-type"), /application\/json/);

@@ -1,8 +1,8 @@
 const offlinePage = "/offline.html";
-const cacheName = "datatree-offline-v1";
+const cacheName = "datatree-offline-v2";
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(cacheName).then((cache) => cache.add(offlinePage)));
+  event.waitUntil(caches.open(cacheName).then((cache) => cache.add(new Request(offlinePage, { cache: "reload" }))));
 });
 
 self.addEventListener("activate", (event) => {
