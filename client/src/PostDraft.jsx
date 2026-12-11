@@ -141,20 +141,20 @@ export function useFeedComposer(visible, onFlash) {
   return { text, fileId, imageAlt, publishing, draft, setText, chooseFile, setImageAlt, publish };
 }
 
-export function DraftControls({ state, canSave, publishing }) {
+export function DraftControls({ state, canSave, publishing, online = true }) {
   const disabled = publishing || state.working;
   const active = state.revision && !state.stale;
   return (
     <div className="composer-draft">
       {state.error && <p className="error" role="alert">{state.error} {state.draft === undefined &&
-        <button className="secondary" onClick={state.retry}>Tentar carregar rascunho</button>}</p>}
+        <button className="secondary" disabled={!online} onClick={state.retry}>Tentar carregar rascunho</button>}</p>}
       {state.draft && <p>{active ? "Editando o rascunho guardado." : "Há um rascunho guardado na sua conta."}</p>}
       {state.stale && <p>O rascunho guardado mudou. Retome a versão salva ou mantenha este texto como uma nova publicação.</p>}
       <div className="composer-draft-actions">
         <button type="button" className="secondary" onClick={state.save}
-          disabled={disabled || !canSave || state.draft === undefined || state.stale}>Salvar rascunho</button>
+          disabled={!online || disabled || !canSave || state.draft === undefined || state.stale}>Salvar rascunho</button>
         {state.draft && !active && <button type="button" className="secondary" disabled={disabled} onClick={state.resume}>Retomar rascunho</button>}
-        {state.draft && <button type="button" className="secondary" disabled={disabled} onClick={state.discard}>Descartar rascunho salvo</button>}
+        {state.draft && <button type="button" className="secondary" disabled={!online || disabled} onClick={state.discard}>Descartar rascunho salvo</button>}
         {state.stale && <button type="button" className="secondary" disabled={disabled} onClick={state.unlink}>Manter meu texto separado</button>}
       </div>
     </div>

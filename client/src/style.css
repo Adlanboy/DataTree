@@ -727,3 +727,15 @@ a.tree-card-link:hover, a.tree-card-link:focus-visible { outline: 2px solid var(
   color: inherit;
   font-size: 20px;
 }
+
+.offline-notice:not(:empty) {
+  margin-bottom: 16px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-inline-start: 4px solid var(--accent);
+  border-radius: 10px;
+  background: var(--surface-muted);
+  color: var(--text, #111);
+  font-size: 14px;
+  line-height: 1.45;
+}

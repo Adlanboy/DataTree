@@ -187,6 +187,16 @@ function Auth({ onLogin, initialError = "", profileLink = false }) {
     </main>
   );
 }
+const browserIsOnline = () => navigator.onLine !== false;
+function subscribeToNetwork(notify) {
+  window.addEventListener("online", notify);
+  window.addEventListener("offline", notify);
+  return () => {
+    window.removeEventListener("online", notify);
+    window.removeEventListener("offline", notify);
+  };
+}
+
 function App({ user, onUser, onLogout, theme, onThemeChange }) {
   const linkParams = new URLSearchParams(window.location.search);
   const sharedPostId = linkParams.get("post");
@@ -200,6 +210,7 @@ function App({ user, onUser, onLogout, theme, onThemeChange }) {
     [notifications, setNotifications] = useState([]);
   const [notificationDestination, setNotificationDestination] = useState(null);
   const chatSession = useMemo(createChatSession, []);
+  const online = useSyncExternalStore(subscribeToNetwork, browserIsOnline);
   const [scope, setScope] = useState("community");
   const [refresh, setRefresh] = useState(0),
     [selectedProfile, setSelectedProfile] = useState(null),
@@ -438,6 +449,9 @@ function App({ user, onUser, onLogout, theme, onThemeChange }) {
           </div>
         </header>
         <div className="page" ref={page}>
+          <div className="offline-notice" role="status">
+            {!online && <>Sem conexão. Continue escrevendo e envie quando a internet voltar.</>}
+          </div>
           {notice && <div className="notice" role="status">{notice}</div>}
           {tab === "shared-post" && sharedPostId && (
             <SharedPost
@@ -469,6 +483,7 @@ function App({ user, onUser, onLogout, theme, onThemeChange }) {
               onExplore={() => go("explore")}
               composerRef={composer}
               compose={feedComposer}
+              online={online}
               guide={guideVisible && <FirstSteps expanded={guideExpanded} headingRef={guideHeading}
                 onOpen={openGuide} onHide={dismissGuide} onStep={guideStep} />}
               bump={() => setRefresh((x) => x + 1)}
@@ -501,6 +516,7 @@ function App({ user, onUser, onLogout, theme, onThemeChange }) {
               key={tab}
               user={user}
               chatSession={chatSession}
+              online={online}
               initialContact={messageTarget}
               onContactHandled={() => setMessageTarget(null)}
               onFlash={flash}
@@ -690,7 +706,7 @@ async function fetchFeed(scope, signal, cursor) {
   const response = await request(`/api/feed${params.size ? `?${params}` : ""}`, { signal });
   return { posts: await response.json(), next: response.headers.get("X-Next-Cursor"), head: response.headers.get("X-Feed-Head") };
 }
-function Feed({ user, onFlash, refresh, bump, onOpenProfile, scope, onScope, onExplore, composerRef, compose, guide }) {
+function Feed({ user, onFlash, refresh, bump, onOpenProfile, scope, onScope, onExplore, composerRef, compose, guide, online }) {
   const { text, fileId, imageAlt, publishing, draft, setText, chooseFile, setImageAlt, publish } = compose;
   const [posts, setPosts] = useState([]),
     [myFiles, setMyFiles] = useState([]),
@@ -799,8 +815,8 @@ function Feed({ user, onFlash, refresh, bump, onOpenProfile, scope, onScope, onE
       <PageTitle kicker="REDE" title="Seu feed">
         <button
           className="primary"
-          disabled={publishing || draft.working || draft.stale || (!text.trim() && !fileId)}
-          onClick={() => publish(bump)}
+          disabled={!online || publishing || draft.working || draft.stale || (!text.trim() && !fileId)}
+          onClick={() => { if (browserIsOnline()) publish(bump); }}
         >
           {publishing ? "Publicando…" : "Publicar"}
         </button>
@@ -837,7 +853,7 @@ function Feed({ user, onFlash, refresh, bump, onOpenProfile, scope, onScope, onE
               <span>{text.length}/5000</span>
             </div>
             {hasImage && <ImageAltField value={imageAlt} onChange={setImageAlt} disabled={publishing || draft.working} />}
-            <DraftControls state={draft} canSave={!!(text.trim() || fileId)} publishing={publishing} />
+            <DraftControls state={draft} canSave={!!(text.trim() || fileId)} publishing={publishing} online={online} />
           </div>
           <nav className="tabs feed-scopes" aria-label="Tipo de feed">
             {[["community", "Comunidade"], ["following", "Seguindo"]].map(([id, label]) => (
@@ -1662,7 +1678,7 @@ async function fetchMessagePage(contact, signal, mode, cursor) {
 const foldConversationQuery = (value = "") => value
   .normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim().replace(/\s+/g, " ");
 
-function Messages({ user, initialContact, onContactHandled, onFlash, live, chatSession }) {
+function Messages({ user, initialContact, onContactHandled, onFlash, live, chatSession, online = true }) {
   const [convs, setConvs] = useState([]),
     [selected, setSelected] = useState(null),
     [msgs, setMsgs] = useState([]);
@@ -1922,7 +1938,8 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
     const original = session.read(recipientId);
     const messageText = original.text.trim();
     const { reply: originalReply, file: originalFile } = original;
-    if ((!messageText && !originalFile) || !recipientId || !access.canSend || blockBusy) return;
+    if (!online || !browserIsOnline() || (!messageText && !originalFile) ||
+      !recipientId || !access.canSend || blockBusy) return;
     const token = session.begin();
     if (!token) return;
     try {
@@ -2117,7 +2134,7 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
                   aria-label="Escreva uma mensagem"
                   placeholder="Escreva uma mensagem…"
                 />
-                <button disabled={busy || (!draft.trim() && !attachedFile) || !access.canSend || blockBusy} onClick={send}>
+                <button disabled={!online || busy || (!draft.trim() && !attachedFile) || !access.canSend || blockBusy} onClick={send}>
                   {busy ? "Enviando…" : "Enviar"}
                 </button>
               </div>

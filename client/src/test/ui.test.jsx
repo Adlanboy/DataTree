@@ -1840,3 +1840,49 @@ it("filters existing conversations locally by accent-insensitive name or @handle
   expect(results()).toHaveLength(3);
   expect(api.mock.calls.filter(([route]) => route.startsWith("/search"))).toHaveLength(0);
 });
+
+it("blocks chat and feed sends while offline without clearing or automatically sending drafts", async () => {
+  localStorage.setItem("datatree_token", "session");
+  let online = true;
+  Object.defineProperty(navigator, "onLine", { configurable: true, get: () => online });
+  const calls = [];
+  api.mockImplementation(async (route, options) => {
+    if (route === "/me") return currentUser;
+    if (route === "/conversations") return [alice];
+    if (options.method === "POST") calls.push(route);
+    return [];
+  });
+  function network(value) {
+    online = value;
+    fireEvent(window, new window.Event(value ? "online" : "offline"));
+  }
+  try {
+    render(<Root />);
+    const post = await screen.findByPlaceholderText("Compartilhe algo com sua rede…");
+    network(false);
+    expect(await screen.findByText(/Sem conexão/)).toBeTruthy();
+    fireEvent.change(post, { target: { value: "Publicação em edição" } });
+    expect(screen.getByRole("button", { name: "Publicar", exact: true }).disabled).toBe(true);
+    expect(screen.getByRole("button", { name: "Salvar rascunho" }).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Mensagens", exact: true }));
+    fireEvent.click(await screen.findByRole("button", { name: /Alice/ }));
+    const chat = screen.getByRole("textbox", { name: "Escreva uma mensagem" });
+    fireEvent.change(chat, { target: { value: "Mensagem em edição" } });
+    expect(screen.getByRole("button", { name: "Enviar" }).disabled).toBe(true);
+    fireEvent.keyDown(chat, { key: "Enter" });
+    expect(calls).toEqual([]);
+    network(true);
+    expect(screen.queryByText(/Sem conexão/)).toBeNull();
+    expect(chat.value).toBe("Mensagem em edição");
+    expect(screen.getByRole("button", { name: "Enviar" }).disabled).toBe(false);
+    expect(calls).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: "Enviar" }));
+    await waitFor(() => expect(chat.value).toBe(""));
+    expect(calls).toEqual(["/messages"]);
+    fireEvent.click(screen.getByRole("button", { name: "Feed", exact: true }));
+    expect(screen.getByPlaceholderText("Compartilhe algo com sua rede…").value).toBe("Publicação em edição");
+    expect(screen.getByRole("button", { name: "Publicar", exact: true }).disabled).toBe(false);
+  } finally {
+    delete navigator.onLine;
+  }
+});
