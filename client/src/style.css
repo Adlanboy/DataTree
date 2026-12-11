@@ -808,3 +808,6 @@ a.tree-card-link:hover, a.tree-card-link:focus-visible { outline: 2px solid var(
   .file-library-filters label { flex-basis: 130px; }
   .file-library-filters label:first-child { flex-basis: 100%; }
 }
+
+.file-batch-controls { display: flex; flex-wrap: wrap; gap: 8px; }
+.file-batch-controls button { flex: 1 1 auto; min-height: 44px; }

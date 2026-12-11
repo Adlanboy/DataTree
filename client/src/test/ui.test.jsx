@@ -2087,3 +2087,31 @@ it("combines file access with a folder and sorts without changing the files", as
   expect(order.value).toBe("recent");
   expect(api.mock.calls).toHaveLength(1);
 });
+
+it("pauses an upload after the file in progress and resumes only the remaining files", async () => {
+  const first = deferred();
+  const names = [];
+  api.mockImplementation(async (route, options) => {
+    if (route !== "/files/upload") return [];
+    const name = options.body.get("file").name;
+    names.push(name);
+    return name === "primeiro.txt" ? first.promise : { id: name };
+  });
+  render(<Files onFlash={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: /Enviar arquivos/ }));
+  const dialog = screen.getByRole("dialog", { name: "Enviar arquivos" });
+  const files = ["primeiro.txt", "segundo.txt", "terceiro.txt"].map((name) => new File(["abc"], name));
+  fireEvent.change(within(dialog).getByLabelText("Selecionar arquivos"), { target: { files } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Enviar arquivos" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Pausar após este arquivo" }));
+  expect(names).toEqual(["primeiro.txt"]);
+  expect(within(dialog).getByRole("status").textContent).toContain("O lote vai pausar");
+  await act(async () => first.resolve({ id: "primeiro" }));
+  const resume = await within(dialog).findByRole("button", { name: "Continuar envio" });
+  expect(within(dialog).queryByText("primeiro.txt")).toBeNull();
+  expect(within(dialog).getByText("segundo.txt")).toBeTruthy();
+  expect(names).toEqual(["primeiro.txt"]);
+  fireEvent.click(resume);
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(names).toEqual(["primeiro.txt", "segundo.txt", "terceiro.txt"]);
+});

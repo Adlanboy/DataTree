@@ -30,7 +30,10 @@ export function UploadBatch({ Modal, onClose, onUploaded, initialFolder, fmtSize
   const [meta, setMeta] = useState({ visibility: "private", folder: initialFolder, description: "", tags: "" });
   const [status, setStatus] = useState(null);
   const [error, setError] = useState("");
+  const [pauseQueued, setPauseQueued] = useState(false);
+  const [paused, setPaused] = useState(false);
   const sending = useRef(null);
+  const pauseRequested = useRef(false);
   const busy = Boolean(status);
   useEffect(() => () => sending.current?.abort(), []);
 
@@ -56,9 +59,14 @@ export function UploadBatch({ Modal, onClose, onUploaded, initialFolder, fmtSize
     const { signal } = controller;
     const failed = [];
     let sent = 0;
+    let attempted = 0;
+    pauseRequested.current = false;
+    setPaused(false);
+    setPauseQueued(false);
     setError("");
     for (const [index, item] of pending.entries()) {
-      if (signal.aborted) break;
+      if (signal.aborted || pauseRequested.current) break;
+      attempted++;
       setStatus({ index: index + 1, total: pending.length, name: item.file.name });
       const body = new FormData();
       body.append("file", item.file);
@@ -74,10 +82,15 @@ export function UploadBatch({ Modal, onClose, onUploaded, initialFolder, fmtSize
     }
     sending.current = null;
     if (signal.aborted) return;
+    const pausedNow = attempted < pending.length;
+    const remaining = [...failed, ...pending.slice(attempted)];
     setStatus(null);
-    setPending(failed);
-    if (failed.length) setError(`${sent} enviado(s); ${failed.length} pendente(s). Tentar de novo envia só os pendentes.`);
-    onUploaded({ sent, failed: failed.length });
+    setPauseQueued(false);
+    setPaused(pausedNow);
+    setPending(remaining);
+    if (failed.length && !pausedNow)
+      setError(`${sent} enviado(s); ${failed.length} pendente(s). Tentar de novo envia só os pendentes.`);
+    onUploaded({ sent, remaining: remaining.length });
   }
 
   function change(key) {
@@ -115,10 +128,21 @@ export function UploadBatch({ Modal, onClose, onUploaded, initialFolder, fmtSize
           <small>Esta pasta e a mesma regra de acesso valem para todo o envio.</small>
         </fieldset>
         {error && <div className="error" role="alert">{error}</div>}
-        {status && <p role="status">Enviando {status.index} de {status.total}: {status.name}</p>}
-        <button type="submit" className="primary full" disabled={!pending.length || busy}>
-          {busy ? "Enviando…" : pending.some((item) => item.error) ? "Tentar novamente" : "Enviar arquivos"}
-        </button>
+        {status && <p role="status">Enviando {status.index} de {status.total}: {status.name}.
+          {pauseQueued && " O lote vai pausar depois deste arquivo."}</p>}
+        {paused && pending.length > 0 &&
+          <p role="status">Envio pausado. Continue enquanto esta janela estiver aberta.</p>}
+        <div className="file-batch-controls">
+          {status && status.index < status.total && <button type="button" className="secondary" disabled={pauseQueued}
+            onClick={() => {
+              pauseRequested.current = true;
+              setPauseQueued(true);
+            }}>Pausar após este arquivo</button>}
+          <button type="submit" className="primary" disabled={!pending.length || busy}>
+            {busy ? "Enviando…" : paused ? "Continuar envio"
+              : pending.some((item) => item.error) ? "Tentar novamente" : "Enviar arquivos"}
+          </button>
+        </div>
       </form>
     </Modal>
   );

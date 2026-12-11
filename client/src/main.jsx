@@ -1546,9 +1546,9 @@ function Files({ onFlash, refresh }) {
         <UploadBatch Modal={Modal} fmtSize={fmtSize}
           initialFolder={effectiveFolder === allFolders ? "" : effectiveFolder.slice("folder:".length)}
           onClose={() => setOpen(false)}
-          onUploaded={({ sent, failed }) => {
+          onUploaded={({ sent, remaining }) => {
             if (sent) load();
-            if (!failed) {
+            if (!remaining) {
               setOpen(false);
               onFlash(sent === 1 ? "Arquivo enviado." : `${sent} arquivos enviados.`);
             }
