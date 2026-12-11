@@ -935,6 +935,10 @@ app.post("/api/posts/:id/repost", auth, (req, res) => {
 const commentColumns = db.prepare("PRAGMA table_info(comments)").all();
 if (!commentColumns.some((column) => column.name === "parent_id"))
   db.exec("ALTER TABLE comments ADD COLUMN parent_id TEXT REFERENCES comments(id) ON DELETE SET NULL");
+if (!commentColumns.some((column) => column.name === "edited_at"))
+  db.exec("ALTER TABLE comments ADD COLUMN edited_at TEXT");
+if (!commentColumns.some((column) => column.name === "edit_version"))
+  db.exec("ALTER TABLE comments ADD COLUMN edit_version INTEGER NOT NULL DEFAULT 0");
 db.exec(`CREATE INDEX IF NOT EXISTS idx_comments_parent ON comments(parent_id) WHERE parent_id IS NOT NULL;
   CREATE INDEX IF NOT EXISTS idx_comments_post_time ON comments(post_id,created_at)`);
 app.get("/api/posts/:id/comments", auth, (req, res) => {
@@ -953,6 +957,8 @@ app.get("/api/posts/:id/comments", auth, (req, res) => {
       text: c.text,
       createdAt: c.created_at,
       parentId: c.parent_id,
+      editedAt: c.edited_at,
+      editVersion: c.edit_version,
       user: { id: c.user_id, name: c.name, username: c.username },
     })),
   );
@@ -992,6 +998,32 @@ app.post("/api/posts/:id/comments", auth, (req, res) => {
     `post:${p.id}`,
   );
   res.status(201).json(c);
+});
+
+app.patch("/api/posts/:id/comments/:commentId", auth, (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  const post = db.prepare("SELECT author_id FROM posts WHERE id=? AND removed_at IS NULL").get(req.params.id);
+  if (!post || !canSeeUser(req.user.id, post.author_id))
+    return res.status(404).json({ error: "Publicação não encontrada." });
+  const current = db.prepare("SELECT id,text,edited_at,edit_version FROM comments WHERE id=? AND post_id=? AND user_id=?")
+    .get(req.params.commentId, req.params.id, req.user.id);
+  if (!current) return res.status(404).json({ error: "Comentário não encontrado." });
+  const nextText = text(req.body?.text, "Comentário", 2000, { required: true });
+  const { editVersion } = req.body;
+  if (!Number.isSafeInteger(editVersion) || editVersion < 0) throw invalid("Versão do comentário inválida.");
+  const conflict = () => res.status(409).json({
+    code: "COMMENT_EDIT_CONFLICT", error: "O comentário mudou em outra aba. Confira a versão atual antes de salvar.",
+  });
+  if (current.edit_version !== editVersion) return conflict();
+  if (current.text === nextText) return res.json({
+    id: current.id, text: current.text, editedAt: current.edited_at, editVersion,
+  });
+  const editedAt = now();
+  const saved = db.prepare(`UPDATE comments SET text=?,edited_at=?,edit_version=edit_version+1
+    WHERE id=? AND post_id=? AND user_id=? AND edit_version=?`)
+    .run(nextText, editedAt, current.id, req.params.id, req.user.id, editVersion);
+  if (!saved.changes) return conflict();
+  return res.json({ id: current.id, text: nextText, editedAt, editVersion: editVersion + 1 });
 });
 
 // ---------- Files ----------

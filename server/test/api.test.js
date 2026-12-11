@@ -2058,3 +2058,33 @@ test("respostas ficam ligadas ao comentário daquele post e avisam só o autor d
   assert.equal((await call(path(post), { session: responder })).status, 404);
   assert.equal((await send(post, responder, "Post agora privado", first.data.id)).status, 404);
 });
+
+test("só o autor edita o comentário, com versão concorrente e sem disparar novo aviso", async () => {
+  const author = await register("autor-edita-coment");
+  const commenter = await register("edita-o-comentario");
+  const other = await register("nao-edita-coment");
+  const post = (await call("/posts", { session: author, method: "POST", body: { content: "Post para editar comentários" } })).data;
+  const base = `/posts/${post.id}/comments`;
+  const original = (await call(base, { session: commenter, method: "POST", body: { text: "Texto inicial" } })).data;
+  const answer = (await call(base, { session: other, method: "POST", body: { text: "Resposta mantida", parentId: original.id } })).data;
+  const route = base + "/" + original.id;
+  const edit = (session, value, editVersion) => call(route, { session, method: "PATCH", body: { text: value, editVersion } });
+  assert.equal((await edit(undefined, "Anônimo", 0)).status, 401);
+  assert.equal((await edit(author, "Dono do post não edita outros", 0)).status, 404);
+  assert.equal((await edit(other, "Outra conta", 0)).status, 404);
+  assert.equal((await edit(commenter, "", 0)).status, 400);
+  assert.equal((await edit(commenter, "Sem versão", undefined)).status, 400);
+  const noop = await edit(commenter, "Texto inicial", 0);
+  assert.equal(noop.data.editedAt, null);
+  assert.equal(noop.data.editVersion, 0);
+  const changed = await edit(commenter, "Texto corrigido", 0);
+  assert.equal(changed.status, 200);
+  assert.equal(changed.data.editVersion, 1);
+  assert.ok(changed.data.editedAt);
+  assert.equal((await edit(commenter, "Aba atrasada", 0)).data.code, "COMMENT_EDIT_CONFLICT");
+  const listed = (await call(base, { session: other })).data;
+  assert.deepEqual(listed.map(({ text, parentId }) => [text, parentId]), [["Texto corrigido", null], ["Resposta mantida", original.id]]);
+  assert.equal(listed[1].id, answer.id);
+  assert.equal((await call("/notifications", { session: author })).data.length, 1);
+  assert.equal((await call("/notifications", { session: commenter })).data.length, 1);
+});

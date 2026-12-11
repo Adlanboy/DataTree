@@ -1569,3 +1569,40 @@ it("replies inside the correct comment thread and cancels a reply without erasin
   expect(bodySent).toEqual([{ text: "Resposta da aula", parentId: "root-a" }]);
   expect(screen.getByRole("button", { name: "Comentários (3)" })).toBeTruthy();
 });
+
+it("preserves an edited comment draft after a conflict and keeps replies in place", async () => {
+  const post = { id: "edit-thread", author: alice, content: "Discussão editável", likes: 0, comments: 2, createdAt: "2026-12-11T12:00:00Z" };
+  let root = { id: "own-comment", user: currentUser, text: "Texto do meu comentário", parentId: null, editVersion: 0 };
+  const child = { id: "child-comment", user: bruno, text: "Resposta do Bruno que fica", parentId: root.id };
+  const edits = [];
+  vi.stubGlobal("fetch", async (url, options) => {
+    const json = (data, status = 200) => new Response(JSON.stringify(data), { status });
+    if (url === "/api/posts/edit-thread/comments/own-comment" && options.method === "PATCH") {
+      const body = JSON.parse(options.body);
+      edits.push(body);
+      if (edits.length === 1) {
+        root = { ...root, text: "Versão remota", editVersion: 1 };
+        return json({ code: "COMMENT_EDIT_CONFLICT", error: "Mudou em outra aba." }, 409);
+      }
+      root = { ...root, text: body.text, editVersion: 2, editedAt: "2026-12-11T12:02:00Z" };
+      return json(root);
+    }
+    if (url === "/api/posts/edit-thread/comments") return json([root, child]);
+    return json({});
+  });
+  render(<Post post={post} currentUserId={currentUser.id} onFlash={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "Comentários (2)" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Editar meu comentário" }));
+  const editor = screen.getByRole("textbox", { name: "Editar comentário" });
+  fireEvent.change(editor, { target: { value: "Minha correção" } });
+  fireEvent.click(screen.getByRole("button", { name: "Salvar comentário" }));
+  await screen.findByText("Mudou em outra aba.");
+  expect(editor.value).toBe("Minha correção");
+  fireEvent.click(screen.getByRole("button", { name: "Ver versão atual" }));
+  await screen.findByText("Versão atual: Versão remota");
+  fireEvent.click(screen.getByRole("button", { name: "Salvar comentário" }));
+  await screen.findByText("Minha correção");
+  expect(screen.getByText(/Editado/)).toBeTruthy();
+  expect(within(screen.getByRole("list", { name: "Respostas ao comentário" })).getByText(child.text)).toBeTruthy();
+  expect(edits).toEqual([{ text: "Minha correção", editVersion: 0 }, { text: "Minha correção", editVersion: 1 }]);
+});

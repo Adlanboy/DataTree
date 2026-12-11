@@ -536,3 +536,7 @@ Abra o perfil de outra pessoa e use **Silenciar no Feed**. Os posts dela somem d
 ## Respostas nos comentários
 
 Abra os comentários de um post e use **Responder** em um comentário principal. A resposta fica abaixo dele, em um nível, e quem escreveu o comentário recebe um aviso se estiver com as notificações de comentários ligadas. **Cancelar resposta** volta ao comentário normal sem apagar o que você digitou.
+
+### Editar um comentário
+
+Use **Editar meu comentário** para corrigir um comentário ou uma resposta que você enviou. O item fica marcado como **Editado**, sem mover a conversa nem enviar outro aviso. Se o texto tiver sido alterado em outra aba, confira a versão atual antes de salvar.

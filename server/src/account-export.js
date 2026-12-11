@@ -13,7 +13,7 @@ export function installAccountExport(app, { db, auth, now, readNotificationPrefe
     sentMessages: `SELECT id,receiver_id AS receiverId,text,reply_to_id AS replyToId,created_at AS createdAt,
       (SELECT file_id FROM message_attachments WHERE message_id=messages.id) AS attachmentFileId
       FROM messages WHERE sender_id=? ORDER BY created_at,id`,
-    comments: `SELECT id,post_id AS postId,parent_id AS parentId,text,created_at AS createdAt
+    comments: `SELECT id,post_id AS postId,parent_id AS parentId,text,created_at AS createdAt,edited_at AS editedAt
       FROM comments WHERE user_id=? ORDER BY created_at,id`,
     likes: `SELECT post_id AS postId,created_at AS createdAt FROM likes WHERE user_id=? ORDER BY created_at,post_id`,
     bookmarks: `SELECT b.post_id AS postId,b.created_at AS createdAt,m.collection_id AS collectionId

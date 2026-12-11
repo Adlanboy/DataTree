@@ -1,6 +1,98 @@
-import React from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { api } from "./api.js";
 
-export default function CommentThreads({ comments, onReply, busy }) {
+function CommentContent({ comment, mine, route, onSaved }) {
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState("");
+  const [version, setVersion] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [changed, setChanged] = useState(false);
+  const [latest, setLatest] = useState(null);
+  const input = useRef(null);
+  const editButton = useRef(null);
+  const restoreFocus = useRef(false);
+  const active = useRef(null);
+  useEffect(() => () => active.current?.abort(), []);
+  useEffect(() => {
+    if (editing) input.current?.focus();
+    else if (restoreFocus.current) {
+      restoreFocus.current = false;
+      editButton.current?.focus();
+    }
+  }, [editing]);
+
+  function open() {
+    setValue(comment.text);
+    setVersion(comment.editVersion ?? 0);
+    setChanged(false);
+    setLatest(null);
+    setError("");
+    restoreFocus.current = true;
+    setEditing(true);
+  }
+  async function run(action) {
+    if (active.current) return;
+    const controller = new AbortController();
+    active.current = controller;
+    setError("");
+    setBusy(true);
+    try {
+      await action(controller.signal);
+    } catch (reason) {
+      if (!controller.signal.aborted) {
+        setError(reason.message);
+        if (reason.code === "COMMENT_EDIT_CONFLICT") {
+          setChanged(true);
+          setLatest(null);
+        }
+      }
+    } finally {
+      active.current = null;
+      if (!controller.signal.aborted) setBusy(false);
+    }
+  }
+  const save = (event) => {
+    event.preventDefault();
+    if (!value.trim() || (changed && !latest)) return;
+    return run(async (signal) => {
+      const updated = await api(`${route}/${encodeURIComponent(comment.id)}`, {
+        method: "PATCH", body: JSON.stringify({ text: value, editVersion: latest?.editVersion ?? version }), signal,
+      });
+      if (!signal.aborted) {
+        onSaved(updated);
+        setEditing(false);
+      }
+    });
+  };
+  const seeCurrent = () => run(async (signal) => {
+    const rows = await api(route, { signal });
+    const current = rows.find((row) => row.id === comment.id);
+    if (!current) throw new Error("O comentário não está mais disponível.");
+    if (!signal.aborted) setLatest(current);
+  });
+
+  return <div className="comment">
+    <b>{comment.user?.name || "Conta"}</b>{comment.editedAt && <small className="comment-edited"> · Editado</small>}
+    {editing ? <form className="comment-editor" onSubmit={save}>
+      <label>Editar comentário
+        <textarea ref={input} maxLength={2000} value={value} onChange={(event) => setValue(event.target.value)} disabled={busy} />
+      </label>
+      {error && <p className="error" role="alert">{error}</p>}
+      {changed && !latest && <button className="secondary" type="button" onClick={seeCurrent} disabled={busy}>Ver versão atual</button>}
+      {latest && <p>Versão atual: {latest.text}</p>}
+      <div className="comment-editor-actions">
+        <button className="secondary" type="button" disabled={busy} onClick={() => setEditing(false)}>Cancelar edição</button>
+        <button className="primary" type="submit" disabled={busy || !value.trim() || (changed && !latest)}>Salvar comentário</button>
+      </div>
+    </form> : <>
+      <span>{comment.text}</span>
+      {mine && <button type="button" ref={editButton} className="comment-reply-button" onClick={open}>Editar meu comentário</button>}
+    </>}
+  </div>;
+}
+
+export default function CommentThreads({ comments, onReply, busy, currentUserId, postId, onSaved }) {
   const roots = new Set(comments.filter((row) => !row.parentId).map((row) => row.id));
   const top = [];
   const replies = new Map();
@@ -12,18 +104,17 @@ export default function CommentThreads({ comments, onReply, busy }) {
     }
   }
   if (!top.length) return null;
+  const route = `/posts/${encodeURIComponent(postId)}/comments`;
   return <ul className="comment-threads" aria-label="Comentários">
     {top.map((root) => (
       <li key={root.id} className="comment-thread">
-        <div className="comment">
-          <b>{root.user?.name || "Conta"}</b><span>{root.text}</span>
-        </div>
+        <CommentContent comment={root} mine={!!currentUserId && root.user?.id === currentUserId} route={route} onSaved={onSaved} />
         <button className="comment-reply-button" type="button" disabled={busy}
           aria-label={`Responder ao comentário de ${root.user?.name || "Conta"}`}
           onClick={() => onReply(root)}>Responder</button>
         {!!replies.get(root.id)?.length && <ul className="comment-replies" aria-label="Respostas ao comentário">
-          {replies.get(root.id).map((reply) => <li className="comment" key={reply.id}>
-            <b>{reply.user?.name || "Conta"}</b><span>{reply.text}</span>
+          {replies.get(root.id).map((reply) => <li key={reply.id}>
+            <CommentContent comment={reply} mine={!!currentUserId && reply.user?.id === currentUserId} route={route} onSaved={onSaved} />
           </li>)}
         </ul>}
       </li>

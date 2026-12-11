@@ -670,3 +670,10 @@ a.tree-card-link:hover, a.tree-card-link:focus-visible { outline: 2px solid var(
 .comment-reply-target { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; justify-content: space-between; font-size: 13px; }
 .comment-reply-target button { min-height: 44px; }
 .comment-compose input { min-width: 0; }
+
+.comment-editor { display: grid; gap: 6px; margin-top: 6px; }
+.comment-editor label { display: grid; gap: 4px; }
+.comment-editor textarea { width: 100%; min-height: 64px; padding: 8px; border: 1px solid var(--line, #d8d8d3); border-radius: 8px; color: inherit; background: var(--surface, #fff); font-size: 16px; }
+.comment-editor-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.comment-editor-actions button { min-height: 44px; }
+.comment-edited { color: var(--muted, #555); margin-inline-end: 6px; }
