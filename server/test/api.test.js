@@ -1972,3 +1972,51 @@ test("listas da rede paginam de forma estável, mesmo quando todos os vínculos 
   assert.equal(first.people[0].id, "rede-longa-34");
   assert.equal(second.people.at(-1).id, "rede-longa-00");
 });
+
+test("silenciar afeta só o Feed da conta e não avisa, bloqueia ou deixa de seguir", async () => {
+  const member = await register("silencia-no-feed");
+  const muted = await register("perfil-silenciado");
+  const other = await register("perfil-nao-silenciado");
+  const create = async (session, content) => (await call("/posts", { session, method: "POST", body: { content } })).data;
+  const own = await create(muted, "Post do perfil silenciado");
+  const older = await create(other, "Post de outra pessoa que só recebeu repost");
+  const recent = await create(other, "Post de outra pessoa mais novo");
+  const dates = db.prepare("UPDATE posts SET created_at=? WHERE id=?");
+  dates.run("2090-01-01T00:00:00.000Z", older.id);
+  dates.run("2100-01-01T00:00:00.000Z", recent.id);
+  assert.equal((await call(`/posts/${older.id}/repost`, { session: muted, method: "POST" })).status, 200);
+  db.prepare("UPDATE reposts SET created_at=? WHERE post_id=? AND user_id=?").run("2200-01-01T00:00:00.000Z", older.id, muted.user.id);
+  assert.equal((await call(`/users/${muted.user.id}/follow`, { session: member, method: "POST" })).status, 200);
+  assert.equal((await call(`/posts/${own.id}/bookmark`, { session: member, method: "PUT" })).status, 200);
+  const route = `/me/feed-mutes/${muted.user.id}`;
+  const feed = async (session, scope = "community") => (await call(`/feed?scope=${scope}`, { session })).data;
+  const before = (await feed(member)).map((row) => row.id);
+  assert.ok(before.indexOf(older.id) < before.indexOf(recent.id));
+  const notices = (await call("/notifications", { session: muted })).data.length;
+
+  assert.equal((await call(route, { method: "PUT" })).status, 401);
+  assert.equal((await call(`/me/feed-mutes/${member.user.id}`, { session: member, method: "PUT" })).status, 400);
+  assert.deepEqual((await call(route, { session: member, method: "PUT" })).data, { feedMuted: true });
+  assert.equal((await call(route, { session: member, method: "PUT" })).status, 200);
+  const after = (await feed(member)).map((row) => row.id);
+  assert.ok(!after.includes(own.id));
+  assert.ok(after.includes(older.id) && after.indexOf(older.id) > after.indexOf(recent.id));
+  assert.ok(!(await feed(member, "following")).some((row) => row.id === own.id));
+  assert.ok((await feed(other)).some((row) => row.id === own.id));
+  const profile = (await call(`/users/${muted.user.username}`, { session: member })).data;
+  assert.equal(profile.feedMuted, true);
+  assert.equal(profile.isFollowing, true);
+  assert.equal((await call(`/users/${muted.user.username}`, { session: other })).data.feedMuted, false);
+  assert.equal((await call("/notifications", { session: muted })).data.length, notices);
+  assert.ok((await call("/bookmarks", { session: member })).data.posts.some((row) => row.id === own.id));
+  assert.equal((await call("/messages", { session: member, method: "POST", body: { to: muted.user.id, text: "Ainda posso conversar" } })).status, 201);
+  assert.deepEqual((await call("/me/feed-mutes", { session: other })).data, []);
+
+  assert.equal((await call(route, { session: member, method: "DELETE" })).status, 200);
+  assert.ok((await feed(member, "following")).some((row) => row.id === own.id));
+  await call(route, { session: member, method: "PUT" });
+  await call("/me/profile", { session: muted, method: "PATCH", body: { publicProfile: false } });
+  assert.deepEqual((await call("/me/feed-mutes", { session: member })).data, [{ id: muted.user.id, name: null, username: null }]);
+  assert.equal((await call(route, { session: member, method: "DELETE" })).status, 200);
+  assert.deepEqual((await call("/me/feed-mutes", { session: member })).data, []);
+});

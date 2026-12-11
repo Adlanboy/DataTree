@@ -25,6 +25,7 @@ import AccountExport from "./AccountExport.jsx";
 import ProfileShare, { sharedProfileUsername } from "./ProfileShare.jsx";
 import NetworkStats from "./ProfileNetwork.jsx";
 import NotificationPreferences from "./NotificationPreferences.jsx";
+import FeedMutes, { feedMutePath } from "./FeedMutes.jsx";
 import FirstSteps, { showFirstSteps, hideFirstSteps } from "./FirstSteps.jsx";
 import FileShare from "./FileShare.jsx";
 import PostEdit from "./PostEdit.jsx";
@@ -2037,6 +2038,20 @@ function PublicProfile({
     [error, setError] = useState(""),
     [loading, setLoading] = useState(true);
   const [sharing, setSharing] = useState(false);
+  const [muteBusy, setMuteBusy] = useState(false);
+  async function changeMute() {
+    if (muteBusy || !profile.id) return;
+    setMuteBusy(true);
+    try {
+      const change = await api(feedMutePath(profile.id), { method: profile.feedMuted ? "DELETE" : "PUT" });
+      setProfile((value) => ({ ...value, feedMuted: change.feedMuted }));
+      onFlash(change.feedMuted ? "Perfil silenciado só no teu Feed." : "Perfil removido da lista de silenciados no Feed.");
+    } catch (reason) {
+      onFlash(reason.message);
+    } finally {
+      setMuteBusy(false);
+    }
+  }
   const filesRequest = useRef(0);
   const refreshFiles = async () => {
     const current = ++filesRequest.current;
@@ -2089,7 +2104,7 @@ function PublicProfile({
         method: "POST",
       });
       setFollowing(d.following);
-      setProfile(d.user);
+      setProfile((value) => ({ ...d.user, feedMuted: value.feedMuted }));
       onFollowChange?.(d.following);
       await refreshFiles();
     } catch (e) {
@@ -2141,6 +2156,11 @@ function PublicProfile({
         </div>
       </div>
       <NetworkStats Modal={Modal} Avatar={Avatar} profile={profile} postCount={profile.posts ?? posts.length} enabled={!loading} onOpenProfile={onOpenProfile} />
+      {!loading && profile.id && profile.id !== currentUser.id && (
+        <button className="secondary feed-mute-profile" disabled={muteBusy} onClick={changeMute}>
+          {profile.feedMuted ? "Voltar a mostrar no Feed" : "Silenciar no Feed"}
+        </button>
+      )}
       {loading ? (
         <div className="empty">Carregando perfil…</div>
       ) : (
@@ -2495,6 +2515,7 @@ function Settings({ user, onUser, onFlash, onLogout, theme, onThemeChange, onOpe
         </div>
       </section>
       <NotificationPreferences onFlash={onFlash} />
+      <FeedMutes onFlash={onFlash} />
       <ChatSettings onFlash={onFlash} />
       <AccountExport onFlash={onFlash} />
       <section className="settings card" aria-labelledby="guide-settings-title">

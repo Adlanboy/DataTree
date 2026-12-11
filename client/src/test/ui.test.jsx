@@ -1503,3 +1503,30 @@ it("opens followers and following from the profile, then opens a person from the
   await screen.findByText("Perfil aberto pela lista de pessoas");
   expect(screen.queryByRole("dialog", { name: "Rede do perfil" })).toBeNull();
 });
+
+it("mutes a person from their profile and restores them from Settings", async () => {
+  localStorage.setItem("datatree_token", "session");
+  window.history.replaceState(null, "", "/?profile=alice");
+  let muted = false;
+  api.mockImplementation(async (route, options) => {
+    if (route === "/me") return currentUser;
+    if (route === "/users/alice") return { ...alice, publicProfile: true, isFollowing: true, feedMuted: muted };
+    if (route === "/me/feed-mutes/alice") {
+      muted = options.method === "PUT";
+      return { feedMuted: muted };
+    }
+    if (route === "/me/feed-mutes") return muted ? [alice] : [];
+    if (route === "/me/message-privacy") return { policy: "everyone", blocked: [] };
+    if (route === "/me/notification-preferences") return { like: true, comment: true, repost: true, follow: true, message: true };
+    return [];
+  });
+  render(<Root />);
+  fireEvent.click(await screen.findByRole("button", { name: "Silenciar no Feed" }));
+  await screen.findByRole("button", { name: "Voltar a mostrar no Feed", exact: true });
+  expect(screen.getByRole("button", { name: "Deixar de seguir" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: /Configurações/ }));
+  const settings = screen.getByRole("region", { name: "Perfis silenciados no Feed" });
+  fireEvent.click(await within(settings).findByRole("button", { name: "Voltar a mostrar @alice no Feed" }));
+  expect(await within(settings).findByText("Nenhum perfil silenciado.")).toBeTruthy();
+  expect(muted).toBe(false);
+});

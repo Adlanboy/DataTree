@@ -21,6 +21,7 @@ export function installAccountExport(app, { db, auth, now, readNotificationPrefe
       WHERE b.user_id=? ORDER BY b.created_at,b.post_id`,
     bookmarkCollections: `SELECT id,name FROM bookmark_collections WHERE owner_id=? ORDER BY name_key,id`,
     following: `SELECT following_id AS accountId,created_at AS createdAt FROM follows WHERE follower_id=? ORDER BY created_at,following_id`,
+    mutedFeedAccounts: `SELECT target_id AS accountId,created_at AS createdAt FROM feed_mutes WHERE owner_id=? ORDER BY created_at,target_id`,
     blockedAccounts: `SELECT blocked_id AS accountId,created_at AS createdAt FROM message_blocks WHERE blocker_id=? ORDER BY created_at,blocked_id`,
   }).map(([key, sql]) => [key, db.prepare(sql)]);
   const single = new Set(["profile", "profileCard", "postDraft"]);

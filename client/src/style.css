@@ -655,3 +655,8 @@ a.tree-card-link:hover, a.tree-card-link:focus-visible { outline: 2px solid var(
 .network-person { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; overflow-wrap: anywhere; }
 .network-person > span:last-child { display: grid; min-width: 0; }
 .network-person small { color: var(--muted, #555); font-weight: 400; }
+
+.feed-mute-profile, .feed-mutes-settings button { min-height: 44px; }
+.feed-mutes-settings ul { display: grid; gap: 5px; padding: 0; margin: 0; list-style: none; }
+.feed-mutes-settings li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
+.feed-mutes-settings li span { display: grid; min-width: 0; overflow-wrap: anywhere; }

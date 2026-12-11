@@ -23,6 +23,7 @@ import { installNotificationPreferences } from "./notification-preferences.js";
 import { installProfilePins } from "./profile-pins.js";
 import { installBookmarkCollections } from "./bookmark-collections.js";
 import { installProfileNetwork } from "./profile-network.js";
+import { installFeedMutes } from "./feed-mutes.js";
 import { installMessagePages } from "./message-pages.js";
 import { createMessageReplies } from "./message-replies.js";
 import { installMessageSearch } from "./message-search.js";
@@ -641,6 +642,7 @@ app.get("/api/users", auth, (req, res) => {
     .all(`%${q}%`, `%${q}%`, `%${q}%`, `%${q}%`);
   res.json(rows.map((u) => userWithStats(u, req.user.id)));
 });
+const feedMutes = installFeedMutes(app, { db, auth, canSeeUser, now });
 app.get("/api/users/:username", auth, (req, res) => {
   res.set("Cache-Control", "private, no-store");
   const u = db
@@ -648,7 +650,7 @@ app.get("/api/users/:username", auth, (req, res) => {
     .get(req.params.username.toLowerCase());
   if (!u || (!bool(u.public_profile) && u.id !== req.user.id))
     return res.status(404).json({ error: "Perfil não encontrado." });
-  res.json(userWithStats(u, req.user.id));
+  res.json({ ...userWithStats(u, req.user.id), feedMuted: feedMutes.has(req.user.id, u.id) });
 });
 app.post("/api/users/:id/follow", auth, (req, res) => {
   const target = getUser(req.params.id);
@@ -689,14 +691,16 @@ app.get("/api/feed", auth, (req, res) => {
   const before = beforeTimeline(req.query.before);
   const following = scope === "following";
   const rows = db.prepare(`
-    WITH timeline AS (
+    WITH muted AS (SELECT target_id FROM feed_mutes WHERE owner_id=@viewer), timeline AS (
       SELECT p.*,
         ${following ? "p.created_at" : `COALESCE((SELECT MAX(r.created_at) FROM reposts r
           JOIN users ru ON ru.id=r.user_id WHERE r.post_id=p.id
           AND (ru.public_profile=1 OR ru.id=@viewer)
+          AND r.user_id NOT IN (SELECT target_id FROM muted)
           AND ru.banned_at IS NULL AND (ru.suspended_until IS NULL OR ru.suspended_until<=@now)),p.created_at)`} AS timeline_at
       FROM posts p JOIN users u ON u.id=p.author_id
       WHERE p.removed_at IS NULL AND (p.author_id=@viewer OR u.public_profile=1)
+      AND p.author_id NOT IN (SELECT target_id FROM muted)
       AND u.banned_at IS NULL AND (u.suspended_until IS NULL OR u.suspended_until<=@now)
       ${following ? "AND (p.author_id=@viewer OR EXISTS (SELECT 1 FROM follows WHERE follower_id=@viewer AND following_id=p.author_id))" : ""}
     )

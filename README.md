@@ -528,3 +528,7 @@ Ao anexar uma imagem no Feed, use **Descrição da imagem (opcional)** para cont
 ## Seguidores e seguindo
 
 No perfil, toque no número de **seguidores** ou **seguindo** para abrir a lista e entrar no perfil de alguém. Você pode alternar entre as duas listas no mesmo lugar. Perfis privados não aparecem para outras contas, então o total pode ser maior que a lista de nomes. As listas de um perfil privado só abrem para o titular da conta.
+
+## Silenciar no Feed
+
+Abra o perfil de outra pessoa e use **Silenciar no Feed**. Os posts dela somem das abas **Comunidade** e **Seguindo**, e os reposts dela deixam de trazer posts de terceiros de volta ao topo. A pessoa não é avisada. Isso não altera quem você segue, os salvos, as mensagens, as notificações ou o acesso ao perfil. Para desfazer, use o próprio perfil ou **Configurações → Perfis silenciados no Feed**.
