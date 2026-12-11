@@ -1140,3 +1140,38 @@ it("pins an older post on the profile and restores the order when unpinned", asy
   expect(pinned).toBeNull();
   expect(within(olderPost).queryByText(/Fixada no perfil/)).toBeNull();
 });
+
+it("prepends older chat messages without losing live updates or the unsent draft", async () => {
+  const live = new window.EventTarget();
+  const older = deferred();
+  const recent = message("recent", "Mensagem recente da conversa paginada");
+  const inbound = message("inbound", "Chegou enquanto lia o histórico");
+  let afterLoads = 0;
+  vi.stubGlobal("fetch", async (url) => {
+    const respond = (rows, headers) => new Response(JSON.stringify(rows), { headers });
+    if (url === "/api/messages/alice") return respond([recent], { "X-Next-Cursor": "recent", "X-Latest-Cursor": "recent" });
+    if (url === "/api/messages/alice?before=recent") return older.promise;
+    if (url === "/api/messages/alice?after=recent") {
+      afterLoads++;
+      return respond([inbound], { "X-Latest-Cursor": "inbound" });
+    }
+    return respond([]);
+  });
+  const { container } = render(<Messages user={currentUser} initialContact={alice} onFlash={vi.fn()} live={live} />);
+  await screen.findByText(recent.text);
+  const composer = screen.getByRole("textbox", { name: "Escreva uma mensagem" });
+  fireEvent.change(composer, { target: { value: "Rascunho mantido" } });
+  fireEvent.click(screen.getByRole("button", { name: "Carregar mensagens anteriores" }));
+  expect(screen.getByRole("button", { name: "Carregar mensagens anteriores" }).disabled).toBe(true);
+  live.dispatchEvent(new window.Event("messages"));
+  await screen.findByText(inbound.text);
+  await act(async () => older.resolve(new Response(JSON.stringify([
+    message("older", "Mensagem de uma página antiga"), recent,
+  ]))));
+  expect([...container.querySelectorAll(".bubble")].map((bubble) => bubble.firstChild.textContent)).toEqual([
+    "Mensagem de uma página antiga", recent.text, inbound.text,
+  ]);
+  expect(afterLoads).toBe(1);
+  expect(composer.value).toBe("Rascunho mantido");
+  expect(screen.queryByRole("button", { name: "Carregar mensagens anteriores" })).toBeNull();
+});

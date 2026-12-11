@@ -21,6 +21,7 @@ import { installPostDrafts } from "./post-drafts.js";
 import { installAccountExport } from "./account-export.js";
 import { installNotificationPreferences } from "./notification-preferences.js";
 import { installProfilePins } from "./profile-pins.js";
+import { installMessagePages } from "./message-pages.js";
 import { migrateModeration, permissions, restriction, canModerate, installModeration } from "./moderation.js";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -60,7 +61,7 @@ const db = new Database(path.join(DATA_DIR, "datatree.sqlite"));
 db.pragma("journal_mode = WAL");
 db.pragma("foreign_keys = ON");
 
-app.use(cors({ origin: process.env.CLIENT_ORIGIN || "http://localhost:5173", exposedHeaders: ["X-Next-Cursor"] }));
+app.use(cors({ origin: process.env.CLIENT_ORIGIN || "http://localhost:5173", exposedHeaders: ["X-Next-Cursor", "X-Latest-Cursor"] }));
 app.use(express.json({ limit: "2mb" }));
 app.use((req, res, next) => {
   if (
@@ -1109,19 +1110,7 @@ const canSendMessage = installMessagePrivacy(app, {
   db, auth, getUser, restriction, invalid, now,
   onChange: (userId) => liveEvents.signal(userId, "messages"),
 });
-app.get("/api/messages/:userId", auth, (req, res) => {
-  const other = getUser(req.params.userId);
-  if (!other) return res.status(404).json({ error: "Usuário não encontrado." });
-  db.prepare(
-    "UPDATE messages SET read_at=? WHERE sender_id=? AND receiver_id=? AND read_at IS NULL",
-  ).run(now(), other.id, req.user.id);
-  const rows = db
-    .prepare(
-      "SELECT * FROM messages WHERE (sender_id=? AND receiver_id=?) OR (sender_id=? AND receiver_id=?) ORDER BY created_at ASC",
-    )
-    .all(req.user.id, other.id, other.id, req.user.id);
-  res.json(rows);
-});
+installMessagePages(app, { db, auth, getUser, invalid, now });
 app.post("/api/messages", auth, (req, res) => {
   const to = text(req.body?.to, "Destinatário", 100, { required: true });
   const messageText = text(req.body?.text, "Mensagem", 5000, {

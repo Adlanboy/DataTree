@@ -484,3 +484,7 @@ Na central, **Ver publicação**, **Ver comentários**, **Abrir conversa** e **V
 ## Publicação fixada no perfil
 
 Em **Meu perfil → Minhas publicações**, use **Fixar no perfil** para deixar um post seu no topo. O perfil tem um destaque por vez; fixar outro troca o destaque anterior. Você pode desafixar sem excluir o post. A ordem no Feed e as permissões do perfil ou dos anexos não mudam. Se o post for removido ou excluído, o destaque acaba.
+
+## Histórico do chat
+
+Uma conversa abre com as 40 mensagens mais recentes. Use **Carregar mensagens anteriores** no topo para buscar outro trecho sem pular para o fim da conversa. As mensagens novas continuam chegando enquanto você lê o histórico, e uma reconexão recupera as que chegaram nesse intervalo. O histórico continua reservado aos participantes.

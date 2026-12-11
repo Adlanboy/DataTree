@@ -1481,3 +1481,50 @@ test("um destaque por perfil, sem reordenar o feed ou alterar a privacidade", as
   assert.equal((await call(`/posts/${later.id}`, { session: author, method: "DELETE" })).status, 204);
   assert.equal((await call("/me/export", { session: author })).data.pinnedPostId, null);
 });
+
+test("histórico da conversa é paginado sem lacunas mesmo com horários iguais e novas mensagens", async () => {
+  const recipient = await register("leitor-do-historico");
+  const sender = await register("autor-do-historico");
+  const outsider = await register("fora-do-historico");
+  const p = recipient.user.id, q = sender.user.id, x = outsider.user.id;
+  const insert = db.prepare("INSERT INTO messages(id,sender_id,receiver_id,text,created_at) VALUES (?,?,?,?,?)");
+  const put = (i, from = i % 2 ? p : q, to = from === p ? q : p) => {
+    const key = `hist-${String(i).padStart(3, "0")}`;
+    insert.run(key, from, to, `Mensagem ${i}`, "2026-12-11T16:00:00.000Z");
+    return key;
+  };
+  const range = (from, through) => Array.from({ length: through - from + 1 }, (_, index) => from + index);
+  const expected = (from, through) => range(from, through).map((i) => `Mensagem ${i}`);
+  const history = (query = "", session = recipient) => call(`/messages/${q}${query}`, { session });
+  for (const i of range(1, 95)) put(i);
+  const outsideCursor = put(999, q, x);
+  const recent = await history();
+  assert.equal(recent.status, 200);
+  assert.equal(recent.headers.get("cache-control"), "private, no-store");
+  assert.deepEqual(recent.data.map((m) => m.text), expected(56, 95));
+  assert.ok(recent.data.every((m) => m.position === undefined));
+  assert.equal(recent.headers.get("x-next-cursor"), "hist-056");
+  assert.equal(recent.headers.get("x-latest-cursor"), "hist-095");
+
+  for (const i of range(96, 140)) put(i);
+  const prev = await history("?before=hist-056");
+  assert.deepEqual(prev.data.map((m) => m.text), expected(16, 55));
+  assert.equal(prev.headers.get("x-next-cursor"), "hist-016");
+  const first = await history("?before=hist-016");
+  assert.deepEqual(first.data.map((m) => m.text), expected(1, 15));
+  assert.equal(first.headers.get("x-next-cursor"), null);
+  const ahead = await history("?after=hist-095");
+  assert.deepEqual(ahead.data.map((m) => m.text), expected(96, 135));
+  assert.equal(ahead.headers.get("x-latest-cursor"), "hist-135");
+  assert.ok(ahead.headers.get("x-next-cursor"));
+  const last = await history("?after=hist-135");
+  assert.deepEqual(last.data.map((m) => m.text), expected(136, 140));
+  assert.equal(last.headers.get("x-next-cursor"), null);
+  assert.deepEqual((await history("?after=hist-140")).data, []);
+
+  assert.equal((await history(`?before=${outsideCursor}`)).status, 400);
+  assert.equal((await history("?after=hist-095", outsider)).status, 400);
+  assert.equal((await history("?before=hist-056&after=hist-095")).status, 400);
+  assert.equal((await history("?before=hist-056&before=hist-016")).status, 400);
+  assert.deepEqual((await history("", outsider)).data.map((m) => m.text), ["Mensagem 999"]);
+});

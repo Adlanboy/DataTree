@@ -1,6 +1,7 @@
 import React, {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -1522,10 +1523,30 @@ function Modal({ title, onClose, children, className = "", busy = false }) {
     </div>
   );
 }
+const mergeMessages = (rows) => [...new Map(rows.map((row) => [row.id, row])).values()];
+
+async function fetchMessagePage(contact, signal, mode, cursor) {
+  const params = mode && cursor ? `?${mode}=${encodeURIComponent(cursor)}` : "";
+  const response = await request(`/api/messages/${encodeURIComponent(contact)}${params}`, { signal });
+  return {
+    rows: await response.json(),
+    latest: response.headers.get("X-Latest-Cursor"),
+    next: response.headers.get("X-Next-Cursor"),
+  };
+}
+
 function Messages({ user, initialContact, onContactHandled, onFlash, live }) {
   const [convs, setConvs] = useState([]),
     [selected, setSelected] = useState(null),
     [msgs, setMsgs] = useState([]);
+  const [olderCursor, setOlderCursor] = useState(null);
+  const [olderBusy, setOlderBusy] = useState(false);
+  const [olderError, setOlderError] = useState("");
+  const chatScroll = useRef(null);
+  const oldestRequest = useRef(null);
+  const latestCursor = useRef(null);
+  const viewAnchor = useRef(null);
+  const followLatest = useRef(false);
   const [draft, setDraft] = useState(""),
     [busy, setBusy] = useState(false),
     [loading, setLoading] = useState(false);
@@ -1538,7 +1559,6 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live }) {
     selectedId = useRef(null),
     alive = useRef(true),
     draftRef = useRef(""),
-    bottom = useRef(null),
     sending = useRef(false);
   useEffect(() => {
     alive.current = true;
@@ -1547,12 +1567,21 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live }) {
       messagesRequest.current++;
       conversationsRequest.current++;
       permissionRequest.current++;
+      oldestRequest.current?.abort();
     };
   }, []);
   const selectContact = (contact) => {
     setMobileThread(true);
     if (selectedId.current === contact.id) return;
     selectedId.current = contact.id;
+    oldestRequest.current?.abort();
+    oldestRequest.current = null;
+    latestCursor.current = null;
+    viewAnchor.current = null;
+    followLatest.current = false;
+    setOlderCursor(null);
+    setOlderBusy(false);
+    setOlderError("");
     permissionRequest.current++;
     setAccess({ canSend: true, blockedByMe: false });
     messagesRequest.current++;
@@ -1585,34 +1614,32 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live }) {
       onContactHandled?.();
     }
   }, [initialContact?.id]);
-  const loadMessages = async (contactId, signal) => {
+  const loadMessages = async (contact, signal, forceBottom = false) => {
     const requestId = ++messagesRequest.current;
+    const matches = () => alive.current && !signal?.aborted && selectedId.current === contact
+      && requestId === messagesRequest.current;
     try {
-      const rows = await api(`/messages/${contactId}`, {
-        signal,
-      });
-      if (
-        alive.current &&
-        !signal?.aborted &&
-        selectedId.current === contactId &&
-        requestId === messagesRequest.current
-      )
-        setMsgs(rows);
+      const initial = latestCursor.current;
+      let cursor = initial;
+      // Catch up in bounded pages after reconnecting without skipping a burst.
+      for (let batch = 0; batch < 5; batch++) {
+        const page = await fetchMessagePage(contact, signal, "after", cursor);
+        if (!matches()) return;
+        if (!cursor) setOlderCursor(page.next);
+        const box = chatScroll.current;
+        if (page.rows.length) {
+          followLatest.current ||= forceBottom || !cursor || !box ||
+            box.scrollHeight - box.clientHeight - box.scrollTop < 72;
+          setMsgs((rows) => mergeMessages([...rows, ...page.rows]));
+        }
+        if (page.latest) latestCursor.current = page.latest;
+        if (!cursor || !page.next || !page.latest) break;
+        cursor = page.latest;
+      }
     } catch (error) {
-      if (
-        error.name !== "AbortError" &&
-        alive.current &&
-        selectedId.current === contactId &&
-        requestId === messagesRequest.current
-      )
-        onFlash(error.message);
+      if (matches() && error.name !== "AbortError") onFlash(error.message);
     } finally {
-      if (
-        alive.current &&
-        selectedId.current === contactId &&
-        requestId === messagesRequest.current
-      )
-        setLoading(false);
+      if (matches()) setLoading(false);
     }
   };
   useEffect(() => {
@@ -1626,11 +1653,40 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live }) {
       messagesRequest.current++;
     };
   }, [selected?.id, live]);
-  useEffect(() => {
-    bottom.current?.scrollIntoView?.({
-      block: "nearest",
-    });
-  }, [msgs.at(-1)?.id]);
+
+  async function loadOlder() {
+    const contact = selectedId.current;
+    if (!contact || !olderCursor || oldestRequest.current) return;
+    const controller = new AbortController();
+    oldestRequest.current = controller;
+    setOlderBusy(true);
+    setOlderError("");
+    try {
+      const page = await fetchMessagePage(contact, controller.signal, "before", olderCursor);
+      if (!alive.current || controller.signal.aborted || selectedId.current !== contact) return;
+      const box = chatScroll.current;
+      const first = box?.querySelector(".bubble");
+      if (first && page.rows.length) viewAnchor.current = { first, top: first.getBoundingClientRect().top };
+      setMsgs((rows) => mergeMessages([...page.rows, ...rows]));
+      setOlderCursor(page.next);
+    } catch (error) {
+      if (alive.current && !controller.signal.aborted) setOlderError(error.message);
+    } finally {
+      if (oldestRequest.current === controller) {
+        oldestRequest.current = null;
+        if (alive.current) setOlderBusy(false);
+      }
+    }
+  }
+
+  useLayoutEffect(() => {
+    const box = chatScroll.current;
+    const anchor = viewAnchor.current;
+    if (box && anchor?.first.isConnected) box.scrollTop += anchor.first.getBoundingClientRect().top - anchor.top;
+    else if (box && followLatest.current) box.scrollTop = box.scrollHeight;
+    viewAnchor.current = null;
+    followLatest.current = false;
+  }, [msgs]);
   useEffect(() => {
     if (!selected?.id) return;
     const contact = selected.id;
@@ -1688,7 +1744,7 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live }) {
           draftRef.current = "";
           setDraft("");
         }
-        await loadMessages(recipientId);
+        await loadMessages(recipientId, undefined, true);
       }
       await loadConversations();
     } catch (error) {
@@ -1751,7 +1807,13 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live }) {
                   {access.blockedByMe ? "Desbloquear mensagens" : "Bloquear mensagens"}
                 </button>}
               </div>
-              <div className="chat-messages">
+              <div className="chat-messages" ref={chatScroll}>
+                {olderCursor && <div className="chat-history-controls">
+                  <button type="button" className="secondary" disabled={olderBusy} aria-busy={olderBusy} onClick={loadOlder}>
+                    Carregar mensagens anteriores
+                  </button>
+                  {olderError && <p className="error" role="alert">{olderError}</p>}
+                </div>}
                 {loading && !msgs.length ? (
                   <div className="empty">Carregando mensagens…</div>
                 ) : msgs.length ? (
@@ -1769,7 +1831,6 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live }) {
                     Comece a conversa enviando uma mensagem.
                   </div>
                 )}
-                <div ref={bottom} />
               </div>
               {!access.canSend && <p className="chat-privacy-notice" role="status">{access.blockedByMe
                 ? "Você bloqueou novas mensagens nesta conversa. O histórico foi mantido."
