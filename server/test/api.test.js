@@ -195,7 +195,8 @@ test("profile updates validate types, preserve email and clear coordinates", asy
   assert.equal(response.status, 200);
   assert.equal(response.data.email, "owner@example.com");
   assert(
-    (await call("/map", { session: viewer })).data.some(
+    (await call("/map/nearby", { session: viewer, method: "POST",
+      body: { latitude: -5.8, longitude: -35.2 } })).data.people.some(
       (user) => user.id === owner.user.id,
     ),
   );
@@ -208,7 +209,8 @@ test("profile updates validate types, preserve email and clear coordinates", asy
   assert.equal(response.data.latitude, null);
   assert.equal(response.data.longitude, null);
   assert(
-    !(await call("/map", { session: viewer })).data.some(
+    !(await call("/map/nearby", { session: viewer, method: "POST",
+      body: { latitude: -5.8, longitude: -35.2 } })).data.people.some(
       (user) => user.id === owner.user.id,
     ),
   );
@@ -968,4 +970,36 @@ test("busca por prefixo encontra nomes e conteúdo com acentos, sem revelar perf
   await call(`/moderation/posts/${video.data.id}/remove`, { session: dev, method: "POST", body: { reason: "Teste da busca" } });
   assert.deepEqual((await lookup("passeio colecao")).data.videos, []);
   assert.deepEqual((await lookup("!?")).data, { people: [], posts: [], videos: [] });
+});
+
+
+test("descoberta usa somente faixas e não expõe coordenadas nem ativa a visibilidade de quem consulta", async () => {
+  const resident = await register("perto-qa");
+  const observer = await register("consulta-perto");
+  const far = await register("longe-qa");
+  const patch = (session, body) => call("/me/profile", { session, method: "PATCH", body });
+  const nearby = (latitude, longitude, session = observer) =>
+    call("/map/nearby", { session, method: "POST", body: { latitude, longitude } });
+  await patch(resident, { latitude: -5.81234, longitude: -35.20734, showOnMap: true });
+  await patch(far, { latitude: -9.3, longitude: -35.2, showOnMap: true });
+  assert.equal((await nearby(-5.81, -35.21, null)).status, 401);
+  assert.equal((await nearby("0", 0)).status, 400);
+  assert.equal((await call("/map", { session: observer })).data.needsLocation, true);
+  const found = await nearby(-5.81, -35.21);
+  assert.equal(found.headers.get("cache-control"), "private, no-store");
+  assert.equal(found.data.people.find((row) => row.id === resident.user.id).withinKm, 5);
+  assert.ok(found.data.people.every((row) => Object.keys(row).sort().join(",") === "id,name,role,username,withinKm"));
+  assert.ok(!found.data.people.some((row) => row.id === far.user.id));
+  const publicProfile = (await call("/users/perto-qa", { session: observer })).data;
+  assert.equal(publicProfile.latitude, null, "mesmo com participação ativa");
+  assert.equal(publicProfile.longitude, null);
+  const lookupAccount = (await call("/me", { session: observer })).data;
+  assert.equal(lookupAccount.latitude, null);
+  assert.equal(lookupAccount.showOnMap, false);
+  await patch(resident, { publicProfile: false });
+  await patch(resident, { publicProfile: true });
+  assert.ok(!(await nearby(-5.81, -35.21)).data.people.some((row) => row.id === resident.user.id));
+  await patch(resident, { latitude: 0, longitude: -179.987, showOnMap: true });
+  const nearDateLine = await nearby(0, 179.99);
+  assert.equal(nearDateLine.data.people.find((row) => row.id === resident.user.id).withinKm, 5);
 });

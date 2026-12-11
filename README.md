@@ -36,7 +36,7 @@ O projeto combina recursos de rede social, perfis personalizados, mensagens priv
 | Mensagens | Conversas privadas com atualização ao vivo enquanto o app está aberto. |
 | Notificações | Alertas de interações e marcação de leitura, com atualização ao vivo. |
 | Arquivos | Upload, organização, edição, visualização, download e compartilhamento com controle de visibilidade. |
-| Mapa | Descoberta de usuários que habilitaram a divulgação de sua localização. |
+| Mapa | Descoberta de perfis participantes por faixas de distância, sem exibir coordenadas. |
 | Busca | Encontra perfis, publicações e legendas de vídeos com filtros por categoria. |
 | Salvos | Coleção privada de posts e vídeos para rever depois. |
 | Cartão de links | Página pública opcional, com título, descrição, tema e até oito links escolhidos. |
@@ -397,3 +397,10 @@ Mensagens e alertas aparecem nas abas abertas da conta sem esperar a próxima co
 Use a barra no topo para pesquisar nomes, @usuários, profissões, cidades, textos de posts e legendas de vídeos. A busca reconhece prefixos e aceita termos em português sem precisar digitar os acentos. Alterne entre **Tudo**, **Pessoas**, **Publicações** e **Vídeos**. São mostrados até 12 resultados por categoria; refine o termo para encontrar algo específico. Só aparecem perfis e publicações que você pode abrir, e a busca não mostra anexos privados.
 
 O SQLite mantém o índice de busca com FTS5 (já incluído na dependência usada pelo projeto). No primeiro início após a atualização, o servidor monta o índice para os registros existentes.
+
+
+## Pessoas por perto
+
+Em **Mais → Mapa**, você pode usar a localização do aparelho uma vez ou consultar a partir da região já salva no seu perfil. A localização temporária é arredondada no aparelho antes de ser enviada e não altera seu cadastro nem ativa sua visibilidade. A troca de posição usa apenas faixas aproximadas: **até 5 km**, **de 5 a 15 km** e **de 15 a 50 km**. O aplicativo não mostra pinos, coordenadas de outras pessoas, endereços ou distâncias exatas.
+
+Para aparecer, mantenha seu perfil público e ative **Mostrar no mapa** depois de escolher a região em **Editar perfil**. Ocultar o perfil desativa a participação; torná-lo público novamente não reativa essa opção. Você pode limpar a localização no editor. O navegador só oferece a localização do aparelho em HTTPS ou localhost.

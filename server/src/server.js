@@ -12,6 +12,7 @@ import dotenv from "dotenv";
 import { installCards } from "./cards.js";
 import { createLiveEvents } from "./events.js";
 import { installSearch } from "./search.js";
+import { installNearby } from "./nearby.js";
 import { migrateModeration, permissions, restriction, canModerate, installModeration } from "./moderation.js";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -182,16 +183,8 @@ const publicUser = (row, viewerId) =>
         avatarUrl: row.avatar_url || "",
         publicProfile: bool(row.public_profile),
         showOnMap: bool(row.show_on_map),
-        latitude:
-          row.id === viewerId ||
-          (bool(row.public_profile) && bool(row.show_on_map))
-            ? row.latitude
-            : null,
-        longitude:
-          row.id === viewerId ||
-          (bool(row.public_profile) && bool(row.show_on_map))
-            ? row.longitude
-            : null,
+        latitude: row.id === viewerId ? row.latitude : null,
+        longitude: row.id === viewerId ? row.longitude : null,
         createdAt: row.created_at,
       }
     : null;
@@ -561,6 +554,10 @@ app.patch("/api/me/profile", auth, (req, res) => {
     latitude: coordinate("latitude", u.latitude, 90),
     longitude: coordinate("longitude", u.longitude, 180),
   };
+  if (!data.public_profile) {
+    if (body.showOnMap === true) throw invalid("Só perfis públicos podem aparecer na descoberta.");
+    data.show_on_map = 0;
+  }
   if (data.show_on_map && (data.latitude === null || data.longitude === null))
     throw invalid("Informe latitude e longitude para aparecer no mapa.");
   db.transaction(() => {
@@ -1060,24 +1057,7 @@ app.post("/api/notifications/read", auth, (req, res) => {
   liveEvents.signal(req.user.id, "notifications");
   res.json({ ok: true });
 });
-app.get("/api/map", auth, (req, res) => {
-  const rows = db
-    .prepare(
-      "SELECT * FROM users WHERE public_profile=1 AND show_on_map=1 AND latitude IS NOT NULL AND longitude IS NOT NULL",
-    )
-    .all();
-  res.json(
-    rows.map((u) => ({
-      id: u.id,
-      name: u.name,
-      username: u.username,
-      role: u.role,
-      city: u.city,
-      latitude: u.latitude,
-      longitude: u.longitude,
-    })),
-  );
-});
+installNearby(app, { db, auth, invalid, restriction });
 
 app.use("/api", (req, res) =>
   res.status(404).json({ error: "Rota não encontrada." }),

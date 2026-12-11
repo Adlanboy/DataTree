@@ -415,3 +415,28 @@ a.tree-card-link:hover, a.tree-card-link:focus-visible { outline: 2px solid var(
 .search-back { margin-bottom: 1rem; min-height: 44px; }
 [data-theme="dark"] .search-result { background: #222; }
 [data-theme="dark"] .search-result-icon { background: #315b49; }
+
+.nearby-page { max-width: 760px; }
+.nearby-intro { display: grid; grid-template-columns: auto minmax(0,1fr); align-items: start; gap: 1.2rem; }
+.nearby-intro h2 { margin: 0 0 .55rem; font-size: 1.18rem; }
+.nearby-intro p { line-height: 1.5; }
+.nearby-privacy { font-size: .86rem; }
+.nearby-actions { display: flex; gap: .6rem; flex-wrap: wrap; }
+.nearby-actions button, .nearby-settings { min-height: 44px; }
+.nearby-settings.link { margin: 0; padding: .35rem 0; }
+.nearby-radar { width: 86px; aspect-ratio: 1; display: grid; place-items: center; border-radius: 50%; background: #173427; }
+.nearby-radar span { grid-area: 1/1; border: 1px solid #b8e4ce; width: 68%; aspect-ratio: 1; border-radius: 50%; }
+.nearby-radar span:nth-child(2) { width: 44%; }
+.nearby-radar span:nth-child(3) { width: 12%; background: #b8e4ce; }
+.nearby-summary { margin-top: 1.2rem; }
+.nearby-band { margin-top: 1.35rem; }
+.nearby-band h2 { font-size: 1.15rem; }
+.nearby-band small { font-weight: 400; }
+.nearby-band ul { list-style: none; display: grid; gap: 7px; padding: 0; }
+@media(max-width:700px) {
+  .nearby-intro { gap: .85rem; padding: 1rem; }
+  .nearby-intro .nearby-radar { width: 48px; }
+  .nearby-actions button { width: 100%; }
+}
+
+.profile-editor .privacy-note { display: block; }

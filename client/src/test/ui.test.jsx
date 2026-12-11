@@ -228,7 +228,8 @@ describe("session", () => {
     fireEvent.click(menu);
     fireEvent.click(within(screen.getByRole("group", { name: "Mais opções" })).getByRole("button", { name: "Mapa" }));
     expect(screen.queryByRole("group", { name: "Mais opções" })).toBeNull();
-    await waitFor(() => expect(api.mock.calls.some(([route]) => route === "/map")).toBe(true));
+    await screen.findByRole("heading", { name: "Pessoas por perto" });
+    expect(api.mock.calls.some(([route]) => route === "/map")).toBe(false);
   });
 
   it("applies the chosen theme immediately and restores it on a new mount", async () => {
@@ -320,7 +321,7 @@ describe("session", () => {
       ["Mensagens", "Mensagens"],
       ["Arquivos", "Arquivos"],
       ["Explorar", "Explore"],
-      ["Mapa", "Mapa público"],
+      ["Mapa", "Pessoas por perto"],
     ]) {
       fireEvent.click(
         screen.getByRole("button", { name: navigation, exact: true }),
@@ -431,21 +432,21 @@ it("shows preview failures instead of loading forever", async () => {
   expect(screen.queryByText("Carregando imagem…")).toBeNull();
 });
 
-it("places map pins according to coordinates instead of response order", async () => {
-  const users = [
-    { ...alice, latitude: 10, longitude: 20 },
-    { ...bruno, latitude: 30, longitude: 40 },
-  ];
-  api.mockResolvedValue(users);
-  const { container } = render(<MapView />);
-  await screen.findByText("Alice");
-  const pins = container.querySelectorAll(".map-pin");
-  expect(parseFloat(pins[0].style.left)).toBeLessThan(
-    parseFloat(pins[1].style.left),
-  );
-  expect(parseFloat(pins[0].style.top)).toBeGreaterThan(
-    parseFloat(pins[1].style.top),
-  );
+it("agrupa pessoas por faixas, sem pinos precisos e sem consultar localização sozinho", async () => {
+  const onOpenProfile = vi.fn();
+  api.mockResolvedValue({ people: [
+    { ...alice, withinKm: 5 },
+    { ...bruno, withinKm: 15 },
+  ] });
+  const { container } = render(<MapView user={{ ...currentUser, latitude: 0, longitude: -46 }}
+    onOpenProfile={onOpenProfile} />);
+  expect(api.mock.calls).toHaveLength(0);
+  fireEvent.click(screen.getByRole("button", { name: "Usar região salva" }));
+  await screen.findByRole("heading", { name: /Até 5 km/ });
+  expect(screen.getByRole("heading", { name: /De 5 a 15 km/ })).toBeTruthy();
+  expect(container.querySelector(".map-pin")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /Alice/ }));
+  expect(onOpenProfile.mock.calls[0][0].id).toBe(alice.id);
 });
 
 it("keeps the new file list when an older refresh finishes later", async () => {

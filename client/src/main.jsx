@@ -15,6 +15,7 @@ import { croppedAvatar, isUploadedAvatar } from "./avatar-image.js";
 import { CardEditor, PublicCard } from "./Cards.jsx";
 import SavedPosts from "./SavedPosts.jsx";
 import Search from "./Search.jsx";
+import MapView, { browserArea } from "./Nearby.jsx";
 import { startLiveEvents, refreshOnEvents } from "./live.js";
 const fmtSize = (b) =>
   b < 1024
@@ -360,7 +361,7 @@ function App({ user, onUser, onLogout, theme, onThemeChange }) {
               live={live}
             />
           )}{" "}
-          {tab === "map" && <MapView />}{" "}
+          {tab === "map" && <MapView user={user} onOpenProfile={openProfile} onOpenSettings={() => go("settings")} />}{" "}
           {tab === "profile" && (
             <Profile
               user={user}
@@ -1783,85 +1784,6 @@ function PublicProfile({
     </>
   );
 }
-function MapView() {
-  const [data, setData] = useState([]),
-    [error, setError] = useState(""),
-    [loading, setLoading] = useState(true);
-  useEffect(() => {
-    const controller = new AbortController();
-    api("/map", {
-      signal: controller.signal,
-    })
-      .then(setData)
-      .catch((e) => {
-        if (!controller.signal.aborted) setError(e.message);
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
-      });
-    return () => controller.abort();
-  }, []);
-  const positions = useMemo(() => {
-    if (!data.length) return [];
-    const latitudes = data.map((u) => u.latitude),
-      longitudes = data.map((u) => u.longitude);
-    const minLat = Math.min(...latitudes),
-      maxLat = Math.max(...latitudes),
-      minLon = Math.min(...longitudes),
-      maxLon = Math.max(...longitudes);
-    const latSpan = Math.max(maxLat - minLat, 0.02),
-      lonSpan = Math.max(maxLon - minLon, 0.02);
-    const centerLat = (minLat + maxLat) / 2,
-      centerLon = (minLon + maxLon) / 2;
-    return data.map((u) => ({
-      ...u,
-      left: 50 + ((u.longitude - centerLon) / lonSpan) * 65,
-      top: 50 - ((u.latitude - centerLat) / latSpan) * 60,
-    }));
-  }, [data]);
-  return (
-    <>
-      <PageTitle kicker="LOCALIZAÇÃO" title="Mapa público">
-        <span className="privacy-note">
-          Só aparecem perfis públicos com localização ativa.
-        </span>
-      </PageTitle>
-      <p className="privacy-note">
-        Posições relativas por latitude e longitude.
-      </p>
-      <div className="map-real">
-        {positions.map((u) => (
-          <div
-            className="map-pin"
-            key={u.id}
-            title={`${u.latitude}, ${u.longitude}`}
-            style={{
-              left: `${u.left}%`,
-              top: `${u.top}%`,
-              transform: "translate(-50%, -50%)",
-            }}
-          >
-            <b>{u.name.slice(0, 2).toUpperCase()}</b>
-            <span>{u.name}</span>
-            <small>{u.city || "Localização definida"}</small>
-          </div>
-        ))}
-        <div className="map-grid" />
-        {error ? (
-          <div className="map-empty">{error}</div>
-        ) : (
-          !data.length && (
-            <div className="map-empty">
-              {loading
-                ? "Carregando mapa…"
-                : "Nenhum perfil público com localização ativa."}
-            </div>
-          )
-        )}
-      </div>
-    </>
-  );
-}
 function Profile({ user, onUser, onFlash, onOpenProfile, onOpenCard }) {
   const [saving, setSaving] = useState(false),
     [saveError, setSaveError] = useState(""),
@@ -1869,6 +1791,7 @@ function Profile({ user, onUser, onFlash, onOpenProfile, onOpenCard }) {
     [form, setForm] = useState(user),
     [photo, setPhoto] = useState(""),
     [converting, setConverting] = useState(false),
+    [locating, setLocating] = useState(false),
     [posts, setPosts] = useState([]);
   useEffect(() => {
     setForm(user);
@@ -1898,8 +1821,21 @@ function Profile({ user, onUser, onFlash, onOpenProfile, onOpenCard }) {
       setConverting(false);
     }
   };
+  const pickArea = async () => {
+    if (locating) return;
+    setSaveError("");
+    setLocating(true);
+    try {
+      const region = await browserArea();
+      setForm((current) => ({ ...current, ...region }));
+    } catch (failure) {
+      setSaveError(failure.message);
+    } finally {
+      setLocating(false);
+    }
+  };
   const save = async () => {
-    if (saving || converting) return;
+    if (saving || converting || locating) return;
     setSaveError("");
     if (form.showOnMap && (form.latitude == null || form.longitude == null)) {
       setSaveError("Informe latitude e longitude para aparecer no mapa.");
@@ -1977,7 +1913,7 @@ function Profile({ user, onUser, onFlash, onOpenProfile, onOpenCard }) {
       </div>
       <button className="secondary profile-card-shortcut" onClick={onOpenCard}>Editar meu cartão de links</button>
       {editing && (
-        <Modal title="Personalizar perfil" className="profile-editor" busy={saving || converting} onClose={() => setEditing(false)}>
+        <Modal title="Personalizar perfil" className="profile-editor" busy={saving || converting || locating} onClose={() => setEditing(false)}>
           <form onSubmit={(e) => { e.preventDefault(); save(); }}>
             <div className="profile-editor-preview">
               <Avatar user={form} large previewSource={photo} />
@@ -2028,7 +1964,7 @@ function Profile({ user, onUser, onFlash, onOpenProfile, onOpenCard }) {
                 </label>
               </div>
             </fieldset>
-            <fieldset disabled={saving}>
+            <fieldset disabled={saving || locating}>
               <legend>Privacidade e localização</legend>
               <div className="profile-editor-fields">
                 {[
@@ -2039,7 +1975,11 @@ function Profile({ user, onUser, onFlash, onOpenProfile, onOpenCard }) {
                     <input
                       type="checkbox"
                       checked={Boolean(form[key])}
-                      onChange={(e) => setForm({ ...form, [key]: e.target.checked })}
+                      disabled={key === "showOnMap" && !form.publicProfile}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        setForm((prev) => ({ ...prev, [key]: checked, ...(key === "publicProfile" && !checked ? { showOnMap: false } : {}) }));
+                      }}
                     />
                     {label}
                   </label>
@@ -2060,12 +2000,16 @@ function Profile({ user, onUser, onFlash, onOpenProfile, onOpenCard }) {
                     />
                   </label>
                 ))}
+                <p className="profile-editor-wide privacy-note">A descoberta mostra apenas faixas aproximadas. Usar uma região do aparelho não ativa a visibilidade sozinho.</p>
+                <button type="button" className="secondary" onClick={pickArea}>{locating ? "Obtendo região…" : "Preencher região do aparelho"}</button>
+                {(form.latitude != null || form.longitude != null) && <button type="button" className="secondary"
+                  onClick={() => setForm((prev) => ({ ...prev, latitude: null, longitude: null, showOnMap: false }))}>Limpar localização</button>}
               </div>
             </fieldset>
             {saveError && <div className="error" role="alert">{saveError}</div>}
             <div className="profile-editor-actions">
-              <button type="button" className="secondary" disabled={saving} onClick={() => setEditing(false)}>Cancelar</button>
-              <button type="submit" className="primary" disabled={saving || converting}>
+              <button type="button" className="secondary" disabled={saving || locating} onClick={() => setEditing(false)}>Cancelar</button>
+              <button type="submit" className="primary" disabled={saving || converting || locating}>
                 {converting ? "Preparando foto…" : saving ? "Salvando…" : "Salvar perfil"}
               </button>
             </div>
@@ -2138,6 +2082,7 @@ function Settings({ user, onUser, onFlash, onLogout, theme, onThemeChange, onOpe
         </button>
         <button
           className="secondary"
+          disabled={!user.publicProfile}
           onClick={async () => {
             if (needsCoordinates) {
               onOpenProfile();
