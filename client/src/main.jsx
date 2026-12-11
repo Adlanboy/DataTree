@@ -519,7 +519,7 @@ function App({ user, onUser, onLogout, theme, onThemeChange }) {
                 onOpenProfile={(person) => { setSelectedProfile(person); go("search-profile"); }} />
             </>
           )}
-          {tab === "saved" && <SavedPosts user={user} onFlash={flash} onOpenProfile={openProfile} PostComponent={Post} />}
+          {tab === "saved" && <SavedPosts Modal={Modal} user={user} onFlash={flash} onOpenProfile={openProfile} PostComponent={Post} />}
           {tab === "search-profile" && <button className="secondary search-back" onClick={() => go("search")}>Voltar aos resultados</button>}
           {["user-profile", "search-profile", "notification-profile"].includes(tab) && selectedProfile && (
             <PublicProfile

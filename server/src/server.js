@@ -21,6 +21,7 @@ import { installPostDrafts } from "./post-drafts.js";
 import { installAccountExport } from "./account-export.js";
 import { installNotificationPreferences } from "./notification-preferences.js";
 import { installProfilePins } from "./profile-pins.js";
+import { installBookmarkCollections } from "./bookmark-collections.js";
 import { installMessagePages } from "./message-pages.js";
 import { createMessageReplies } from "./message-replies.js";
 import { installMessageSearch } from "./message-search.js";
@@ -753,21 +754,28 @@ function beforeTimeline(value) {
   }
   return values;
 }
+const bookmarkCollections = installBookmarkCollections(app, { db, auth, text, id });
 app.get("/api/bookmarks", auth, (req, res) => {
   res.set("Cache-Control", "private, no-store");
   const before = beforeTimeline(req.query.before);
-  const rows = db.prepare(`SELECT p.*, b.created_at AS bookmarked_at
+  const collection = req.query.collection;
+  if (collection !== undefined && typeof collection !== "string") throw invalid("Coleção inválida.");
+  if (collection !== undefined && collection !== "unfiled" && !bookmarkCollections.owns(req.user.id, collection))
+    return res.status(404).json({ error: "Coleção não encontrada." });
+  const rows = db.prepare(`SELECT p.*, b.created_at AS bookmarked_at, membership.collection_id
     FROM bookmarks b
     JOIN posts p ON p.id=b.post_id
     JOIN users u ON u.id=p.author_id
+    LEFT JOIN bookmark_membership membership ON membership.owner_id=b.user_id AND membership.post_id=b.post_id
     WHERE b.user_id=? AND p.removed_at IS NULL AND (p.author_id=? OR u.public_profile=1)
+    ${collection === "unfiled" ? "AND membership.collection_id IS NULL" : collection ? "AND membership.collection_id=?" : ""}
     ${before ? "AND (b.created_at,b.post_id) < (?,?)" : ""}
     ORDER BY b.created_at DESC, b.post_id DESC LIMIT ?`)
-    .all(req.user.id, req.user.id, ...(before || []), bookmarkPageSize + 1);
+    .all(req.user.id, req.user.id, ...(collection && collection !== "unfiled" ? [collection] : []), ...(before || []), bookmarkPageSize + 1);
   const page = rows.slice(0, bookmarkPageSize);
   const last = page.at(-1);
   res.json({
-    posts: page.map((row) => serializePost(row, req.user.id)),
+    posts: page.map((row) => ({ ...serializePost(row, req.user.id), collectionId: row.collection_id })),
     nextCursor: rows.length > bookmarkPageSize
       ? timelineCursor(last.bookmarked_at, last.id)
       : null,

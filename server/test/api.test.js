@@ -1778,3 +1778,51 @@ test("o endereço de um perfil não libera email, arquivos privados ou acesso ap
   }
   assert.equal((await call(route, { session: profileOwner })).status, 200);
 });
+
+test("coleções de salvos ficam na conta e excluí-las mantém as publicações salvas", async () => {
+  const member = await register("salvos-de-colecao");
+  const other = await register("fora-da-colecao");
+  const path = "/bookmark-collections";
+  const make = (session, name) => call(path, { session, method: "POST", body: { name } });
+  const book = (post, session, method = "PUT") => call(`/posts/${post.id}/bookmark`, { session, method });
+  const assign = (post, session, collectionId) => call(`/bookmarks/${post.id}/collection`, {
+    session, method: "PUT", body: { collectionId },
+  });
+  const list = (session, filter) => call("/bookmarks" + (filter ? "?collection=" + filter : ""), { session });
+  const post = (await call("/posts", { session: other, method: "POST", body: { content: "Item para coleção" } })).data;
+  const spare = (await call("/posts", { session: other, method: "POST", body: { content: "Outro para coleção" } })).data;
+  assert.equal((await call(path)).status, 401);
+  const report = await make(member, "  Relatórios de aula  ");
+  assert.equal(report.status, 201);
+  assert.equal(report.data.name, "Relatórios de aula");
+  assert.equal((await make(member, "relatorios   DE AULA")).status, 409);
+  const foreign = await make(other, "Relatórios de aula");
+  assert.equal(foreign.status, 201);
+  assert.deepEqual((await call(path, { session: other })).data, [foreign.data]);
+  assert.equal((await call(path, { session: member })).headers.get("cache-control"), "private, no-store");
+  assert.equal((await assign(post, member, report.data.id)).status, 404);
+  await book(post, member);
+  await book(spare, member);
+  assert.equal((await assign(post, member, foreign.data.id)).status, 404);
+  assert.equal((await list(other, report.data.id)).status, 404);
+  assert.equal((await assign(post, member, report.data.id)).status, 200);
+
+  assert.deepEqual((await list(member, report.data.id)).data.posts.map((row) => [row.id, row.collectionId]), [[post.id, report.data.id]]);
+  assert.deepEqual((await list(member, "unfiled")).data.posts.map((row) => row.id), [spare.id]);
+  assert.equal((await call(`/posts/${post.id}`, { session: other })).data.collectionId, undefined);
+  assert.equal((await call(path + "/" + report.data.id, { session: other, method: "DELETE" })).status, 404);
+  const renamed = await call(path + "/" + report.data.id, { session: member, method: "PATCH", body: { name: "Material de estudo" } });
+  assert.equal(renamed.data.name, "Material de estudo");
+  const exported = (await call("/me/export", { session: member })).data;
+  assert.deepEqual(exported.bookmarkCollections, [renamed.data]);
+  assert.equal(exported.bookmarks.find((row) => row.postId === post.id).collectionId, report.data.id);
+  assert.equal((await call(path + "/" + report.data.id, { session: member, method: "DELETE" })).status, 204);
+  assert.equal((await list(member, report.data.id)).status, 404);
+  assert.deepEqual((await list(member, "unfiled")).data.posts.map((row) => row.id).sort(), [post.id, spare.id].sort());
+
+  const fresh = (await make(member, "Outra")).data;
+  await assign(post, member, fresh.id);
+  await book(post, member, "DELETE");
+  await book(post, member);
+  assert.equal((await list(member, fresh.id)).data.posts.length, 0);
+});

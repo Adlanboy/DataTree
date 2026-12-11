@@ -16,7 +16,10 @@ export function installAccountExport(app, { db, auth, now, readNotificationPrefe
     comments: `SELECT id,post_id AS postId,text,created_at AS createdAt
       FROM comments WHERE user_id=? ORDER BY created_at,id`,
     likes: `SELECT post_id AS postId,created_at AS createdAt FROM likes WHERE user_id=? ORDER BY created_at,post_id`,
-    bookmarks: `SELECT post_id AS postId,created_at AS createdAt FROM bookmarks WHERE user_id=? ORDER BY created_at,post_id`,
+    bookmarks: `SELECT b.post_id AS postId,b.created_at AS createdAt,m.collection_id AS collectionId
+      FROM bookmarks b LEFT JOIN bookmark_membership m ON m.owner_id=b.user_id AND m.post_id=b.post_id
+      WHERE b.user_id=? ORDER BY b.created_at,b.post_id`,
+    bookmarkCollections: `SELECT id,name FROM bookmark_collections WHERE owner_id=? ORDER BY name_key,id`,
     following: `SELECT following_id AS accountId,created_at AS createdAt FROM follows WHERE follower_id=? ORDER BY created_at,following_id`,
     blockedAccounts: `SELECT blocked_id AS accountId,created_at AS createdAt FROM message_blocks WHERE blocker_id=? ORDER BY created_at,blocked_id`,
   }).map(([key, sql]) => [key, db.prepare(sql)]);

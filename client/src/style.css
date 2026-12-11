@@ -625,3 +625,11 @@ a.tree-card-link:hover, a.tree-card-link:focus-visible { outline: 2px solid var(
 .profile-share p { margin: 0; }
 .profile-share input { margin-top: 4px; }
 @media (max-width: 560px) { .profile-link-share { flex: none; } }
+
+.bookmark-collections-bar { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin-bottom: 16px; }
+.bookmark-collections-bar label, .bookmark-move, .bookmark-collection-editor label { display: grid; gap: 4px; font-size: 13px; font-weight: 700; }
+.bookmark-collections-bar label { flex: 1 1 180px; min-width: 0; }
+.bookmark-collections-bar select, .bookmark-move select { min-width: 0; min-height: 44px; padding: 6px; border: 1px solid var(--line, #d8d8d3); border-radius: 8px; background: var(--surface, #fff); color: var(--text, #111); }
+.bookmark-collections-bar button, .bookmark-collection-editor button { min-height: 44px; }
+.bookmark-move { margin-bottom: 6px; justify-items: start; }
+.bookmark-collection-editor { display: grid; gap: 8px; }

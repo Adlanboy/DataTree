@@ -512,3 +512,7 @@ Abra **Anexos** no cabeçalho do chat para achar os arquivos que vocês trocaram
 ## Link do perfil
 
 Use **Compartilhar perfil → Copiar link** em um perfil público. O link leva a pessoa direto ao perfil depois de entrar no DataTree, desde que ela consiga acessar a mesma instância. Tornar o perfil privado impede que outras contas abram o link. O cartão de links continua sendo a opção pública para pessoas sem conta, quando publicado.
+
+## Coleções em Salvos
+
+Em **Salvos → Nova coleção**, crie uma coleção privada e use **Mover para coleção** em uma publicação já salva. O filtro **Ver coleção** mostra todos os salvos, apenas os itens sem coleção ou os itens da coleção escolhida. Cada salvo fica em uma coleção por vez. Use **Gerenciar coleção** para renomear ou excluir uma coleção; excluir não apaga nem deixa de salvar os posts que estavam nela.

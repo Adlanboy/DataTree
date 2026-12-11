@@ -1372,3 +1372,49 @@ it("handles unavailable and invalid shared profiles without showing private deta
   render(<Root />);
   expect(await screen.findByText("Esse link de perfil não é válido.")).toBeTruthy();
 });
+
+it("creates a private collection, moves a saved post, and deletes only the collection", async () => {
+  localStorage.setItem("datatree_token", "session");
+  const collection = { id: "study", name: "Estudo" };
+  let membership = null;
+  let made = false;
+  api.mockImplementation(async (route, options) => {
+    if (route === "/me") return currentUser;
+    if (route === "/bookmark-collections") {
+      if (options.method === "POST") { made = true; return collection; }
+      return made ? [collection] : [];
+    }
+    if (route === "/bookmark-collections/study") { made = false; membership = null; return null; }
+    if (route === "/bookmarks/paper/collection") {
+      membership = JSON.parse(options.body).collectionId;
+      return { collectionId: membership };
+    }
+    if (route === "/bookmarks" || route === "/bookmarks?collection=study") return {
+      posts: route === "/bookmarks" || membership === "study" ? [{
+        id: "paper", content: "Publicação salva para estudar", author: alice, bookmarked: true,
+        collectionId: membership, createdAt: "2026-12-11T12:00:00Z", likes: 0, comments: 0,
+      }] : [], nextCursor: null,
+    };
+    return [];
+  });
+  render(<Root />);
+  await screen.findByRole("heading", { name: "Seu feed" });
+  fireEvent.click(screen.getByRole("button", { name: "Salvos", exact: true }));
+  await screen.findByText("Publicação salva para estudar");
+  fireEvent.click(screen.getByRole("button", { name: "Nova coleção" }));
+  const add = screen.getByRole("dialog", { name: "Nova coleção" });
+  fireEvent.change(within(add).getByRole("textbox", { name: "Nome da coleção" }), { target: { value: "Estudo" } });
+  fireEvent.click(within(add).getByRole("button", { name: "Criar coleção" }));
+  const move = await screen.findByRole("combobox", { name: "Mover para coleção" });
+  fireEvent.change(move, { target: { value: collection.id } });
+  await waitFor(() => expect(move.value).toBe(collection.id));
+  fireEvent.change(screen.getByRole("combobox", { name: "Ver coleção" }), { target: { value: collection.id } });
+  await screen.findByText("Publicação salva para estudar");
+  fireEvent.click(screen.getByRole("button", { name: "Gerenciar coleção" }));
+  const manage = screen.getByRole("dialog", { name: "Gerenciar coleção" });
+  fireEvent.click(within(manage).getByRole("button", { name: "Excluir coleção" }));
+  fireEvent.click(within(manage).getByRole("button", { name: "Excluir só a coleção" }));
+  await screen.findByText("Publicação salva para estudar");
+  expect(screen.getByRole("combobox", { name: "Ver coleção" }).value).toBe("all");
+  expect(screen.queryByRole("option", { name: "Estudo" })).toBeNull();
+});
