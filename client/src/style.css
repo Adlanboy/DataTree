@@ -787,3 +787,7 @@ a.tree-card-link:hover, a.tree-card-link:focus-visible { outline: 2px solid var(
 @media (min-width: 701px) {
   .sidebar nav button[aria-describedby="nav-messages-description"] { gap: 15px; }
 }
+
+.chat-message-text { white-space: pre-wrap; }
+.chat-message-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; }
+.chat-message-actions button { min-width: 44px; }

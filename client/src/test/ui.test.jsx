@@ -2007,3 +2007,38 @@ it("lets a moderator close a reported comment without sending a post moderation 
   expect(closed).toBe(true);
   expect(onFlash).toHaveBeenCalledWith("Denúncias encerradas. O comentário continua visível.");
 });
+
+it("copies only the message body and provides manual selection when the clipboard is unavailable", async () => {
+  const body = "Linha 1\nLinha 2 🌳";
+  const note = { ...message("copy", body), replyTo: { senderId: "me", excerpt: "Texto da citação" } };
+  const fileOnly = { ...message("only-file", ""), attachment: { name: "privado.txt", size: 100 } };
+  const writeText = vi.fn().mockImplementation(async () => {});
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+  const onFlash = vi.fn();
+  api.mockImplementation(async (route) => route === "/conversations" ? [alice]
+    : route === "/messages/alice" ? [note, fileOnly] : []);
+  try {
+    render(<Messages user={currentUser} onFlash={onFlash} />);
+    fireEvent.click(await screen.findByRole("button", { name: /Alice/ }));
+    const copy = await screen.findByRole("button", { name: "Copiar texto da mensagem de Alice" });
+    expect(screen.getAllByRole("button", { name: /Copiar texto da mensagem/ })).toHaveLength(1);
+    fireEvent.click(copy);
+    await waitFor(() => expect(onFlash).toHaveBeenCalledWith("Texto da mensagem copiado."));
+    expect(writeText).toHaveBeenCalledWith(body);
+    writeText.mockImplementation(async () => { throw new Error("Não permitido"); });
+    fireEvent.click(copy);
+    const dialog = await screen.findByRole("dialog", { name: "Copiar texto da mensagem" });
+    const field = within(dialog).getByRole("textbox", { name: "Texto da mensagem" });
+    expect(field.readOnly).toBe(true);
+    expect(field.value).toBe(body);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Selecionar texto" }));
+    expect(document.activeElement).toBe(field);
+    expect(field.selectionStart).toBe(0);
+    expect(field.selectionEnd).toBe(body.length);
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(api.mock.calls.some(([, options]) => options?.method === "POST")).toBe(false);
+  } finally {
+    delete navigator.clipboard;
+  }
+});

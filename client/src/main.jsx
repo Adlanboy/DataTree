@@ -1746,6 +1746,23 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
   const [pickerOpen, setPickerOpen] = useState(false);
   const [galleryOpen, setGalleryOpen] = useState(false);
   const [attachmentWorking, setAttachmentWorking] = useState(null);
+  const [copyFallback, setCopyFallback] = useState(null);
+  const copyRequest = useRef(0);
+  const copyField = useRef(null);
+  async function copyMessage(message) {
+    const body = message.text;
+    if (!body?.trim()) return;
+    const contact = selectedId.current;
+    const attempt = ++copyRequest.current;
+    const active = () => alive.current && threadShowing.current &&
+      selectedId.current === contact && copyRequest.current === attempt;
+    try {
+      await navigator.clipboard.writeText(body);
+      if (active()) onFlash("Texto da mensagem copiado.");
+    } catch {
+      if (active()) setCopyFallback(body);
+    }
+  }
   function chooseFile(file) {
     session.update(selectedId.current, { file });
   }
@@ -1834,6 +1851,8 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
     setSearchOpen(false);
     setPickerOpen(false);
     setGalleryOpen(false);
+    copyRequest.current++;
+    setCopyFallback(null);
     searchReplyFocus.current = false;
     setMsgs([]);
     setLoading(true);
@@ -2085,7 +2104,11 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
             <>
               <div className="chat-head">
                 <button className="chat-back" type="button" aria-label="Voltar para conversas"
-                  onClick={() => setMobileThread(false)}><span aria-hidden="true">‹</span></button>
+                  onClick={() => {
+                    copyRequest.current++;
+                    setCopyFallback(null);
+                    setMobileThread(false);
+                  }}><span aria-hidden="true">‹</span></button>
                 <Avatar user={selected} />
                 <div>
                   <b>{selected.name}</b>
@@ -2115,6 +2138,16 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
                   searchReplyFocus.current = true;
                   setSearchOpen(false);
                 } : undefined} />}
+              {copyFallback !== null && <Modal title="Copiar texto da mensagem" onClose={() => setCopyFallback(null)}>
+                <p>O navegador não liberou a cópia automática. Selecione o texto e use a opção de copiar do aparelho.</p>
+                <label>Texto da mensagem
+                  <textarea ref={copyField} readOnly value={copyFallback} onFocus={(event) => event.target.select()} />
+                </label>
+                <button className="secondary" type="button" onClick={() => {
+                  copyField.current?.focus();
+                  copyField.current?.select();
+                }}>Selecionar texto</button>
+              </Modal>}
               <div className="chat-messages" ref={chatScroll}>
                 {olderCursor && <div className="chat-history-controls">
                   <button type="button" className="secondary" disabled={olderBusy} aria-busy={olderBusy} onClick={loadOlder}>
@@ -2134,7 +2167,7 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
                         <b>{replyAuthor(m.replyTo.senderId)}</b>
                         <span>{m.replyTo.excerpt}</span>
                       </blockquote>}
-                      {m.text}
+                      {m.text && <div className="chat-message-text">{m.text}</div>}
                       {m.attachment && <div className="chat-attachment">
                         {m.attachment.unavailable ? <span>Anexo indisponível</span> : <>
                           <button type="button" className="chat-attachment-download" onClick={() => getAttachment(m)}>
@@ -2146,9 +2179,14 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
                       </div>}
                       <div className="chat-bubble-footer">
                         <small>{fmtDate(m.created_at)}</small>
-                        {access.canSend && <button type="button" className="chat-reply-button"
-                          aria-label={`Responder mensagem de ${replyAuthor(m.sender_id)}`}
-                          onClick={() => replyToMessage(m)}>↪ Responder</button>}
+                        {(m.text?.trim() || access.canSend) && <div className="chat-message-actions">
+                          {m.text?.trim() && <button type="button" className="chat-reply-button"
+                            aria-label={`Copiar texto da mensagem de ${replyAuthor(m.sender_id)}`}
+                            onClick={() => copyMessage(m)}>Copiar</button>}
+                          {access.canSend && <button type="button" className="chat-reply-button"
+                            aria-label={`Responder mensagem de ${replyAuthor(m.sender_id)}`}
+                            onClick={() => replyToMessage(m)}>↪ Responder</button>}
+                        </div>}
                       </div>
                     </div>
                   ))
