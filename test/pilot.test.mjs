@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -14,13 +14,13 @@ async function launch(t, directory) {
       PILOT_DATA_DIR: path.join(directory, "data"),
       PILOT_UPLOAD_DIR: path.join(directory, "uploads"),
     },
-    stdio: ["ignore", "pipe", "pipe"],
+    stdio: ["ignore", "pipe", "pipe", "ipc"],
   });
-  const closed = once(child, "close");
+  const closed = once(child, "exit");
   let stderr = "";
   child.stderr.setEncoding("utf8").on("data", (chunk) => { stderr += chunk; });
   async function stop() {
-    if (child.exitCode === null && child.signalCode === null) child.kill();
+    if (child.connected) child.disconnect();
     await closed;
   }
   t.after(stop);
@@ -40,7 +40,7 @@ async function launch(t, directory) {
   return { base, stop };
 }
 
-test("piloto serve o build e a API no mesmo endereço, sem contas demo e com dados persistentes", async (t) => {
+test("piloto serve a aplicação, protege arquivos privados e restaura um backup", async (t) => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), "datatree-pilot-"));
   let pilot;
   try {
@@ -84,9 +84,26 @@ test("piloto serve o build e a API no mesmo endereço, sem contas demo e com dad
     }
     const shared = await upload("public");
     const privateFile = await upload("private");
+    const backupDir = path.join(directory, "backup");
+    const backup = () => spawnSync(process.execPath,
+      [fileURLToPath(new URL("../server/src/backup-pilot.js", import.meta.url)), backupDir],
+      { env: {
+        ...process.env,
+        PILOT_DATA_DIR: path.join(directory, "data"), PILOT_UPLOAD_DIR: path.join(directory, "uploads"),
+      }, encoding: "utf8", timeout: 5000 },
+    );
+    const busy = backup();
+    assert.equal(busy.status, 1);
+    assert.match(busy.stderr, /Diretório ocupado/);
     await pilot.stop();
+    const saved = backup();
+    assert.equal(saved.status, 0, saved.stderr);
+    assert.equal(JSON.parse(await fs.readFile(path.join(backupDir, "backup.json"), "utf8")).format, "datatree-pilot-v1");
+    assert.equal(backup().status, 1, "não sobrescreve o backup existente");
+    const restored = path.join(directory, "restored");
+    await fs.cp(backupDir, restored, { recursive: true, errorOnExist: true, force: false });
 
-    pilot = await launch(t, directory);
+    pilot = await launch(t, restored);
     const loggedIn = await json(pilot.base, "/api/auth/login", credentials);
     assert.equal(loggedIn.status, 200);
     const feed = await fetch(pilot.base + "/api/feed", { headers: { Authorization: `Bearer ${token}` } });

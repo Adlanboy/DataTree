@@ -315,10 +315,18 @@ Abra `http://127.0.0.1:3001`. Cadastre uma conta nova: o piloto não cria as con
 
 - `PORT` e `PILOT_HOST` definem onde o processo escuta. Por padrão, fica acessível apenas no próprio computador. A verificação de funcionamento é em `/api/health`.
 - Para experimentar com dados persistentes, configure `PILOT_DATA_DIR` e `PILOT_UPLOAD_DIR` com caminhos absolutos dedicados ao piloto. Não aponte para o banco da faculdade ou para cópias antigas com contas demo.
-- O SQLite, os uploads e a chave de sessão precisam sobreviver a reinicializações. Se não passar `JWT_SECRET` pelo ambiente, preserve o arquivo `.jwt-secret` junto dos dados. Faça e teste backups de dados e uploads com o processo parado antes de usar dados reais.
+- O SQLite, os uploads e a chave de sessão precisam sobreviver a reinicializações. O procedimento abaixo testa a restauração antes de usar dados reais.
 - Isso não publica o site nem configura HTTPS. Antes de abrir acesso externo, use HTTPS via proxy reverso, mantenha o piloto restrito a convidados, e valide proteção contra abuso e restauração de backup. Não exponha diretamente esta porta à internet.
 
 `npm test` executa os testes da API e da interface, compila o frontend e verifica o piloto real. Se o build já estiver pronto, rode somente `npm run test:pilot`.
+
+### Backup e restauração do piloto
+
+1. Pare o piloto com **Ctrl+C** no terminal em que ele está rodando. Use os mesmos valores de `PILOT_DATA_DIR` e `PILOT_UPLOAD_DIR` da execução que você quer copiar.
+2. Na raiz do projeto execute `npm run backup:pilot -- "caminho-para-uma-pasta-nova"`. A pasta pai precisa existir e o destino deve ficar fora do repositório. O comando não sobrescreve backups.
+3. Guarde a pasta em local privado. O backup contém o SQLite, os arquivos enviados e a chave de sessão gerada localmente. Se você fornece `JWT_SECRET` pelo ambiente, guarde esse segredo separadamente; ele não aparece no backup.
+4. Para testar a recuperação sem tocar nos dados atuais, copie um backup concluído (com `backup.json`) para outro local. Aponte `PILOT_DATA_DIR` para a subpasta `data` e `PILOT_UPLOAD_DIR` para a subpasta `uploads` da **cópia**. Rode `npm run start:pilot` e confira cadastro/login e downloads. Se o ambiente usava `JWT_SECRET`, forneça a mesma chave para manter as sessões.
+5. Se uma interrupção deixar a pasta sem `backup.json`, não use essa cópia. Se ficar um arquivo `.pilot-lock` após um encerramento forçado, remova-o somente depois de confirmar que nenhum piloto ou backup está usando aquele banco.
 
 ## Roadmap
 
@@ -331,7 +339,8 @@ Os itens abaixo representam possibilidades de evolução, não funcionalidades j
 - [ ] Hospedar um piloto com acesso restrito e HTTPS.
 - [ ] Implementar upload direto de foto de perfil.
 - [ ] Evoluir mensagens e notificações para comunicação em tempo real.
-- [ ] Planejar backups, monitoramento e infraestrutura de produção.
+- [x] Validar backup e restauração do piloto local.
+- [ ] Planejar backups automatizados, monitoramento e infraestrutura de produção.
 - [ ] Avaliar armazenamento escalável de arquivos e processamento de vídeos.
 - [ ] Desenvolver e preparar uma versão comercial para Android.
 
