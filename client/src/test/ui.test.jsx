@@ -1530,3 +1530,42 @@ it("mutes a person from their profile and restores them from Settings", async ()
   expect(await within(settings).findByText("Nenhum perfil silenciado.")).toBeTruthy();
   expect(muted).toBe(false);
 });
+
+it("replies inside the correct comment thread and cancels a reply without erasing text", async () => {
+  const post = { id: "thread-post", author: currentUser, content: "Discussão sobre a aula", likes: 0, comments: 2, createdAt: "2026-12-11T12:00:00Z" };
+  const comments = [
+    { id: "root-a", user: alice, text: "Pergunta da Alice", parentId: null },
+    { id: "root-b", user: bruno, text: "Outro comentário do Bruno", parentId: null },
+  ];
+  const bodySent = [];
+  api.mockImplementation(async (route, options) => {
+    if (route === "/posts/thread-post/comments") {
+      if (options.method === "POST") {
+        const body = JSON.parse(options.body);
+        bodySent.push(body);
+        comments.push({ id: "reply-c", user: currentUser, ...body });
+        return {};
+      }
+      return comments;
+    }
+    return {};
+  });
+  render(<Post post={post} currentUserId={currentUser.id} onFlash={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "Comentários (2)" }));
+  await screen.findByText("Pergunta da Alice");
+  const draft = screen.getByPlaceholderText("Escreva um comentário…");
+  fireEvent.change(draft, { target: { value: "Resposta da aula" } });
+  const reply = screen.getByRole("button", { name: "Responder ao comentário de Alice" });
+  fireEvent.click(reply);
+  const preview = screen.getByRole("group", { name: "Resposta a comentário" });
+  expect(document.activeElement).toBe(screen.getByPlaceholderText("Escreva sua resposta…"));
+  fireEvent.click(within(preview).getByRole("button", { name: "Cancelar resposta" }));
+  expect(draft.value).toBe("Resposta da aula");
+  fireEvent.click(reply);
+  fireEvent.click(screen.getByRole("button", { name: "Enviar" }));
+  const children = await screen.findByRole("list", { name: "Respostas ao comentário" });
+  expect(within(children).getByText("Resposta da aula")).toBeTruthy();
+  expect(children.closest(".comment-thread").textContent).toContain("Pergunta da Alice");
+  expect(bodySent).toEqual([{ text: "Resposta da aula", parentId: "root-a" }]);
+  expect(screen.getByRole("button", { name: "Comentários (3)" })).toBeTruthy();
+});

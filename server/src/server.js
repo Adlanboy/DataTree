@@ -932,13 +932,19 @@ app.post("/api/posts/:id/repost", auth, (req, res) => {
   }
   res.json({ reposted: !exists, reposts: db.prepare("SELECT COUNT(*) n FROM reposts WHERE post_id=?").get(post.id).n });
 });
+const commentColumns = db.prepare("PRAGMA table_info(comments)").all();
+if (!commentColumns.some((column) => column.name === "parent_id"))
+  db.exec("ALTER TABLE comments ADD COLUMN parent_id TEXT REFERENCES comments(id) ON DELETE SET NULL");
+db.exec(`CREATE INDEX IF NOT EXISTS idx_comments_parent ON comments(parent_id) WHERE parent_id IS NOT NULL;
+  CREATE INDEX IF NOT EXISTS idx_comments_post_time ON comments(post_id,created_at)`);
 app.get("/api/posts/:id/comments", auth, (req, res) => {
+  res.set("Cache-Control", "private, no-store");
   const post = db.prepare("SELECT * FROM posts WHERE id=? AND removed_at IS NULL").get(req.params.id);
   if (!post || !canSeeUser(req.user.id, post.author_id))
     return res.status(404).json({ error: "Publicação não encontrada." });
   const rows = db
     .prepare(
-      `SELECT c.*,u.name,u.username FROM comments c JOIN users u ON u.id=c.user_id WHERE c.post_id=? ORDER BY c.created_at ASC`,
+      `SELECT c.*,u.name,u.username FROM comments c JOIN users u ON u.id=c.user_id WHERE c.post_id=? ORDER BY c.created_at ASC,c.rowid ASC`,
     )
     .all(req.params.id);
   res.json(
@@ -946,6 +952,7 @@ app.get("/api/posts/:id/comments", auth, (req, res) => {
       id: c.id,
       text: c.text,
       createdAt: c.created_at,
+      parentId: c.parent_id,
       user: { id: c.user_id, name: c.name, username: c.username },
     })),
   );
@@ -957,21 +964,31 @@ app.post("/api/posts/:id/comments", auth, (req, res) => {
   const p = db.prepare("SELECT * FROM posts WHERE id=? AND removed_at IS NULL").get(req.params.id);
   if (!p || !canSeeUser(req.user.id, p.author_id))
     return res.status(404).json({ error: "Publicação não encontrada." });
+  const requestedParent = req.body?.parentId ?? null;
+  let parent = null;
+  if (requestedParent !== null) {
+    if (typeof requestedParent !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(requestedParent))
+      throw invalid("Comentário inválido.");
+    parent = db.prepare("SELECT id,user_id FROM comments WHERE id=? AND post_id=? AND parent_id IS NULL")
+      .get(requestedParent, p.id);
+    if (!parent) return res.status(404).json({ error: "Comentário original não encontrado nesta publicação." });
+  }
   const c = {
     id: id(),
     post_id: p.id,
     user_id: req.user.id,
     text: commentText,
     created_at: now(),
+    parent_id: parent?.id ?? null,
   };
   db.prepare(
-    "INSERT INTO comments (id,post_id,user_id,text,created_at) VALUES (@id,@post_id,@user_id,@text,@created_at)",
+    "INSERT INTO comments (id,post_id,user_id,text,created_at,parent_id) VALUES (@id,@post_id,@user_id,@text,@created_at,@parent_id)",
   ).run(c);
   createNotification(
-    p.author_id,
+    parent?.user_id ?? p.author_id,
     req.user.id,
     "comment",
-    "comentou na sua publicação.",
+    parent ? "respondeu ao seu comentário." : "comentou na sua publicação.",
     `post:${p.id}`,
   );
   res.status(201).json(c);

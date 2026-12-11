@@ -532,3 +532,7 @@ No perfil, toque no número de **seguidores** ou **seguindo** para abrir a lista
 ## Silenciar no Feed
 
 Abra o perfil de outra pessoa e use **Silenciar no Feed**. Os posts dela somem das abas **Comunidade** e **Seguindo**, e os reposts dela deixam de trazer posts de terceiros de volta ao topo. A pessoa não é avisada. Isso não altera quem você segue, os salvos, as mensagens, as notificações ou o acesso ao perfil. Para desfazer, use o próprio perfil ou **Configurações → Perfis silenciados no Feed**.
+
+## Respostas nos comentários
+
+Abra os comentários de um post e use **Responder** em um comentário principal. A resposta fica abaixo dele, em um nível, e quem escreveu o comentário recebe um aviso se estiver com as notificações de comentários ligadas. **Cancelar resposta** volta ao comentário normal sem apagar o que você digitou.

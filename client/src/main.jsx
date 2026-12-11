@@ -29,6 +29,7 @@ import FeedMutes, { feedMutePath } from "./FeedMutes.jsx";
 import FirstSteps, { showFirstSteps, hideFirstSteps } from "./FirstSteps.jsx";
 import FileShare from "./FileShare.jsx";
 import PostEdit from "./PostEdit.jsx";
+import CommentThreads from "./CommentThreads.jsx";
 import ImageAltField from "./ImageAltField.jsx";
 import { DraftControls, usePostDraft } from "./PostDraft.jsx";
 import MapView, { browserArea } from "./Nearby.jsx";
@@ -841,6 +842,8 @@ function Post({ post, onFlash, onOpenProfile, currentUserId, onDelete, onUpdate,
     [likes, setLikes] = useState(post.likes),
     [comment, setComment] = useState(""),
     [comments, setComments] = useState([]);
+  const [reply, setReply] = useState(null);
+  const commentInput = useRef(null);
   const [show, setShow] = useState(openComments),
     [liking, setLiking] = useState(false),
     [sending, setSending] = useState(false),
@@ -927,9 +930,11 @@ function Post({ post, onFlash, onOpenProfile, currentUserId, onDelete, onUpdate,
         method: "POST",
         body: JSON.stringify({
           text: comment,
+          ...(reply ? { parentId: reply.id } : {}),
         }),
       });
       setComment("");
+      setReply(null);
       setCount((n) => n + 1);
       onUpdate?.({ comments: count + 1 });
       await refreshComments();
@@ -1126,14 +1131,19 @@ function Post({ post, onFlash, onOpenProfile, currentUserId, onDelete, onUpdate,
       </div>
       {show && (
         <div className="comments">
-          {comments.map((c) => (
-            <div className="comment" key={c.id}>
-              <b>{c.user.name}</b>
-              <span>{c.text}</span>
-            </div>
-          ))}
+          <CommentThreads comments={comments} busy={sending} onReply={(target) => {
+            setReply(target);
+            commentInput.current?.focus();
+          }} />
+          {reply && <div className="comment-reply-target" role="group" aria-label="Resposta a comentário">
+            <span>Respondendo ao comentário de <b>{reply.user?.name || "Conta"}</b></span>
+            <button type="button" className="secondary" disabled={sending} onClick={() => {
+              setReply(null);
+              commentInput.current?.focus();
+            }}>Cancelar resposta</button>
+          </div>}
           <div className="comment-compose">
-            <input
+            <input ref={commentInput}
               maxLength={2000}
               disabled={sending}
               value={comment}
@@ -1142,7 +1152,7 @@ function Post({ post, onFlash, onOpenProfile, currentUserId, onDelete, onUpdate,
                 if (e.key === "Enter" && !e.nativeEvent.isComposing)
                   sendComment();
               }}
-              placeholder="Escreva um comentário…"
+              placeholder={reply ? "Escreva sua resposta…" : "Escreva um comentário…"}
             />
             <button disabled={sending || !comment.trim()} onClick={sendComment}>
               {sending ? "Enviando…" : "Enviar"}

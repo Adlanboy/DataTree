@@ -660,3 +660,13 @@ a.tree-card-link:hover, a.tree-card-link:focus-visible { outline: 2px solid var(
 .feed-mutes-settings ul { display: grid; gap: 5px; padding: 0; margin: 0; list-style: none; }
 .feed-mutes-settings li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
 .feed-mutes-settings li span { display: grid; min-width: 0; overflow-wrap: anywhere; }
+
+.comment-threads, .comment-replies { list-style: none; padding: 0; margin: 0; }
+.comment-thread { border-bottom: 1px solid var(--line, #eee); margin-bottom: 6px; }
+.comment-thread .comment { overflow-wrap: anywhere; }
+.comment-replies { border-inline-start: 2px solid var(--line, #d8d8d3); padding-inline-start: 10px; margin: 0 0 8px 12px; }
+.comment-reply-button { min-height: 44px; border: 0; padding: 0 6px; font-size: 12px; font-weight: 700; color: inherit; background: transparent; }
+.comment-reply-button:hover { text-decoration: underline; }
+.comment-reply-target { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; justify-content: space-between; font-size: 13px; }
+.comment-reply-target button { min-height: 44px; }
+.comment-compose input { min-width: 0; }

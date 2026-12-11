@@ -2020,3 +2020,41 @@ test("silenciar afeta só o Feed da conta e não avisa, bloqueia ou deixa de seg
   assert.equal((await call(route, { session: member, method: "DELETE" })).status, 200);
   assert.deepEqual((await call("/me/feed-mutes", { session: member })).data, []);
 });
+
+test("respostas ficam ligadas ao comentário daquele post e avisam só o autor do comentário", async () => {
+  const publisher = await register("autor-do-post-respostas");
+  const commenter = await register("autor-do-comentario");
+  const responder = await register("responde-comentario");
+  const create = async () => (await call("/posts", { session: publisher, method: "POST", body: {
+    content: "Post para discussão",
+  } })).data;
+  const post = await create(), different = await create();
+  const path = (item) => `/posts/${item.id}/comments`;
+  const send = (item, session, text, parentId) => call(path(item), { session, method: "POST", body: { text, parentId } });
+
+  const first = await send(post, commenter, "Comentário com uma pergunta");
+  const second = await send(post, responder, "Outro comentário normal");
+  assert.equal(first.status, 201);
+  assert.equal(second.status, 201);
+  assert.equal((await send(different, responder, "Tentativa em outro post", first.data.id)).status, 404);
+  assert.equal((await send(post, responder, "Inválido", { id: first.data.id })).status, 400);
+  const response = await send(post, responder, "Resposta à pergunta", first.data.id);
+  assert.equal(response.status, 201);
+  assert.equal(response.data.parent_id, first.data.id);
+  assert.equal((await send(post, commenter, "Segundo nível não permitido", response.data.id)).status, 404);
+
+  const thread = await call(path(post), { session: publisher });
+  assert.equal(thread.headers.get("cache-control"), "private, no-store");
+  assert.deepEqual(thread.data.map(({ text, parentId }) => [text, parentId]), [
+    ["Comentário com uma pergunta", null], ["Outro comentário normal", null], ["Resposta à pergunta", first.data.id],
+  ]);
+  assert.equal((await call(`/posts/${post.id}`, { session: publisher })).data.comments, 3);
+  const target = (await call("/notifications", { session: commenter })).data;
+  assert.deepEqual(target.map((row) => row.message), ["respondeu ao seu comentário."]);
+  assert.deepEqual(target[0].target, { kind: "post", id: post.id, comments: true });
+  assert.equal((await call("/notifications", { session: publisher })).data.length, 2);
+  assert.equal((await call("/me/export", { session: responder })).data.comments.find((row) => row.id === response.data.id).parentId, first.data.id);
+  await call("/me/profile", { session: publisher, method: "PATCH", body: { publicProfile: false } });
+  assert.equal((await call(path(post), { session: responder })).status, 404);
+  assert.equal((await send(post, responder, "Post agora privado", first.data.id)).status, 404);
+});
