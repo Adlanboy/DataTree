@@ -2950,8 +2950,17 @@ function SessionRoot() {
     [error, setError] = useState(""),
     [attempt, setAttempt] = useState(0);
   const [sessionMessage, setSessionMessage] = useState("");
+  const online = useSyncExternalStore(subscribeToNetwork, browserIsOnline);
+  const retryOnReconnect = useRef(false);
+  useEffect(() => {
+    if (online && retryOnReconnect.current) {
+      retryOnReconnect.current = false;
+      setAttempt((value) => value + 1);
+    }
+  }, [online]);
   useEffect(() => {
     const expired = (event) => {
+      retryOnReconnect.current = false;
       setUser(null);
       setSessionMessage(event.detail || "");
       setError("");
@@ -2963,9 +2972,17 @@ function SessionRoot() {
   }, []);
   useEffect(() => {
     const controller = new AbortController();
+    const knownSession = token();
+    retryOnReconnect.current = false;
     setLoading(true);
     setError("");
-    if (!token()) {
+    if (!knownSession) {
+      setLoading(false);
+      return () => controller.abort();
+    }
+    if (!browserIsOnline()) {
+      retryOnReconnect.current = true;
+      setError("Sem conexão. O DataTree tenta abrir sua sessão quando a internet voltar.");
       setLoading(false);
       return () => controller.abort();
     }
@@ -2973,10 +2990,14 @@ function SessionRoot() {
       signal: controller.signal,
     })
       .then((data) => {
-        if (!controller.signal.aborted) setUser(data);
+        if (!controller.signal.aborted && token() === knownSession) setUser(data);
       })
       .catch((e) => {
-        if (!controller.signal.aborted && e.status !== 401) setError(e.message);
+        if (controller.signal.aborted || token() !== knownSession || e.status === 401) return;
+        retryOnReconnect.current = e instanceof TypeError || !browserIsOnline();
+        setError(!browserIsOnline()
+          ? "Sem conexão. O DataTree tenta abrir sua sessão quando a internet voltar."
+          : e instanceof TypeError ? "Não foi possível conectar ao DataTree." : e.message);
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
@@ -2994,7 +3015,7 @@ function SessionRoot() {
     return (
       <div className="loading-screen">
         <p role="alert">{error}</p>
-        <button className="primary" onClick={() => setAttempt((n) => n + 1)}>
+        <button className="primary" disabled={!online} onClick={() => setAttempt((n) => n + 1)}>
           Tentar novamente
         </button>
       </div>

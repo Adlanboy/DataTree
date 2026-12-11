@@ -2238,3 +2238,36 @@ it("opens and focuses the exact notified reply inside a long thread", async () =
   expect(screen.getByRole("button", { name: "Ocultar 4 respostas" }).getAttribute("aria-expanded")).toBe("true");
   expect(screen.queryByText(/não está mais disponível/)).toBeNull();
 });
+
+it("restores the existing session automatically after starting offline, without remounting on later reconnects", async () => {
+  let online = false;
+  Object.defineProperty(navigator, "onLine", { configurable: true, get: () => online });
+  localStorage.setItem("datatree_token", "previous-session");
+  let checks = 0;
+  api.mockImplementation(async (route) => {
+    if (route === "/me") { checks++; return currentUser; }
+    return [];
+  });
+  function reconnect(value) {
+    online = value;
+    fireEvent(window, new window.Event(value ? "online" : "offline"));
+  }
+  try {
+    render(<Root />);
+    expect((await screen.findByRole("alert")).textContent).toContain("Sem conexão");
+    expect(screen.getByRole("button", { name: "Tentar novamente" }).disabled).toBe(true);
+    expect(checks).toBe(0);
+    reconnect(true);
+    await screen.findByRole("heading", { name: "Seu feed" });
+    const draft = screen.getByPlaceholderText("Compartilhe algo com sua rede…");
+    fireEvent.change(draft, { target: { value: "Rascunho que precisa ficar" } });
+    reconnect(false);
+    reconnect(true);
+    expect(draft.value).toBe("Rascunho que precisa ficar");
+    expect(screen.getByPlaceholderText("Compartilhe algo com sua rede…")).toBe(draft);
+    expect(checks).toBe(1);
+    expect(localStorage.getItem("datatree_token")).toBe("previous-session");
+  } finally {
+    delete navigator.onLine;
+  }
+});
