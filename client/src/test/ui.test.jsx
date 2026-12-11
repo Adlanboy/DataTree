@@ -2062,3 +2062,28 @@ it("jumps to recent messages without changing the current composer", async () =>
   expect(screen.queryByRole("button", { name: /Ir para as mais recentes/ })).toBeNull();
   expect(composer.value).toBe("Rascunho que fica");
 });
+
+it("combines file access with a folder and sorts without changing the files", async () => {
+  const fixtures = [
+    { id: "ten", name: "Álbum 10.txt", size: 120, visibility: "public", folder: "Música" },
+    { id: "private", name: "Álbum privado.txt", size: 260, visibility: "private", folder: "Música" },
+    { id: "two", name: "Álbum 2.txt", size: 90, visibility: "public", folder: "Música" },
+    { id: "other", name: "Outro público.txt", size: 190, visibility: "public", folder: "Outra" },
+  ];
+  api.mockImplementation(async (route) => route === "/files" ? fixtures : []);
+  const { container } = render(<Files onFlash={vi.fn()} />);
+  await screen.findByTitle("Álbum 10.txt");
+  const names = () => [...container.querySelectorAll(".file-info b")].map((el) => el.textContent);
+  fireEvent.change(screen.getByRole("combobox", { name: "Acesso" }), { target: { value: "public" } });
+  fireEvent.change(screen.getByRole("combobox", { name: "Pasta" }), { target: { value: "folder:Música" } });
+  expect(names()).toEqual(["Álbum 10.txt", "Álbum 2.txt"]);
+  const order = screen.getByRole("combobox", { name: "Ordenar por" });
+  fireEvent.change(order, { target: { value: "name" } });
+  expect(names()).toEqual(["Álbum 2.txt", "Álbum 10.txt"]);
+  fireEvent.change(order, { target: { value: "size" } });
+  expect(names()).toEqual(["Álbum 10.txt", "Álbum 2.txt"]);
+  fireEvent.click(screen.getByRole("button", { name: "Limpar filtros" }));
+  expect(names()).toEqual(fixtures.map((file) => file.name));
+  expect(order.value).toBe("recent");
+  expect(api.mock.calls).toHaveLength(1);
+});

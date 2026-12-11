@@ -4,14 +4,20 @@ import { api } from "./api.js";
 export const allFolders = "all:";
 export const unfiled = "folder:";
 export const folderName = (file) => (file.folder || "").trim();
+export const fileAccessLabels = { private: "Somente eu", followers: "Seguidores", public: "Público" };
+const compareNames = new Intl.Collator("pt-BR", { numeric: true, sensitivity: "base" });
 const normalized = (value) => value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-export function filterFiles(files, query, folder) {
+export function filterFiles(files, query, folder, access = "all", order = "recent") {
   const words = normalized(query).trim().split(/\s+/).filter(Boolean);
-  return files.filter((file) => {
+  const matches = files.filter((file) => {
     if (folder !== allFolders && folderName(file) !== folder.slice("folder:".length)) return false;
+    if (access !== "all" && file.visibility !== access) return false;
     const text = normalized([file.name, folderName(file), file.tags, file.description].filter(Boolean).join(" "));
     return words.every((word) => text.includes(word));
   });
+  if (order === "name") matches.sort((a, b) => compareNames.compare(a.name, b.name));
+  else if (order === "size") matches.sort((a, b) => b.size - a.size || compareNames.compare(a.name, b.name));
+  return matches;
 }
 
 const maxFiles = 10;
