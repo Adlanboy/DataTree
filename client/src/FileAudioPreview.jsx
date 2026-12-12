@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { request } from "./api.js";
 
-export default function FileAudioPreview({ file, Modal, onClose }) {
+export default function FileAudioPreview({ file, Modal, onClose, closeLabel = "Voltar aos arquivos" }) {
   const [src, setSrc] = useState("");
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -35,7 +35,7 @@ export default function FileAudioPreview({ file, Modal, onClose }) {
       </> : src ? <audio src={src} controls tabIndex={0} aria-label={file.name}
         onError={() => setError("O navegador não conseguiu reproduzir este áudio. Você ainda pode baixar o arquivo.")} />
         : <p role="status">Carregando áudio…</p>}
-      <button className="secondary" type="button" onClick={onClose}>Voltar aos arquivos</button>
+      <button className="secondary" type="button" onClick={onClose}>{closeLabel}</button>
     </Modal>
   );
 }

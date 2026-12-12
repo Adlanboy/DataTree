@@ -1398,6 +1398,43 @@ it("previews a chat photo only on demand, then rechecks access when reopened", a
     .toEqual([[file.previewUrl, "no-store"], [file.previewUrl, "no-store"]]);
 });
 
+it("opens chat audio from the message or the audio filter in Attachments", async () => {
+  const attachment = { name: "Aula falada.wav", size: 20, previewKind: "audio",
+    previewUrl: "/api/messages/attachments/audio/preview" };
+  const filters = [];
+  api.mockImplementation(async (route, options) => {
+    if (route === "/messages/alice") return [{ ...message("audio", ""), attachment }];
+    if (route === "/messages/alice/attachments/list") {
+      const filter = JSON.parse(options.body);
+      filters.push(filter);
+      return { files: [{ ...attachment, messageId: "audio", createdAt: "2026-12-11T12:00:00Z", sent: false }], nextCursor: null };
+    }
+    return [];
+  });
+  request.mockImplementation(async () => new Response(new Blob(["audio"], { type: "audio/wav" })));
+  render(<Messages user={currentUser} initialContact={alice} onFlash={vi.fn()} />);
+  const messageButton = await screen.findByRole("button", { name: "Ouvir Aula falada.wav" });
+  expect(request.mock.calls).toHaveLength(0);
+  fireEvent.click(messageButton);
+  let viewer = screen.getByRole("dialog", { name: "Prévia do áudio" });
+  expect((await within(viewer).findByLabelText(attachment.name)).autoplay).toBe(false);
+  fireEvent.click(within(viewer).getByRole("button", { name: "Fechar prévia" }));
+  fireEvent.click(screen.getByRole("button", { name: "Anexos", exact: true }));
+  const gallery = screen.getByRole("dialog", { name: "Anexos da conversa" });
+  await within(gallery).findByRole("button", { name: "Ouvir Aula falada.wav" });
+  fireEvent.change(within(gallery).getByRole("combobox", { name: "Tipo" }), { target: { value: "audio" } });
+  fireEvent.click(within(gallery).getByRole("button", { name: "Filtrar" }));
+  const galleryButton = await within(gallery).findByRole("button", { name: "Ouvir Aula falada.wav" });
+  fireEvent.click(galleryButton);
+  viewer = screen.getByRole("dialog", { name: "Prévia do áudio" });
+  expect(await within(viewer).findByLabelText(attachment.name)).toBeTruthy();
+  fireEvent.keyDown(viewer, { key: "Escape" });
+  expect(document.activeElement).toBe(galleryButton);
+  expect(within(gallery).getByRole("combobox", { name: "Tipo" }).value).toBe("audio");
+  expect(filters.at(-1).kind).toBe("audio");
+  expect(request.mock.calls.map(([url]) => url)).toEqual([attachment.previewUrl, attachment.previewUrl]);
+});
+
 it("shares a clean profile link and opens the intended profile after login", async () => {
   window.history.replaceState(null, "", "/?profile=Alice&from=invite");
   api.mockImplementation(async (route) => {

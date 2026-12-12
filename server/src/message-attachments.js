@@ -5,7 +5,14 @@ const normalize = (value) => value.normalize("NFD").replace(/\p{M}/gu, "").toLow
 const downloadPath = (id) => `/api/messages/attachments/${encodeURIComponent(id)}/download`;
 const previewPath = (id) => `/api/messages/attachments/${encodeURIComponent(id)}/preview`;
 const rasterTypes = new Set(["image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"]);
-const canPreview = (file) => rasterTypes.has(file.mime_type) && file.size_bytes <= 10 * 1024 * 1024;
+const audioTypes = new Set(["audio/mpeg", "audio/mp4", "audio/aac", "audio/wav", "audio/wave", "audio/x-wav",
+  "audio/ogg", "audio/webm", "audio/flac", "audio/x-flac"]);
+const canPreview = (file) => file.size_bytes <= 10 * 1024 * 1024 &&
+  (rasterTypes.has(file.mime_type) || audioTypes.has(file.mime_type));
+const previewMetadata = (file, messageId) => canPreview(file) ? {
+  previewUrl: previewPath(messageId),
+  ...(audioTypes.has(file.mime_type) ? { previewKind: "audio" } : {}),
+} : {};
 
 export function installMessageAttachments(app, { db, auth, uploadDir, liveEvents, getUser, text, invalid }) {
   db.exec(`CREATE TABLE IF NOT EXISTS message_attachments (
@@ -45,7 +52,7 @@ export function installMessageAttachments(app, { db, auth, uploadDir, liveEvents
     JOIN files f ON f.id=a.file_id AND f.owner_id=m.sender_id
     WHERE m.sender_id=? AND m.receiver_id=? AND m.rowid < ?
     AND (?='' OR instr(chat_attachment_name(f.original_name),?)>0)
-    AND (?='all' OR f.mime_type GLOB 'image/*')
+    AND (?='all' OR f.mime_type GLOB ?)
     ORDER BY m.rowid DESC LIMIT ?`);
   app.post("/api/messages/:userId/attachments/list", noStore, auth, (req, res) => {
     const me = req.user.id;
@@ -53,7 +60,7 @@ export function installMessageAttachments(app, { db, auth, uploadDir, liveEvents
     if (!other) return res.status(404).json({ error: "Usuário não encontrado." });
     const { query = "", direction = "all", kind = "all", before } = req.body || {};
     if (!["all", "sent", "received"].includes(direction)) throw invalid("Filtro de anexos inválido.");
-    if (!["all", "images"].includes(kind)) throw invalid("Tipo de anexo inválido.");
+    if (!["all", "images", "audio"].includes(kind)) throw invalid("Tipo de anexo inválido.");
     const needle = normalize(text(query, "Nome do arquivo", 96));
     let boundary = Number.MAX_SAFE_INTEGER;
     if (before !== undefined) {
@@ -62,7 +69,7 @@ export function installMessageAttachments(app, { db, auth, uploadDir, liveEvents
       if (!anchor) throw invalid("Página de anexos inválida.");
       boundary = anchor.position;
     }
-    const args = [boundary, needle, needle, kind, pageSize + 1];
+    const args = [boundary, needle, needle, kind, kind === "audio" ? "audio/*" : "image/*", pageSize + 1];
     const rows = direction === "received" ? [] : scan.all(me, other.id, ...args);
     if (direction === "received" || (direction === "all" && me !== other.id))
       rows.push(...scan.all(other.id, me, ...args));
@@ -72,7 +79,7 @@ export function installMessageAttachments(app, { db, auth, uploadDir, liveEvents
       files: page.map((row) => ({
         messageId: row.id, name: row.original_name, size: row.size_bytes, createdAt: row.created_at,
         sent: row.sender_id === me, downloadUrl: downloadPath(row.id),
-        ...(canPreview(row) ? { previewUrl: previewPath(row.id) } : {}),
+        ...previewMetadata(row, row.id),
       })),
       nextCursor: rows.length > pageSize ? page.at(-1).id : null,
     });
@@ -111,7 +118,7 @@ export function installMessageAttachments(app, { db, auth, uploadDir, liveEvents
       name: file.original_name,
       size: file.size_bytes,
       downloadUrl: downloadPath(message.id),
-      ...(canPreview(file) ? { previewUrl: previewPath(message.id) } : {}),
+      ...previewMetadata(file, message.id),
     } : { unavailable: true } };
   }
 

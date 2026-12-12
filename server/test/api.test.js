@@ -1726,6 +1726,45 @@ test("prévia de foto no chat é privada, sem cache e revogável por mensagem", 
   assert.equal((await get(viewer, unsupported.data.attachment.downloadUrl)).status, 200);
 });
 
+test("a prévia de áudio no chat é limitada à dupla e à mensagem que deu acesso", async () => {
+  const sender = await register("audio-chat-remetente");
+  const receiver = await register("audio-chat-destino");
+  const file = (await upload(sender, "private", "audio/wav", "Aula falada.wav")).data;
+  const send = () => call("/messages", { session: sender, method: "POST",
+    body: { to: receiver.user.id, attachmentFileId: file.id } });
+  const first = await send();
+  assert.equal(first.status, 201);
+  const message = first.data;
+  const { previewKind, previewUrl } = message.attachment;
+  assert.equal(previewKind, "audio");
+  assert.equal(previewUrl, `/api/messages/attachments/${message.id}/preview`);
+  const get = (session, url = previewUrl) => call(url.slice(4), { session });
+  assert.equal((await get()).status, 401);
+  assert.equal((await get(stranger)).status, 404);
+  assert.equal((await get(receiver, file.previewUrl)).status, 403);
+  const preview = await get(receiver);
+  assert.equal(preview.status, 200);
+  assert.equal(preview.headers.get("cache-control"), "private, no-store");
+  assert.equal(preview.headers.get("content-type"), "audio/wav");
+  assert.equal(preview.data, "file contents");
+  const gallery = () => call(`/messages/${sender.user.id}/attachments/list`, { session: receiver,
+    method: "POST", body: { kind: "audio", query: "aula", direction: "received" } });
+  const photos = await call(`/messages/${sender.user.id}/attachments/list`, { session: receiver,
+    method: "POST", body: { kind: "images" } });
+  assert.deepEqual(photos.data.files, []);
+  assert.deepEqual((await gallery()).data.files.map((row) => [row.messageId, row.previewKind, row.previewUrl]),
+    [[message.id, "audio", previewUrl]]);
+  const another = (await send()).data;
+  await call(`/messages/attachments/${message.id}`, { session: sender, method: "DELETE" });
+  assert.equal((await get(receiver)).status, 404);
+  assert.equal((await get(receiver, another.attachment.previewUrl)).status, 200);
+  assert.deepEqual((await gallery()).data.files.map((row) => row.messageId), [another.id]);
+  db.prepare("UPDATE files SET size_bytes=? WHERE id=?").run(10 * 1024 * 1024 + 1, file.id);
+  assert.equal((await get(receiver, another.attachment.previewUrl)).status, 415);
+  assert.equal((await gallery()).data.files[0].previewUrl, undefined);
+  assert.equal((await get(receiver, another.attachment.downloadUrl)).status, 200);
+});
+
 test("envio direto do chat grava arquivo privado e mensagem uma vez, ou descarta o arquivo inteiro", async () => {
   const sender = await register("direto-chat-remetente");
   const receiver = await register("direto-chat-destino");

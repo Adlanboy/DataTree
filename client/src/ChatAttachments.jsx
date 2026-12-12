@@ -12,8 +12,8 @@ export default function ChatAttachments({ Modal, Preview, contact, onClose, form
   const [downloading, setDownloading] = useState(null);
   const [error, setError] = useState("");
   const [downloadError, setDownloadError] = useState("");
-  const [photo, setPhoto] = useState(null);
-  const photoTrigger = useRef(null);
+  const [preview, setPreview] = useState(null);
+  const previewTrigger = useRef(null);
   const active = useRef(null);
   const download = useRef(null);
 
@@ -52,10 +52,10 @@ export default function ChatAttachments({ Modal, Preview, contact, onClose, form
     };
   }, [contact.id]);
   useEffect(() => {
-    if (photo || !photoTrigger.current) return;
-    photoTrigger.current.focus({ preventScroll: true });
-    photoTrigger.current = null;
-  }, [photo]);
+    if (preview || !previewTrigger.current) return;
+    previewTrigger.current.focus({ preventScroll: true });
+    previewTrigger.current = null;
+  }, [preview]);
 
   async function saveFile(file) {
     if (download.current) return;
@@ -77,7 +77,7 @@ export default function ChatAttachments({ Modal, Preview, contact, onClose, form
 
   return (
     <>
-      <div hidden={Boolean(photo)}>
+      <div hidden={Boolean(preview)}>
         <Modal title="Anexos da conversa" onClose={onClose} className="chat-attachments-panel">
           <p>Arquivos compartilhados com {contact.name}, do mais recente ao mais antigo.</p>
           <form className="chat-search-form" onSubmit={(event) => {
@@ -99,6 +99,7 @@ export default function ChatAttachments({ Modal, Preview, contact, onClose, form
               <select value={filters.kind} onChange={(event) => setFilters({ ...filters, kind: event.target.value })}>
                 <option value="all">Todos os formatos</option>
                 <option value="images">Somente imagens</option>
+                <option value="audio">Somente áudios</option>
               </select>
             </label>
             <button className="primary" disabled={busy}>Filtrar</button>
@@ -112,11 +113,12 @@ export default function ChatAttachments({ Modal, Preview, contact, onClose, form
               <b>{file.name}</b>
               <p><small>{file.sent ? "Enviado por você" : "Recebido"} · {formatDate(file.createdAt)} · {formatSize(file.size)}</small></p>
               <div className="chat-attachment-actions">
-                {file.previewUrl && <button type="button" className="secondary" aria-label={`Visualizar ${file.name}`}
+                {file.previewUrl && <button type="button" className="secondary"
+                  aria-label={`${file.previewKind === "audio" ? "Ouvir" : "Visualizar"} ${file.name}`}
                   onClick={(event) => {
-                    photoTrigger.current = event.currentTarget;
-                    setPhoto(file);
-                  }}>Visualizar foto</button>}
+                    previewTrigger.current = event.currentTarget;
+                    setPreview(file);
+                  }}>{file.previewKind === "audio" ? "Ouvir áudio" : "Visualizar foto"}</button>}
                 <button className="secondary" disabled={downloading !== null} onClick={() => saveFile(file)}>
                   {downloading === file.messageId ? "Baixando…" : "Baixar arquivo"}
                 </button>
@@ -126,7 +128,7 @@ export default function ChatAttachments({ Modal, Preview, contact, onClose, form
           {next && <button className="secondary" disabled={busy} onClick={() => load(applied, next)}>Mais anexos</button>}
         </Modal>
       </div>
-      {photo && <Preview file={photo} onClose={() => setPhoto(null)} />}
+      {preview && <Preview file={preview} onClose={() => setPreview(null)} />}
     </>
   );
 }

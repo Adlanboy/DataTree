@@ -1945,6 +1945,12 @@ function subscribeToPageVisibility(notify) {
 const foldConversationQuery = (value = "") => value
   .normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim().replace(/\s+/g, " ");
 
+function ChatMediaPreview({ file, onClose }) {
+  return file.previewKind === "audio"
+    ? <FileAudioPreview file={file} Modal={Modal} onClose={onClose} closeLabel="Fechar prévia" />
+    : <ProtectedImage file={file} onClose={onClose} />;
+}
+
 function Messages({ user, initialContact, onContactHandled, onFlash, live, chatSession, online = true }) {
   const [convs, setConvs] = useState([]),
     [selected, setSelected] = useState(null),
@@ -2379,9 +2385,9 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
                   {access.blockedByMe ? "Desbloquear mensagens" : "Bloquear mensagens"}
                 </button>}
               </div>
-              {galleryOpen && <ChatAttachments Modal={Modal} Preview={ProtectedImage} key={selected.id} contact={selected}
+              {galleryOpen && <ChatAttachments Modal={Modal} Preview={ChatMediaPreview} key={selected.id} contact={selected}
                 onClose={() => setGalleryOpen(false)} formatDate={fmtDate} formatSize={fmtSize} />}
-              {previewAttachment?.previewUrl && <ProtectedImage key={previewMessageId} file={previewAttachment}
+              {previewAttachment?.previewUrl && <ChatMediaPreview key={previewMessageId} file={previewAttachment}
                 onClose={() => setPreviewMessageId(null)} />}
               {pickerOpen && <ChatFilePicker Modal={Modal} formatSize={fmtSize} onClose={() => setPickerOpen(false)}
                 onPick={(file) => { chooseFile(file); setPickerOpen(false); }}
@@ -2436,8 +2442,9 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
                                 Baixar {m.attachment.name} <span>({fmtSize(m.attachment.size)})</span>
                               </button>
                               {m.attachment.previewUrl && <button type="button" className="chat-attachment-download"
-                                aria-label={`Visualizar ${m.attachment.name}`} onClick={() => setPreviewMessageId(m.id)}>
-                                Visualizar foto
+                                aria-label={`${m.attachment.previewKind === "audio" ? "Ouvir" : "Visualizar"} ${m.attachment.name}`}
+                                onClick={() => setPreviewMessageId(m.id)}>
+                                {m.attachment.previewKind === "audio" ? "Ouvir áudio" : "Visualizar foto"}
                               </button>}
                               {m.sender_id === user.id && <button type="button" className="chat-reply-button"
                                 disabled={attachmentWorking !== null} onClick={() => revokeAttachment(m)}>Retirar acesso ao anexo</button>}
