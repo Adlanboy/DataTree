@@ -1447,13 +1447,28 @@ function notificationTarget(row) {
     return { kind: "profile", person: { name: row.name, username: row.username } };
   return null;
 }
+const notificationPageSize = 50;
+db.exec("CREATE INDEX IF NOT EXISTS idx_notifications_archive ON notifications(user_id,created_at DESC,id DESC)");
+const notificationBoundary = db.prepare("SELECT id,created_at FROM notifications WHERE user_id=? AND id=?");
+const notificationPage = (older) => db.prepare(`SELECT n.*,u.name,u.username FROM notifications n
+  LEFT JOIN users u ON u.id=n.actor_id WHERE n.user_id=?
+  ${older ? "AND (n.created_at,n.id)<(?,?)" : ""} ORDER BY n.created_at DESC,n.id DESC LIMIT ?`);
+const newestNotifications = notificationPage(false);
+const previousNotifications = notificationPage(true);
 app.get("/api/notifications", auth, (req, res) => {
   res.set("Cache-Control", "private, no-store");
-  const rows = db
-    .prepare(
-      `SELECT n.*,u.name,u.username FROM notifications n LEFT JOIN users u ON u.id=n.actor_id WHERE n.user_id=? ORDER BY n.created_at DESC,n.id DESC LIMIT 50`,
-    )
-    .all(req.user.id);
+  const { before } = req.query;
+  let rows;
+  if (before === undefined) rows = newestNotifications.all(req.user.id, notificationPageSize + 1);
+  else {
+    const anchor = typeof before === "string" && /^[a-zA-Z0-9_-]{1,100}$/.test(before)
+      && notificationBoundary.get(req.user.id, before);
+    if (!anchor) throw invalid("Página de notificações inválida.");
+    rows = previousNotifications.all(req.user.id, anchor.created_at, anchor.id, notificationPageSize + 1);
+  }
+  const hasMore = rows.length > notificationPageSize;
+  if (hasMore) rows.pop();
+  if (hasMore) res.set("X-Next-Cursor", rows.at(-1).id);
   res.json(
     rows.map((n) => ({
       id: n.id,

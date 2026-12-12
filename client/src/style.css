@@ -888,3 +888,5 @@ a.tree-card-link:hover, a.tree-card-link:focus-visible { outline: 2px solid var(
 .file-selection-target input { width: 17px; height: 17px; accent-color: var(--accent); }
 .file-card[data-selected="true"] { box-shadow: inset 0 0 0 1px var(--accent); }
 .file-move-list { max-height: 28dvh; overflow: auto; padding-inline-start: 24px; overflow-wrap: anywhere; }
+
+.notification-load-older { display: block; min-height: 44px; margin: 12px auto 0; }

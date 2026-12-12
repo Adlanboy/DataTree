@@ -216,6 +216,10 @@ function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
     [notifications, setNotifications] = useState([]);
   const [notificationDestination, setNotificationDestination] = useState(null);
   const [notificationFilter, setNotificationFilter] = useState({ type: "all", unread: false });
+  const [notificationCursor, setNotificationCursor] = useState(null);
+  const [notificationArchiveBusy, setNotificationArchiveBusy] = useState(false);
+  const notificationArchive = useRef(null);
+  const expandedNotifications = useRef(false);
   const [unreadConversations, setUnreadConversations] = useState(0);
   const chatSession = useMemo(createChatSession, []);
   const online = useSyncExternalStore(subscribeToNetwork, browserIsOnline);
@@ -302,17 +306,59 @@ function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
     [],
   );
   const feedComposer = useFeedComposer(tab === "feed", flash);
+  const notificationsPage = async (signal, cursor) => {
+    const query = cursor ? `?before=${encodeURIComponent(cursor)}` : "";
+    const response = await request(`/api/notifications${query}`, { signal });
+    return { rows: await response.json(), next: response.headers.get("X-Next-Cursor") };
+  };
   const loadNotifications = async (signal) => {
     const requestId = ++notificationsRequest.current;
     try {
-      const rows = await api("/notifications", { signal });
-      if (!signal?.aborted && requestId === notificationsRequest.current)
-        setNotifications(rows);
+      const { rows, next } = await notificationsPage(signal);
+      if (!signal?.aborted && requestId === notificationsRequest.current) {
+        setNotifications((previous) => {
+          if (!expandedNotifications.current) return rows;
+          const incoming = new Set(rows.map((notice) => notice.id));
+          return [...rows, ...previous.filter((notice) => !incoming.has(notice.id))];
+        });
+        if (!expandedNotifications.current) setNotificationCursor(next);
+      }
     } catch (e) {
-      if (e.name !== "AbortError" && requestId === notificationsRequest.current)
-        throw e;
+      if (e.name !== "AbortError" && requestId === notificationsRequest.current) throw e;
     }
   };
+  async function loadOlderNotifications() {
+    if (!notificationCursor || notificationArchive.current || !online) return;
+    const controller = new AbortController();
+    notificationArchive.current = controller;
+    expandedNotifications.current = true;
+    setNotificationArchiveBusy(true);
+    try {
+      const { rows, next } = await notificationsPage(controller.signal, notificationCursor);
+      if (controller.signal.aborted) return;
+      setNotifications((current) => {
+        const known = new Set(current.map((notice) => notice.id));
+        return [...current, ...rows.filter((notice) => !known.has(notice.id))];
+      });
+      setNotificationCursor(next);
+    } catch (error) {
+      if (!controller.signal.aborted) flash(error.message);
+    } finally {
+      if (notificationArchive.current === controller) {
+        notificationArchive.current = null;
+        if (!controller.signal.aborted) setNotificationArchiveBusy(false);
+      }
+    }
+  }
+  async function markAllNotifications() {
+    await api("/notifications/read", { method: "POST" });
+    notificationsRequest.current++;
+    notificationArchive.current?.abort();
+    notificationArchive.current = null;
+    setNotificationArchiveBusy(false);
+    setNotifications((rows) => rows.map((notice) => ({ ...notice, read: true })));
+    await loadNotifications();
+  }
   useEffect(() => {
     const stop = refreshOnEvents({
       target: live, type: "notifications", interval: 12000,
@@ -325,6 +371,8 @@ function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
     });
     return () => {
       stop();
+      notificationArchive.current?.abort();
+      notificationArchive.current = null;
       notificationsRequest.current++;
     };
   }, [live]);
@@ -610,7 +658,11 @@ function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
               filter={notificationFilter}
               onFilter={setNotificationFilter}
               onPreferences={() => { go("settings"); setFocusTarget("notification-preferences"); }}
-              refresh={loadNotifications}
+              onMarkAll={markAllNotifications}
+              older={Boolean(notificationCursor)}
+              olderBusy={notificationArchiveBusy}
+              onOlder={loadOlderNotifications}
+              online={online}
               onOpenNotification={openNotification}
               onMarkNotification={markNotification}
             />
@@ -2965,17 +3017,15 @@ const notificationFilters = [
   ["all", "Todos os tipos"], ["comment", "Comentários"], ["message", "Mensagens"],
   ["like", "Curtidas"], ["follow", "Novos seguidores"], ["repost", "Reposts"],
 ];
-function Notifications({ items, filter, onFilter, refresh, onOpenNotification, onMarkNotification, onFlash, onPreferences }) {
+function Notifications({ items, filter, onFilter, onMarkAll, older, olderBusy, onOlder, online,
+  onOpenNotification, onMarkNotification, onFlash, onPreferences }) {
   const [busy, setBusy] = useState(false);
   const visible = items.filter((notice) => (filter.type === "all" || filter.type === notice.type) &&
     (!filter.unread || !notice.read));
   const read = async () => {
     setBusy(true);
     try {
-      await api("/notifications/read", {
-        method: "POST",
-      });
-      await refresh();
+      await onMarkAll();
     } catch (e) {
       onFlash(e.message);
     } finally {
@@ -3035,9 +3085,12 @@ function Notifications({ items, filter, onFilter, refresh, onOpenNotification, o
           );
         })}
         {!visible.length && <div className="empty" role="status">
-          {items.length ? "Nenhuma notificação com esses filtros." : "Nenhuma notificação por enquanto."}
+          {items.length && older ? "Nenhum aviso carregado com esses filtros." : items.length
+            ? "Nenhuma notificação com esses filtros." : "Nenhuma notificação por enquanto."}
         </div>}
       </div>
+      {older && <button type="button" className="secondary notification-load-older" disabled={olderBusy || !online}
+        onClick={onOlder}>{olderBusy ? "Carregando avisos…" : "Carregar avisos anteriores"}</button>}
     </>
   );
 }

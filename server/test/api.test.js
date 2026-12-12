@@ -2393,3 +2393,22 @@ test("folder rename keeps files and permissions intact and refuses to merge", as
   assert.deepEqual(files.find((f) => f.id === existing.id), existing);
   assert.deepEqual((await call("/files", { session: stranger })).data, [untouched]);
 });
+
+test("notifications paginate a stable private history even when timestamps match", async () => {
+  const reader = await register("archive-reader");
+  const other = await register("archive-other");
+  const insert = db.prepare("INSERT INTO notifications (id,user_id,actor_id,type,message,link,created_at) VALUES (?,?,?,?,?,?,?)");
+  const timestamp = "2026-03-01T10:00:00.000Z";
+  for (let index = 0; index < 53; index++) insert.run(`notice-${String(index).padStart(2,"0")}`, reader.user.id, other.user.id,
+    "comment", `Aviso ${index}`, "", timestamp);
+  insert.run("notice-foreign", other.user.id, reader.user.id, "comment", "Não visível", "", timestamp);
+  const head = await call("/notifications", { session: reader });
+  assert.equal(head.data.length, 50);
+  assert.equal(head.headers.get("x-next-cursor"), "notice-03");
+  insert.run("notice-new", reader.user.id, other.user.id, "comment", "Novo durante a consulta", "", "2026-03-02T00:00:00.000Z");
+  const older = await call("/notifications?before=notice-03", { session: reader });
+  assert.deepEqual(older.data.map(({id}) => id), ["notice-02","notice-01","notice-00"]);
+  assert.equal(older.headers.get("x-next-cursor"), null);
+  assert.equal((await call("/notifications?before=notice-03", { session: other })).status, 400);
+  assert.equal((await call("/notifications?before=notice-foreign", { session: reader })).status, 400);
+});

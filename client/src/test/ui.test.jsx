@@ -2508,3 +2508,30 @@ it("renames the whole folder including files hidden by filters and keeps the new
   expect(folder.value).toBe("folder:Materiais");
   expect(screen.queryByTitle("Privado.txt")).toBeNull();
 });
+
+it("loads older notifications without dropping the filter or duplicate items on refresh", async () => {
+  localStorage.setItem("datatree_token", "session");
+  const item = (id, type, message) => ({ id, type, message, read: false, createdAt: "2026-12-11T12:00:00Z" });
+  const recent = item("recent", "like", "Aviso recente"), older = item("old", "comment", "Comentário mais antigo");
+  let read = false;
+  vi.stubGlobal("fetch", async (url, options) => {
+    const respond = (data, headers) => new Response(JSON.stringify(data), { headers });
+    if (url === "/api/me") return respond(currentUser);
+    if (url === "/api/notifications") return respond([{ ...recent, read }], { "X-Next-Cursor": recent.id });
+    if (url === "/api/notifications?before=recent") return respond([older, recent]);
+    if (url === "/api/notifications/read" && options.method === "POST") { read = true; return respond({ ok: true }); }
+    return respond([]);
+  });
+  render(<Root />);
+  fireEvent.click(await screen.findByRole("button", { name: "Notificações" }));
+  fireEvent.change(screen.getByRole("combobox", { name: "Tipo de aviso" }), { target: { value: "comment" } });
+  fireEvent.click(await screen.findByRole("button", { name: "Carregar avisos anteriores" }));
+  await screen.findByText("Comentário mais antigo");
+  expect(screen.queryByText("Aviso recente")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Carregar avisos anteriores" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Marcar todas como lidas" }));
+  await waitFor(() => expect(screen.queryByText(/Não lida/)).toBeNull());
+  fireEvent.change(screen.getByRole("combobox", { name: "Tipo de aviso" }), { target: { value: "all" } });
+  expect(screen.getAllByText("Aviso recente")).toHaveLength(1);
+  expect(screen.getByText("Comentário mais antigo")).toBeTruthy();
+});
