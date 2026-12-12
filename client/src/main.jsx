@@ -35,6 +35,7 @@ import FileShare from "./FileShare.jsx";
 import FileTextPreview from "./FileTextPreview.jsx";
 import FileAudioPreview from "./FileAudioPreview.jsx";
 import ChatOriginal from "./ChatOriginal.jsx";
+import ChatOptions from "./ChatOptions.jsx";
 import MoveFiles from "./MoveFiles.jsx";
 import RenameFolder from "./RenameFolder.jsx";
 import PostEdit from "./PostEdit.jsx";
@@ -2037,6 +2038,7 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
   const busy = useSyncExternalStore(session.subscribe, session.isSending);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [galleryOpen, setGalleryOpen] = useState(false);
+  const [optionsOpen, setOptionsOpen] = useState(false);
   const [previewMessageId, setPreviewMessageId] = useState(null);
   const [quotedMessageId, setQuotedMessageId] = useState(null);
   const previewAttachment = previewMessageId && msgs.find((row) => row.id === previewMessageId)?.attachment;
@@ -2148,6 +2150,7 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
     setSearchOpen(false);
     setPickerOpen(false);
     setGalleryOpen(false);
+    setOptionsOpen(false);
     setPreviewMessageId(null);
     setQuotedMessageId(null);
     copyRequest.current++;
@@ -2430,29 +2433,24 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
                     setCopyFallback(null);
                     setPreviewMessageId(null);
                     setQuotedMessageId(null);
+                    setOptionsOpen(false);
                     setMobileThread(false);
                   }}><span aria-hidden="true">‹</span></button>
                 <Avatar user={selected} />
-                <div>
-                  <b>{selected.name}</b>
+                <div className="chat-contact-heading">
+                  <b title={selected.name}>{selected.name}</b>
                   <span>@{selected.username}</span>
                 </div>
                 <button type="button" className="secondary chat-gallery-open" onClick={() => setGalleryOpen(true)}>Anexos</button>
                 <button type="button" className="secondary chat-search-open" aria-label="Buscar na conversa"
                   onClick={() => setSearchOpen(true)}><span aria-hidden="true">⌕</span></button>
-                {selectedConversation && <button className="secondary chat-option-action" type="button"
-                  disabled={chatOptionBusy || !online} onClick={() => toggleConversationOption("pin")}>
-                  {selectedConversation.pinned ? "Desafixar conversa" : "Fixar conversa"}
-                </button>}
-                {selectedConversation && selected.id !== user.id && <button className="secondary chat-option-action" type="button"
-                  disabled={chatOptionBusy || !online} onClick={() => toggleConversationOption("mute")}>
-                  {selectedConversation.muted ? "Reativar avisos" : "Silenciar avisos"}
-                </button>}
-                {selected.id !== user.id && <button className="secondary chat-privacy-action" type="button"
-                  disabled={blockBusy || busy} onClick={toggleChatBlock}>
-                  {access.blockedByMe ? "Desbloquear mensagens" : "Bloquear mensagens"}
-                </button>}
+                {(selectedConversation || selected.id !== user.id) && <button className="secondary chat-options-open" type="button"
+                  aria-label="Opções da conversa" aria-haspopup="dialog" onClick={() => setOptionsOpen(true)}>⋯</button>}
               </div>
+              {optionsOpen && <ChatOptions Modal={Modal} name={selected.name} conversation={selectedConversation}
+                self={selected.id === user.id} blocked={access.blockedByMe} optionsBusy={chatOptionBusy}
+                blockBusy={blockBusy || busy} online={online} onOption={toggleConversationOption}
+                onBlock={toggleChatBlock} onClose={() => setOptionsOpen(false)} />}
               {galleryOpen && <ChatAttachments Modal={Modal} Preview={ChatMediaPreview} key={selected.id} contact={selected}
                 onClose={() => setGalleryOpen(false)} formatDate={fmtDate} formatSize={fmtSize} />}
               {previewAttachment?.previewUrl && <ChatMediaPreview key={previewMessageId} file={previewAttachment}

@@ -514,12 +514,10 @@ a.tree-card-link:hover, a.tree-card-link:focus-visible { outline: 2px solid var(
 .chat-privacy li { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 7px; }
 .chat-privacy ul { list-style: none; padding: 0; }
 .chat-privacy li, .chat-head > div { min-width: 0; overflow-wrap: anywhere; }
-.chat-privacy-action { margin-left: auto; min-height: 44px; font-size: 12px; padding: 6px 9px; }
 .chat-privacy-notice { margin: 0; padding: 8px 12px; font-size: .86rem; border-top: 1px solid #929d8e62; }
 @media (max-width:700px) {
   .chat-privacy select { font-size: 16px; }
   .chat-privacy button { min-height: 44px; }
-  .chat-head .chat-privacy-action { max-width: 100px; }
 }
 
 .file-share-form { display: grid; gap: 10px; overflow-wrap: anywhere; }
@@ -604,7 +602,16 @@ a.tree-card-link:hover, a.tree-card-link:focus-visible { outline: 2px solid var(
 
 .chat-head { flex-wrap: wrap; }
 .chat-head .chat-search-open { flex: none; min-width: 44px; min-height: 44px; padding: 0 7px; font-size: 22px; }
-.chat-head .chat-option-action { min-height: 44px; padding: 6px 8px; font-size: 12px; }
+.chat-head .chat-contact-heading { flex: 1 1 0; min-width: 0; }
+.chat-head .chat-contact-heading > :is(b,span) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-head .chat-options-open { flex: none; min-width: 44px; min-height: 44px; padding: 0 7px; font-size: 22px; }
+.chat-options p { margin: 0; overflow-wrap: anywhere; }
+.chat-options section { display: grid; gap: 5px; }
+.chat-options button { min-height: 44px; }
+@media (max-width: 360px) {
+  .chat-head { column-gap: 6px; padding-inline: 8px; }
+  .chat-head > :is(.avatar,.avatar-img) { display: none; }
+}
 .conversation-flag { display: inline-block; margin-inline-start: .45em; color: var(--muted, #555); font-size: 10px; }
 .chat-search-form { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
 .chat-search-form label { flex: 1 1 180px; font-weight: 700; }
@@ -615,9 +622,6 @@ a.tree-card-link:hover, a.tree-card-link:focus-visible { outline: 2px solid var(
 .chat-search-results p { overflow-wrap: anywhere; white-space: pre-wrap; margin: 5px 0; }
 .chat-search-results mark { background: #fff1a8; color: #211900; border-radius: 3px; }
 .chat-search-result-actions { display: flex; flex-wrap: wrap; gap: 5px; }
-@media (max-width: 430px) {
-  .chat-head .chat-privacy-action { margin-left: 0; }
-}
 
 .chat-attach-button { flex: none; min-width: 44px; min-height: 44px; }
 .chat-file-picker p { margin: 0; }

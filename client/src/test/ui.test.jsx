@@ -894,6 +894,7 @@ it("bloqueia e desbloqueia mensagens no chat mantendo as mensagens do histórico
   });
   render(<Messages user={currentUser} initialContact={alice} onFlash={onFlash} />);
   await screen.findByText("Histórico mantido");
+  fireEvent.click(screen.getByRole("button", { name: "Opções da conversa" }));
   fireEvent.click(screen.getByRole("button", { name: "Bloquear mensagens" }));
   await screen.findByText(/O histórico foi mantido/);
   expect(screen.getByRole("textbox", { name: "Escreva uma mensagem" }).disabled).toBe(true);
@@ -1414,6 +1415,7 @@ it("toggles alerts for one chat without losing the draft", async () => {
   fireEvent.click(await within(list).findByRole("button", { name: /Alice/ }));
   const composer = screen.getByRole("textbox", { name: "Escreva uma mensagem" });
   fireEvent.change(composer, { target: { value: "Continuo escrevendo" } });
+  fireEvent.click(screen.getByRole("button", { name: "Opções da conversa" }));
   fireEvent.click(screen.getByRole("button", { name: "Silenciar avisos", exact: true }));
   const reactivate = await screen.findByRole("button", { name: "Reativar avisos", exact: true });
   expect(within(list).getByRole("button", { name: /Alice.*Silenciada/ })).toBeTruthy();
@@ -1442,6 +1444,7 @@ it("pins and unpins a conversation without losing the draft and keeps the server
   fireEvent.click(await within(list).findByRole("button", { name: /Alice/ }));
   const composer = screen.getByRole("textbox", { name: "Escreva uma mensagem" });
   fireEvent.change(composer, { target: { value: "Ainda não enviei" } });
+  fireEvent.click(screen.getByRole("button", { name: "Opções da conversa" }));
   fireEvent.click(screen.getByRole("button", { name: "Fixar conversa", exact: true }));
   const unpin = await screen.findByRole("button", { name: "Desafixar conversa", exact: true });
   expect(within(list).getAllByRole("button").filter((node) => node.hasAttribute("aria-pressed"))[0].textContent).toContain("Alice");
@@ -1452,6 +1455,25 @@ it("pins and unpins a conversation without losing the draft and keeps the server
   expect(within(list).getAllByRole("button").filter((node) => node.hasAttribute("aria-pressed"))[0].textContent).toContain("Bruno");
   expect(composer.value).toBe("Ainda não enviei");
   expect(changes).toEqual(["PUT", "DELETE"]);
+});
+
+it("groups chat actions in one dialog while leaving search and attachments in the header", async () => {
+  api.mockImplementation(async (route) => route === "/conversations" ? [alice] : []);
+  render(<Messages user={currentUser} initialContact={alice} onFlash={vi.fn()} />);
+  await screen.findByRole("region", { name: "Histórico da conversa" });
+  expect(screen.getByRole("button", { name: "Buscar na conversa" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Anexos", exact: true })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Bloquear mensagens" })).toBeNull();
+  const trigger = screen.getByRole("button", { name: "Opções da conversa" });
+  trigger.focus();
+  fireEvent.click(trigger);
+  const dialog = screen.getByRole("dialog", { name: "Opções da conversa" });
+  expect(await within(dialog).findByRole("button", { name: "Fixar conversa" })).toBeTruthy();
+  expect(within(dialog).getByRole("button", { name: "Silenciar avisos" })).toBeTruthy();
+  expect(within(dialog).getByRole("button", { name: "Bloquear mensagens" })).toBeTruthy();
+  fireEvent.keyDown(dialog, { key: "Escape" });
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(document.activeElement).toBe(trigger);
 });
 
 it("reads a quoted message outside the loaded history without resetting the active draft", async () => {
