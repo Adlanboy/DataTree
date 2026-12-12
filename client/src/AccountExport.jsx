@@ -28,7 +28,7 @@ export default function AccountExport({ onFlash }) {
   return (
     <section className="settings card" aria-labelledby="account-export-title">
       <h2 id="account-export-title">Seus dados</h2>
-      <p id="account-export-details">Baixe um JSON com seu perfil, publicações, rascunho, mensagens enviadas e atividade da conta. A lista de arquivos não inclui os anexos. Guarde a cópia em local seguro.</p>
+      <p id="account-export-details">Baixe um JSON com seu perfil, publicações, rascunho, mensagens enviadas e atividade da conta, incluindo conversas fixadas e silenciadas. A lista de arquivos não inclui os anexos. Guarde a cópia em local seguro.</p>
       <button type="button" className="secondary" disabled={busy} aria-describedby="account-export-details" onClick={download}>
         {busy ? "Preparando cópia…" : "Baixar meus dados"}
       </button>

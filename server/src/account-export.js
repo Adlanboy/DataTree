@@ -23,6 +23,8 @@ export function installAccountExport(app, { db, auth, now, readNotificationPrefe
     following: `SELECT following_id AS accountId,created_at AS createdAt FROM follows WHERE follower_id=? ORDER BY created_at,following_id`,
     mutedFeedAccounts: `SELECT target_id AS accountId,created_at AS createdAt FROM feed_mutes WHERE owner_id=? ORDER BY created_at,target_id`,
     blockedAccounts: `SELECT blocked_id AS accountId,created_at AS createdAt FROM message_blocks WHERE blocker_id=? ORDER BY created_at,blocked_id`,
+    pinnedConversations: `SELECT contact_id AS accountId FROM chat_pins WHERE owner_id=? ORDER BY rowid DESC`,
+    mutedConversations: `SELECT contact_id AS accountId FROM chat_notification_mutes WHERE owner_id=? ORDER BY contact_id`,
   }).map(([key, sql]) => [key, db.prepare(sql)]);
   const single = new Set(["profile", "profileCard", "postDraft"]);
   const snapshot = db.transaction((id) => {

@@ -1332,6 +1332,8 @@ test("exportação é um download privado, limitado aos dados da conta autentica
   await write(`/users/${target}/follow`, account, "POST");
   await write("/messages", account, "POST", { to: target, text: "Enviada por mim" }, 201);
   await write("/messages", other, "POST", { to: own, text: "Enviada por outra conta" }, 201);
+  await write(`/conversations/${target}/pin`, account, "PUT", undefined, 204);
+  await write(`/conversations/${target}/mute`, account, "PUT", undefined, 204);
   await write(`/messages/blocks/${target}`, account, "PUT");
 
   const anonymous = await call("/me/export");
@@ -1360,6 +1362,8 @@ test("exportação é um download privado, limitado aos dados da conta autentica
   assert.deepEqual(data.bookmarks.map((b) => b.postId), [foreign.id]);
   assert.deepEqual(data.following.map((f) => f.accountId), [target]);
   assert.deepEqual(data.blockedAccounts.map((b) => b.accountId), [target]);
+  assert.deepEqual(data.pinnedConversations, [{ accountId: target }]);
+  assert.deepEqual(data.mutedConversations, [{ accountId: target }]);
 
   const serialized = JSON.stringify(data);
   for (const privateValue of [
@@ -1373,6 +1377,13 @@ test("exportação é um download privado, limitado aos dados da conta autentica
   assert.deepEqual(reverse.data.sentMessages.map((m) => m.text), ["Enviada por outra conta"]);
   assert.deepEqual(reverse.data.bookmarks, []);
   assert.deepEqual(reverse.data.blockedAccounts, []);
+  assert.deepEqual(reverse.data.pinnedConversations, []);
+  assert.deepEqual(reverse.data.mutedConversations, []);
+  await write(`/conversations/${target}/pin`, account, "DELETE", undefined, 204);
+  await write(`/conversations/${target}/mute`, account, "DELETE", undefined, 204);
+  const after = await call("/me/export", { session: account });
+  assert.deepEqual(after.data.pinnedConversations, []);
+  assert.deepEqual(after.data.mutedConversations, []);
 });
 
 test("avisos de cada tipo respeitam a preferência, preservam o histórico e não afetam os recursos", async () => {
