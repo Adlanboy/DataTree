@@ -2474,3 +2474,37 @@ it("moves only selected library files into a new folder after explicit confirmat
   ]);
   expect(screen.queryByRole("dialog")).toBeNull();
 });
+
+it("renames the whole folder including files hidden by filters and keeps the new folder selected", async () => {
+  let files = [
+    { id: "visible", name: "Visível.txt", folder: "Aulas", visibility: "public", size: 20 },
+    { id: "hidden", name: "Privado.txt", folder: "Aulas", visibility: "private", size: 20 },
+  ];
+  const calls = [];
+  api.mockImplementation(async (route, options) => {
+    if (route === "/files") return files;
+    if (route === "/files/folders/rename") {
+      const request = JSON.parse(options.body);
+      calls.push(request);
+      files = files.map((file) => ({ ...file, folder: request.to }));
+      return { folder: request.to, renamed: 2 };
+    }
+    return [];
+  });
+  render(<Files onFlash={vi.fn()} />);
+  await screen.findByTitle("Visível.txt");
+  const folder = screen.getByRole("combobox", { name: "Pasta", exact: true });
+  fireEvent.change(folder, { target: { value: "folder:Aulas" } });
+  fireEvent.change(screen.getByRole("combobox", { name: "Acesso" }), { target: { value: "public" } });
+  expect(screen.queryByTitle("Privado.txt")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Renomear pasta" }));
+  const dialog = screen.getByRole("dialog", { name: "Renomear pasta" });
+  expect(within(dialog).getByText(/tem 2 arquivos/)).toBeTruthy();
+  expect(within(dialog).getByRole("button", { name: "Salvar novo nome" }).disabled).toBe(true);
+  fireEvent.change(within(dialog).getByRole("textbox", { name: "Novo nome da pasta" }), { target: { value: "Materiais" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Salvar novo nome" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(calls).toEqual([{ from: "Aulas", to: "Materiais" }]);
+  expect(folder.value).toBe("folder:Materiais");
+  expect(screen.queryByTitle("Privado.txt")).toBeNull();
+});

@@ -1128,6 +1128,23 @@ app.patch("/api/files/batch/folder", auth, (req, res) => {
     return res.status(404).json({ error: "Algum arquivo não está mais disponível. Nenhum arquivo foi movido." });
   return res.json({ moved: ids.length, folder: nextFolder });
 });
+const folderExists = db.prepare("SELECT 1 FROM files WHERE owner_id=? AND folder=? LIMIT 1");
+const updateFolder = db.prepare("UPDATE files SET folder=? WHERE owner_id=? AND folder=?");
+const renameOwnedFolder = db.transaction((ownerId, from, to) => {
+  if (!folderExists.get(ownerId, from)) return { missing: true };
+  if (folderExists.get(ownerId, to)) return { conflict: true };
+  return { renamed: updateFolder.run(to, ownerId, from).changes };
+});
+app.patch("/api/files/folders/rename", auth, (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  const from = text(req.body?.from, "Pasta atual", 255, { required: true });
+  const to = text(req.body?.to, "Novo nome", 255, { required: true });
+  if (from === to) throw invalid("Escolha um nome diferente.");
+  const result = renameOwnedFolder.immediate(req.user.id, from, to);
+  if (result.missing) return res.status(404).json({ error: "Esta pasta não está mais disponível." });
+  if (result.conflict) return res.status(409).json({ error: "Já existe uma pasta com esse nome. Escolha outro." });
+  return res.json({ folder: to, renamed: result.renamed });
+});
 app.patch("/api/files/:id", auth, (req, res) => {
   const f = db
     .prepare("SELECT * FROM files WHERE id=? AND owner_id=?")

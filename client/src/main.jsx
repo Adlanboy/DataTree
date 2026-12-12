@@ -33,6 +33,7 @@ import FirstSteps, { showFirstSteps, hideFirstSteps } from "./FirstSteps.jsx";
 import FileShare from "./FileShare.jsx";
 import FileTextPreview from "./FileTextPreview.jsx";
 import MoveFiles from "./MoveFiles.jsx";
+import RenameFolder from "./RenameFolder.jsx";
 import PostEdit from "./PostEdit.jsx";
 import CommentThreads from "./CommentThreads.jsx";
 import { sharedCommentId } from "./CommentShare.jsx";
@@ -1448,6 +1449,7 @@ function Files({ onFlash, refresh, online = true }) {
     [selecting, setSelecting] = useState(false),
     [selectedFiles, setSelectedFiles] = useState([]),
     [moving, setMoving] = useState(null),
+    [renamingFolder, setRenamingFolder] = useState(null),
     [fileSearch, setFileSearch] = useState(""),
     [folder, setFolder] = useState(allFolders),
     [accessFilter, setAccessFilter] = useState("all"),
@@ -1457,6 +1459,8 @@ function Files({ onFlash, refresh, online = true }) {
   const folders = [...new Set(files.map(folderName).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR"));
   const effectiveFolder = folder === unfiled || folders.includes(folder.slice("folder:".length)) ? folder : allFolders;
   const visible = filterFiles(files, fileSearch, effectiveFolder, accessFilter, fileOrder);
+  const activeFolderName = effectiveFolder !== allFolders && effectiveFolder !== unfiled
+    ? effectiveFolder.slice("folder:".length) : "";
   const selection = files.filter((file) => selectedFiles.includes(file.id));
   const requestId = useRef(0),
     alive = useRef(true);
@@ -1535,6 +1539,10 @@ function Files({ onFlash, refresh, online = true }) {
             <option value="size">Maior tamanho</option>
           </select>
         </label>
+        {activeFolderName && !selecting && <button type="button" className="secondary" disabled={!online}
+          onClick={() => setRenamingFolder({
+            name: activeFolderName, count: files.filter((file) => folderName(file) === activeFolderName).length,
+          })}>Renomear pasta</button>}
         {(fileSearch || effectiveFolder !== allFolders || accessFilter !== "all" || fileOrder !== "recent") &&
           <button className="secondary" onClick={() => {
             setFileSearch(""); setFolder(allFolders); setAccessFilter("all"); setFileOrder("recent");
@@ -1618,6 +1626,16 @@ function Files({ onFlash, refresh, online = true }) {
           }}
         />
       )}{" "}
+      {renamingFolder && <RenameFolder Modal={Modal} folder={renamingFolder.name}
+        filesCount={renamingFolder.count} online={online} onClose={() => setRenamingFolder(null)}
+        onRenamed={(destination) => {
+          const source = renamingFolder.name;
+          setFiles((rows) => rows.map((file) => folderName(file) === source ? { ...file, folder: destination } : file));
+          setFolder(`folder:${destination}`);
+          setRenamingFolder(null);
+          onFlash("Pasta renomeada.");
+          void load();
+        }} />}
       {moving && <MoveFiles Modal={Modal} files={moving} folders={folders} online={online}
         onClose={() => setMoving(null)}
         onMoved={(destination) => {

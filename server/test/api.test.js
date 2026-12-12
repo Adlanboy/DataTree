@@ -2359,3 +2359,37 @@ test("moving multiple files updates only folders and rejects mixed owners withou
   const forbidden = await call(first.downloadUrl.slice(4), { session: visitor });
   assert.equal(forbidden.status, 403);
 });
+
+test("folder rename keeps files and permissions intact and refuses to merge", async () => {
+  const author = await register("rename-owner");
+  const stranger = await register("rename-stranger");
+  const add = async (session, folder, visibility, name) => {
+    const form = new FormData();
+    form.set("file", new Blob(["arquivo"], { type: "text/plain" }), name);
+    form.set("folder", folder);
+    form.set("visibility", visibility);
+    const response = await fetch(base + "/api/files/upload", {
+      method: "POST", headers: { Authorization: `Bearer ${session.token}` }, body: form,
+    });
+    assert.equal(response.status, 201);
+    return response.json();
+  };
+  const one = await add(author, "Material", "private", "um.txt");
+  const two = await add(author, "Material", "public", "dois.txt");
+  const existing = await add(author, "Outra", "followers", "três.txt");
+  const untouched = await add(stranger, "Material", "public", "quatro.txt");
+  const rename = (from, to, session = author) => call("/files/folders/rename", {
+    session, method: "PATCH", body: { from, to },
+  });
+  assert.equal((await rename("Material", "Outra")).status, 409);
+  assert.equal((await rename("Material", "")).status, 400);
+  assert.equal((await rename("Inexistente", "Novo")).status, 404);
+  const result = await rename("Material", " Aulas ");
+  assert.equal(result.status, 200);
+  assert.equal(result.headers.get("cache-control"), "private, no-store");
+  assert.deepEqual(result.data, { folder: "Aulas", renamed: 2 });
+  const files = (await call("/files", { session: author })).data;
+  for (const item of [one, two]) assert.deepEqual(files.find((f) => f.id === item.id), { ...item, folder: "Aulas" });
+  assert.deepEqual(files.find((f) => f.id === existing.id), existing);
+  assert.deepEqual((await call("/files", { session: stranger })).data, [untouched]);
+});
