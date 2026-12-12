@@ -857,14 +857,13 @@ function Feed({ user, onFlash, refresh, bump, onOpenProfile, scope, onScope, onE
   const [moreError, setMoreError] = useState("");
   const active = useRef(null);
   const moreRequest = useRef(null);
+  const hasCurrentPage = loadedScope === scope;
 
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
     active.current = controller;
     setLoading(true);
-    setHead(null);
-    setChanged(false);
     setError("");
     setMoreBusy(false);
     setMoreError("");
@@ -874,13 +873,12 @@ function Feed({ user, onFlash, refresh, bump, onOpenProfile, scope, onScope, onE
       setPosts(page.posts);
       setNext(page.next);
       setHead(page.head);
+      setChanged(false);
+      setLoadedScope(scope);
     }).catch((e) => {
       if (!signal.aborted) setError(e.message);
     }).finally(() => {
-      if (!signal.aborted) {
-        setLoadedScope(scope);
-        setLoading(false);
-      }
+      if (!signal.aborted) setLoading(false);
     });
     return () => controller.abort();
   }, [refresh, scope]);
@@ -890,7 +888,7 @@ function Feed({ user, onFlash, refresh, bump, onOpenProfile, scope, onScope, onE
     const controller = new AbortController();
     let checking = false;
     async function check() {
-      if (checking || document.visibilityState === "hidden" || controller.signal.aborted) return;
+      if (checking || !browserIsOnline() || document.visibilityState === "hidden" || controller.signal.aborted) return;
       checking = true;
       try {
         const suffix = scope === "following" ? "?scope=following" : "";
@@ -926,7 +924,7 @@ function Feed({ user, onFlash, refresh, bump, onOpenProfile, scope, onScope, onE
 
   async function more() {
     const signal = active.current?.signal;
-    if (!next || signal?.aborted || !signal || moreRequest.current) return;
+    if (!hasCurrentPage || loading || !online || !next || !signal || signal.aborted || moreRequest.current) return;
     const current = Symbol();
     moreRequest.current = current;
     setMoreBusy(true);
@@ -998,15 +996,18 @@ function Feed({ user, onFlash, refresh, bump, onOpenProfile, scope, onScope, onE
             ))}
           </nav>
           <div className="feed-refresh">
-            <p role="status">{changed && !loading && loadedScope === scope ? "Há mudanças no topo do Feed." : ""}</p>
-            <button type="button" className="secondary" disabled={loading || loadedScope !== scope} onClick={bump}>
+            <p role="status">{loading && hasCurrentPage ? "Atualizando feed…"
+              : changed && hasCurrentPage && !error ? "Há mudanças no topo do Feed." : ""}</p>
+            <button type="button" className="secondary" disabled={!online || loading} onClick={bump}>
               Atualizar Feed
             </button>
           </div>
-          {loading || loadedScope !== scope ? (
+          {error && <div className="error" role="alert">
+            {hasCurrentPage ? "Não foi possível atualizar. O feed já carregado continua abaixo." : error}{" "}
+            <button type="button" className="secondary" disabled={!online || loading} onClick={bump}>Tentar novamente</button>
+          </div>}
+          {!hasCurrentPage ? !error && (
             <div className="empty" role="status">Carregando feed…</div>
-          ) : error ? (
-            <div className="error" role="alert">{error} <button className="secondary" onClick={bump}>Tentar novamente</button></div>
           ) : posts.length ? (
             <>
               {posts.map((p) => (
@@ -1016,7 +1017,7 @@ function Feed({ user, onFlash, refresh, bump, onOpenProfile, scope, onScope, onE
                   onFlash={onFlash} onOpenProfile={onOpenProfile} />
               ))}
               {moreError && <div className="error" role="alert">{moreError}</div>}
-              {next && <button className="secondary feed-more" disabled={moreBusy} onClick={more}>
+              {next && <button className="secondary feed-more" disabled={!online || loading || moreBusy} onClick={more}>
                 {moreBusy ? "Carregando…" : moreError ? "Tentar carregar mais" : "Carregar mais"}
               </button>}
             </>

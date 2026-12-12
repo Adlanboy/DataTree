@@ -2858,6 +2858,61 @@ it("does not partially select a list over the bulk limit", async () => {
   expect(screen.getAllByRole("checkbox").filter((box) => box.checked)).toHaveLength(50);
 });
 
+it("keeps an opened comment and draft through a failed feed refresh, then retries in place", async () => {
+  localStorage.setItem("datatree_token", "session");
+  const pending = deferred();
+  const post = { id: "retained-feed", author: alice, content: "Publicação já carregada", comments: 1, likes: 0 };
+  const reply = { id: "feed-loaded-comment", user: bruno, text: "Comentário já aberto" };
+  let loads = 0;
+  api.mockImplementation(async (route) => {
+    if (route === "/me") return currentUser;
+    if (route === "/feed") return [post];
+    if (route === "/posts/retained-feed/comments") return [reply];
+    return [];
+  });
+  vi.stubGlobal("fetch", async (url, options) => {
+    if (url === "/api/feed" && ++loads === 2) return pending.promise;
+    const body = await api(url.replace(/^\/api/, ""), options);
+    return new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } });
+  });
+  render(<Root />);
+  await screen.findByText(post.content);
+  fireEvent.click(screen.getByRole("button", { name: "Comentários (1)" }));
+  const comment = await screen.findByText(reply.text);
+  const draft = screen.getByPlaceholderText("Escreva um comentário…");
+  fireEvent.change(draft, { target: { value: "Rascunho no feed" } });
+  fireEvent.click(screen.getByRole("button", { name: "Atualizar Feed" }));
+  expect(screen.getByText(reply.text)).toBe(comment);
+  await act(async () => pending.resolve(new Response(JSON.stringify({ error: "Falha temporária" }), { status: 503 })));
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toContain("O feed já carregado continua abaixo.");
+  expect(screen.getByText(reply.text)).toBe(comment);
+  fireEvent.click(within(alert).getByRole("button", { name: "Tentar novamente" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Atualizar Feed" }).disabled).toBe(false));
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(draft.value).toBe("Rascunho no feed");
+  expect(screen.getByText(reply.text)).toBe(comment);
+});
+
+it("keeps a failed scope separate from previously loaded feed posts", async () => {
+  localStorage.setItem("datatree_token", "session");
+  api.mockImplementation(async (route) => {
+    if (route === "/me") return currentUser;
+    if (route === "/feed") return [{ id: "community-only", author: alice, content: "Só comunidade", comments: 0, likes: 0 }];
+    return [];
+  });
+  vi.stubGlobal("fetch", async (url, options) => {
+    if (url === "/api/feed?scope=following")
+      return new Response(JSON.stringify({ error: "Não foi possível abrir Seguindo" }), { status: 503 });
+    return new Response(JSON.stringify(await api(url.replace(/^\/api/, ""), options)));
+  });
+  render(<Root />);
+  await screen.findByText("Só comunidade");
+  fireEvent.click(screen.getByRole("button", { name: "Seguindo", exact: true }));
+  expect((await screen.findByRole("alert")).textContent).toContain("Não foi possível abrir Seguindo");
+  expect(screen.queryByText("Só comunidade")).toBeNull();
+});
+
 it("keeps the file library filters across app navigation but not a new session mount", async () => {
   const fixtures = [
     { id: "notes", name: "Notas de matemática.txt", visibility: "private", folder: "Faculdade", size: 12 },
