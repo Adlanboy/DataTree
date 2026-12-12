@@ -468,10 +468,12 @@ test("file permissions also protect attachment metadata and reflect follow chang
     (await call(`/files/${file.id}/download`, { session: stranger })).status,
     200,
   );
-  assert.equal(
-    (await call(`/files/${file.id}/preview`, { session: owner })).status,
-    415,
-  );
+  const preview = await call(`/files/${file.id}/preview`, { session: stranger });
+  assert.equal(preview.status, 200);
+  assert.deepEqual(preview.data, { text: "file contents", truncated: false });
+  const unsupported = await upload(owner, "private", "application/pdf");
+  assert.equal(unsupported.status, 201);
+  assert.equal((await call(unsupported.data.previewUrl.slice(4), { session: owner })).status, 415);
 });
 
 test("uploads reject invalid metadata without leaving orphaned files", async () => {
@@ -2301,4 +2303,31 @@ test("comment reports hide the reporter, obey visibility and let moderation remo
   assert.equal(rows.find((item) => item.id === reply).text, "Resposta que permanece");
   const history = (await call("/moderation/log", { session: staff })).data;
   assert.ok(history.some((entry) => entry.action === "remove-comment" && entry.post_id === postId && entry.comment_id === root));
+});
+
+test("text preview is permission-checked and caps bytes without cutting a UTF-8 character", async () => {
+  const author = await register("preview-text-author");
+  const visitor = await register("preview-text-visitor");
+  const prefix = "<b>texto literal</b>\n";
+  const baseText = prefix + "x".repeat(65536 - Buffer.byteLength(prefix) - 1);
+  const contents = baseText + "🌳fim";
+  const form = new FormData();
+  form.set("visibility", "private");
+  form.set("file", new Blob([contents], { type: "text/plain" }), "notas.txt");
+  const uploadResponse = await fetch(base + "/api/files/upload", { method: "POST",
+    headers: { Authorization: `Bearer ${author.token}` }, body: form });
+  assert.equal(uploadResponse.status, 201);
+  const file = await uploadResponse.json();
+  const route = file.previewUrl.slice(4);
+  assert.equal((await call(route)).status, 401);
+  assert.equal((await call(route, { session: visitor })).status, 403);
+  const preview = await call(route, { session: author });
+  assert.equal(preview.status, 200);
+  assert.equal(preview.headers.get("cache-control"), "private, no-store");
+  assert.match(preview.headers.get("content-type"), /application\/json/);
+  assert.deepEqual(preview.data, { text: baseText, truncated: true });
+  const small = await upload(author);
+  assert.equal(small.status, 201);
+  const exact = await call(small.data.previewUrl.slice(4), { session: author });
+  assert.deepEqual(exact.data, { text: "file contents", truncated: false });
 });

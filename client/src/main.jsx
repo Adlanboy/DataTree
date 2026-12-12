@@ -31,6 +31,7 @@ import NotificationPreferences from "./NotificationPreferences.jsx";
 import FeedMutes, { feedMutePath } from "./FeedMutes.jsx";
 import FirstSteps, { showFirstSteps, hideFirstSteps } from "./FirstSteps.jsx";
 import FileShare from "./FileShare.jsx";
+import FileTextPreview from "./FileTextPreview.jsx";
 import PostEdit from "./PostEdit.jsx";
 import CommentThreads from "./CommentThreads.jsx";
 import { sharedCommentId } from "./CommentShare.jsx";
@@ -1548,7 +1549,7 @@ function Files({ onFlash, refresh, online = true }) {
               </small>
             </div>
             <div className="file-actions">
-              {/^(image|video)\//.test(file.type || "") && file.previewUrl &&
+              {(file.type === "text/plain" || /^(image|video)\//.test(file.type || "")) && file.previewUrl &&
                 <button type="button" className="file-preview-button" aria-label={`Visualizar ${file.name}`}
                   onClick={() => setPreviewing(file)}>◉</button>}
               {file.visibility === "public" && <button className="file-share-button"
@@ -1596,7 +1597,9 @@ function Files({ onFlash, refresh, online = true }) {
         />
       )}{" "}
       {sharing && <FileShare Modal={Modal} key={sharing.id} file={sharing} onClose={() => setSharing(null)} />}
-      {previewing && (previewing.type?.startsWith("video/") ? createPortal(
+      {previewing && (previewing.type === "text/plain" ?
+        <FileTextPreview key={previewing.id} file={previewing} Modal={Modal} onClose={() => setPreviewing(null)} />
+      : previewing.type?.startsWith("video/") ? createPortal(
         <Modal title="Prévia do vídeo" className="file-video-viewer" onClose={() => setPreviewing(null)}>
           <p className="file-video-name">{previewing.name}</p>
           <ProtectedVideo key={previewing.id} file={previewing} muted={false} loop={false} retry />

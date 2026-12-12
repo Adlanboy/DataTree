@@ -1157,15 +1157,37 @@ app.delete("/api/files/:id", auth, (req, res) => {
   res.status(204).end();
 });
 installFileShares(app, { db, auth, invalid, now, uploadDir: UPLOAD_DIR, restriction });
-app.get("/api/files/:id/preview", auth, (req, res) => {
+const textPreviewBytes = 64 * 1024;
+app.get("/api/files/:id/preview", auth, async (req, res) => {
   const f = db.prepare("SELECT * FROM files WHERE id=?").get(req.params.id);
+  res.set("Cache-Control", "private, no-store");
   if (!f || !canAccessFile(req.user.id, f))
-    return res
-      .status(403)
-      .json({ error: "Você não tem permissão para visualizar este arquivo." });
-  if (!/^(image|video)\//.test(f.mime_type || ""))
-    return res.status(415).json({ error: "Este arquivo não é uma imagem ou vídeo." });
+    return res.status(403).json({ error: "Você não tem permissão para visualizar este arquivo." });
   const absolute = path.join(UPLOAD_DIR, f.stored_name);
+  if (f.mime_type === "text/plain") {
+    let handle;
+    try {
+      handle = await fs.promises.open(absolute, "r");
+      const buffer = Buffer.alloc(textPreviewBytes + 1);
+      let length = 0;
+      while (length < buffer.length) {
+        const { bytesRead } = await handle.read(buffer, length, buffer.length - length, length);
+        if (!bytesRead) break;
+        length += bytesRead;
+      }
+      const truncated = length > textPreviewBytes;
+      const bytes = buffer.subarray(0, Math.min(length, textPreviewBytes));
+      const preview = new TextDecoder().decode(bytes, { stream: truncated });
+      return res.set("X-Content-Type-Options", "nosniff").json({ text: preview, truncated });
+    } catch (error) {
+      if (error.code === "ENOENT") return res.status(404).json({ error: "Arquivo não está disponível no servidor." });
+      throw error;
+    } finally {
+      await handle?.close();
+    }
+  }
+  if (!/^(image|video)\//.test(f.mime_type || ""))
+    return res.status(415).json({ error: "Este formato não tem prévia." });
   if (!fs.existsSync(absolute))
     return res
       .status(404)

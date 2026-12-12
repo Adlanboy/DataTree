@@ -2120,13 +2120,13 @@ it("opens a private image from Files on demand, retries a failed preview, and re
   const file = { id: "private-photo", name: "Foto privada.png", visibility: "private",
     type: "image/png", size: 20, previewUrl: "/api/files/private-photo/preview", downloadUrl: "/api/files/private-photo/download" };
   api.mockImplementation(async (route) => route === "/files" ? [file, { ...file, id: "doc",
-    name: "Documento.txt", type: "text/plain" }] : []);
+    name: "Documento.pdf", type: "application/pdf" }] : []);
   request.mockImplementationOnce(async () => new Response(JSON.stringify({ error: "Prévia indisponível" }), {
     status: 503, headers: { "Content-Type": "application/json" },
   })).mockImplementationOnce(async () => new Response(new Blob(["image"], { type: "image/png" })));
   render(<Files onFlash={vi.fn()} />);
   const launch = await screen.findByRole("button", { name: "Visualizar Foto privada.png" });
-  expect(screen.queryByRole("button", { name: "Visualizar Documento.txt" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Visualizar Documento.pdf" })).toBeNull();
   expect(request.mock.calls).toHaveLength(0);
   launch.focus();
   fireEvent.click(launch);
@@ -2416,4 +2416,24 @@ it("previews a video in Arquivos only on demand, without autoplay or looping", a
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(document.activeElement).toBe(launch);
   expect(request.mock.calls.map(([url]) => url)).toEqual([file.previewUrl, file.previewUrl]);
+});
+
+it("renders text file previews literally and shows whether more content is available", async () => {
+  const file = { id: "private-note", name: "Notas.txt", size: 70000,
+    visibility: "private", type: "text/plain", previewUrl: "/api/files/private-note/preview" };
+  const body = "<b>marcação literal</b>\nSegunda linha";
+  api.mockImplementation(async (route) => route === "/files" ? [file] : []);
+  request.mockImplementation(async () => new Response(JSON.stringify({ text: body, truncated: true }), {
+    headers: { "Content-Type": "application/json" },
+  }));
+  render(<Files onFlash={vi.fn()} />);
+  const launch = await screen.findByRole("button", { name: "Visualizar Notas.txt" });
+  expect(request.mock.calls).toHaveLength(0);
+  fireEvent.click(launch);
+  const modal = await screen.findByRole("dialog", { name: "Prévia de texto" });
+  const content = await within(modal).findByLabelText("Conteúdo do arquivo");
+  expect(content.textContent).toBe(body);
+  expect(content.querySelector("b")).toBeNull();
+  expect(within(modal).getByRole("status").textContent).toContain("só o início");
+  expect(request.mock.calls.map(([url]) => url)).toEqual([file.previewUrl]);
 });
