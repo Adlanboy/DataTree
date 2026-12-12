@@ -3,6 +3,7 @@ import { api } from "./api.js";
 
 export const allFolders = "all:";
 export const unfiled = "folder:";
+export const defaultLibraryFilters = Object.freeze({ query: "", folder: allFolders, access: "all", order: "recent" });
 export const folderName = (file) => (file.folder || "").trim();
 export const fileAccessLabels = { private: "Somente eu", followers: "Seguidores", public: "Público" };
 const compareNames = new Intl.Collator("pt-BR", { numeric: true, sensitivity: "base" });

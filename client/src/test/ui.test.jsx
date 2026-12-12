@@ -2611,3 +2611,34 @@ it("follows changes to the device theme only in automatic mode", async () => {
     else delete window.matchMedia;
   }
 });
+
+it("keeps the file library filters across app navigation but not a new session mount", async () => {
+  const fixtures = [
+    { id: "notes", name: "Notas de matemática.txt", visibility: "private", folder: "Faculdade", size: 12 },
+    { id: "other", name: "Lista de exercícios.txt", visibility: "public", folder: "Pessoal", size: 20 },
+  ];
+  localStorage.setItem("datatree_token", "session");
+  api.mockImplementation(async (route) => route === "/me" ? currentUser : route === "/files" ? fixtures : []);
+  const app = render(<Root />);
+  const open = async () => {
+    fireEvent.click(await screen.findByRole("button", { name: "Arquivos", exact: true }));
+    await screen.findByTitle("Notas de matemática.txt");
+  };
+  await open();
+  fireEvent.change(screen.getByRole("searchbox", { name: "Buscar nos meus arquivos" }), { target: { value: "matematica" } });
+  fireEvent.change(screen.getByRole("combobox", { name: "Pasta", exact: true }), { target: { value: "folder:Faculdade" } });
+  fireEvent.change(screen.getByRole("combobox", { name: "Acesso" }), { target: { value: "private" } });
+  fireEvent.change(screen.getByRole("combobox", { name: "Ordenar por" }), { target: { value: "size" } });
+  fireEvent.click(screen.getByRole("button", { name: "Feed", exact: true }));
+  await open();
+  expect(screen.getByRole("searchbox", { name: "Buscar nos meus arquivos" }).value).toBe("matematica");
+  expect(screen.getByRole("combobox", { name: "Pasta", exact: true }).value).toBe("folder:Faculdade");
+  expect(screen.getByRole("combobox", { name: "Acesso" }).value).toBe("private");
+  expect(screen.getByRole("combobox", { name: "Ordenar por" }).value).toBe("size");
+  expect(screen.queryByTitle("Lista de exercícios.txt")).toBeNull();
+  app.unmount();
+  render(<Root />);
+  await open();
+  expect(screen.getByRole("searchbox", { name: "Buscar nos meus arquivos" }).value).toBe("");
+  expect(screen.getByTitle("Lista de exercícios.txt")).toBeTruthy();
+});

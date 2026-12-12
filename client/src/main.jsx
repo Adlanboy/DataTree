@@ -40,7 +40,7 @@ import { sharedCommentId } from "./CommentShare.jsx";
 import ImageAltField from "./ImageAltField.jsx";
 import { DraftControls, useFeedComposer } from "./PostDraft.jsx";
 import MapView, { browserArea } from "./Nearby.jsx";
-import { UploadBatch, allFolders, unfiled, filterFiles, fileAccessLabels, folderName } from "./LibraryTools.jsx";
+import { UploadBatch, allFolders, unfiled, defaultLibraryFilters, filterFiles, fileAccessLabels, folderName } from "./LibraryTools.jsx";
 import { startLiveEvents, refreshOnEvents } from "./live.js";
 import InstallApp, { useInstallApp } from "./InstallApp.jsx";
 const fmtSize = (b) =>
@@ -226,6 +226,7 @@ function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
   const chatSession = useMemo(createChatSession, []);
   const online = useSyncExternalStore(subscribeToNetwork, browserIsOnline);
   const [scope, setScope] = useState("community");
+  const [libraryFilters, setLibraryFilters] = useState(defaultLibraryFilters);
   const [refresh, setRefresh] = useState(0),
     [selectedProfile, setSelectedProfile] = useState(null),
     [messageTarget, setMessageTarget] = useState(null);
@@ -601,7 +602,8 @@ function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
               onOpenProfile={openProfile}
             />
           )}{" "}
-          {tab === "files" && <Files onFlash={flash} refresh={refresh} online={online} />}{" "}
+          {tab === "files" && <Files onFlash={flash} refresh={refresh} online={online}
+            filters={libraryFilters} onFilters={setLibraryFilters} />}{" "}
           {tab === "notification-post" && notificationDestination?.kind === "post" && (
             <>
               <button className="secondary notification-back" onClick={() => { go("notifications"); setFocusTarget("heading"); }}>Voltar às notificações</button>
@@ -1515,7 +1517,7 @@ function PersonCard({
     </div>
   );
 }
-function Files({ onFlash, refresh, online = true }) {
+function Files({ onFlash, refresh, online = true, filters, onFilters }) {
   const [files, setFiles] = useState([]),
     [open, setOpen] = useState(false),
     [editing, setEditing] = useState(null),
@@ -1525,12 +1527,12 @@ function Files({ onFlash, refresh, online = true }) {
     [selectedFiles, setSelectedFiles] = useState([]),
     [moving, setMoving] = useState(null),
     [renamingFolder, setRenamingFolder] = useState(null),
-    [fileSearch, setFileSearch] = useState(""),
-    [folder, setFolder] = useState(allFolders),
-    [accessFilter, setAccessFilter] = useState("all"),
-    [fileOrder, setFileOrder] = useState("recent"),
+    [localFilters, setLocalFilters] = useState(defaultLibraryFilters),
     [fetching, setFetching] = useState(true),
     [loadError, setLoadError] = useState("");
+  const { query: fileSearch, folder, access: accessFilter, order: fileOrder } = filters ?? localFilters;
+  const setFilters = onFilters ?? setLocalFilters;
+  const changeFilter = (key, value) => setFilters((previous) => ({ ...previous, [key]: value }));
   const folders = [...new Set(files.map(folderName).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR"));
   const effectiveFolder = folder === unfiled || folders.includes(folder.slice("folder:".length)) ? folder : allFolders;
   const visible = filterFiles(files, fileSearch, effectiveFolder, accessFilter, fileOrder);
@@ -1592,23 +1594,23 @@ function Files({ onFlash, refresh, online = true }) {
       <div className="file-library-filters">
         <label>Buscar nos meus arquivos
           <input type="search" placeholder="Nome, pasta ou tag…" value={fileSearch}
-            onChange={(e) => setFileSearch(e.target.value)} />
+            onChange={(e) => changeFilter("query", e.target.value)} />
         </label>
         <label>Pasta
-          <select value={effectiveFolder} onChange={(e) => setFolder(e.target.value)}>
+          <select value={effectiveFolder} onChange={(e) => changeFilter("folder", e.target.value)}>
             <option value={allFolders}>Todas as pastas</option>
             <option value={unfiled}>Sem pasta</option>
             {folders.map((name) => <option value={`folder:${name}`} key={name}>{name}</option>)}
           </select>
         </label>
         <label>Acesso
-          <select value={accessFilter} onChange={(event) => setAccessFilter(event.target.value)}>
+          <select value={accessFilter} onChange={(event) => changeFilter("access", event.target.value)}>
             <option value="all">Qualquer acesso</option>
             {Object.entries(fileAccessLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
         </label>
         <label>Ordenar por
-          <select value={fileOrder} onChange={(event) => setFileOrder(event.target.value)}>
+          <select value={fileOrder} onChange={(event) => changeFilter("order", event.target.value)}>
             <option value="recent">Mais recentes</option>
             <option value="name">Nome (A–Z)</option>
             <option value="size">Maior tamanho</option>
@@ -1619,9 +1621,7 @@ function Files({ onFlash, refresh, online = true }) {
             name: activeFolderName, count: files.filter((file) => folderName(file) === activeFolderName).length,
           })}>Renomear pasta</button>}
         {(fileSearch || effectiveFolder !== allFolders || accessFilter !== "all" || fileOrder !== "recent") &&
-          <button className="secondary" onClick={() => {
-            setFileSearch(""); setFolder(allFolders); setAccessFilter("all"); setFileOrder("recent");
-          }}>Limpar filtros</button>}
+          <button className="secondary" onClick={() => setFilters(defaultLibraryFilters)}>Limpar filtros</button>}
       </div>
       <div className="file-toolbar">
         <span role="status">{fetching ? "Carregando seus arquivos…" : `${visible.length} de ${files.length} arquivo(s)`}</span>
@@ -1706,7 +1706,7 @@ function Files({ onFlash, refresh, online = true }) {
         onRenamed={(destination) => {
           const source = renamingFolder.name;
           setFiles((rows) => rows.map((file) => folderName(file) === source ? { ...file, folder: destination } : file));
-          setFolder(`folder:${destination}`);
+          changeFilter("folder", `folder:${destination}`);
           setRenamingFolder(null);
           onFlash("Pasta renomeada.");
           void load();
