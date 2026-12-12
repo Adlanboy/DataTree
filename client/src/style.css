@@ -905,3 +905,9 @@ a.tree-card-link:hover, a.tree-card-link:focus-visible { outline: 2px solid var(
 .skip-page:not(:focus) { width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
 .skip-page:focus, .page h1:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .page h1 { scroll-margin-top: 80px; }
+
+.theme-sample-system { background: linear-gradient(90deg, #fff 50%, #151b18 50%); }
+.theme-sample-system i { background: linear-gradient(90deg, #e8ede7 30%, #303a34 30%); }
+@media (min-width: 461px) {
+  .theme-options { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

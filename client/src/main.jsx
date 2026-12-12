@@ -2953,7 +2953,8 @@ function Settings({ user, onUser, onFlash, onLogout, theme, onThemeChange, onOpe
         <h2 id="appearance-title">Aparência</h2>
         <p>Escolha o tema do DataTree neste navegador.</p>
         <div className="theme-options" role="group" aria-label="Tema">
-          {[["light", "Modo claro", "☀"], ["dark", "Modo escuro", "☾"]].map(([value, label, icon]) => (
+          {[["light", "Modo claro", "☀"], ["dark", "Modo escuro", "☾"],
+            ["system", "Seguir o dispositivo", "◐"]].map(([value, label, icon]) => (
             <button
               key={value}
               type="button"
@@ -3117,19 +3118,31 @@ function Notifications({ items, unreadCount, filter, onFilter, onMarkAll, older,
     </>
   );
 }
-function Root() {
-  const card = new URLSearchParams(window.location.search).get("card");
-  return card ? <PublicCard username={card} /> : <SessionRoot />;
+const darkThemeQuery = "(prefers-color-scheme: dark)";
+const devicePrefersDark = () => window.matchMedia?.(darkThemeQuery)?.matches ?? false;
+function subscribeToDeviceTheme(notify) {
+  const media = window.matchMedia?.(darkThemeQuery);
+  media?.addEventListener?.("change", notify);
+  return () => media?.removeEventListener?.("change", notify);
 }
-function SessionRoot() {
-  const installApp = useInstallApp();
-  const [theme, setTheme] = useState(() =>
-    localStorage.getItem("datatree_theme") === "dark" ? "dark" : "light",
-  );
+function Root() {
+  const [theme, setTheme] = useState(() => {
+    const saved = localStorage.getItem("datatree_theme");
+    return saved === "dark" || saved === "system" ? saved : "light";
+  });
+  const deviceDark = useSyncExternalStore(subscribeToDeviceTheme, devicePrefersDark);
+  const appearance = theme === "system" ? (deviceDark ? "dark" : "light") : theme;
+  useLayoutEffect(() => {
+    document.documentElement.dataset.theme = appearance;
+  }, [appearance]);
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
     localStorage.setItem("datatree_theme", theme);
   }, [theme]);
+  const card = new URLSearchParams(window.location.search).get("card");
+  return card ? <PublicCard username={card} /> : <SessionRoot theme={theme} onThemeChange={setTheme} />;
+}
+function SessionRoot({ theme, onThemeChange }) {
+  const installApp = useInstallApp();
   const [user, setUser] = useState(null),
     [loading, setLoading] = useState(true),
     [error, setError] = useState(""),
@@ -3206,7 +3219,7 @@ function SessionRoot() {
       </div>
     );
   return user ? (
-    <App key={user.id} user={user} onUser={setUser} onLogout={() => setUser(null)} theme={theme} onThemeChange={setTheme} installApp={installApp} />
+    <App key={user.id} user={user} onUser={setUser} onLogout={() => setUser(null)} theme={theme} onThemeChange={onThemeChange} installApp={installApp} />
   ) : (
     <Auth onLogin={setUser} initialError={sessionMessage} profileLink={!!sharedProfileUsername()} />
   );

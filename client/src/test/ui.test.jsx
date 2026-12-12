@@ -2581,3 +2581,33 @@ it("can skip the menu and moves focus to the destination when navigating with th
   expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Arquivos" }));
   expect(screen.queryByRole("group", { name: "Mais opções" })).toBeNull();
 });
+
+it("follows changes to the device theme only in automatic mode", async () => {
+  localStorage.setItem("datatree_token", "session");
+  localStorage.setItem("datatree_theme", "system");
+  let dark = true;
+  const original = Object.getOwnPropertyDescriptor(window, "matchMedia");
+  const queries = new window.EventTarget();
+  Object.defineProperty(queries, "matches", { get: () => dark });
+  Object.defineProperty(window, "matchMedia", { configurable: true, value: (media) =>
+    media === "(prefers-color-scheme: dark)" ? queries : { matches: false },
+  });
+  api.mockImplementation(async (route) => route === "/me" ? currentUser : []);
+  try {
+    render(<Root />);
+    fireEvent.click(await screen.findByRole("button", { name: "Configurações", exact: true }));
+    expect(screen.getByRole("button", { name: "Seguir o dispositivo" }).getAttribute("aria-pressed")).toBe("true");
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    dark = false;
+    act(() => queries.dispatchEvent(new window.Event("change")));
+    expect(document.documentElement.dataset.theme).toBe("light");
+    expect(localStorage.getItem("datatree_theme")).toBe("system");
+    fireEvent.click(screen.getByRole("button", { name: "Modo escuro" }));
+    act(() => queries.dispatchEvent(new window.Event("change")));
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(localStorage.getItem("datatree_theme")).toBe("dark");
+  } finally {
+    if (original) Object.defineProperty(window, "matchMedia", original);
+    else delete window.matchMedia;
+  }
+});

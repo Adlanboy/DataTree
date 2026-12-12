@@ -8,6 +8,13 @@
     <link rel="icon" href="/datatree-192.png" />
     <link rel="apple-touch-icon" href="/datatree-192.png" />
     <title>DataTree</title>
+    <script>
+      try {
+        const mode = localStorage.getItem("datatree_theme");
+        const dark = mode === "dark" || (mode === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+        document.documentElement.dataset.theme = dark ? "dark" : "light";
+      } catch { /* The default colors still work without access to local preferences. */ }
+    </script>
   </head>
   <body><div id="root"></div><script type="module" src="/src/main.jsx"></script></body>
 </html>
