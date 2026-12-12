@@ -2341,8 +2341,8 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
           )}
           {!convs.length && (
             <div className="empty">
-              Suas conversas aparecerão aqui. Abra um perfil em Explorar e toque
-              em “Enviar mensagem”.
+              {online ? "Suas conversas aparecerão aqui. Abra um perfil em Explorar e toque em “Enviar mensagem”."
+                : "Reconecte-se para carregar suas conversas."}
             </div>
           )}
         </section>
@@ -2408,7 +2408,7 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
                     {olderError && <p className="error" role="alert">{olderError}</p>}
                   </div>}
                   {loading && !msgs.length ? (
-                    <div className="empty">Carregando mensagens…</div>
+                    <div className="empty">{online ? "Carregando mensagens…" : "Reconecte-se para carregar o histórico."}</div>
                   ) : msgs.length ? (
                     timeline.map(({ message: m, day, clock }) => (
                       <React.Fragment key={m.id}>

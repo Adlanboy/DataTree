@@ -2,7 +2,38 @@ import { request } from "./api.js";
 
 const signals = new Set(["messages", "notifications", "inbox"]);
 
+// Only the foreground app needs the live stream or periodic reads.
+function whileActive(start) {
+  let stop = null;
+  const update = () => {
+    const active = document.visibilityState !== "hidden" && navigator.onLine !== false;
+    if (active && !stop) stop = start();
+    else if (!active && stop) {
+      stop();
+      stop = null;
+    }
+  };
+  document.addEventListener("visibilitychange", update);
+  window.addEventListener("online", update);
+  window.addEventListener("offline", update);
+  update();
+  return () => {
+    document.removeEventListener("visibilitychange", update);
+    window.removeEventListener("online", update);
+    window.removeEventListener("offline", update);
+    stop?.();
+  };
+}
+
 export function startLiveEvents(target) {
+  return whileActive(() => connectLiveEvents(target));
+}
+
+export function refreshOnEvents(options) {
+  return whileActive(() => runRefreshes(options));
+}
+
+function connectLiveEvents(target) {
   const controller = new AbortController();
   const { signal } = controller;
   let timer;
@@ -51,7 +82,7 @@ export function startLiveEvents(target) {
   };
 }
 
-export function refreshOnEvents({ target, type, interval, load }) {
+function runRefreshes({ target, type, interval, load }) {
   const controller = new AbortController();
   let running = false;
   let queued = false;

@@ -1934,8 +1934,11 @@ it("blocks chat and feed sends while offline without clearing or automatically s
     expect(screen.getByRole("button", { name: "Publicar", exact: true }).disabled).toBe(true);
     expect(screen.getByRole("button", { name: "Salvar rascunho" }).disabled).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Mensagens", exact: true }));
+    expect(screen.getByText("Reconecte-se para carregar suas conversas.")).toBeTruthy();
+    network(true);
     fireEvent.click(await screen.findByRole("button", { name: /Alice/ }));
     const chat = screen.getByRole("textbox", { name: "Escreva uma mensagem" });
+    network(false);
     fireEvent.change(chat, { target: { value: "Mensagem em edição" } });
     expect(screen.getByRole("button", { name: "Enviar" }).disabled).toBe(true);
     fireEvent.keyDown(chat, { key: "Enter" });
