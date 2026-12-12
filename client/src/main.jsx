@@ -22,6 +22,7 @@ import { ReportDialog } from "./Reports.jsx";
 import ChatSettings from "./ChatSettings.jsx";
 import ChatSearch from "./ChatSearch.jsx";
 import { createChatSession } from "./chat-session.js";
+import { createCommentSession } from "./comment-session.js";
 import ChatFilePicker from "./ChatFilePicker.jsx";
 import ChatAttachments from "./ChatAttachments.jsx";
 import AccountExport from "./AccountExport.jsx";
@@ -202,6 +203,8 @@ function subscribeToNetwork(notify) {
   };
 }
 
+const CommentDraftContext = React.createContext(null);
+
 function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
   const linkParams = new URLSearchParams(window.location.search);
   const sharedPostId = linkParams.get("post");
@@ -224,6 +227,7 @@ function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
   const expandedNotifications = useRef(false);
   const [unreadConversations, setUnreadConversations] = useState(0);
   const chatSession = useMemo(createChatSession, []);
+  const commentSession = useMemo(createCommentSession, []);
   const online = useSyncExternalStore(subscribeToNetwork, browserIsOnline);
   const [scope, setScope] = useState("community");
   const [libraryFilters, setLibraryFilters] = useState(defaultLibraryFilters);
@@ -458,6 +462,7 @@ function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
     else if (backToMenu) moreButton.current?.focus();
   }
   return (
+    <CommentDraftContext.Provider value={commentSession}>
     <div className="shell">
       <a className="skip-page" href="#datatree-content" onClick={(event) => {
         event.preventDefault();
@@ -695,6 +700,7 @@ function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
         </div>
       </main>
     </div>
+    </CommentDraftContext.Provider>
   );
 }
 function ProtectedImage({ file, imageAlt, onClose }) {
@@ -1055,14 +1061,19 @@ function Feed({ user, onFlash, refresh, bump, onOpenProfile, scope, onScope, onE
 function Post({ post, onFlash, onOpenProfile, currentUserId, onDelete, onUpdate, videoMode = false, savedView = false, openComments = false, targetCommentId, targetCommentLabel, onTogglePin, pinBusy = false }) {
   const [liked, setLiked] = useState(post.liked),
     [likes, setLikes] = useState(post.likes),
-    [comment, setComment] = useState(""),
     [comments, setComments] = useState([]);
-  const [reply, setReply] = useState(null);
+  const localCommentSession = useMemo(createCommentSession, []);
+  const commentSession = React.useContext(CommentDraftContext) || localCommentSession;
+  const { text: comment, reply, sending, published } = useSyncExternalStore(
+    commentSession.subscribe, () => commentSession.read(post.id),
+  );
+  const observedPublished = useRef(published);
+  const setComment = (text) => commentSession.update(post.id, { text });
+  const setReply = (reply) => commentSession.update(post.id, { reply });
   const [commentsReady, setCommentsReady] = useState(false);
   const commentInput = useRef(null);
   const [show, setShow] = useState(openComments),
     [liking, setLiking] = useState(false),
-    [sending, setSending] = useState(false),
     [deleting, setDeleting] = useState(false),
     [count, setCount] = useState(post.comments);
   const [reposted, setReposted] = useState(!!post.reposted), [reposts, setReposts] = useState(post.reposts || 0),
@@ -1099,6 +1110,18 @@ function Post({ post, onFlash, onOpenProfile, currentUserId, onDelete, onUpdate,
       onUpdate?.({ comments: total });
     }
   };
+  useEffect(() => {
+    const change = published - observedPublished.current;
+    observedPublished.current = published;
+    if (change <= 0) return;
+    setCount((value) => value + change);
+    if (!show) return;
+    const controller = new AbortController();
+    refreshComments(controller.signal).catch((error) => {
+      if (!controller.signal.aborted) onFlash(error.message);
+    });
+    return () => controller.abort();
+  }, [published, post.id]);
   useEffect(() => {
     if (!openComments) return;
     const controller = new AbortController();
@@ -1140,26 +1163,23 @@ function Post({ post, onFlash, onOpenProfile, currentUserId, onDelete, onUpdate,
       }
   };
   const sendComment = async () => {
-    if (!comment.trim() || sending) return;
+    const attempt = commentSession.begin(post.id);
+    if (!attempt) return;
     commentsRequest.current++;
-    setSending(true);
+    let success = false;
     try {
       await api(`/posts/${post.id}/comments`, {
         method: "POST",
         body: JSON.stringify({
-          text: comment,
-          ...(reply ? { parentId: reply.id } : {}),
+          text: attempt.text,
+          ...(attempt.reply ? { parentId: attempt.reply.id } : {}),
         }),
       });
-      setComment("");
-      setReply(null);
-      setCount((n) => n + 1);
-      onUpdate?.({ comments: count + 1 });
-      await refreshComments();
+      success = true;
     } catch (e) {
       onFlash(e.message);
     } finally {
-      setSending(false);
+      commentSession.finish(post.id, attempt, success);
     }
   };
   const remove = async () => {

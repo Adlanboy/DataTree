@@ -2642,3 +2642,53 @@ it("keeps the file library filters across app navigation but not a new session m
   expect(screen.getByRole("searchbox", { name: "Buscar nos meus arquivos" }).value).toBe("");
   expect(screen.getByTitle("Lista de exercícios.txt")).toBeTruthy();
 });
+
+it("retains a separate reply draft for a post and does not duplicate its in-progress send", async () => {
+  localStorage.setItem("datatree_token", "session");
+  const pending = deferred();
+  const sent = [];
+  const posts = ["post-one", "post-two"].map((id) => ({ id, content: id, author: alice, likes: 0, comments: 1 }));
+  const parent = { id: "reply-root", user: bruno, text: "Comentário original" };
+  let saved = false;
+  api.mockImplementation(async (route, options) => {
+    if (route === "/me") return currentUser;
+    if (route === "/feed") return posts;
+    if (route === "/posts/post-one/comments") {
+      if (options.method === "POST") { sent.push(JSON.parse(options.body)); return pending.promise; }
+      return saved ? [parent, { id: "saved", parentId: parent.id, user: currentUser, text: "Resposta em edição" }] : [parent];
+    }
+    return [];
+  });
+  render(<Root />);
+  const post = async (id) => (await screen.findByText(id, { exact: true })).closest("article");
+  const one = async () => {
+    const card = await post("post-one");
+    const expand = within(card).getByRole("button", { name: /Comentários/ });
+    if (expand.getAttribute("aria-expanded") === "false") fireEvent.click(expand);
+    return card;
+  };
+  let card = await one();
+  fireEvent.click(await within(card).findByRole("button", { name: /Responder ao comentário de Bruno/ }));
+  fireEvent.change(within(card).getByPlaceholderText("Escreva sua resposta…"), { target: { value: "Resposta em edição" } });
+  const other = await post("post-two");
+  fireEvent.click(within(other).getByRole("button", { name: /Comentários/ }));
+  expect(within(other).getByPlaceholderText("Escreva um comentário…").value).toBe("");
+  const away = () => {
+    fireEvent.click(screen.getByRole("button", { name: "Explorar", exact: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Feed", exact: true }));
+  };
+  away();
+  card = await one();
+  expect(within(card).getByPlaceholderText("Escreva sua resposta…").value).toBe("Resposta em edição");
+  expect(sent).toHaveLength(0);
+  fireEvent.click(within(card).getByRole("button", { name: "Enviar" }));
+  away();
+  card = await one();
+  expect(within(card).getByRole("button", { name: "Enviando…" }).disabled).toBe(true);
+  expect(sent).toEqual([{ text: "Resposta em edição", parentId: parent.id }]);
+  saved = true;
+  await act(async () => pending.resolve({ id: "saved" }));
+  expect(await within(card).findByText("Resposta em edição", { exact: true })).toBeTruthy();
+  expect(within(card).getByPlaceholderText("Escreva um comentário…").value).toBe("");
+  expect(sent).toHaveLength(1);
+});
