@@ -1,0 +1,88 @@
+import React,{useEffect,useState} from "react";
+import { api } from "./api.js";
+import { Sparkles } from "lucide-react";
+import "./assistant.css";
+
+const path="/assistant";
+const scopes={
+  find:"Nomes, pastas e etiquetas de até 80 arquivos recentes.",
+  organize:"Nomes, pastas e etiquetas de até 80 arquivos. As sugestões não movem arquivos.",
+  document:"Até 12 mil caracteres do arquivo de texto ou documento indexado escolhido.",
+  transcribe:"Todo o áudio selecionado na sua biblioteca, até 8 MB.",
+  posts:"Até 400 caracteres de cada um dos seus 30 posts recentes, inclusive os privados."
+};
+
+export default function Assistant({contactId}) {
+  const [config,setConfig]=useState(null),[error,setError]=useState("");
+  const [operation,setOperation]=useState(contactId?"conversation":"ask");
+  const [contact,setContact]=useState(contactId||""), [fileId,setFile]=useState("");
+  const [question,setQuestion]=useState(""), [accepted,setAccepted]=useState(false);
+  const [result,setResult]=useState(null), [busy,setBusy]=useState(false), [save,setSave]=useState(false);
+  const dialog=["conversation","reply"].includes(operation) || (operation==="translate"&&!!contact);
+  const upload=["document","transcribe"].includes(operation);
+  const other=config?.contacts?.find(row=>row.id===contact);
+  const refresh=async()=>setConfig(await api(path));
+  useEffect(()=>{refresh().catch(e=>setError(e.message));},[]);
+  useEffect(()=>{setAccepted(false);setResult(null);setSave(false);},[operation,contact,fileId]);
+  async function run(action) {
+    if (busy) return;
+    setError("");setBusy(true);setAccepted(false);
+    try {await action();await refresh();}
+    catch(e) {setError(e.message);}
+    finally {setBusy(false);}
+  }
+  function submit(event) {
+    event.preventDefault();
+    const body={operation,contactId:dialog?contact:null,fileId:upload?fileId:null,
+      question,consent:accepted,provider:config.origin,save:!dialog&&!upload&&save};
+    run(async()=>{setResult(null);setResult(await api(path,{method:"POST",body:JSON.stringify(body)}));});
+  }
+  return <section className="root-ai">
+    <div className="page-title"><div><span className="eyebrow">ASSISTENTE</span><h1>ROOT AI</h1></div><Sparkles size={28}/></div>
+    {error && <p role="alert" className="error">{error}</p>}
+    {!config && !error && <p role="status">Consultando disponibilidade…</p>}
+    {config && !config.enabled && <div className="card"><h2>IA indisponível</h2><p>Este servidor ainda não tem um provedor configurado. Seus arquivos e conversas continuam no DataTree.</p></div>}
+    {config?.enabled && <form className="card root-form" onSubmit={submit}>
+      <div><b>{config.model}</b><p>{config.used} de {config.daily} solicitações nas últimas 24 horas</p></div>
+      <fieldset disabled={busy}>
+        <label>Como posso ajudar?
+          <select value={operation} onChange={e=>setOperation(e.target.value)}>
+            {config.tasks.map(t=><option key={t.key} value={t.key}>{t.label}</option>)}
+          </select>
+        </label>
+        {upload && <label>Arquivo da biblioteca<select required value={fileId} onChange={e=>setFile(e.target.value)}>
+          <option value="">Escolher arquivo</option>
+          {config.files.filter(f=>operation==="transcribe"?f.type.startsWith("audio/"):!(/^(audio|image|video)\//.test(f.type))).map(f=><option key={f.id} value={f.id}>{f.name}</option>)}
+        </select></label>}
+        {(dialog||operation==="translate") && <>
+          <label>Conversa<select value={contact} onChange={e=>setContact(e.target.value)}>
+            <option value="">{operation==="translate"?"Somente o texto abaixo":"Escolher conversa"}</option>
+            {config.contacts.map(row=><option key={row.id} value={row.id}>@{row.username}</option>)}
+          </select></label>
+          {dialog && <div>
+            <p>Com permissão de ambos, cada participante poderá enviar a {config.origin} os últimos 20 textos desta conversa por uma hora. Não inclui anexos nem mensagens temporárias, criptografadas ou ocultas.</p>
+            {other && <><button className="secondary" type="button" onClick={()=>run(()=>api(path+"/contacts/"+contact,{method:"PUT",body:JSON.stringify({provider:config.origin,allow:!other.allowed})}))}>
+              {other.allowed?"Revogar permissão":"Autorizar conversa por uma hora"}</button>
+              {!other.approved && <p>Falta autorização do contato.</p>}</>}
+          </div>}
+        </>}
+        {scopes[operation] && <p>{scopes[operation]}</p>}
+        <label>{operation==="translate"?"Texto ou idioma de destino":"Sua solicitação"}
+          <textarea rows={5} maxLength={3000} value={question} onChange={e=>{setQuestion(e.target.value);setAccepted(false);}} placeholder="Escreva aqui. Evite senhas e dados de terceiros."/>
+        </label>
+        {!upload&&!dialog && <label className="check"><input type="checkbox" checked={save} onChange={e=>setSave(e.target.checked)}/>Guardar resposta por até 30 dias nesta conta</label>}
+        <label className="check"><input type="checkbox" required checked={accepted} onChange={e=>setAccepted(e.target.checked)}/>Autorizo enviar a solicitação e os dados selecionados a {config.origin}.</label>
+        <button className="primary" disabled={!accepted||config.used>=config.daily||(dialog&&(!other?.allowed||!other?.approved))}>{busy?"Aguardando…":"Enviar ao ROOT AI"}</button>
+      </fieldset>
+    </form>}
+    <div aria-live="polite">{result && <article className="card">
+      <h2>Resposta</h2><p>Confira as informações antes de usá-las.</p>
+      {result.answer && <div className="root-result">{result.answer}</div>}
+      {result.image && <><img src={result.image} alt="Imagem gerada pelo assistente"/><a className="link" download="datatree.png" href={result.image}>Baixar imagem</a></>}
+    </article>}</div>
+    <button className="secondary" disabled={busy} onClick={()=>run(async()=>{})}>Atualizar disponibilidade</button>
+    {!!config?.history?.length && <section className="card"><h2>Respostas salvas</h2>
+      {config.history.map(row=><details key={row.rowid}><summary>{new Date(row.at).toLocaleString("pt-BR")} · {row.provider}</summary><p className="root-result">{row.answer||"Chave indisponível"}</p></details>)}
+      <button className="secondary" disabled={busy} onClick={()=>run(()=>api(path+"/history",{method:"DELETE"}))}>Apagar respostas salvas</button></section>}
+  </section>;
+}
