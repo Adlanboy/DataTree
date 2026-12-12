@@ -890,3 +890,18 @@ a.tree-card-link:hover, a.tree-card-link:focus-visible { outline: 2px solid var(
 .file-move-list { max-height: 28dvh; overflow: auto; padding-inline-start: 24px; overflow-wrap: anywhere; }
 
 .notification-load-older { display: block; min-height: 44px; margin: 12px auto 0; }
+
+.skip-page {
+  position: fixed;
+  top: max(8px, env(safe-area-inset-top));
+  left: max(8px, env(safe-area-inset-left));
+  z-index: 25;
+  padding: 12px 14px;
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--text, #111);
+  font-weight: 750;
+}
+.skip-page:not(:focus) { width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
+.skip-page:focus, .page h1:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.page h1 { scroll-margin-top: 80px; }

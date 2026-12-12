@@ -2559,3 +2559,25 @@ it("shows the full unread notification total and can mark older notices even bef
   await waitFor(() => expect(bell.getAttribute("aria-describedby")).toBeNull());
   expect(screen.getByRole("button", { name: "Marcar todas como lidas" }).disabled).toBe(true);
 });
+
+it("can skip the menu and moves focus to the destination when navigating with the keyboard", async () => {
+  localStorage.setItem("datatree_token", "session");
+  api.mockImplementation(async (route) => route === "/me" ? currentUser : []);
+  render(<Root />);
+  const feed = await screen.findByRole("heading", { name: "Seu feed" });
+  const skip = screen.getByRole("link", { name: "Pular para o conteúdo" });
+  expect(skip.getAttribute("href")).toBe("#datatree-content");
+  skip.focus();
+  fireEvent.click(skip, { detail: 0 });
+  expect(document.activeElement).toBe(feed);
+  expect(window.location.hash).toBe("");
+  const explore = screen.getByRole("button", { name: "Explorar", exact: true });
+  fireEvent.click(explore, { detail: 0 });
+  expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Explore" }));
+  expect(explore.getAttribute("aria-current")).toBe("page");
+  fireEvent.click(screen.getByRole("button", { name: "Mais", exact: true }), { detail: 0 });
+  const panel = screen.getByRole("group", { name: "Mais opções" });
+  fireEvent.click(within(panel).getByRole("button", { name: "Arquivos" }), { detail: 0 });
+  expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Arquivos" }));
+  expect(screen.queryByRole("group", { name: "Mais opções" })).toBeNull();
+});

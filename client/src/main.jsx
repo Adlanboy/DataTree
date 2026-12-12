@@ -243,7 +243,7 @@ function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
     if (!focusTarget) return;
     const target = focusTarget === "guide" ? guideHeading.current
       : focusTarget === "compose" ? composer.current
-      : page.current?.querySelector(focusTarget === "notification-preferences" ? "#notification-preferences-title" : "h1");
+      : page.current?.querySelector(focusTarget === "notification-preferences" ? "#notification-preferences-title" : "h1") || page.current;
     if (target) {
       if (target.tagName === "H1") target.tabIndex = -1;
       target.focus();
@@ -451,8 +451,17 @@ function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
   ];
   const mobilePrimary = new Set(["feed", "videos", "explore", "messages"]);
   const extraNav = [...nav.filter(([id]) => !mobilePrimary.has(id)), ["settings", "⚙", "Configurações"]];
+  function navigateFromControl(event, destination, backToMenu = false) {
+    go(destination);
+    if (event.detail === 0) setFocusTarget("heading");
+    else if (backToMenu) moreButton.current?.focus();
+  }
   return (
     <div className="shell">
+      <a className="skip-page" href="#datatree-content" onClick={(event) => {
+        event.preventDefault();
+        setFocusTarget("heading");
+      }}>Pular para o conteúdo</a>
       <aside className="sidebar">
         <div className="brand">
           <img src={logo} alt="DataTree" />
@@ -466,7 +475,7 @@ function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
               aria-describedby={id === "messages" && unreadConversations > 0 ? "nav-messages-description" : undefined}
               aria-current={tab === id ? "page" : undefined}
               className={`${tab === id ? "active" : ""}${mobilePrimary.has(id) ? "" : " desktop-nav-item"}`}
-              onClick={() => go(id)}
+              onClick={(event) => navigateFromControl(event, id)}
             >
               <i aria-hidden="true">{ic}
                 {id === "messages" && unreadConversations > 0 &&
@@ -487,13 +496,14 @@ function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
           role="group" aria-label="Mais opções">
           {extraNav.map(([id, icon, label]) => (
             <button key={id} aria-current={tab === id ? "page" : undefined}
-              onClick={() => { go(id); moreButton.current?.focus(); }}>
+              onClick={(event) => navigateFromControl(event, id, true)}>
               <i aria-hidden="true">{icon}</i>{label}
             </button>
           ))}
         </div>
         <div className="side-bottom">
-          <button aria-label="Configurações" className={tab === "settings" ? "active" : ""} onClick={() => go("settings")}>
+          <button aria-label="Configurações" className={tab === "settings" ? "active" : ""}
+            aria-current={tab === "settings" ? "page" : undefined} onClick={(event) => navigateFromControl(event, "settings")}>
             <i aria-hidden="true">⚙</i>Configurações
           </button>
           <button onClick={logout}>
@@ -522,20 +532,20 @@ function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
             />
           </form>
           <div className="top-actions">
-            <button className="icon-btn" aria-label="Notificações" onClick={() => go("notifications")}
+            <button className="icon-btn" aria-label="Notificações" onClick={(event) => navigateFromControl(event, "notifications")}
               aria-describedby={unreadNoticeCount ? "notification-count-description" : undefined}>
               ♡<em aria-hidden="true">{unreadNoticeCount > 99 ? "99+" : unreadNoticeCount || ""}</em>
             </button>
             {unreadNoticeCount > 0 && <span id="notification-count-description" className="conversation-badge-description">
               {unreadNoticeCount === 1 ? "1 notificação não lida" : `${unreadNoticeCount} notificações não lidas`}
             </span>}
-            <button className="mini-user" aria-label="Abrir meu perfil" onClick={() => go("profile")}>
+            <button className="mini-user" aria-label="Abrir meu perfil" onClick={(event) => navigateFromControl(event, "profile")}>
               <Avatar user={user} />
               <span>{user.name.split(" ")[0]}</span>
             </button>
           </div>
         </header>
-        <div className="page" ref={page}>
+        <div id="datatree-content" className="page" ref={page} tabIndex={-1}>
           <div className="offline-notice" role="status">
             {!online && <>Sem conexão. Continue escrevendo e envie quando a internet voltar.</>}
           </div>
