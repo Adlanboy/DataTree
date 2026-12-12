@@ -1,16 +1,53 @@
 import React, {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { createRoot } from "react-dom/client";
+import { createPortal } from "react-dom";
 import "./style.css";
 import logo from "./logo.jpeg";
 import { api, request, token, downloadFile } from "./api.js";
 import Moderation, { TitleBadge } from "./Moderation.jsx";
 import Videos, { ProtectedVideo } from "./Videos.jsx";
+import { croppedAvatar, isUploadedAvatar } from "./avatar-image.js";
+import { CardEditor, PublicCard } from "./Cards.jsx";
+import SavedPosts from "./SavedPosts.jsx";
+import Search from "./Search.jsx";
+import { ReportDialog } from "./Reports.jsx";
+import ChatSettings from "./ChatSettings.jsx";
+import ChatSearch from "./ChatSearch.jsx";
+import { createChatSession } from "./chat-session.js";
+import { createCommentSession } from "./comment-session.js";
+import ChatFilePicker from "./ChatFilePicker.jsx";
+import ChatAttachments from "./ChatAttachments.jsx";
+import AccountExport from "./AccountExport.jsx";
+import ConnectionCheck from "./ConnectionCheck.jsx";
+import ProfileShare, { sharedProfileUsername } from "./ProfileShare.jsx";
+import NetworkStats from "./ProfileNetwork.jsx";
+import NotificationPreferences from "./NotificationPreferences.jsx";
+import FeedMutes, { feedMutePath } from "./FeedMutes.jsx";
+import FirstSteps, { showFirstSteps, hideFirstSteps } from "./FirstSteps.jsx";
+import FileShare from "./FileShare.jsx";
+import FileTextPreview from "./FileTextPreview.jsx";
+import FileAudioPreview from "./FileAudioPreview.jsx";
+import ChatOriginal from "./ChatOriginal.jsx";
+import ChatOptions from "./ChatOptions.jsx";
+import MoveFiles from "./MoveFiles.jsx";
+import RenameFolder from "./RenameFolder.jsx";
+import PostEdit from "./PostEdit.jsx";
+import CommentThreads from "./CommentThreads.jsx";
+import { sharedCommentId } from "./CommentShare.jsx";
+import ImageAltField from "./ImageAltField.jsx";
+import { DraftControls, useFeedComposer } from "./PostDraft.jsx";
+import MapView, { browserArea } from "./Nearby.jsx";
+import { UploadBatch, allFolders, unfiled, defaultLibraryFilters, filterFiles, fileAccessLabels, fileKindLabels, folderName } from "./LibraryTools.jsx";
+import { startLiveEvents, refreshOnEvents } from "./live.js";
+import InstallApp, { useInstallApp } from "./InstallApp.jsx";
 const fmtSize = (b) =>
   b < 1024
     ? `${b} B`
@@ -24,19 +61,30 @@ const fmtDate = (d) =>
     hour: "2-digit",
     minute: "2-digit",
   });
-function Auth({ onLogin, initialError = "" }) {
+function Auth({ onLogin, initialError = "", profileLink = false }) {
   const [mode, setMode] = useState("login"),
     [form, setForm] = useState({
       name: "",
       username: "",
       email: "",
       password: "",
+      inviteCode: "",
     }),
     [error, setError] = useState(initialError),
     [busy, setBusy] = useState(false);
+  const [inviteOnly, setInviteOnly] = useState(null);
+  useEffect(() => {
+    if (mode !== "register") return;
+    const controller = new AbortController();
+    api("/auth/options", { signal: controller.signal }).then((options) => {
+      if (!controller.signal.aborted && typeof options?.inviteOnly === "boolean") setInviteOnly(options.inviteOnly);
+    }).catch(() => { /* The server still enforces the invitation requirement on registration. */ });
+    return () => controller.abort();
+  }, [mode]);
   useEffect(() => setError(initialError), [initialError]);
   const submit = async (e) => {
     e.preventDefault();
+    if (busy) return;
     setError("");
     setBusy(true);
     try {
@@ -44,12 +92,13 @@ function Auth({ onLogin, initialError = "" }) {
         mode === "register" ? "/auth/register" : "/auth/login",
         {
           method: "POST",
-          body: JSON.stringify(form),
+          body: JSON.stringify(mode === "register" ? form : { email: form.email, password: form.password }),
         },
       );
       localStorage.setItem("datatree_token", d.token);
       onLogin(d.user);
     } catch (err) {
+      if (err.code === "INVITE_REQUIRED") setInviteOnly(true);
       setError(err.message);
     } finally {
       setBusy(false);
@@ -64,9 +113,9 @@ function Auth({ onLogin, initialError = "" }) {
           {mode === "register" ? "Crie seu espaço." : "Bem-vindo de volta."}
         </h1>
         <p>
-          {mode === "register"
-            ? "Pessoas, conteúdo e arquivos em um só lugar."
-            : "Entre na sua rede e acesse seus arquivos."}
+          {profileLink ? "Entre ou crie uma conta para abrir o perfil compartilhado."
+            : mode === "register" ? "Pessoas, conteúdo e arquivos em um só lugar."
+              : "Entre na sua rede e acesse seus arquivos."}
         </p>
         <form onSubmit={submit}>
           {mode === "register" && (
@@ -111,6 +160,7 @@ function Auth({ onLogin, initialError = "" }) {
             required
             minLength="6"
             type="password"
+            autoComplete={mode === "register" ? "new-password" : "current-password"}
             placeholder="Senha"
             value={form.password}
             onChange={(e) =>
@@ -120,33 +170,140 @@ function Auth({ onLogin, initialError = "" }) {
               })
             }
           />
-          {error && <div className="error">{error}</div>}
+          {mode === "register" && inviteOnly !== false && (
+            <label className="auth-invite">
+              Código de convite
+              <input aria-label="Código de convite" value={form.inviteCode} required={inviteOnly === true} maxLength={70}
+                autoComplete="off" autoCapitalize="none" spellCheck={false}
+                placeholder="Cole o código recebido"
+                onChange={(e) => setForm((previous) => ({ ...previous, inviteCode: e.target.value }))} />
+              {inviteOnly && <small>Este piloto aceita cadastro só por convite.</small>}
+            </label>
+          )}
+          {error && <div className="error" role="alert">{error}</div>}
           <button disabled={busy}>{busy ? "Aguarde…" : "Continuar"}</button>
         </form>
         <button
           className="link"
           onClick={() => {
             setMode(mode === "login" ? "register" : "login");
+            setForm((previous) => ({ ...previous, inviteCode: "" }));
             setError("");
           }}
         >
           {mode === "login" ? "Criar uma conta" : "Já tenho uma conta"}
         </button>
-        {mode === "login" && <small>Demo: ana@datatree.local · 123456</small>}
       </div>
     </main>
   );
 }
-function App({ user, onUser, onLogout, theme, onThemeChange }) {
-  const sharedPostId = new URLSearchParams(window.location.search).get("post");
-  const [tab, setTab] = useState(sharedPostId ? "shared-post" : "feed"),
+const browserIsOnline = () => navigator.onLine !== false;
+function subscribeToNetwork(notify) {
+  window.addEventListener("online", notify);
+  window.addEventListener("offline", notify);
+  return () => {
+    window.removeEventListener("online", notify);
+    window.removeEventListener("offline", notify);
+  };
+}
+
+const CommentDraftContext = React.createContext(null);
+
+function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
+  const linkParams = new URLSearchParams(window.location.search);
+  const sharedPostId = linkParams.get("post");
+  const commentFromLink = sharedCommentId(linkParams);
+  const profileFromLink = sharedProfileUsername();
+  const isProfileLink = linkParams.has("profile");
+  const [tab, setTab] = useState(sharedPostId ? "shared-post" : isProfileLink ? "shared-profile" : "feed"),
     [query, setQuery] = useState(""),
+    [searchCategory, setSearchCategory] = useState("all"),
+    [searchPost, setSearchPost] = useState(null),
     [notice, setNotice] = useState(""),
     [notifications, setNotifications] = useState([]);
+  const [notificationDestination, setNotificationDestination] = useState(null);
+  const [notificationFilter, setNotificationFilter] = useState({ type: "all", unread: false });
+  const [notificationTotal, setNotificationTotal] = useState(null);
+  const unreadNoticeCount = notificationTotal ?? notifications.filter((notice) => !notice.read).length;
+  const [notificationCursor, setNotificationCursor] = useState(null);
+  const [notificationArchiveBusy, setNotificationArchiveBusy] = useState(false);
+  const notificationArchive = useRef(null);
+  const expandedNotifications = useRef(false);
+  const [unreadConversations, setUnreadConversations] = useState(0);
+  const chatSession = useMemo(createChatSession, []);
+  const commentSession = useMemo(createCommentSession, []);
+  const online = useSyncExternalStore(subscribeToNetwork, browserIsOnline);
+  const [scope, setScope] = useState("community");
+  const [libraryFilters, setLibraryFilters] = useState(defaultLibraryFilters);
   const [refresh, setRefresh] = useState(0),
     [selectedProfile, setSelectedProfile] = useState(null),
     [messageTarget, setMessageTarget] = useState(null);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreButton = useRef(null);
+  const morePanel = useRef(null);
   const noticeTimer = useRef(null);
+  const [guideVisible, setGuideVisible] = useState(() => showFirstSteps(user));
+  const [guideExpanded, setGuideExpanded] = useState(false);
+  const page = useRef(null);
+  const guideHeading = useRef(null);
+  const composer = useRef(null);
+  const [focusTarget, setFocusTarget] = useState(null);
+  useEffect(() => {
+    if (!focusTarget) return;
+    const target = focusTarget === "guide" ? guideHeading.current
+      : focusTarget === "compose" ? composer.current
+      : page.current?.querySelector(focusTarget === "notification-preferences" ? "#notification-preferences-title" : "h1") || page.current;
+    if (target) {
+      if (target.tagName === "H1") target.tabIndex = -1;
+      target.focus();
+    }
+    setFocusTarget(null);
+  }, [focusTarget, tab, guideVisible, guideExpanded]);
+
+  function openGuide() {
+    setGuideVisible(true);
+    setGuideExpanded(true);
+    setFocusTarget("guide");
+  }
+  function dismissGuide() {
+    hideFirstSteps(user.id);
+    setGuideVisible(false);
+    setGuideExpanded(false);
+    setFocusTarget("heading");
+  }
+  function guideStep(destination) {
+    if (destination === "compose") {
+      setGuideExpanded(false);
+      setFocusTarget("compose");
+      return;
+    }
+    go(destination);
+    setFocusTarget("heading");
+  }
+  useEffect(() => {
+    if (!moreOpen) return;
+    morePanel.current?.querySelector("button")?.focus();
+    function dismiss(event) {
+      if (event.key !== "Escape") return;
+      setMoreOpen(false);
+      moreButton.current?.focus();
+    }
+    window.addEventListener("keydown", dismiss);
+    return () => window.removeEventListener("keydown", dismiss);
+  }, [moreOpen]);
+  const live = useMemo(() => new window.EventTarget(), [user.id]);
+  useEffect(() => startLiveEvents(live), [live]);
+  useEffect(() => refreshOnEvents({
+    target: live, type: ["messages", "inbox"], interval: 12000,
+    load: async (signal) => {
+      try {
+        const result = await api("/conversations/unread", { signal });
+        if (!signal.aborted && Number.isSafeInteger(result?.count) && result.count >= 0) {
+          setUnreadConversations(result.count);
+        }
+      } catch { /* Keep the last count until the connection returns. */ }
+    },
+  }), [live]);
   const notificationsRequest = useRef(0);
   const flash = useCallback((m) => {
     setNotice(m);
@@ -159,59 +316,130 @@ function App({ user, onUser, onLogout, theme, onThemeChange }) {
     },
     [],
   );
+  const feedComposer = useFeedComposer(tab === "feed", flash);
+  const notificationsPage = async (signal, cursor) => {
+    const query = cursor ? `?before=${encodeURIComponent(cursor)}` : "";
+    const response = await request(`/api/notifications${query}`, { signal });
+    const unread = response.headers.get("X-Notifications-Unread");
+    const total = unread !== null && /^\d+$/.test(unread) ? Number(unread) : null;
+    return { rows: await response.json(), next: response.headers.get("X-Next-Cursor"),
+      total: Number.isSafeInteger(total) ? total : null };
+  };
   const loadNotifications = async (signal) => {
     const requestId = ++notificationsRequest.current;
     try {
-      const rows = await api("/notifications", { signal });
-      if (!signal?.aborted && requestId === notificationsRequest.current)
-        setNotifications(rows);
+      const { rows, next, total } = await notificationsPage(signal);
+      if (!signal?.aborted && requestId === notificationsRequest.current) {
+        setNotificationTotal(total);
+        setNotifications((previous) => {
+          if (!expandedNotifications.current) return rows;
+          const incoming = new Set(rows.map((notice) => notice.id));
+          return [...rows, ...previous.filter((notice) => !incoming.has(notice.id))];
+        });
+        if (!expandedNotifications.current) setNotificationCursor(next);
+      }
     } catch (e) {
-      if (e.name !== "AbortError" && requestId === notificationsRequest.current)
-        throw e;
+      if (e.name !== "AbortError" && requestId === notificationsRequest.current) throw e;
     }
   };
-  useEffect(() => {
+  async function loadOlderNotifications() {
+    if (!notificationCursor || notificationArchive.current || !online) return;
     const controller = new AbortController();
-    let running = false;
-    const poll = async () => {
-      if (running || controller.signal.aborted) return;
-      running = true;
-      try {
-        await loadNotifications(controller.signal);
-      } catch (e) {
-        if (!controller.signal.aborted)
-          console.error("Falha ao carregar notificações:", e.message);
-      } finally {
-        running = false;
+    notificationArchive.current = controller;
+    expandedNotifications.current = true;
+    setNotificationArchiveBusy(true);
+    try {
+      const { rows, next } = await notificationsPage(controller.signal, notificationCursor);
+      if (controller.signal.aborted) return;
+      setNotifications((current) => {
+        const known = new Set(current.map((notice) => notice.id));
+        return [...current, ...rows.filter((notice) => !known.has(notice.id))];
+      });
+      setNotificationCursor(next);
+    } catch (error) {
+      if (!controller.signal.aborted) flash(error.message);
+    } finally {
+      if (notificationArchive.current === controller) {
+        notificationArchive.current = null;
+        if (!controller.signal.aborted) setNotificationArchiveBusy(false);
       }
-    };
-    poll();
-    const timer = setInterval(poll, 12000);
+    }
+  }
+  async function markAllNotifications() {
+    await api("/notifications/read", { method: "POST" });
+    notificationsRequest.current++;
+    notificationArchive.current?.abort();
+    notificationArchive.current = null;
+    setNotificationArchiveBusy(false);
+    setNotificationTotal(0);
+    setNotifications((rows) => rows.map((notice) => ({ ...notice, read: true })));
+    await loadNotifications();
+  }
+  useEffect(() => {
+    const stop = refreshOnEvents({
+      target: live, type: "notifications", interval: 12000,
+      load: async (signal) => {
+        try { await loadNotifications(signal); }
+        catch (error) {
+          if (!signal.aborted) console.error("Falha ao carregar notificações:", error.message);
+        }
+      },
+    });
     return () => {
-      controller.abort();
+      stop();
+      notificationArchive.current?.abort();
+      notificationArchive.current = null;
       notificationsRequest.current++;
-      clearInterval(timer);
     };
-  }, []);
+  }, [live]);
   const logout = () => {
     localStorage.removeItem("datatree_token");
     onLogout();
   };
   const go = (t) => {
+    setMoreOpen(false);
     setTab(t);
-    if (sharedPostId) {
+    if (linkParams.has("post") || linkParams.has("profile")) {
       const url = new URL(window.location.href);
       url.searchParams.delete("post");
-      history.replaceState(null, "", url);
+      url.searchParams.delete("comment");
+      url.searchParams.delete("profile");
+      window.history.replaceState(null, "", url);
     }
   };
+  async function markNotification(item) {
+    if (item.read) return;
+    try {
+      await api(`/notifications/${encodeURIComponent(item.id)}/read`, { method: "PUT" });
+      notificationsRequest.current++;
+      setNotifications((rows) => rows.map((row) => row.id === item.id ? { ...row, read: true } : row));
+      void loadNotifications().catch(() => { /* Live updates and periodic refresh retry. */ });
+    } catch (error) {
+      flash(error.message);
+    }
+  }
+  function openNotification(item) {
+    const target = item.target;
+    if (!target) return;
+    void markNotification(item);
+    setNotificationDestination(target);
+    if (target.kind === "post") go("notification-post");
+    else if (target.kind === "chat") {
+      setMessageTarget(target.person);
+      go("notification-chat");
+    } else if (target.kind === "profile") {
+      setSelectedProfile(target.person);
+      go("notification-profile");
+    }
+    setFocusTarget("heading");
+  }
   const openProfile = (person) => {
     setSelectedProfile(person);
-    setTab("user-profile");
+    go("user-profile");
   };
   const startMessage = (person) => {
     setMessageTarget(person);
-    setTab("messages");
+    go("messages");
   };
   const relationshipChanged = (following) =>
     onUser((current) => ({
@@ -226,31 +454,67 @@ function App({ user, onUser, onLogout, theme, onThemeChange }) {
     ["messages", "✉", "Mensagens"],
     ["map", "⌖", "Mapa"],
     ["profile", "◯", "Meu perfil"],
+    ["card", "↗", "Meu cartão"],
+    ["saved", "◇", "Salvos"],
     ...(["dev", "staff"].includes(user.title) ? [["moderation", "⚑", "Moderação"]] : []),
   ];
+  const mobilePrimary = new Set(["feed", "videos", "explore", "messages"]);
+  const extraNav = [...nav.filter(([id]) => !mobilePrimary.has(id)), ["settings", "⚙", "Configurações"]];
+  function navigateFromControl(event, destination, backToMenu = false) {
+    go(destination);
+    if (event.detail === 0) setFocusTarget("heading");
+    else if (backToMenu) moreButton.current?.focus();
+  }
   return (
+    <CommentDraftContext.Provider value={commentSession}>
     <div className="shell">
+      <a className="skip-page" href="#datatree-content" onClick={(event) => {
+        event.preventDefault();
+        setFocusTarget("heading");
+      }}>Pular para o conteúdo</a>
       <aside className="sidebar">
         <div className="brand">
           <img src={logo} alt="DataTree" />
           <span>data.tree</span>
         </div>
-        <nav>
+        <nav aria-label="Navegação principal">
           {nav.map(([id, ic, label]) => (
             <button
               key={id}
               aria-label={label}
-              className={tab === id ? "active" : ""}
-              onClick={() => go(id)}
+              aria-describedby={id === "messages" && unreadConversations > 0 ? "nav-messages-description" : undefined}
+              aria-current={tab === id ? "page" : undefined}
+              className={`${tab === id ? "active" : ""}${mobilePrimary.has(id) ? "" : " desktop-nav-item"}`}
+              onClick={(event) => navigateFromControl(event, id)}
             >
-              <i>{ic}</i>
+              <i aria-hidden="true">{ic}
+                {id === "messages" && unreadConversations > 0 &&
+                  <span className="nav-unread-badge">{unreadConversations > 99 ? "99+" : unreadConversations}</span>}
+              </i>
               {label}
             </button>
           ))}
+          <button ref={moreButton} className="mobile-more-toggle" aria-expanded={moreOpen}
+            aria-controls="mobile-more-panel" onClick={() => setMoreOpen((open) => !open)}>
+            <i aria-hidden="true">•••</i>Mais
+          </button>
         </nav>
+        {unreadConversations > 0 && <span id="nav-messages-description" className="conversation-badge-description">
+          {unreadConversations === 1 ? "1 conversa não lida" : `${unreadConversations} conversas não lidas`}
+        </span>}
+        <div id="mobile-more-panel" className="mobile-more-panel" ref={morePanel} hidden={!moreOpen}
+          role="group" aria-label="Mais opções">
+          {extraNav.map(([id, icon, label]) => (
+            <button key={id} aria-current={tab === id ? "page" : undefined}
+              onClick={(event) => navigateFromControl(event, id, true)}>
+              <i aria-hidden="true">{icon}</i>{label}
+            </button>
+          ))}
+        </div>
         <div className="side-bottom">
-          <button className={tab === "settings" ? "active" : ""} onClick={() => go("settings")}>
-            <i>⚙</i>Configurações
+          <button aria-label="Configurações" className={tab === "settings" ? "active" : ""}
+            aria-current={tab === "settings" ? "page" : undefined} onClick={(event) => navigateFromControl(event, "settings")}>
+            <i aria-hidden="true">⚙</i>Configurações
           </button>
           <button onClick={logout}>
             <i>↪</i>Sair
@@ -263,42 +527,75 @@ function App({ user, onUser, onLogout, theme, onThemeChange }) {
             <img src={logo} alt="DataTree" />
             <b>data.tree</b>
           </div>
-          <div className="search">
-            <span>⌕</span>
+          <form className="search" role="search" onSubmit={(e) => { e.preventDefault(); go("search"); }}>
+            <span aria-hidden="true">⌕</span>
             <input
+              type="search"
               value={query}
+              maxLength={100}
               onChange={(e) => {
                 setQuery(e.target.value);
-                setTab("explore");
+                go("search");
               }}
-              placeholder="Pesquisar pessoas…"
+              aria-label="Pesquisar no DataTree"
+              placeholder="Pesquisar no DataTree…"
             />
-          </div>
+          </form>
           <div className="top-actions">
-            <button className="icon-btn" onClick={() => go("notifications")}>
-              ♡<em>{notifications.filter((n) => !n.read).length || ""}</em>
+            <button className="icon-btn" aria-label="Notificações" onClick={(event) => navigateFromControl(event, "notifications")}
+              aria-describedby={unreadNoticeCount ? "notification-count-description" : undefined}>
+              ♡<em aria-hidden="true">{unreadNoticeCount > 99 ? "99+" : unreadNoticeCount || ""}</em>
             </button>
-            <button className="mini-user" onClick={() => go("profile")}>
+            {unreadNoticeCount > 0 && <span id="notification-count-description" className="conversation-badge-description">
+              {unreadNoticeCount === 1 ? "1 notificação não lida" : `${unreadNoticeCount} notificações não lidas`}
+            </span>}
+            <button className="mini-user" aria-label="Abrir meu perfil" onClick={(event) => navigateFromControl(event, "profile")}>
               <Avatar user={user} />
               <span>{user.name.split(" ")[0]}</span>
             </button>
           </div>
         </header>
-        <div className="page">
-          {notice && <div className="notice">{notice}</div>}
+        <div id="datatree-content" className="page" ref={page} tabIndex={-1}>
+          <div className="offline-notice" role="status">
+            {!online && <>Sem conexão. Continue escrevendo e envie quando a internet voltar.</>}
+          </div>
+          {notice && <div className="notice" role="status">{notice}</div>}
           {tab === "shared-post" && sharedPostId && (
             <SharedPost
               postId={sharedPostId}
               user={user}
+              openComments={Boolean(commentFromLink)}
+              targetCommentId={commentFromLink}
+              targetCommentLabel="Comentário do link"
               onFlash={flash}
               onOpenProfile={openProfile}
             />
           )}{" "}
+          {tab === "shared-profile" && (
+            <>
+              <button className="secondary profile-link-back" onClick={() => { go("feed"); setFocusTarget("heading"); }}>Ir para o Feed</button>
+              {profileFromLink ? (
+                <PublicProfile key={profileFromLink} linked person={{ username: profileFromLink, name: "Perfil compartilhado" }}
+                  currentUser={user} onOpenProfile={openProfile} onMessage={startMessage}
+                  onFollowChange={relationshipChanged} onFlash={flash} />
+              ) : (
+                <div className="empty" role="alert">Esse link de perfil não é válido.</div>
+              )}
+            </>
+          )}
           {tab === "feed" && (
             <Feed
               user={user}
               onFlash={flash}
               refresh={refresh}
+              scope={scope}
+              onScope={setScope}
+              onExplore={() => go("explore")}
+              composerRef={composer}
+              compose={feedComposer}
+              online={online}
+              guide={guideVisible && <FirstSteps expanded={guideExpanded} headingRef={guideHeading}
+                onOpen={openGuide} onHide={dismissGuide} onStep={guideStep} />}
               bump={() => setRefresh((x) => x + 1)}
               onOpenProfile={openProfile}
             />
@@ -309,30 +606,61 @@ function App({ user, onUser, onLogout, theme, onThemeChange }) {
             <Explore
               onFollowChange={relationshipChanged}
               currentUserId={user.id}
-              query={query}
+              query=""
               onFlash={flash}
               onOpenProfile={openProfile}
             />
           )}{" "}
-          {tab === "files" && <Files onFlash={flash} refresh={refresh} />}{" "}
-          {tab === "messages" && (
+          {tab === "files" && <Files onFlash={flash} refresh={refresh} online={online}
+            filters={libraryFilters} onFilters={setLibraryFilters} />}{" "}
+          {tab === "notification-post" && notificationDestination?.kind === "post" && (
+            <>
+              <button className="secondary notification-back" onClick={() => { go("notifications"); setFocusTarget("heading"); }}>Voltar às notificações</button>
+              <SharedPost key={`${notificationDestination.id}:${notificationDestination.commentId || ""}`} postId={notificationDestination.id} user={user}
+                onFlash={flash} onOpenProfile={openProfile} openComments={notificationDestination.comments}
+                targetCommentId={notificationDestination.commentId} />
+            </>
+          )}
+          {["notification-chat", "notification-profile"].includes(tab) &&
+            <button className="secondary notification-back" onClick={() => { go("notifications"); setFocusTarget("heading"); }}>Voltar às notificações</button>}
+          {["messages", "notification-chat"].includes(tab) && (
             <Messages
+              key={tab}
               user={user}
+              chatSession={chatSession}
+              online={online}
               initialContact={messageTarget}
               onContactHandled={() => setMessageTarget(null)}
               onFlash={flash}
+              live={live}
             />
           )}{" "}
-          {tab === "map" && <MapView />}{" "}
+          {tab === "map" && <MapView user={user} onOpenProfile={openProfile} onOpenSettings={() => go("settings")} />}{" "}
           {tab === "profile" && (
             <Profile
               user={user}
               onUser={onUser}
               onFlash={flash}
               onOpenProfile={openProfile}
+              onOpenCard={() => go("card")}
             />
           )}{" "}
-          {tab === "user-profile" && selectedProfile && (
+          {tab === "card" && <CardEditor user={user} onBack={() => go("profile")} />}
+          {tab === "search" && (
+            <Search query={query} category={searchCategory} onCategory={setSearchCategory}
+              onProfile={(person) => { setSelectedProfile(person); go("search-profile"); }}
+              onPost={(post) => { setSearchPost(post.id); go("search-post"); }} />
+          )}
+          {tab === "search-post" && searchPost && (
+            <>
+              <button className="secondary search-back" onClick={() => go("search")}>Voltar aos resultados</button>
+              <SharedPost key={searchPost} postId={searchPost} user={user} onFlash={flash}
+                onOpenProfile={(person) => { setSelectedProfile(person); go("search-profile"); }} />
+            </>
+          )}
+          {tab === "saved" && <SavedPosts Modal={Modal} user={user} onFlash={flash} onOpenProfile={openProfile} PostComponent={Post} />}
+          {tab === "search-profile" && <button className="secondary search-back" onClick={() => go("search")}>Voltar aos resultados</button>}
+          {["user-profile", "search-profile", "notification-profile"].includes(tab) && selectedProfile && (
             <PublicProfile
               onFollowChange={relationshipChanged}
               key={selectedProfile.username}
@@ -347,7 +675,10 @@ function App({ user, onUser, onLogout, theme, onThemeChange }) {
             <Settings
               theme={theme}
               onThemeChange={onThemeChange}
+              installApp={installApp}
+              online={online}
               onOpenProfile={() => go("profile")}
+              onOpenGuide={() => { go("feed"); openGuide(); }}
               onLogout={logout}
               user={user}
               onUser={onUser}
@@ -358,27 +689,70 @@ function App({ user, onUser, onLogout, theme, onThemeChange }) {
             <Notifications
               onFlash={flash}
               items={notifications}
-              refresh={loadNotifications}
-              onOpenProfile={openProfile}
+              unreadCount={unreadNoticeCount}
+              filter={notificationFilter}
+              onFilter={setNotificationFilter}
+              onPreferences={() => { go("settings"); setFocusTarget("notification-preferences"); }}
+              onMarkAll={markAllNotifications}
+              older={Boolean(notificationCursor)}
+              olderBusy={notificationArchiveBusy}
+              onOlder={loadOlderNotifications}
+              online={online}
+              onOpenNotification={openNotification}
+              onMarkNotification={markNotification}
             />
           )}
         </div>
       </main>
     </div>
+    </CommentDraftContext.Provider>
   );
 }
-function ProtectedImage({ file }) {
+function ProtectedImage({ file, imageAlt, onClose }) {
   const [src, setSrc] = useState(""),
-    [error, setError] = useState("");
+    [error, setError] = useState(""),
+    [open, setOpen] = useState(false),
+    [original, setOriginal] = useState(false),
+    [saving, setSaving] = useState(false),
+    [viewerError, setViewerError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const alt = imageAlt || file.name;
+  const fileViewer = Boolean(onClose);
+  const download = useRef(null);
+  useEffect(() => () => download.current?.abort(), []);
+  function closeViewer() {
+    download.current?.abort();
+    download.current = null;
+    setSaving(false);
+    setOpen(false);
+  }
+  async function saveImage() {
+    if (download.current) return;
+    const request = new AbortController();
+    download.current = request;
+    setSaving(true);
+    setViewerError("");
+    try {
+      await downloadFile(file, { signal: request.signal, cache: "no-store" });
+    } catch (reason) {
+      if (!request.signal.aborted) setViewerError(reason.message);
+    } finally {
+      if (download.current === request) {
+        download.current = null;
+        setSaving(false);
+      }
+    }
+  }
   useEffect(() => {
     const controller = new AbortController();
     let objectUrl = "";
     setSrc("");
     setError("");
+    closeViewer();
     (async () => {
       try {
         const response = await request(file.previewUrl, {
-          signal: controller.signal,
+          signal: controller.signal, cache: "no-store",
         });
         const blob = await response.blob();
         if (controller.signal.aborted) return;
@@ -392,17 +766,55 @@ function ProtectedImage({ file }) {
       controller.abort();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [file.previewUrl]);
-  return src ? (
-    <img className="post-image-preview" src={src} alt={file.name} />
-  ) : (
-    <div className="image-preview-loading">{error || "Carregando imagem…"}</div>
+  }, [file.previewUrl, attempt]);
+  const imageError = () => setError("Não foi possível exibir esta imagem.");
+  const viewer = (open || fileViewer) && createPortal(
+    <Modal title={fileViewer ? "Prévia da imagem" : "Imagem da publicação"} onClose={() => {
+      closeViewer();
+      onClose?.();
+    }} className="post-image-viewer">
+      {error ? <div className="image-preview-loading" role="alert">
+        {error} {fileViewer && <button type="button" className="secondary" onClick={() => {
+          setOriginal(false);
+          setAttempt((value) => value + 1);
+        }}>Tentar novamente</button>}
+      </div> : src ? <>
+        <div className="post-image-viewer-actions" role="group" aria-label="Tamanho da imagem">
+          <button className="secondary" type="button" aria-pressed={!original} onClick={() => setOriginal(false)}>Ajustar à tela</button>
+          <button className="secondary" type="button" aria-pressed={original} onClick={() => setOriginal(true)}>Tamanho original</button>
+        </div>
+        <div className="post-image-viewer-stage" data-original={original} tabIndex={0} aria-label="Área da imagem">
+          <img src={src} alt={alt} onError={imageError} />
+        </div>
+      </> : <p role="status">Carregando imagem…</p>}
+      <div className="post-image-viewer-footer">
+        <small>{file.name}</small>
+        {file.downloadUrl && <button className="secondary" type="button" aria-disabled={saving} onClick={saveImage}>
+          {saving ? "Baixando…" : "Baixar imagem"}
+        </button>}
+      </div>
+      {viewerError && <p className="error" role="alert">{viewerError}</p>}
+    </Modal>, document.body);
+  if (fileViewer) return viewer;
+  return (
+    <>
+      {src && !error ? <div className="post-image-block">
+        <img className="post-image-preview" src={src} alt={alt} onError={imageError} />
+        <button type="button" className="secondary post-image-expand" onClick={() => {
+          setOriginal(false);
+          setViewerError("");
+          setOpen(true);
+        }}>Ampliar imagem</button>
+      </div> : <div className="image-preview-loading">{error || "Carregando imagem…"}</div>}
+      {viewer}
+    </>
   );
 }
-function Avatar({ user, large = false }) {
+
+function Avatar({ user, large = false, previewSource }) {
   const [failedUrl, setFailedUrl] = useState("");
-  const url = user?.avatarUrl?.trim();
-  return /^https?:\/\//i.test(url || "") && url !== failedUrl ? (
+  const url = previewSource || user?.avatarUrl?.trim();
+  return (previewSource || /^https?:\/\//i.test(url || "") || isUploadedAvatar(url)) && url !== failedUrl ? (
     <img
       className={`avatar-img ${large ? "large" : ""}`}
       src={url}
@@ -426,76 +838,133 @@ function PageTitle({ kicker, title, children }) {
     </div>
   );
 }
-function Feed({ user, onFlash, refresh, bump, onOpenProfile }) {
-  const [publishing, setPublishing] = useState(false),
-    [posts, setPosts] = useState([]),
-    [text, setText] = useState(""),
-    [fileId, setFileId] = useState(""),
+async function fetchFeed(scope, signal, cursor) {
+  const params = new URLSearchParams();
+  if (scope === "following") params.set("scope", scope);
+  if (cursor) params.set("before", cursor);
+  const response = await request(`/api/feed${params.size ? `?${params}` : ""}`, { signal });
+  return { posts: await response.json(), next: response.headers.get("X-Next-Cursor"), head: response.headers.get("X-Feed-Head") };
+}
+function Feed({ user, onFlash, refresh, bump, onOpenProfile, scope, onScope, onExplore, composerRef, compose, guide, online }) {
+  const { text, fileId, imageAlt, publishing, draft, setText, chooseFile, setImageAlt, publish } = compose;
+  const [posts, setPosts] = useState([]),
     [myFiles, setMyFiles] = useState([]),
     [loading, setLoading] = useState(true);
-  const load = async (signal) => {
-    setLoading(true);
-    try {
-      const [p, f] = await Promise.all([
-        api("/feed", {
-          signal,
-        }),
-        api("/files", {
-          signal,
-        }),
-      ]);
-      if (!signal?.aborted) {
-        setPosts(p);
-        setMyFiles(f);
-      }
-    } catch (e) {
-      if (e.name !== "AbortError" && !signal?.aborted) onFlash(e.message);
-    } finally {
-      if (!signal?.aborted) setLoading(false);
-    }
-  };
+  const hasImage = myFiles.some((file) => file.id === fileId && file.type?.startsWith("image/"));
+  const [loadedScope, setLoadedScope] = useState(null);
+  const [next, setNext] = useState(null);
+  const [head, setHead] = useState(null);
+  const [changed, setChanged] = useState(false);
+  const [moreBusy, setMoreBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [moreError, setMoreError] = useState("");
+  const active = useRef(null);
+  const moreRequest = useRef(null);
+  const hasCurrentPage = loadedScope === scope;
+
   useEffect(() => {
     const controller = new AbortController();
-    load(controller.signal);
+    const { signal } = controller;
+    active.current = controller;
+    setLoading(true);
+    setError("");
+    setMoreBusy(false);
+    setMoreError("");
+    moreRequest.current = null;
+    fetchFeed(scope, signal).then((page) => {
+      if (signal.aborted) return;
+      setPosts(page.posts);
+      setNext(page.next);
+      setHead(page.head);
+      setChanged(false);
+      setLoadedScope(scope);
+    }).catch((e) => {
+      if (!signal.aborted) setError(e.message);
+    }).finally(() => {
+      if (!signal.aborted) setLoading(false);
+    });
+    return () => controller.abort();
+  }, [refresh, scope]);
+
+  useEffect(() => {
+    if (head === null || loadedScope !== scope || loading || error) return;
+    const controller = new AbortController();
+    let checking = false;
+    async function check() {
+      if (checking || !browserIsOnline() || document.visibilityState === "hidden" || controller.signal.aborted) return;
+      checking = true;
+      try {
+        const suffix = scope === "following" ? "?scope=following" : "";
+        const result = await api(`/feed/head${suffix}`, { signal: controller.signal });
+        if (!controller.signal.aborted && typeof result.head === "string")
+          setChanged(result.head !== head);
+      } catch { /* A background check never interrupts drafting or reading. */ }
+      finally { checking = false; }
+    }
+    const timer = setInterval(check, 30_000);
+    window.addEventListener("focus", check);
+    window.addEventListener("online", check);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      controller.abort();
+      clearInterval(timer);
+      window.removeEventListener("focus", check);
+      window.removeEventListener("online", check);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [head, loadedScope, loading, error, scope]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    api("/files", { signal }).then((files) => {
+      if (!signal.aborted) setMyFiles(files);
+    }).catch((e) => {
+      if (!signal.aborted) onFlash(e.message);
+    });
     return () => controller.abort();
   }, [refresh]);
-  const publish = async () => {
-    if ((!text.trim() && !fileId) || publishing) return;
-    setPublishing(true);
+
+  async function more() {
+    const signal = active.current?.signal;
+    if (!hasCurrentPage || loading || !online || !next || !signal || signal.aborted || moreRequest.current) return;
+    const current = Symbol();
+    moreRequest.current = current;
+    setMoreBusy(true);
+    setMoreError("");
     try {
-      await api("/posts", {
-        method: "POST",
-        body: JSON.stringify({
-          content: text,
-          fileId: fileId || null,
-        }),
-      });
-      setText("");
-      setFileId("");
-      bump();
-      onFlash("Publicação criada.");
+      const page = await fetchFeed(scope, signal, next);
+      if (signal.aborted) return;
+      setPosts((items) => [...items, ...page.posts.filter((p) => !items.some((row) => row.id === p.id))]);
+      setNext(page.next);
     } catch (e) {
-      onFlash(e.message);
+      if (!signal.aborted) setMoreError(e.message);
     } finally {
-      setPublishing(false);
+      if (moreRequest.current === current) {
+        moreRequest.current = null;
+        if (!signal.aborted) setMoreBusy(false);
+      }
     }
-  };
+  }
+
   return (
     <>
       <PageTitle kicker="REDE" title="Seu feed">
         <button
           className="primary"
-          disabled={publishing || (!text.trim() && !fileId)}
-          onClick={publish}
+          disabled={!online || publishing || draft.working || draft.stale || (!text.trim() && !fileId)}
+          onClick={() => { if (browserIsOnline()) publish(bump); }}
         >
           {publishing ? "Publicando…" : "Publicar"}
         </button>
       </PageTitle>
+      {guide}
       <div className="feed-grid">
         <div>
           <div className="composer">
             <Avatar user={user} />
             <textarea
+              ref={composerRef}
               maxLength={5000}
               disabled={publishing}
               value={text}
@@ -508,7 +977,7 @@ function Feed({ user, onFlash, refresh, bump, onOpenProfile }) {
                 <select
                   disabled={publishing}
                   value={fileId}
-                  onChange={(e) => setFileId(e.target.value)}
+                  onChange={(e) => chooseFile(e.target.value)}
                 >
                   <option value="">Sem arquivo</option>
                   {myFiles.map((f) => (
@@ -520,25 +989,47 @@ function Feed({ user, onFlash, refresh, bump, onOpenProfile }) {
               </label>
               <span>{text.length}/5000</span>
             </div>
+            {hasImage && <ImageAltField value={imageAlt} onChange={setImageAlt} disabled={publishing || draft.working} />}
+            <DraftControls state={draft} canSave={!!(text.trim() || fileId)} publishing={publishing} online={online} />
           </div>
-          {loading ? (
-            <div className="empty">Carregando feed…</div>
+          <nav className="tabs feed-scopes" aria-label="Tipo de feed">
+            {[["community", "Comunidade"], ["following", "Seguindo"]].map(([id, label]) => (
+              <button key={id} className={scope === id ? "active" : ""} aria-pressed={scope === id}
+                onClick={() => onScope(id)}>{label}</button>
+            ))}
+          </nav>
+          <div className="feed-refresh">
+            <p role="status">{loading && hasCurrentPage ? "Atualizando feed…"
+              : changed && hasCurrentPage && !error ? "Há mudanças no topo do Feed." : ""}</p>
+            <button type="button" className="secondary" disabled={!online || loading} onClick={bump}>
+              Atualizar Feed
+            </button>
+          </div>
+          {error && <div className="error" role="alert">
+            {hasCurrentPage ? "Não foi possível atualizar. O feed já carregado continua abaixo." : error}{" "}
+            <button type="button" className="secondary" disabled={!online || loading} onClick={bump}>Tentar novamente</button>
+          </div>}
+          {!hasCurrentPage ? !error && (
+            <div className="empty" role="status">Carregando feed…</div>
           ) : posts.length ? (
-            posts.map((p) => (
-              <Post
-                key={p.id}
-                post={p}
-                currentUserId={user.id}
-                onDelete={() =>
-                  setPosts((rows) => rows.filter((row) => row.id !== p.id))
-                }
-                onFlash={onFlash}
-                onOpenProfile={onOpenProfile}
-              />
-            ))
+            <>
+              {posts.map((p) => (
+                <Post key={p.id} post={p} currentUserId={user.id}
+                  onDelete={() => setPosts((rows) => rows.filter((row) => row.id !== p.id))}
+                  onUpdate={(patch) => setPosts((rows) => rows.map((row) => row.id === p.id ? { ...row, ...patch } : row))}
+                  onFlash={onFlash} onOpenProfile={onOpenProfile} />
+              ))}
+              {moreError && <div className="error" role="alert">{moreError}</div>}
+              {next && <button className="secondary feed-more" disabled={!online || loading || moreBusy} onClick={more}>
+                {moreBusy ? "Carregando…" : moreError ? "Tentar carregar mais" : "Carregar mais"}
+              </button>}
+            </>
           ) : (
-            <div className="empty">
-              Seu feed está vazio. Publique algo ou explore pessoas.
+            <div className="empty feed-empty">
+              <p>{scope === "following"
+                ? "As suas publicações e as das contas que você segue aparecem aqui."
+                : "Seu feed está vazio. Publique algo ou explore pessoas."}</p>
+              {scope === "following" && <button className="secondary" onClick={onExplore}>Encontrar pessoas</button>}
             </div>
           )}
         </div>
@@ -573,35 +1064,78 @@ function Feed({ user, onFlash, refresh, bump, onOpenProfile }) {
     </>
   );
 }
-function Post({ post, onFlash, onOpenProfile, currentUserId, onDelete, onUpdate, videoMode = false }) {
+function Post({ post, onFlash, onOpenProfile, currentUserId, onDelete, onUpdate, videoMode = false, savedView = false, openComments = false, targetCommentId, targetCommentLabel, onTogglePin, pinBusy = false }) {
   const [liked, setLiked] = useState(post.liked),
     [likes, setLikes] = useState(post.likes),
-    [comment, setComment] = useState(""),
     [comments, setComments] = useState([]);
-  const [show, setShow] = useState(false),
+  const localCommentSession = useMemo(createCommentSession, []);
+  const commentSession = React.useContext(CommentDraftContext) || localCommentSession;
+  const { text: comment, reply, sending, published } = useSyncExternalStore(
+    commentSession.subscribe, () => commentSession.read(post.id),
+  );
+  const observedPublished = useRef(published);
+  const setComment = (text) => commentSession.update(post.id, { text });
+  const setReply = (reply) => commentSession.update(post.id, { reply });
+  const [commentsReady, setCommentsReady] = useState(false);
+  const commentInput = useRef(null);
+  const [show, setShow] = useState(openComments),
     [liking, setLiking] = useState(false),
-    [sending, setSending] = useState(false),
     [deleting, setDeleting] = useState(false),
     [count, setCount] = useState(post.comments);
   const [reposted, setReposted] = useState(!!post.reposted), [reposts, setReposts] = useState(post.reposts || 0),
     [reposting, setReposting] = useState(false), [removing, setRemoving] = useState(false),
     [removalReason, setRemovalReason] = useState("");
+  const [bookmarked, setBookmarked] = useState(!!post.bookmarked);
+  const [savingBookmark, setSavingBookmark] = useState(false);
+  const [reporting, setReporting] = useState(false);
+  const [editingPost, setEditingPost] = useState(false);
+  const [revision, setRevision] = useState(() => ({
+    content: post.content, imageAlt: post.imageAlt, editedAt: post.editedAt, editVersion: post.editVersion,
+  }));
+  useEffect(() => setRevision({
+    content: post.content, imageAlt: post.imageAlt, editedAt: post.editedAt, editVersion: post.editVersion,
+  }), [post.content, post.imageAlt, post.editedAt, post.editVersion]);
+  const isVideo = videoMode || post.file?.type?.startsWith("video/");
+  const [reported, setReported] = useState(false);
   const commentsRequest = useRef(0);
+  useEffect(() => setBookmarked(!!post.bookmarked), [post.bookmarked]);
   useEffect(
     () => () => {
       commentsRequest.current++;
     },
     [],
   );
-  const refreshComments = async () => {
+  const refreshComments = async (signal) => {
     const current = ++commentsRequest.current;
-    const rows = await api(`/posts/${post.id}/comments`);
-    if (current === commentsRequest.current) {
+    const rows = await api(`/posts/${post.id}/comments`, { signal });
+    if (!signal?.aborted && current === commentsRequest.current) {
       setComments(rows);
-      setCount(rows.length);
-      onUpdate?.({ comments: rows.length });
+      setCommentsReady(true);
+      const total = rows.filter((row) => !row.deleted).length;
+      setCount(total);
+      onUpdate?.({ comments: total });
     }
   };
+  useEffect(() => {
+    const change = published - observedPublished.current;
+    observedPublished.current = published;
+    if (change <= 0) return;
+    setCount((value) => value + change);
+    if (!show) return;
+    const controller = new AbortController();
+    refreshComments(controller.signal).catch((error) => {
+      if (!controller.signal.aborted) onFlash(error.message);
+    });
+    return () => controller.abort();
+  }, [published, post.id]);
+  useEffect(() => {
+    if (!openComments) return;
+    const controller = new AbortController();
+    refreshComments(controller.signal).catch((error) => {
+      if (!controller.signal.aborted) onFlash(error.message);
+    });
+    return () => controller.abort();
+  }, [openComments, post.id]);
   useEffect(() => {
     setLiked(post.liked);
     setLikes(post.likes);
@@ -635,24 +1169,23 @@ function Post({ post, onFlash, onOpenProfile, currentUserId, onDelete, onUpdate,
       }
   };
   const sendComment = async () => {
-    if (!comment.trim() || sending) return;
+    const attempt = commentSession.begin(post.id);
+    if (!attempt) return;
     commentsRequest.current++;
-    setSending(true);
+    let success = false;
     try {
       await api(`/posts/${post.id}/comments`, {
         method: "POST",
         body: JSON.stringify({
-          text: comment,
+          text: attempt.text,
+          ...(attempt.reply ? { parentId: attempt.reply.id } : {}),
         }),
       });
-      setComment("");
-      setCount((n) => n + 1);
-      onUpdate?.({ comments: count + 1 });
-      await refreshComments();
+      success = true;
     } catch (e) {
       onFlash(e.message);
     } finally {
-      setSending(false);
+      commentSession.finish(post.id, attempt, success);
     }
   };
   const remove = async () => {
@@ -699,6 +1232,38 @@ function Post({ post, onFlash, onOpenProfile, currentUserId, onDelete, onUpdate,
     } catch (e) { onFlash(e.message); }
     finally { setReposting(false); }
   };
+  const toggleBookmark = async () => {
+    if (savingBookmark) return;
+    setSavingBookmark(true);
+    try {
+      const data = await api(`/posts/${encodeURIComponent(post.id)}/bookmark`, {
+        method: bookmarked ? "DELETE" : "PUT",
+      });
+      setBookmarked(data.bookmarked);
+      onUpdate?.({ bookmarked: data.bookmarked });
+      onFlash(data.bookmarked ? "Adicionado aos seus Salvos." : "Removido dos seus Salvos.");
+    } catch (error) {
+      onFlash(error.message);
+    } finally {
+      setSavingBookmark(false);
+    }
+  };
+  const bookmarkLabel = bookmarked ? "Remover dos salvos" : "Salvar publicação";
+  const bookmarkButton = (
+    <button className="post-bookmark" type="button" aria-pressed={bookmarked} aria-label={bookmarkLabel}
+      disabled={savingBookmark} onClick={toggleBookmark}>
+      <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18">
+        <path d="M6 4h12v16l-6-4-6 4z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" fill={bookmarked ? "currentColor" : "none"} />
+      </svg>
+      {!videoMode && <span>{savedView && bookmarked ? "Remover dos salvos" : bookmarked ? "Salvo" : "Salvar"}</span>}
+    </button>
+  );
+  const reportButton = currentUserId && currentUserId !== post.author.id && (
+    <button type="button" className="post-report" onClick={() => setReporting(true)} disabled={reported}
+      aria-label={reported ? "Denúncia recebida" : "Denunciar publicação"}>
+      {videoMode ? <span aria-hidden="true">⚑</span> : reported ? "Denúncia recebida" : "Denunciar"}
+    </button>
+  );
   const moderate = async (event) => {
     event.preventDefault();
     if (deleting || !removalReason.trim()) return;
@@ -711,6 +1276,12 @@ function Post({ post, onFlash, onOpenProfile, currentUserId, onDelete, onUpdate,
   };
   return (
     <article className={`post${videoMode ? " video-post" : ""}`}>
+      {(post.pinned || onTogglePin) && <div className="post-pin-controls">
+        {post.pinned && <span className="profile-pin-badge"><span aria-hidden="true">◆ </span>Fixada no perfil</span>}
+        {onTogglePin && <button type="button" className="secondary" disabled={pinBusy} onClick={onTogglePin}>
+          {post.pinned ? "Desafixar do perfil" : "Fixar no perfil"}
+        </button>}
+      </div>}
       <div className="post-head">
         <Avatar user={post.author} />
         <button
@@ -720,10 +1291,17 @@ function Post({ post, onFlash, onOpenProfile, currentUserId, onDelete, onUpdate,
           <b>{post.author.name}</b>
           <span>
             @{post.author.username} · {fmtDate(post.createdAt)}
+            {revision.editedAt && <span className="post-edited"> · Editada</span>}
           </span>
         </button>
         <TitleBadge title={post.author.title} />
+        {videoMode && bookmarkButton}
+        {videoMode && reportButton}
         {post.canRemove && <button className="more" onClick={() => setRemoving(!removing)}>Derrubar</button>}
+        {currentUserId === post.author.id && (
+          <button className="more post-edit-button" onClick={() => setEditingPost(true)}
+            aria-label={isVideo ? "Editar legenda" : "Editar publicação"}>Editar</button>
+        )}
         {currentUserId === post.author.id && (
           <button
             className="more"
@@ -735,8 +1313,20 @@ function Post({ post, onFlash, onOpenProfile, currentUserId, onDelete, onUpdate,
           </button>
         )}
       </div>
+      {editingPost && <PostEdit Modal={Modal} post={{ ...post, ...revision }} isVideo={isVideo}
+        onClose={() => setEditingPost(false)} onSaved={(saved) => {
+          setRevision(saved);
+          onUpdate?.(saved);
+          setEditingPost(false);
+          onFlash("Publicação atualizada.");
+        }} />}
+      {reporting && <ReportDialog Modal={Modal} post={post} onClose={() => setReporting(false)} onSent={() => {
+        setReported(true);
+        setReporting(false);
+        onFlash("Denúncia recebida pela moderação.");
+      }} />}
       {removing && <form className="post-removal" onSubmit={moderate}><label>Motivo da remoção<input required maxLength={1000} value={removalReason} onChange={(e) => setRemovalReason(e.target.value)} /></label><button className="danger" disabled={deleting || !removalReason.trim()}>Confirmar remoção</button><button type="button" className="secondary" onClick={() => setRemoving(false)}>Cancelar</button></form>}
-      {post.content && <p className="post-text">{post.content}</p>}
+      {revision.content && <p className="post-text">{revision.content}</p>}
       {post.fileUnavailable && (
         <p className="privacy-note">
           Você não tem acesso ao anexo desta publicação.
@@ -745,7 +1335,7 @@ function Post({ post, onFlash, onOpenProfile, currentUserId, onDelete, onUpdate,
       {post.file && (
         <>
           {post.file.type?.startsWith("image/") && post.file.previewUrl && (
-            <ProtectedImage file={post.file} />
+            <ProtectedImage file={post.file} imageAlt={revision.imageAlt} />
           )}
           {post.file.type?.startsWith("video/") && post.file.previewUrl && <ProtectedVideo file={post.file} autoPlay={videoMode} />}
           {!videoMode && (
@@ -779,18 +1369,44 @@ function Post({ post, onFlash, onOpenProfile, currentUserId, onDelete, onUpdate,
         </button>
         <button aria-label={`Comentários (${count})`} aria-expanded={show} onClick={loadComments}>💬 {count}</button>
         <button onClick={share}>↗ Compartilhar</button>
+        {!videoMode && bookmarkButton}
+        {!videoMode && reportButton}
         <button aria-pressed={reposted} disabled={reposting} className={reposted ? "liked" : ""} onClick={repost}>⇄ {reposted ? "Repostado" : "Repostar"} {reposts}</button>
       </div>
       {show && (
         <div className="comments">
-          {comments.map((c) => (
-            <div className="comment" key={c.id}>
-              <b>{c.user.name}</b>
-              <span>{c.text}</span>
-            </div>
-          ))}
+          {targetCommentId && commentsReady && !comments.some((row) => row.id === targetCommentId && !row.deleted) &&
+            <p className="comment-target-note" role="status">
+              {targetCommentLabel ? "O comentário deste link" : "O comentário desta notificação"} não está mais disponível.
+            </p>}
+          <CommentThreads comments={comments} busy={sending} currentUserId={currentUserId} postId={post.id}
+            Modal={Modal} onFlash={onFlash} targetCommentId={targetCommentId} targetCommentLabel={targetCommentLabel}
+            onSaved={(patch) => {
+              setComments((rows) => rows.map((row) => row.id === patch.id ? { ...row, ...patch } : row));
+              refreshComments().catch(() => { /* The confirmed edit already appears in the thread. */ });
+              onFlash("Comentário atualizado.");
+            }} onRemoved={(id) => {
+              setComments((rows) => rows.some((row) => row.parentId === id && !row.deleted)
+                ? rows.map((row) => row.id === id ? { id, deleted: true } : row)
+                : rows.filter((row) => row.id !== id && (!row.deleted || rows.some((replying) => replying.parentId === row.id && replying.id !== id && !replying.deleted))));
+              setCount((value) => Math.max(0, value - 1));
+              if (reply?.id === id) setReply(null);
+              commentInput.current?.focus();
+              refreshComments().catch(() => { /* The confirmed removal already appears in the thread. */ });
+              onFlash("Comentário apagado.");
+            }} onReply={(target) => {
+            setReply(target);
+            commentInput.current?.focus();
+          }} />
+          {reply && <div className="comment-reply-target" role="group" aria-label="Resposta a comentário">
+            <span>Respondendo ao comentário de <b>{reply.user?.name || "Conta"}</b></span>
+            <button type="button" className="secondary" disabled={sending} onClick={() => {
+              setReply(null);
+              commentInput.current?.focus();
+            }}>Cancelar resposta</button>
+          </div>}
           <div className="comment-compose">
-            <input
+            <input ref={commentInput}
               maxLength={2000}
               disabled={sending}
               value={comment}
@@ -799,7 +1415,7 @@ function Post({ post, onFlash, onOpenProfile, currentUserId, onDelete, onUpdate,
                 if (e.key === "Enter" && !e.nativeEvent.isComposing)
                   sendComment();
               }}
-              placeholder="Escreva um comentário…"
+              placeholder={reply ? "Escreva sua resposta…" : "Escreva um comentário…"}
             />
             <button disabled={sending || !comment.trim()} onClick={sendComment}>
               {sending ? "Enviando…" : "Enviar"}
@@ -927,21 +1543,56 @@ function PersonCard({
     </div>
   );
 }
-function Files({ onFlash, refresh }) {
+const fileSelectionLimit = 50;
+
+function Files({ onFlash, refresh, online = true, filters, onFilters }) {
   const [files, setFiles] = useState([]),
     [open, setOpen] = useState(false),
-    [editing, setEditing] = useState(null);
+    [editing, setEditing] = useState(null),
+    [sharing, setSharing] = useState(null),
+    [previewing, setPreviewing] = useState(null),
+    [selecting, setSelecting] = useState(false),
+    [selectedFiles, setSelectedFiles] = useState([]),
+    [moving, setMoving] = useState(null),
+    [renamingFolder, setRenamingFolder] = useState(null),
+    [localFilters, setLocalFilters] = useState(defaultLibraryFilters),
+    [fetching, setFetching] = useState(true),
+    [loadError, setLoadError] = useState("");
+  const { query: fileSearch, folder, access: accessFilter, order: fileOrder, kind: kindFilter = "all" } = filters ?? localFilters;
+  const setFilters = onFilters ?? setLocalFilters;
+  const changeFilter = (key, value) => setFilters((previous) => ({ ...previous, [key]: value }));
+  const folders = [...new Set(files.map(folderName).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR"));
+  const effectiveFolder = folder === unfiled || folders.includes(folder.slice("folder:".length)) ? folder : allFolders;
+  const visible = filterFiles(files, fileSearch, effectiveFolder, accessFilter, fileOrder, kindFilter);
+  const activeFolderName = effectiveFolder !== allFolders && effectiveFolder !== unfiled
+    ? effectiveFolder.slice("folder:".length) : "";
+  const selectedIds = new Set(selectedFiles);
+  const visibleIds = new Set(visible.map((file) => file.id));
+  const selection = files.filter((file) => selectedIds.has(file.id));
+  const hiddenSelected = selection.filter((file) => !visibleIds.has(file.id)).length;
+  const visiblePending = visible.filter((file) => !selectedIds.has(file.id));
+  const overSelectionLimit = selection.length + visiblePending.length > fileSelectionLimit;
+  function selectVisibleFiles() {
+    setSelectedFiles((ids) => {
+      const current = new Set(ids);
+      const combined = new Set([...files.filter((file) => current.has(file.id)).map((file) => file.id), ...visibleIds]);
+      return combined.size <= fileSelectionLimit ? [...combined] : ids;
+    });
+  }
   const requestId = useRef(0),
     alive = useRef(true);
   const load = async (signal) => {
     const current = ++requestId.current;
     try {
       const rows = await api("/files", { signal });
-      if (alive.current && !signal?.aborted && current === requestId.current)
+      if (alive.current && !signal?.aborted && current === requestId.current) {
         setFiles(rows);
+        setLoadError("");
+      }
     } catch (e) {
-      if (alive.current && !signal?.aborted && current === requestId.current)
-        onFlash(e.message);
+      if (alive.current && !signal?.aborted && current === requestId.current) setLoadError(e.message);
+    } finally {
+      if (alive.current && !signal?.aborted && current === requestId.current) setFetching(false);
     }
   };
   useEffect(() => {
@@ -967,31 +1618,110 @@ function Files({ onFlash, refresh }) {
   return (
     <>
       <PageTitle kicker="SEU ESPAÇO" title="Arquivos">
-        <button className="primary" onClick={() => setOpen(true)}>
-          ＋ Enviar arquivo
-        </button>
+        <div className="file-selection-actions">
+          {(files.length > 0 || selecting) && <button type="button" className="secondary" onClick={() => {
+            setSelecting((active) => !active);
+            setSelectedFiles([]);
+          }}>{selecting ? "Cancelar seleção" : "Selecionar arquivos"}</button>}
+          {!selecting && <button className="primary" onClick={() => setOpen(true)}>＋ Enviar arquivos</button>}
+        </div>
       </PageTitle>
+      {selecting && <div className="file-selection-toolbar">
+        <div role="status">
+          {selection.length} de até {fileSelectionLimit} arquivos selecionados
+          {hiddenSelected > 0 && <span className="file-selection-hidden">
+            {hiddenSelected === 1 ? "1 arquivo selecionado fora do filtro." : `${hiddenSelected} arquivos selecionados fora do filtro.`}
+          </span>}
+        </div>
+        <div className="file-selection-actions">
+          <button type="button" className="secondary" disabled={!visiblePending.length || overSelectionLimit}
+            onClick={selectVisibleFiles}>Selecionar visíveis</button>
+          {hiddenSelected > 0 && <button type="button" className="secondary"
+            onClick={() => setSelectedFiles((ids) => ids.filter((id) => visibleIds.has(id)))}>Desmarcar fora do filtro</button>}
+          <button type="button" className="primary" disabled={!selection.length || !online}
+            onClick={() => setMoving(selection)}>Mover selecionados</button>
+        </div>
+        {overSelectionLimit && <small>Refine os filtros ou desmarque arquivos para selecionar até {fileSelectionLimit}.</small>}
+      </div>}
+      <div className="file-library-filters">
+        <label>Buscar nos meus arquivos
+          <input type="search" placeholder="Nome, pasta ou tag…" value={fileSearch}
+            onChange={(e) => changeFilter("query", e.target.value)} />
+        </label>
+        <label>Pasta
+          <select value={effectiveFolder} onChange={(e) => changeFilter("folder", e.target.value)}>
+            <option value={allFolders}>Todas as pastas</option>
+            <option value={unfiled}>Sem pasta</option>
+            {folders.map((name) => <option value={`folder:${name}`} key={name}>{name}</option>)}
+          </select>
+        </label>
+        <label>Acesso
+          <select value={accessFilter} onChange={(event) => changeFilter("access", event.target.value)}>
+            <option value="all">Qualquer acesso</option>
+            {Object.entries(fileAccessLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </label>
+        <label>Tipo de arquivo
+          <select value={kindFilter} onChange={(event) => changeFilter("kind", event.target.value)}>
+            <option value="all">Todos os tipos</option>
+            {Object.entries(fileKindLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </label>
+        <label>Ordenar por
+          <select value={fileOrder} onChange={(event) => changeFilter("order", event.target.value)}>
+            <option value="recent">Mais recentes</option>
+            <option value="name">Nome (A–Z)</option>
+            <option value="size">Maior tamanho</option>
+          </select>
+        </label>
+        {activeFolderName && !selecting && <button type="button" className="secondary" disabled={!online}
+          onClick={() => setRenamingFolder({
+            name: activeFolderName, count: files.filter((file) => folderName(file) === activeFolderName).length,
+          })}>Renomear pasta</button>}
+        {(fileSearch || effectiveFolder !== allFolders || accessFilter !== "all" || fileOrder !== "recent" || kindFilter !== "all") &&
+          <button className="secondary" onClick={() => setFilters(defaultLibraryFilters)}>Limpar filtros</button>}
+      </div>
       <div className="file-toolbar">
-        <span>{files.length} arquivo(s)</span>
+        <span role="status">{fetching ? "Carregando seus arquivos…" : `${visible.length} de ${files.length} arquivo(s)`}</span>
         <small>Até 50 MB por arquivo · público, seguidores ou privado</small>
       </div>
+      {loadError && <div className="error" role="alert">{loadError} <button className="secondary"
+        onClick={() => { setFetching(true); setLoadError(""); load(); }}>Tentar novamente</button></div>}
       <div className="file-grid">
-        {files.map((file) => (
-          <div className="file-card card" key={file.id}>
+        {visible.map((file) => (
+          <div className="file-card card" key={file.id} data-selected={selecting && selectedIds.has(file.id)}>
+            {selecting && <label className="file-selection-target">
+              <input type="checkbox" aria-label={`Selecionar ${file.name}`} checked={selectedIds.has(file.id)}
+                disabled={selection.length >= fileSelectionLimit && !selectedIds.has(file.id)}
+                onChange={(event) => {
+                  const checked = event.target.checked;
+                  setSelectedFiles((ids) => {
+                    if (!checked) return ids.filter((id) => id !== file.id);
+                    const current = new Set(ids);
+                    const fresh = files.filter((row) => current.has(row.id)).map((row) => row.id);
+                    return fresh.length < fileSelectionLimit ? [...new Set([...fresh, file.id])] : ids;
+                  });
+                }} />
+            </label>}
             <div className="file-icon">
               {file.name.split(".").pop()?.slice(0, 4).toUpperCase()}
             </div>
             <div className="file-info">
               <b title={file.name}>{file.name}</b>
               <span>
-                {fmtSize(file.size)} · {file.visibility}
+                {fmtSize(file.size)} · {fileAccessLabels[file.visibility] || file.visibility}
               </span>
               <small>
                 {file.folder || "Sem pasta"}
                 {file.tags ? ` · ${file.tags}` : ""}
               </small>
             </div>
-            <div className="file-actions">
+            {!selecting && <div className="file-actions">
+              {(file.type === "text/plain" || /^(image|video|audio)\//.test(file.type || "")) && file.previewUrl &&
+                <button type="button" className="file-preview-button" aria-label={`Visualizar ${file.name}`}
+                  onClick={() => setPreviewing(file)}>◉</button>}
+              {file.visibility === "public" && <button className="file-share-button"
+                aria-label={`Compartilhar ${file.name}`} onClick={() => setSharing(file)}>↗</button>}
               <button
                 aria-label={`Baixar ${file.name}`}
                 onClick={() =>
@@ -1012,24 +1742,60 @@ function Files({ onFlash, refresh }) {
               >
                 ×
               </button>
-            </div>
+            </div>}
           </div>
         ))}
-        {!files.length && (
-          <div className="empty">Nenhum arquivo ainda. Envie o primeiro.</div>
+        {!visible.length && !fetching && !loadError && (
+          <div className="empty">{files.length
+            ? "Nenhum arquivo bate com estes filtros."
+            : "Nenhum arquivo ainda. Envie o primeiro."}</div>
         )}
       </div>
       {open && (
-        <UploadModal
+        <UploadBatch Modal={Modal} fmtSize={fmtSize} online={online}
+          initialFolder={effectiveFolder === allFolders ? "" : effectiveFolder.slice("folder:".length)}
           onClose={() => setOpen(false)}
-          onDone={() => {
-            setOpen(false);
-            load();
-            onFlash("Arquivo enviado com sucesso.");
+          onUploaded={({ sent, remaining }) => {
+            if (sent) load();
+            if (!remaining) {
+              setOpen(false);
+              onFlash(sent === 1 ? "Arquivo enviado." : `${sent} arquivos enviados.`);
+            }
           }}
-          onFlash={onFlash}
         />
       )}{" "}
+      {renamingFolder && <RenameFolder Modal={Modal} folder={renamingFolder.name}
+        filesCount={renamingFolder.count} online={online} onClose={() => setRenamingFolder(null)}
+        onRenamed={(destination) => {
+          const source = renamingFolder.name;
+          setFiles((rows) => rows.map((file) => folderName(file) === source ? { ...file, folder: destination } : file));
+          changeFilter("folder", `folder:${destination}`);
+          setRenamingFolder(null);
+          onFlash("Pasta renomeada.");
+          void load();
+        }} />}
+      {moving && <MoveFiles Modal={Modal} files={moving} folders={folders} online={online}
+        onClose={() => setMoving(null)}
+        onMoved={(destination) => {
+          const ids = new Set(moving.map((file) => file.id));
+          setFiles((rows) => rows.map((file) => ids.has(file.id) ? { ...file, folder: destination } : file));
+          setMoving(null);
+          setSelectedFiles([]);
+          setSelecting(false);
+          onFlash(ids.size === 1 ? "Arquivo movido." : `${ids.size} arquivos movidos.`);
+          void load();
+        }} />}
+      {sharing && <FileShare Modal={Modal} key={sharing.id} file={sharing} onClose={() => setSharing(null)} />}
+      {previewing && (previewing.type === "text/plain" ?
+        <FileTextPreview key={previewing.id} file={previewing} Modal={Modal} onClose={() => setPreviewing(null)} />
+      : previewing.type?.startsWith("audio/") ?
+        <FileAudioPreview key={previewing.id} file={previewing} Modal={Modal} onClose={() => setPreviewing(null)} />
+      : previewing.type?.startsWith("video/") ? createPortal(
+        <Modal title="Prévia do vídeo" className="file-video-viewer" onClose={() => setPreviewing(null)}>
+          <p className="file-video-name">{previewing.name}</p>
+          <ProtectedVideo key={previewing.id} file={previewing} muted={false} loop={false} retry />
+        </Modal>, document.body,
+      ) : <ProtectedImage key={previewing.id} file={previewing} onClose={() => setPreviewing(null)} />)}
       {editing && (
         <EditFile
           onFlash={onFlash}
@@ -1046,117 +1812,6 @@ function Files({ onFlash, refresh }) {
   );
 }
 
-function UploadModal({ onClose, onDone, onFlash }) {
-  const [file, setFile] = useState(null),
-    [preview, setPreview] = useState(""),
-    [meta, setMeta] = useState({
-      visibility: "private",
-      folder: "",
-      description: "",
-      tags: "",
-    }),
-    [busy, setBusy] = useState(false);
-  useEffect(() => {
-    if (!file || !file.type.startsWith("image/")) {
-      setPreview("");
-      return;
-    }
-    const url = URL.createObjectURL(file);
-    setPreview(url);
-    return () => URL.revokeObjectURL(url);
-  }, [file]);
-  const send = async () => {
-    if (busy) return;
-    if (!file) return onFlash("Selecione um arquivo.");
-    if (file.size > 50 * 1024 * 1024)
-      return onFlash("Arquivo muito grande. Limite: 50 MB.");
-    setBusy(true);
-    const fd = new FormData();
-    fd.append("file", file);
-    Object.entries(meta).forEach(([k, v]) => fd.append(k, v));
-    try {
-      await api("/files/upload", {
-        method: "POST",
-        body: fd,
-      });
-      onDone();
-    } catch (e) {
-      onFlash(e.message);
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <Modal title="Enviar arquivo" onClose={onClose}>
-      <input
-        type="file"
-        accept="image/*,.pdf,.doc,.docx,.txt,.zip"
-        onChange={(e) => setFile(e.target.files?.[0] || null)}
-      />
-      {file && (
-        <div className="selected-file">
-          {file.name} · {fmtSize(file.size)}
-        </div>
-      )}
-      {preview && (
-        <img
-          className="upload-image-preview"
-          src={preview}
-          alt="Pré-visualização do arquivo selecionado"
-        />
-      )}
-      <input
-        placeholder="Pasta (opcional)"
-        value={meta.folder}
-        onChange={(e) =>
-          setMeta({
-            ...meta,
-            folder: e.target.value,
-          })
-        }
-      />
-      <input
-        placeholder="Tags: trabalho, faculdade…"
-        value={meta.tags}
-        onChange={(e) =>
-          setMeta({
-            ...meta,
-            tags: e.target.value,
-          })
-        }
-      />
-      <textarea
-        placeholder="Descrição"
-        value={meta.description}
-        onChange={(e) =>
-          setMeta({
-            ...meta,
-            description: e.target.value,
-          })
-        }
-      />
-      <label>
-        Quem pode acessar
-        <select
-          value={meta.visibility}
-          onChange={(e) =>
-            setMeta({
-              ...meta,
-              visibility: e.target.value,
-            })
-          }
-        >
-          <option value="private">Somente eu</option>
-          <option value="followers">Seguidores</option>
-          <option value="public">Público</option>
-        </select>
-      </label>
-      <button className="primary full" disabled={busy} onClick={send}>
-        {busy ? "Enviando…" : "Enviar arquivo"}
-      </button>
-    </Modal>
-  );
-}
 function EditFile({ file, onClose, onDone, onFlash }) {
   const [f, setF] = useState(file),
     [busy, setBusy] = useState(false);
@@ -1261,7 +1916,7 @@ function Modal({ title, onClose, children, className = "", busy = false }) {
     }
     if (event.key !== "Tab") return;
     const panel = dialog.current;
-    const controls = [...panel.querySelectorAll("button, input, select, textarea, a[href]")]
+    const controls = [...panel.querySelectorAll("button, input, select, textarea, a[href], audio[controls]")]
       .filter((control) => !control.matches(":disabled") && control.tabIndex >= 0);
     const first = controls[0];
     const last = controls.at(-1);
@@ -1283,34 +1938,226 @@ function Modal({ title, onClose, children, className = "", busy = false }) {
     </div>
   );
 }
-function Messages({ user, initialContact, onContactHandled, onFlash }) {
+const mergeMessages = (rows) => [...new Map(rows.map((row) => [row.id, row])).values()];
+const chatDayFormat = new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "long", year: "numeric" });
+const chatClockFormat = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" });
+function chatTimeline(rows) {
+  let previousDay = "";
+  return rows.map((message) => {
+    const date = new Date(message.created_at ?? "");
+    if (!Number.isFinite(date.valueOf())) return { message, day: null, clock: "" };
+    const dateKey = [date.getFullYear(), date.getMonth() + 1, date.getDate()]
+      .map((value, index) => String(value).padStart(index === 0 ? 4 : 2, "0")).join("-");
+    const day = previousDay === dateKey ? null : { key: dateKey, label: chatDayFormat.format(date) };
+    previousDay = dateKey;
+    return { message, day, clock: chatClockFormat.format(date) };
+  });
+}
+const nearChatEnd = (box) => !box || box.scrollHeight - box.clientHeight - box.scrollTop <= 72;
+
+async function fetchMessagePage(contact, signal, mode, cursor) {
+  const params = mode && cursor ? `?${mode}=${encodeURIComponent(cursor)}` : "";
+  const response = await request(`/api/messages/${encodeURIComponent(contact)}${params}`, { signal });
+  return {
+    rows: await response.json(),
+    latest: response.headers.get("X-Latest-Cursor"),
+    next: response.headers.get("X-Next-Cursor"),
+    didRead: response.headers.get("X-Messages-Read") === "1",
+  };
+}
+
+const compactChat = () => window.matchMedia?.("(max-width: 700px)")?.matches ?? false;
+const conversationPageVisible = () => document.visibilityState !== "hidden";
+function subscribeToChatViewport(notify) {
+  const media = window.matchMedia?.("(max-width: 700px)");
+  media?.addEventListener?.("change", notify);
+  return () => media?.removeEventListener?.("change", notify);
+}
+function subscribeToPageVisibility(notify) {
+  document.addEventListener("visibilitychange", notify);
+  return () => document.removeEventListener("visibilitychange", notify);
+}
+
+const foldConversationQuery = (value = "") => value
+  .normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim().replace(/\s+/g, " ");
+
+function ChatMediaPreview({ file, onClose }) {
+  return file.previewKind === "audio"
+    ? <FileAudioPreview file={file} Modal={Modal} onClose={onClose} closeLabel="Fechar prévia" />
+    : <ProtectedImage file={file} onClose={onClose} />;
+}
+
+function Messages({ user, initialContact, onContactHandled, onFlash, live, chatSession, online = true }) {
   const [convs, setConvs] = useState([]),
     [selected, setSelected] = useState(null),
     [msgs, setMsgs] = useState([]);
-  const [draft, setDraft] = useState(""),
-    [busy, setBusy] = useState(false),
-    [loading, setLoading] = useState(false);
+  const selectedConversation = convs.find((row) => row.id === selected?.id);
+  const [chatOptionBusy, setChatOptionBusy] = useState(false);
+  const chatOptionRequest = useRef(null);
+  const timeline = useMemo(() => chatTimeline(msgs), [msgs]);
+  const [conversationQuery, setConversationQuery] = useState("");
+  const [unreadOnly, setUnreadOnly] = useState(false);
+  const conversationSearch = useRef(null);
+  const query = foldConversationQuery(conversationQuery);
+  const visibleConversations = useMemo(() => {
+    const byHandle = query.startsWith("@");
+    const handle = byHandle ? query.slice(1).trim() : query;
+    return convs.filter((contact) => (!unreadOnly || contact.unreadCount > 0) &&
+      (!query || foldConversationQuery(contact.username).includes(handle)
+        || (!byHandle && foldConversationQuery(contact.name).includes(query))));
+  }, [convs, query, unreadOnly]);
+  function clearConversationQuery() {
+    setConversationQuery("");
+    conversationSearch.current?.focus();
+  }
+  const [olderCursor, setOlderCursor] = useState(null);
+  const [olderBusy, setOlderBusy] = useState(false);
+  const [olderError, setOlderError] = useState("");
+  const chatScroll = useRef(null);
+  const oldestRequest = useRef(null);
+  const latestCursor = useRef(null);
+  const viewAnchor = useRef(null);
+  const followLatest = useRef(false);
+  const [awayFromLatest, setAwayFromLatest] = useState(false);
+  const [newBelow, setNewBelow] = useState(false);
+  function syncHistoryPosition() {
+    const away = !nearChatEnd(chatScroll.current);
+    setAwayFromLatest(away);
+    if (!away) setNewBelow(false);
+  }
+  function jumpToLatest() {
+    const history = chatScroll.current;
+    if (!history) return;
+    history.scrollTop = history.scrollHeight;
+    history.focus({ preventScroll: true });
+    syncHistoryPosition();
+  }
+  const localSession = useMemo(createChatSession, []);
+  const session = chatSession || localSession;
+  const { text: draft, reply, file: attachedFile } = useSyncExternalStore(
+    session.subscribe, () => session.read(selected?.id),
+  );
+  const busy = useSyncExternalStore(session.subscribe, session.isSending);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [galleryOpen, setGalleryOpen] = useState(false);
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const [previewMessageId, setPreviewMessageId] = useState(null);
+  const [quotedMessageId, setQuotedMessageId] = useState(null);
+  const previewAttachment = previewMessageId && msgs.find((row) => row.id === previewMessageId)?.attachment;
+  const [attachmentWorking, setAttachmentWorking] = useState(null);
+  const [copyFallback, setCopyFallback] = useState(null);
+  const copyRequest = useRef(0);
+  const copyField = useRef(null);
+  async function copyMessage(message) {
+    const body = message.text;
+    if (!body?.trim()) return;
+    const contact = selectedId.current;
+    const attempt = ++copyRequest.current;
+    const active = () => alive.current && threadShowing.current &&
+      selectedId.current === contact && copyRequest.current === attempt;
+    try {
+      await navigator.clipboard.writeText(body);
+      if (active()) onFlash("Texto da mensagem copiado.");
+    } catch {
+      if (active()) setCopyFallback(body);
+    }
+  }
+  function chooseFile(file) {
+    session.update(selectedId.current, { file });
+  }
+  async function revokeAttachment(message) {
+    if (attachmentWorking) return;
+    setAttachmentWorking(message.id);
+    try {
+      await api(`/messages/attachments/${encodeURIComponent(message.id)}`, { method: "DELETE" });
+      setMsgs((rows) => rows.map((row) => row.id === message.id
+        ? { ...row, attachment: { unavailable: true } } : row));
+      onFlash("Acesso ao anexo retirado desta conversa.");
+    } catch (error) {
+      onFlash(error.message);
+    } finally {
+      setAttachmentWorking(null);
+    }
+  }
+  async function getAttachment(message) {
+    try {
+      await downloadFile(message.attachment, { cache: "no-store" });
+    } catch (error) {
+      if (error.status === 404) setMsgs((rows) => rows.map((row) => row.id === message.id
+        ? { ...row, attachment: { unavailable: true } } : row));
+      onFlash(error.message);
+    }
+  }
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchReplyFocus = useRef(false);
+  useEffect(() => {
+    if (!searchOpen && searchReplyFocus.current) {
+      searchReplyFocus.current = false;
+      composerInput.current?.focus({ preventScroll: true });
+    }
+  }, [searchOpen]);
+  const composerInput = useRef(null);
+  const setReplyTarget = (replyTarget) => session.update(selectedId.current, { reply: replyTarget });
+  const replyToMessage = (message) => {
+    const letters = Array.from((message.text || "Anexo").replace(/\s+/g, " ").trim());
+    setReplyTarget({
+      id: message.id,
+      senderId: message.sender_id,
+      excerpt: letters.slice(0, 160).join("") + (letters.length > 160 ? "…" : ""),
+    });
+    composerInput.current?.focus({ preventScroll: true });
+  };
+  const replyAuthor = (sender) => sender === user.id ? "Você" : selected?.name;
+  const [loading, setLoading] = useState(false);
+  const [mobileThread, setMobileThread] = useState(false);
+  const compact = useSyncExternalStore(subscribeToChatViewport, compactChat);
+  const pageVisible = useSyncExternalStore(subscribeToPageVisibility, conversationPageVisible);
+  const threadVisible = pageVisible && (!compact || mobileThread);
+  const threadShowing = useRef(threadVisible);
+  useLayoutEffect(() => { threadShowing.current = threadVisible; }, [threadVisible]);
+  const [access, setAccess] = useState({ canSend: true, blockedByMe: false });
+  const [blockBusy, setBlockBusy] = useState(false);
+  const permissionRequest = useRef(0);
   const messagesRequest = useRef(0),
     conversationsRequest = useRef(0),
     selectedId = useRef(null),
-    alive = useRef(true),
-    draftRef = useRef(""),
-    bottom = useRef(null),
-    sending = useRef(false);
+    alive = useRef(true);
   useEffect(() => {
     alive.current = true;
     return () => {
       alive.current = false;
       messagesRequest.current++;
       conversationsRequest.current++;
+      permissionRequest.current++;
+      oldestRequest.current?.abort();
     };
   }, []);
   const selectContact = (contact) => {
+    setMobileThread(true);
     if (selectedId.current === contact.id) return;
     selectedId.current = contact.id;
+    oldestRequest.current?.abort();
+    oldestRequest.current = null;
+    latestCursor.current = null;
+    viewAnchor.current = null;
+    followLatest.current = false;
+    setAwayFromLatest(false);
+    setNewBelow(false);
+    setOlderCursor(null);
+    setOlderBusy(false);
+    setOlderError("");
+    permissionRequest.current++;
+    setAccess({ canSend: true, blockedByMe: false });
     messagesRequest.current++;
-    draftRef.current = "";
-    setDraft("");
+    setSearchOpen(false);
+    setPickerOpen(false);
+    setGalleryOpen(false);
+    setOptionsOpen(false);
+    setPreviewMessageId(null);
+    setQuotedMessageId(null);
+    copyRequest.current++;
+    setCopyFallback(null);
+    searchReplyFocus.current = false;
     setMsgs([]);
     setLoading(true);
     setSelected({
@@ -1318,134 +2165,233 @@ function Messages({ user, initialContact, onContactHandled, onFlash }) {
       avatarUrl: contact.avatarUrl || contact.avatar_url,
     });
   };
-  const loadConversations = async () => {
+  const loadConversations = async (signal) => {
     const requestId = ++conversationsRequest.current;
     try {
-      const rows = await api("/conversations");
-      if (alive.current && requestId === conversationsRequest.current)
+      const rows = await api("/conversations", { signal });
+      if (alive.current && !signal?.aborted && requestId === conversationsRequest.current)
         setConvs(rows);
     } catch (error) {
-      if (alive.current && requestId === conversationsRequest.current)
+      if (alive.current && !signal?.aborted && requestId === conversationsRequest.current)
         onFlash(error.message);
     }
   };
-  useEffect(() => {
-    let running = false;
-    const poll = async () => {
-      if (running) return;
-      running = true;
-      try {
-        await loadConversations();
-      } finally {
-        running = false;
-      }
-    };
-    poll();
-    const timer = setInterval(poll, 10000);
-    return () => clearInterval(timer);
-  }, []);
+  async function toggleConversationOption(option) {
+    if (!selectedConversation || chatOptionRequest.current || !online) return;
+    const controller = new AbortController();
+    chatOptionRequest.current = controller;
+    setChatOptionBusy(true);
+    const { id, pinned, muted } = selectedConversation;
+    const enabled = option === "pin" ? pinned : muted;
+    try {
+      await api(`/conversations/${encodeURIComponent(id)}/${option}`, {
+        method: enabled ? "DELETE" : "PUT", signal: controller.signal,
+      });
+      if (!controller.signal.aborted) await loadConversations(controller.signal);
+    } catch (error) {
+      if (!controller.signal.aborted) onFlash(error.message);
+    } finally {
+      chatOptionRequest.current = null;
+      if (!controller.signal.aborted) setChatOptionBusy(false);
+    }
+  }
+  useEffect(() => () => chatOptionRequest.current?.abort(), []);
+  useEffect(() => refreshOnEvents({
+    target: live, type: ["messages", "inbox"], interval: 10000, load: loadConversations,
+  }), [live]);
   useEffect(() => {
     if (initialContact) {
       selectContact(initialContact);
       onContactHandled?.();
     }
   }, [initialContact?.id]);
-  const loadMessages = async (contactId, signal) => {
+  const loadMessages = async (contact, signal, forceBottom = false) => {
     const requestId = ++messagesRequest.current;
+    const matches = () => alive.current && !signal?.aborted && selectedId.current === contact
+      && requestId === messagesRequest.current;
     try {
-      const rows = await api(`/messages/${contactId}`, {
-        signal,
-      });
-      if (
-        alive.current &&
-        !signal?.aborted &&
-        selectedId.current === contactId &&
-        requestId === messagesRequest.current
-      )
-        setMsgs(rows);
+      const initial = latestCursor.current;
+      let cursor = initial;
+      // Catch up in bounded pages after reconnecting without skipping a burst.
+      for (let batch = 0; batch < 5; batch++) {
+        const page = await fetchMessagePage(contact, signal, "after", cursor);
+        if (!matches()) return;
+        if (page.didRead) void loadConversations();
+        if (!cursor) setOlderCursor(page.next);
+        const box = chatScroll.current;
+        if (page.rows.length) {
+          followLatest.current ||= forceBottom || !cursor || nearChatEnd(box);
+          if (!followLatest.current) setNewBelow(true);
+          setMsgs((rows) => mergeMessages([...rows, ...page.rows]));
+        }
+        if (page.latest) latestCursor.current = page.latest;
+        if (!cursor || !page.next || !page.latest) break;
+        cursor = page.latest;
+      }
     } catch (error) {
-      if (
-        error.name !== "AbortError" &&
-        alive.current &&
-        selectedId.current === contactId &&
-        requestId === messagesRequest.current
-      )
-        onFlash(error.message);
+      if (matches() && error.name !== "AbortError") onFlash(error.message);
     } finally {
-      if (
-        alive.current &&
-        selectedId.current === contactId &&
-        requestId === messagesRequest.current
-      )
-        setLoading(false);
+      if (matches()) setLoading(false);
     }
   };
   useEffect(() => {
-    if (!selected?.id) return;
-    const controller = new AbortController();
-    let running = false;
-    const poll = async () => {
-      if (running) return;
-      running = true;
-      try {
-        await loadMessages(selected.id, controller.signal);
-      } finally {
-        running = false;
-      }
-    };
-    poll();
-    const timer = setInterval(poll, 4000);
-    return () => {
-      controller.abort();
-      messagesRequest.current++;
-      clearInterval(timer);
-    };
-  }, [selected?.id]);
-  useEffect(() => {
-    bottom.current?.scrollIntoView?.({
-      block: "nearest",
+    if (!selected?.id || !threadVisible) return;
+    const stop = refreshOnEvents({
+      target: live, type: "messages", interval: 4000,
+      load: (signal) => loadMessages(selected.id, signal),
     });
-  }, [msgs.at(-1)?.id]);
-  const send = async () => {
-    const recipientId = selectedId.current,
-      messageText = draftRef.current.trim(),
-      originalDraft = draftRef.current;
-    if (!messageText || !recipientId || sending.current) return;
-    sending.current = true;
-    setBusy(true);
+    return () => {
+      stop();
+      messagesRequest.current++;
+    };
+  }, [selected?.id, live, threadVisible]);
+
+  async function loadOlder() {
+    const contact = selectedId.current;
+    if (!contact || !olderCursor || oldestRequest.current) return;
+    const controller = new AbortController();
+    oldestRequest.current = controller;
+    setOlderBusy(true);
+    setOlderError("");
     try {
-      await api("/messages", {
-        method: "POST",
-        body: JSON.stringify({
-          to: recipientId,
-          text: messageText,
-        }),
-      });
-      if (!alive.current) return;
-      if (selectedId.current === recipientId) {
-        if (draftRef.current === originalDraft) {
-          draftRef.current = "";
-          setDraft("");
-        }
-        await loadMessages(recipientId);
+      const page = await fetchMessagePage(contact, controller.signal, "before", olderCursor);
+      if (!alive.current || controller.signal.aborted || selectedId.current !== contact) return;
+      const box = chatScroll.current;
+      const first = box?.querySelector(".bubble");
+      if (first && page.rows.length) viewAnchor.current = { first, top: first.getBoundingClientRect().top };
+      setMsgs((rows) => mergeMessages([...page.rows, ...rows]));
+      setOlderCursor(page.next);
+    } catch (error) {
+      if (alive.current && !controller.signal.aborted) setOlderError(error.message);
+    } finally {
+      if (oldestRequest.current === controller) {
+        oldestRequest.current = null;
+        if (alive.current) setOlderBusy(false);
       }
+    }
+  }
+
+  useLayoutEffect(() => {
+    const box = chatScroll.current;
+    const anchor = viewAnchor.current;
+    if (box && anchor?.first.isConnected) box.scrollTop += anchor.first.getBoundingClientRect().top - anchor.top;
+    else if (box && followLatest.current) box.scrollTop = box.scrollHeight;
+    viewAnchor.current = null;
+    followLatest.current = false;
+    if (threadVisible) syncHistoryPosition();
+  }, [msgs, threadVisible]);
+  useEffect(() => {
+    if (!selected?.id) return;
+    const contact = selected.id;
+    return refreshOnEvents({
+      target: live, type: "messages", interval: 12000,
+      load: async (signal) => {
+        const generation = ++permissionRequest.current;
+        try {
+          const rules = await api(`/messages/permissions/${encodeURIComponent(contact)}`, { signal });
+          if (!signal.aborted && alive.current && selectedId.current === contact &&
+              generation === permissionRequest.current && typeof rules?.canSend === "boolean") {
+            setAccess(rules);
+          }
+        } catch { /* The server still checks every send. */ }
+      },
+    });
+  }, [selected?.id, live]);
+  async function toggleChatBlock() {
+    const contact = selectedId.current;
+    if (!contact || blockBusy || session.isSending()) return;
+    setBlockBusy(true);
+    try {
+      const rules = await api(`/messages/blocks/${encodeURIComponent(contact)}`, {
+        method: access.blockedByMe ? "DELETE" : "PUT",
+      });
+      if (alive.current && selectedId.current === contact) {
+        permissionRequest.current++;
+        setAccess(rules);
+        onFlash(rules.blockedByMe ? "Mensagens desta conta bloqueadas. O histórico foi mantido." : "Conta desbloqueada no chat.");
+      }
+    } catch (e) {
+      if (alive.current) onFlash(e.message);
+    } finally {
+      if (alive.current) setBlockBusy(false);
+    }
+  }
+  const send = async () => {
+    const recipientId = selectedId.current;
+    const original = session.read(recipientId);
+    const messageText = original.text.trim();
+    const { reply: originalReply, file: originalFile } = original;
+    if (!online || !browserIsOnline() || (!messageText && !originalFile) ||
+      !recipientId || !access.canSend || blockBusy) return;
+    const token = session.begin();
+    if (!token) return;
+    try {
+      const payload = {
+        to: recipientId,
+        text: messageText,
+        ...(originalReply ? { replyToId: originalReply.id } : {}),
+      };
+      if (originalFile?.deviceFile) {
+        const form = new FormData();
+        for (const [key, value] of Object.entries(payload)) form.set(key, value);
+        form.set("file", originalFile.deviceFile);
+        await api("/messages/upload", { method: "POST", headers: { "X-Upload-Key": originalFile.key }, body: form });
+      } else await api("/messages", {
+        method: "POST",
+        headers: { "X-Message-Key": session.keyFor(original) },
+        body: JSON.stringify({ ...payload, ...(originalFile ? { attachmentFileId: originalFile.id } : {}) }),
+      });
+      session.confirm(recipientId, original);
+      if (!alive.current) return;
+      if (threadShowing.current && selectedId.current === recipientId) await loadMessages(recipientId, undefined, true);
       await loadConversations();
     } catch (error) {
-      if (alive.current) onFlash(error.message);
+      if (alive.current) {
+        if (error.code === "MESSAGE_UNAVAILABLE" && selectedId.current === recipientId) {
+          permissionRequest.current++;
+          setAccess((current) => ({ ...current, canSend: false }));
+        }
+        onFlash(error instanceof TypeError
+          ? "Não deu para confirmar o envio. Tente de novo quando a conexão voltar."
+          : error.message);
+      }
     } finally {
-      sending.current = false;
-      if (alive.current) setBusy(false);
+      session.finish(token);
     }
   };
   return (
     <>
       <PageTitle kicker="CONEXÕES" title="Mensagens" />
-      <div className="messages">
-        <div className="conversation-list">
-          {convs.map((c) => (
+      <div className="messages" data-mobile-pane={selected && mobileThread ? "thread" : "list"}>
+        <section className="conversation-list" aria-label="Conversas">
+          {convs.length > 0 && (
+            <div className="conversation-filter">
+              <input ref={conversationSearch} type="search" aria-label="Buscar conversas"
+                placeholder="Buscar por nome ou @"
+                value={conversationQuery} maxLength={100}
+                onChange={(event) => setConversationQuery(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape" && conversationQuery) {
+                    event.preventDefault();
+                    clearConversationQuery();
+                  }
+                }}
+              />
+              {conversationQuery && <button type="button" aria-label="Limpar busca de conversas"
+                onClick={clearConversationQuery}>×</button>}
+            </div>
+          )}
+          {convs.length > 0 && (
+            <label className="conversation-unread-filter">
+              <input type="checkbox" checked={unreadOnly} onChange={(event) => setUnreadOnly(event.target.checked)} />
+              Só não lidas
+            </label>
+          )}
+          {visibleConversations.map((c) => (
             <button
               key={c.id}
               className={selected?.id === c.id ? "selected" : ""}
+              aria-pressed={selected?.id === c.id}
               onClick={() => selectContact(c)}
             >
               <Avatar
@@ -1455,62 +2401,184 @@ function Messages({ user, initialContact, onContactHandled, onFlash }) {
                 }}
               />
               <div>
-                <b>{c.name}</b>
-                <span>{c.lastText || "Conversa iniciada"}</span>
+                <b>{c.name}{c.pinned && <small className="conversation-flag">Fixada</small>}
+                  {c.muted && <small className="conversation-flag">Silenciada</small>}</b>
+                <span>{session.hasDraft(c.id) ? "Rascunho" : (c.lastText || "Conversa iniciada")}</span>
               </div>
+              {c.unreadCount > 0 && <strong className="conversation-badge">
+                <span aria-hidden="true">{c.unreadCount > 99 ? "99+" : c.unreadCount}</span>
+                <span className="conversation-badge-description">
+                  {c.unreadCount === 1 ? "1 mensagem não lida" : `${c.unreadCount} mensagens não lidas`}
+                </span>
+              </strong>}
             </button>
           ))}
-          {!convs.length && (
-            <div className="empty">
-              Suas conversas aparecerão aqui. Abra um perfil em Explorar e toque
-              em “Enviar mensagem”.
+          {convs.length > 0 && visibleConversations.length === 0 && (
+            <div className="empty" role="status">
+              {unreadOnly ? "Nenhuma conversa não lida encontrada." : "Nenhuma conversa encontrada."}
             </div>
           )}
-        </div>
+          {!convs.length && (
+            <div className="empty">
+              {online ? "Suas conversas aparecerão aqui. Abra um perfil em Explorar e toque em “Enviar mensagem”."
+                : "Reconecte-se para carregar suas conversas."}
+            </div>
+          )}
+        </section>
         <div className="chat-window">
           {selected ? (
             <>
               <div className="chat-head">
+                <button className="chat-back" type="button" aria-label="Voltar para conversas"
+                  onClick={() => {
+                    copyRequest.current++;
+                    setCopyFallback(null);
+                    setPreviewMessageId(null);
+                    setQuotedMessageId(null);
+                    setOptionsOpen(false);
+                    setMobileThread(false);
+                  }}><span aria-hidden="true">‹</span></button>
                 <Avatar user={selected} />
-                <div>
-                  <b>{selected.name}</b>
+                <div className="chat-contact-heading">
+                  <b title={selected.name}>{selected.name}</b>
                   <span>@{selected.username}</span>
                 </div>
+                <button type="button" className="secondary chat-gallery-open" onClick={() => setGalleryOpen(true)}>Anexos</button>
+                <button type="button" className="secondary chat-search-open" aria-label="Buscar na conversa"
+                  onClick={() => setSearchOpen(true)}><span aria-hidden="true">⌕</span></button>
+                {(selectedConversation || selected.id !== user.id) && <button className="secondary chat-options-open" type="button"
+                  aria-label="Opções da conversa" aria-haspopup="dialog" onClick={() => setOptionsOpen(true)}>⋯</button>}
               </div>
-              <div className="chat-messages">
-                {loading && !msgs.length ? (
-                  <div className="empty">Carregando mensagens…</div>
-                ) : msgs.length ? (
-                  msgs.map((m) => (
-                    <div
-                      key={m.id}
-                      className={`bubble ${m.sender_id === user.id ? "mine" : ""}`}
-                    >
-                      {m.text}
-                      <small>{fmtDate(m.created_at)}</small>
+              {optionsOpen && <ChatOptions Modal={Modal} name={selected.name} conversation={selectedConversation}
+                self={selected.id === user.id} blocked={access.blockedByMe} optionsBusy={chatOptionBusy}
+                blockBusy={blockBusy || busy} online={online} onOption={toggleConversationOption}
+                onBlock={toggleChatBlock} onClose={() => setOptionsOpen(false)} />}
+              {galleryOpen && <ChatAttachments Modal={Modal} Preview={ChatMediaPreview} key={selected.id} contact={selected}
+                onClose={() => setGalleryOpen(false)} formatDate={fmtDate} formatSize={fmtSize} />}
+              {previewAttachment?.previewUrl && <ChatMediaPreview key={previewMessageId} file={previewAttachment}
+                onClose={() => setPreviewMessageId(null)} />}
+              {quotedMessageId && <ChatOriginal Modal={Modal} key={quotedMessageId} contact={selected.id}
+                messageId={quotedMessageId} authorName={replyAuthor} formatDate={fmtDate}
+                onClose={() => setQuotedMessageId(null)} />}
+              {pickerOpen && <ChatFilePicker Modal={Modal} formatSize={fmtSize} onClose={() => setPickerOpen(false)}
+                onPick={(file) => { chooseFile(file); setPickerOpen(false); }}
+                onDeviceFile={(file) => {
+                  const key = Array.from(crypto.getRandomValues(new Uint8Array(16)), (value) => value.toString(16).padStart(2, "0")).join("");
+                  chooseFile({ name: file.name, size: file.size, deviceFile: file, key });
+                  setPickerOpen(false);
+                }} />}
+              {searchOpen && <ChatSearch Modal={Modal} key={selected.id} contact={selected} user={user}
+                onClose={() => setSearchOpen(false)} formatDate={fmtDate}
+                onReply={access.canSend ? (row) => {
+                  replyToMessage(row);
+                  searchReplyFocus.current = true;
+                  setSearchOpen(false);
+                } : undefined} />}
+              {copyFallback !== null && <Modal title="Copiar texto da mensagem" onClose={() => setCopyFallback(null)}>
+                <p>O navegador não liberou a cópia automática. Selecione o texto e use a opção de copiar do aparelho.</p>
+                <label>Texto da mensagem
+                  <textarea ref={copyField} readOnly value={copyFallback} onFocus={(event) => event.target.select()} />
+                </label>
+                <button className="secondary" type="button" onClick={() => {
+                  copyField.current?.focus();
+                  copyField.current?.select();
+                }}>Selecionar texto</button>
+              </Modal>}
+              <div className="chat-history">
+                <div className="chat-messages" ref={chatScroll} onScroll={syncHistoryPosition}
+                  role="region" aria-label="Histórico da conversa" tabIndex={0}>
+                  {olderCursor && <div className="chat-history-controls">
+                    <button type="button" className="secondary" disabled={olderBusy} aria-busy={olderBusy} onClick={loadOlder}>
+                      Carregar mensagens anteriores
+                    </button>
+                    {olderError && <p className="error" role="alert">{olderError}</p>}
+                  </div>}
+                  {loading && !msgs.length ? (
+                    <div className="empty">{online ? "Carregando mensagens…" : "Reconecte-se para carregar o histórico."}</div>
+                  ) : msgs.length ? (
+                    timeline.map(({ message: m, day, clock }) => (
+                      <React.Fragment key={m.id}>
+                        {day && <div className="chat-day" role="separator" aria-label={day.label}>
+                          <time dateTime={day.key}>{day.label}</time>
+                        </div>}
+                        <div className={`bubble ${m.sender_id === user.id ? "mine" : ""}`}>
+                          {m.replyTo && <button type="button" className="chat-quote chat-open-quote"
+                            aria-label={`Abrir mensagem original de ${replyAuthor(m.replyTo.senderId)}: ${m.replyTo.excerpt}`}
+                            onClick={() => setQuotedMessageId(m.replyTo.id)}>
+                            <b>{replyAuthor(m.replyTo.senderId)}</b>
+                            <span>{m.replyTo.excerpt}</span>
+                          </button>}
+                          {m.text && <div className="chat-message-text">{m.text}</div>}
+                          {m.attachment && <div className="chat-attachment">
+                            {m.attachment.unavailable ? <span>Anexo indisponível</span> : <>
+                              <button type="button" className="chat-attachment-download" onClick={() => getAttachment(m)}>
+                                Baixar {m.attachment.name} <span>({fmtSize(m.attachment.size)})</span>
+                              </button>
+                              {m.attachment.previewUrl && <button type="button" className="chat-attachment-download"
+                                aria-label={`${m.attachment.previewKind === "audio" ? "Ouvir" : "Visualizar"} ${m.attachment.name}`}
+                                onClick={() => setPreviewMessageId(m.id)}>
+                                {m.attachment.previewKind === "audio" ? "Ouvir áudio" : "Visualizar foto"}
+                              </button>}
+                              {m.sender_id === user.id && <button type="button" className="chat-reply-button"
+                                disabled={attachmentWorking !== null} onClick={() => revokeAttachment(m)}>Retirar acesso ao anexo</button>}
+                            </>}
+                          </div>}
+                          <div className="chat-bubble-footer">
+                            {clock && <small><time dateTime={m.created_at} aria-label={fmtDate(m.created_at)}>{clock}</time></small>}
+                            {(m.text?.trim() || access.canSend) && <div className="chat-message-actions">
+                              {m.text?.trim() && <button type="button" className="chat-reply-button"
+                                aria-label={`Copiar texto da mensagem de ${replyAuthor(m.sender_id)}`}
+                                onClick={() => copyMessage(m)}>Copiar</button>}
+                              {access.canSend && <button type="button" className="chat-reply-button"
+                                aria-label={`Responder mensagem de ${replyAuthor(m.sender_id)}`}
+                                onClick={() => replyToMessage(m)}>↪ Responder</button>}
+                            </div>}
+                          </div>
+                        </div>
+                      </React.Fragment>
+                    ))
+                  ) : (
+                    <div className="empty">
+                      Comece a conversa enviando uma mensagem.
                     </div>
-                  ))
-                ) : (
-                  <div className="empty">
-                    Comece a conversa enviando uma mensagem.
-                  </div>
-                )}
-                <div ref={bottom} />
+                  )}
+                </div>
+                {awayFromLatest && msgs.length > 0 && <button type="button" className="secondary chat-jump-latest"
+                  onClick={jumpToLatest}>{newBelow ? "↓ Ver novas mensagens" : "↓ Ir para as mais recentes"}</button>}
               </div>
+              {!access.canSend && <p className="chat-privacy-notice" role="status">{access.blockedByMe
+                ? "Você bloqueou novas mensagens nesta conversa. O histórico foi mantido."
+                : "Esta conversa não está aceitando novas mensagens."}</p>}
+              {reply && <div className="chat-reply-preview" role="group" aria-label="Resposta selecionada">
+                <div className="chat-quote" role="status">
+                  <b>Respondendo a {replyAuthor(reply.senderId)}</b>
+                  <span>{reply.excerpt}</span>
+                </div>
+                <button type="button" className="secondary" onClick={() => {
+                  setReplyTarget(null);
+                  composerInput.current?.focus({ preventScroll: true });
+                }}>Cancelar resposta</button>
+              </div>}
+              {attachedFile && <div className="chat-reply-preview" role="group" aria-label="Anexo selecionado">
+                <div className="chat-quote">
+                  <b>Arquivo para enviar</b><span>{attachedFile.name}</span>
+                </div>
+                <button type="button" className="secondary" onClick={() => chooseFile(null)}>Remover da mensagem</button>
+              </div>}
               <div className="chat-compose">
-                <input
+                {access.canSend && <button type="button" className="chat-attach-button" aria-label="Anexar arquivo"
+                  onClick={() => setPickerOpen(true)} disabled={blockBusy}><span aria-hidden="true">＋</span></button>}
+                <input ref={composerInput} disabled={!access.canSend || blockBusy}
                   maxLength={5000}
                   value={draft}
-                  onChange={(e) => {
-                    draftRef.current = e.target.value;
-                    setDraft(e.target.value);
-                  }}
+                  onChange={(e) => session.update(selectedId.current, { text: e.target.value })}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" && !e.nativeEvent.isComposing) send();
                   }}
+                  aria-label="Escreva uma mensagem"
                   placeholder="Escreva uma mensagem…"
                 />
-                <button disabled={busy || !draft.trim()} onClick={send}>
+                <button disabled={!online || busy || (!draft.trim() && !attachedFile) || !access.canSend || blockBusy} onClick={send}>
                   {busy ? "Enviando…" : "Enviar"}
                 </button>
               </div>
@@ -1532,6 +2600,7 @@ function PublicProfile({
   onFlash,
   onOpenProfile,
   onFollowChange,
+  linked = false,
 }) {
   const [profile, setProfile] = useState(person),
     [posts, setPosts] = useState([]),
@@ -1540,6 +2609,21 @@ function PublicProfile({
     [followingBusy, setFollowingBusy] = useState(false),
     [error, setError] = useState(""),
     [loading, setLoading] = useState(true);
+  const [sharing, setSharing] = useState(false);
+  const [muteBusy, setMuteBusy] = useState(false);
+  async function changeMute() {
+    if (muteBusy || !profile.id) return;
+    setMuteBusy(true);
+    try {
+      const change = await api(feedMutePath(profile.id), { method: profile.feedMuted ? "DELETE" : "PUT" });
+      setProfile((value) => ({ ...value, feedMuted: change.feedMuted }));
+      onFlash(change.feedMuted ? "Perfil silenciado só no teu Feed." : "Perfil removido da lista de silenciados no Feed.");
+    } catch (reason) {
+      onFlash(reason.message);
+    } finally {
+      setMuteBusy(false);
+    }
+  }
   const filesRequest = useRef(0);
   const refreshFiles = async () => {
     const current = ++filesRequest.current;
@@ -1568,15 +2652,15 @@ function PublicProfile({
       })
       .catch((e) => {
         if (active) {
-          setError(e.message);
-          onFlash(e.message);
+          setError(e.status === 404 && linked ? "Perfil não encontrado ou privado." : e.message);
+          if (!linked) onFlash(e.message);
         }
       })
       .finally(() => {
         if (active) setLoading(false);
       });
     refreshFiles().catch((e) => {
-      if (active)
+      if (active && !linked)
         console.error("Falha ao carregar arquivos do perfil:", e.message);
     });
     return () => {
@@ -1592,7 +2676,7 @@ function PublicProfile({
         method: "POST",
       });
       setFollowing(d.following);
-      setProfile(d.user);
+      setProfile((value) => ({ ...d.user, feedMuted: value.feedMuted }));
       onFollowChange?.(d.following);
       await refreshFiles();
     } catch (e) {
@@ -1601,6 +2685,7 @@ function PublicProfile({
       setFollowingBusy(false);
     }
   };
+  if (linked && loading && !error) return <div className="empty" role="status">Abrindo perfil compartilhado…</div>;
   if (error)
     return (
       <div className="empty" role="alert">
@@ -1610,12 +2695,14 @@ function PublicProfile({
   return (
     <>
       <PageTitle kicker="PERFIL" title={profile.name}>
-        {profile.id !== currentUser.id && (
+        {!loading && profile.publicProfile &&
+          <button className="secondary profile-link-share" onClick={() => setSharing(true)}>Compartilhar perfil</button>}
+        {!loading && profile.id && profile.id !== currentUser.id && (
           <button className="secondary" onClick={() => onMessage(profile)}>
             Enviar mensagem
           </button>
         )}
-        {profile.id !== currentUser.id && (
+        {!loading && profile.id && profile.id !== currentUser.id && (
           <button
             className={following ? "secondary" : "primary"}
             disabled={followingBusy}
@@ -1625,6 +2712,7 @@ function PublicProfile({
           </button>
         )}
       </PageTitle>
+      {sharing && profile.publicProfile && <ProfileShare username={profile.username} Modal={Modal} onClose={() => setSharing(false)} />}
       <div className="profile-head public-profile-head">
         <Avatar user={profile} large />
         <div className="profile-main">
@@ -1639,20 +2727,12 @@ function PublicProfile({
           </div>
         </div>
       </div>
-      <div className="profile-stats">
-        <b>
-          {profile.followers || 0}
-          <span>seguidores</span>
-        </b>
-        <b>
-          {profile.following || 0}
-          <span>seguindo</span>
-        </b>
-        <b>
-          {profile.posts ?? posts.length}
-          <span>publicações</span>
-        </b>
-      </div>
+      <NetworkStats Modal={Modal} Avatar={Avatar} profile={profile} postCount={profile.posts ?? posts.length} enabled={!loading} onOpenProfile={onOpenProfile} />
+      {!loading && profile.id && profile.id !== currentUser.id && (
+        <button className="secondary feed-mute-profile" disabled={muteBusy} onClick={changeMute}>
+          {profile.feedMuted ? "Voltar a mostrar no Feed" : "Silenciar no Feed"}
+        </button>
+      )}
       {loading ? (
         <div className="empty">Carregando perfil…</div>
       ) : (
@@ -1715,91 +2795,40 @@ function PublicProfile({
     </>
   );
 }
-function MapView() {
-  const [data, setData] = useState([]),
-    [error, setError] = useState(""),
-    [loading, setLoading] = useState(true);
-  useEffect(() => {
-    const controller = new AbortController();
-    api("/map", {
-      signal: controller.signal,
-    })
-      .then(setData)
-      .catch((e) => {
-        if (!controller.signal.aborted) setError(e.message);
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
-      });
-    return () => controller.abort();
-  }, []);
-  const positions = useMemo(() => {
-    if (!data.length) return [];
-    const latitudes = data.map((u) => u.latitude),
-      longitudes = data.map((u) => u.longitude);
-    const minLat = Math.min(...latitudes),
-      maxLat = Math.max(...latitudes),
-      minLon = Math.min(...longitudes),
-      maxLon = Math.max(...longitudes);
-    const latSpan = Math.max(maxLat - minLat, 0.02),
-      lonSpan = Math.max(maxLon - minLon, 0.02);
-    const centerLat = (minLat + maxLat) / 2,
-      centerLon = (minLon + maxLon) / 2;
-    return data.map((u) => ({
-      ...u,
-      left: 50 + ((u.longitude - centerLon) / lonSpan) * 65,
-      top: 50 - ((u.latitude - centerLat) / latSpan) * 60,
-    }));
-  }, [data]);
-  return (
-    <>
-      <PageTitle kicker="LOCALIZAÇÃO" title="Mapa público">
-        <span className="privacy-note">
-          Só aparecem perfis públicos com localização ativa.
-        </span>
-      </PageTitle>
-      <p className="privacy-note">
-        Posições relativas por latitude e longitude.
-      </p>
-      <div className="map-real">
-        {positions.map((u) => (
-          <div
-            className="map-pin"
-            key={u.id}
-            title={`${u.latitude}, ${u.longitude}`}
-            style={{
-              left: `${u.left}%`,
-              top: `${u.top}%`,
-              transform: "translate(-50%, -50%)",
-            }}
-          >
-            <b>{u.name.slice(0, 2).toUpperCase()}</b>
-            <span>{u.name}</span>
-            <small>{u.city || "Localização definida"}</small>
-          </div>
-        ))}
-        <div className="map-grid" />
-        {error ? (
-          <div className="map-empty">{error}</div>
-        ) : (
-          !data.length && (
-            <div className="map-empty">
-              {loading
-                ? "Carregando mapa…"
-                : "Nenhum perfil público com localização ativa."}
-            </div>
-          )
-        )}
-      </div>
-    </>
-  );
-}
-function Profile({ user, onUser, onFlash, onOpenProfile }) {
+function Profile({ user, onUser, onFlash, onOpenProfile, onOpenCard }) {
   const [saving, setSaving] = useState(false),
     [saveError, setSaveError] = useState(""),
     [editing, setEditing] = useState(false),
     [form, setForm] = useState(user),
+    [photo, setPhoto] = useState(""),
+    [converting, setConverting] = useState(false),
+    [locating, setLocating] = useState(false),
     [posts, setPosts] = useState([]);
+  const [pinBusy, setPinBusy] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  const pinRequest = useRef(null);
+  useEffect(() => () => pinRequest.current?.abort(), []);
+  async function togglePin(post) {
+    if (pinRequest.current) return;
+    const controller = new AbortController();
+    pinRequest.current = controller;
+    setPinBusy(true);
+    try {
+      const result = await api(`/posts/${encodeURIComponent(post.id)}/pin`, {
+        method: post.pinned ? "DELETE" : "PUT", signal: controller.signal,
+      });
+      if (controller.signal.aborted) return;
+      setPosts((rows) => rows.map((row) => ({ ...row, pinned: row.id === result.pinnedPostId }))
+        .sort((a, b) => Number(b.pinned) - Number(a.pinned) ||
+          (b.createdAt > a.createdAt ? 1 : b.createdAt < a.createdAt ? -1 : a.id < b.id ? 1 : a.id > b.id ? -1 : 0)));
+      onFlash(post.pinned ? "Destaque atualizado." : "Publicação fixada no perfil.");
+    } catch (error) {
+      if (!controller.signal.aborted) onFlash(error.message);
+    } finally {
+      pinRequest.current = null;
+      if (!controller.signal.aborted) setPinBusy(false);
+    }
+  }
   useEffect(() => {
     setForm(user);
     let active = true;
@@ -1814,8 +2843,35 @@ function Profile({ user, onUser, onFlash, onOpenProfile }) {
       active = false;
     };
   }, [user.id]);
+  const pickPhoto = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setSaveError("");
+    setConverting(true);
+    try {
+      setPhoto(await croppedAvatar(file));
+    } catch (error) {
+      setSaveError(error.message || "Não foi possível ler a foto.");
+    } finally {
+      setConverting(false);
+    }
+  };
+  const pickArea = async () => {
+    if (locating) return;
+    setSaveError("");
+    setLocating(true);
+    try {
+      const region = await browserArea();
+      setForm((current) => ({ ...current, ...region }));
+    } catch (failure) {
+      setSaveError(failure.message);
+    } finally {
+      setLocating(false);
+    }
+  };
   const save = async () => {
-    if (saving) return;
+    if (saving || converting || locating) return;
     setSaveError("");
     if (form.showOnMap && (form.latitude == null || form.longitude == null)) {
       setSaveError("Informe latitude e longitude para aparecer no mapa.");
@@ -1831,7 +2887,9 @@ function Profile({ user, onUser, onFlash, onOpenProfile }) {
           role: form.role,
           city: form.city,
           website: form.website,
-          avatarUrl: form.avatarUrl || "",
+          ...(photo
+            ? { avatarImage: photo.split(",")[1] }
+            : form.avatarUrl !== user.avatarUrl ? { avatarUrl: form.avatarUrl || "" } : {}),
           publicProfile: form.publicProfile,
           showOnMap: form.showOnMap,
           latitude: form.latitude,
@@ -1867,6 +2925,7 @@ function Profile({ user, onUser, onFlash, onOpenProfile }) {
           className="secondary"
           onClick={() => {
             setForm(user);
+            setPhoto("");
             setSaveError("");
             setEditing(true);
           }}
@@ -1874,30 +2933,40 @@ function Profile({ user, onUser, onFlash, onOpenProfile }) {
           Editar perfil
         </button>
       </div>
-      <div className="profile-stats">
-        <b>
-          {user.followers || 0}
-          <span>seguidores</span>
-        </b>
-        <b>
-          {user.following || 0}
-          <span>seguindo</span>
-        </b>
-        <b>
-          {posts.length}
-          <span>publicações</span>
-        </b>
+      <NetworkStats Modal={Modal} Avatar={Avatar} profile={user} postCount={posts.length} onOpenProfile={onOpenProfile} />
+      <div className="profile-link-actions">
+        {user.publicProfile && <button className="secondary profile-link-share" onClick={() => setSharing(true)}>Compartilhar perfil</button>}
+        <button className="secondary profile-card-shortcut" onClick={onOpenCard}>Editar meu cartão de links</button>
       </div>
+      {sharing && user.publicProfile && <ProfileShare username={user.username} Modal={Modal} onClose={() => setSharing(false)} />}
       {editing && (
-        <Modal title="Personalizar perfil" className="profile-editor" busy={saving} onClose={() => setEditing(false)}>
+        <Modal title="Personalizar perfil" className="profile-editor" busy={saving || converting || locating} onClose={() => setEditing(false)}>
           <form onSubmit={(e) => { e.preventDefault(); save(); }}>
             <div className="profile-editor-preview">
-              <Avatar user={form} large />
+              <Avatar user={form} large previewSource={photo} />
               <div>
                 <strong>{form.name || user.name}</strong>
                 <span>@{user.username}</span>
               </div>
             </div>
+            <fieldset disabled={saving || converting}>
+              <legend>Foto de perfil</legend>
+              <div className="profile-editor-fields">
+                <label className="profile-editor-wide">
+                  Escolher foto do dispositivo
+                  <input type="file" accept="image/jpeg,image/png,image/webp" onChange={pickPhoto} />
+                </label>
+                <label className="profile-editor-wide">
+                  Ou usar um link
+                  <input value={isUploadedAvatar(form.avatarUrl) ? "" : form.avatarUrl || ""}
+                    placeholder="https://"
+                    onChange={(e) => { setPhoto(""); setForm({ ...form, avatarUrl: e.target.value }); }} />
+                </label>
+                {(photo || form.avatarUrl) && <button className="secondary" type="button"
+                  onClick={() => { setPhoto(""); setForm({ ...form, avatarUrl: "" }); }}>Remover foto</button>}
+                <small className="profile-editor-wide">A foto pode aparecer junto às suas interações. A imagem escolhida é recortada ao centro.</small>
+              </div>
+            </fieldset>
             <fieldset disabled={saving}>
               <legend>Sobre você</legend>
               <div className="profile-editor-fields">
@@ -1906,9 +2975,8 @@ function Profile({ user, onUser, onFlash, onOpenProfile }) {
                   ["role", "Profissão"],
                   ["city", "Cidade"],
                   ["website", "Site"],
-                  ["avatarUrl", "URL da foto de perfil"],
                 ].map(([key, label]) => (
-                  <label key={key} className={key === "avatarUrl" ? "profile-editor-wide" : undefined}>
+                  <label key={key}>
                     {label}
                     <input
                       required={key === "name"}
@@ -1923,7 +2991,7 @@ function Profile({ user, onUser, onFlash, onOpenProfile }) {
                 </label>
               </div>
             </fieldset>
-            <fieldset disabled={saving}>
+            <fieldset disabled={saving || locating}>
               <legend>Privacidade e localização</legend>
               <div className="profile-editor-fields">
                 {[
@@ -1934,7 +3002,11 @@ function Profile({ user, onUser, onFlash, onOpenProfile }) {
                     <input
                       type="checkbox"
                       checked={Boolean(form[key])}
-                      onChange={(e) => setForm({ ...form, [key]: e.target.checked })}
+                      disabled={key === "showOnMap" && !form.publicProfile}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        setForm((prev) => ({ ...prev, [key]: checked, ...(key === "publicProfile" && !checked ? { showOnMap: false } : {}) }));
+                      }}
                     />
                     {label}
                   </label>
@@ -1955,24 +3027,31 @@ function Profile({ user, onUser, onFlash, onOpenProfile }) {
                     />
                   </label>
                 ))}
+                <p className="profile-editor-wide privacy-note">A descoberta mostra apenas faixas aproximadas. Usar uma região do aparelho não ativa a visibilidade sozinho.</p>
+                <button type="button" className="secondary" onClick={pickArea}>{locating ? "Obtendo região…" : "Preencher região do aparelho"}</button>
+                {(form.latitude != null || form.longitude != null) && <button type="button" className="secondary"
+                  onClick={() => setForm((prev) => ({ ...prev, latitude: null, longitude: null, showOnMap: false }))}>Limpar localização</button>}
               </div>
             </fieldset>
             {saveError && <div className="error" role="alert">{saveError}</div>}
             <div className="profile-editor-actions">
-              <button type="button" className="secondary" disabled={saving} onClick={() => setEditing(false)}>Cancelar</button>
-              <button type="submit" className="primary" disabled={saving}>
-                {saving ? "Salvando…" : "Salvar perfil"}
+              <button type="button" className="secondary" disabled={saving || locating} onClick={() => setEditing(false)}>Cancelar</button>
+              <button type="submit" className="primary" disabled={saving || converting || locating}>
+                {converting ? "Preparando foto…" : saving ? "Salvando…" : "Salvar perfil"}
               </button>
             </div>
           </form>
         </Modal>
       )}
+      <h2 className="subsection-title">Minhas publicações</h2>
       <div className="profile-posts">
         {posts.map((p) => (
           <Post
             key={p.id}
             post={p}
             currentUserId={user.id}
+            onTogglePin={() => togglePin(p)}
+            pinBusy={pinBusy}
             onOpenProfile={onOpenProfile}
             onDelete={() =>
               setPosts((rows) => rows.filter((row) => row.id !== p.id))
@@ -1984,7 +3063,7 @@ function Profile({ user, onUser, onFlash, onOpenProfile }) {
     </>
   );
 }
-function Settings({ user, onUser, onFlash, onLogout, theme, onThemeChange, onOpenProfile }) {
+function Settings({ user, onUser, onFlash, onLogout, theme, onThemeChange, onOpenProfile, onOpenGuide, installApp, online }) {
   const needsCoordinates = !user.showOnMap && (user.latitude == null || user.longitude == null);
   return (
     <>
@@ -1993,7 +3072,8 @@ function Settings({ user, onUser, onFlash, onLogout, theme, onThemeChange, onOpe
         <h2 id="appearance-title">Aparência</h2>
         <p>Escolha o tema do DataTree neste navegador.</p>
         <div className="theme-options" role="group" aria-label="Tema">
-          {[["light", "Modo claro", "☀"], ["dark", "Modo escuro", "☾"]].map(([value, label, icon]) => (
+          {[["light", "Modo claro", "☀"], ["dark", "Modo escuro", "☾"],
+            ["system", "Seguir o dispositivo", "◐"]].map(([value, label, icon]) => (
             <button
               key={value}
               type="button"
@@ -2006,6 +3086,17 @@ function Settings({ user, onUser, onFlash, onLogout, theme, onThemeChange, onOpe
             </button>
           ))}
         </div>
+      </section>
+      <InstallApp state={installApp} />
+      <NotificationPreferences onFlash={onFlash} />
+      <FeedMutes onFlash={onFlash} />
+      <ChatSettings onFlash={onFlash} />
+      <AccountExport onFlash={onFlash} />
+      <section className="settings card" aria-labelledby="guide-settings-title">
+        <h2 id="guide-settings-title">Ajuda</h2>
+        <p>Saiba por onde começar no DataTree.</p>
+        <button className="secondary" onClick={onOpenGuide}>Abrir guia de primeiros passos</button>
+        <ConnectionCheck online={online} />
       </section>
       <div className="settings card">
         <h2>Privacidade e perfil</h2>
@@ -2033,6 +3124,7 @@ function Settings({ user, onUser, onFlash, onLogout, theme, onThemeChange, onOpe
         </button>
         <button
           className="secondary"
+          disabled={!user.publicProfile}
           onClick={async () => {
             if (needsCoordinates) {
               onOpenProfile();
@@ -2065,15 +3157,19 @@ function Settings({ user, onUser, onFlash, onLogout, theme, onThemeChange, onOpe
     </>
   );
 }
-function Notifications({ items, refresh, onOpenProfile, onFlash }) {
+const notificationFilters = [
+  ["all", "Todos os tipos"], ["comment", "Comentários"], ["message", "Mensagens"],
+  ["like", "Curtidas"], ["follow", "Novos seguidores"], ["repost", "Reposts"],
+];
+function Notifications({ items, unreadCount, filter, onFilter, onMarkAll, older, olderBusy, onOlder, online,
+  onOpenNotification, onMarkNotification, onFlash, onPreferences }) {
   const [busy, setBusy] = useState(false);
+  const visible = items.filter((notice) => (filter.type === "all" || filter.type === notice.type) &&
+    (!filter.unread || !notice.read));
   const read = async () => {
     setBusy(true);
     try {
-      await api("/notifications/read", {
-        method: "POST",
-      });
-      await refresh();
+      await onMarkAll();
     } catch (e) {
       onFlash(e.message);
     } finally {
@@ -2083,62 +3179,106 @@ function Notifications({ items, refresh, onOpenProfile, onFlash }) {
   return (
     <>
       <PageTitle kicker="ATIVIDADE" title="Notificações">
-        <button
-          className="secondary"
-          disabled={busy || !items.some((n) => !n.read)}
-          onClick={read}
-        >
-          {busy ? "Atualizando…" : "Marcar como lidas"}
-        </button>
+        <div className="notification-header-actions">
+          <button type="button" className="secondary" onClick={onPreferences}>Preferências</button>
+          <button
+            className="secondary"
+            disabled={busy || !unreadCount}
+            onClick={read}
+          >
+            {busy ? "Atualizando…" : "Marcar todas como lidas"}
+          </button>
+        </div>
       </PageTitle>
-      <div className="notification-list">
-        {items.map((n) => (
-          <div className={`notification ${n.read ? "" : "unread"}`} key={n.id}>
-            <span>
-              {n.type === "message" ? "✉" : n.type === "follow" ? "＋" : "♡"}
-            </span>
-            <div>
-              {n.actor && (
-                <button
-                  className="notification-actor"
-                  onClick={() =>
-                    onOpenProfile({
-                      id: null,
-                      username: n.actor.username,
-                      name: n.actor.name,
-                    })
-                  }
-                >
-                  {n.actor.name}{" "}
-                </button>
-              )}
-              {n.message}
-              <small>{fmtDate(n.createdAt)}</small>
-            </div>
-          </div>
-        ))}
-        {!items.length && (
-          <div className="empty">Nenhuma notificação por enquanto.</div>
-        )}
+      <div className="notification-filters" role="group" aria-label="Filtrar notificações">
+        <label>Tipo de aviso
+          <select value={filter.type} onChange={(event) => onFilter({ ...filter, type: event.target.value })}>
+            {notificationFilters.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </label>
+        <label className="notification-unread-only">
+          <input type="checkbox" checked={filter.unread}
+            onChange={(event) => onFilter({ ...filter, unread: event.target.checked })} />
+          Só não lidas
+        </label>
       </div>
+      <div className="notification-list">
+        {visible.map((n) => {
+          const label = n.target?.kind === "post" ? (n.target.commentId ? "Ver comentário" : n.target.comments ? "Ver comentários" : "Ver publicação")
+            : n.target?.kind === "chat" ? "Abrir conversa"
+            : n.target?.kind === "profile" ? "Ver perfil" : null;
+          return (
+            <article className={`notification ${n.read ? "" : "unread"}`} key={n.id}>
+              <span aria-hidden="true">{n.type === "message" ? "✉" : n.type === "follow" ? "＋" : "♡"}</span>
+              <div className="notification-content">
+                <div>
+                  {n.actor?.username && n.target?.kind !== "profile" ? <>
+                    <button className="notification-actor" onClick={() => onOpenNotification({
+                      ...n, target: { kind: "profile", person: n.actor },
+                    })}>{n.actor.name}</button>{" "}
+                  </> : n.actor?.name && <b>{n.actor.name} </b>}
+                  {n.message}
+                </div>
+                <small>{fmtDate(n.createdAt)}{!n.read && " · Não lida"}</small>
+                <div className="notification-row-actions">
+                  {label && <button className="secondary" onClick={() => onOpenNotification(n)}>{label}</button>}
+                  {!n.read && <button className="secondary" onClick={() => onMarkNotification(n)}>Marcar como lida</button>}
+                </div>
+              </div>
+            </article>
+          );
+        })}
+        {!visible.length && <div className="empty" role="status">
+          {items.length && older ? "Nenhum aviso carregado com esses filtros." : items.length
+            ? "Nenhuma notificação com esses filtros." : "Nenhuma notificação por enquanto."}
+        </div>}
+      </div>
+      {older && <button type="button" className="secondary notification-load-older" disabled={olderBusy || !online}
+        onClick={onOlder}>{olderBusy ? "Carregando avisos…" : "Carregar avisos anteriores"}</button>}
     </>
   );
 }
+const darkThemeQuery = "(prefers-color-scheme: dark)";
+const devicePrefersDark = () => window.matchMedia?.(darkThemeQuery)?.matches ?? false;
+function subscribeToDeviceTheme(notify) {
+  const media = window.matchMedia?.(darkThemeQuery);
+  media?.addEventListener?.("change", notify);
+  return () => media?.removeEventListener?.("change", notify);
+}
 function Root() {
-  const [theme, setTheme] = useState(() =>
-    localStorage.getItem("datatree_theme") === "dark" ? "dark" : "light",
-  );
+  const [theme, setTheme] = useState(() => {
+    const saved = localStorage.getItem("datatree_theme");
+    return saved === "dark" || saved === "system" ? saved : "light";
+  });
+  const deviceDark = useSyncExternalStore(subscribeToDeviceTheme, devicePrefersDark);
+  const appearance = theme === "system" ? (deviceDark ? "dark" : "light") : theme;
+  useLayoutEffect(() => {
+    document.documentElement.dataset.theme = appearance;
+  }, [appearance]);
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
     localStorage.setItem("datatree_theme", theme);
   }, [theme]);
+  const card = new URLSearchParams(window.location.search).get("card");
+  return card ? <PublicCard username={card} /> : <SessionRoot theme={theme} onThemeChange={setTheme} />;
+}
+function SessionRoot({ theme, onThemeChange }) {
+  const installApp = useInstallApp();
   const [user, setUser] = useState(null),
     [loading, setLoading] = useState(true),
     [error, setError] = useState(""),
     [attempt, setAttempt] = useState(0);
   const [sessionMessage, setSessionMessage] = useState("");
+  const online = useSyncExternalStore(subscribeToNetwork, browserIsOnline);
+  const retryOnReconnect = useRef(false);
+  useEffect(() => {
+    if (online && retryOnReconnect.current) {
+      retryOnReconnect.current = false;
+      setAttempt((value) => value + 1);
+    }
+  }, [online]);
   useEffect(() => {
     const expired = (event) => {
+      retryOnReconnect.current = false;
       setUser(null);
       setSessionMessage(event.detail || "");
       setError("");
@@ -2150,9 +3290,17 @@ function Root() {
   }, []);
   useEffect(() => {
     const controller = new AbortController();
+    const knownSession = token();
+    retryOnReconnect.current = false;
     setLoading(true);
     setError("");
-    if (!token()) {
+    if (!knownSession) {
+      setLoading(false);
+      return () => controller.abort();
+    }
+    if (!browserIsOnline()) {
+      retryOnReconnect.current = true;
+      setError("Sem conexão. O DataTree tenta abrir sua sessão quando a internet voltar.");
       setLoading(false);
       return () => controller.abort();
     }
@@ -2160,10 +3308,14 @@ function Root() {
       signal: controller.signal,
     })
       .then((data) => {
-        if (!controller.signal.aborted) setUser(data);
+        if (!controller.signal.aborted && token() === knownSession) setUser(data);
       })
       .catch((e) => {
-        if (!controller.signal.aborted && e.status !== 401) setError(e.message);
+        if (controller.signal.aborted || token() !== knownSession || e.status === 401) return;
+        retryOnReconnect.current = e instanceof TypeError || !browserIsOnline();
+        setError(!browserIsOnline()
+          ? "Sem conexão. O DataTree tenta abrir sua sessão quando a internet voltar."
+          : e instanceof TypeError ? "Não foi possível conectar ao DataTree." : e.message);
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
@@ -2181,18 +3333,18 @@ function Root() {
     return (
       <div className="loading-screen">
         <p role="alert">{error}</p>
-        <button className="primary" onClick={() => setAttempt((n) => n + 1)}>
+        <button className="primary" disabled={!online} onClick={() => setAttempt((n) => n + 1)}>
           Tentar novamente
         </button>
       </div>
     );
   return user ? (
-    <App user={user} onUser={setUser} onLogout={() => setUser(null)} theme={theme} onThemeChange={setTheme} />
+    <App key={user.id} user={user} onUser={setUser} onLogout={() => setUser(null)} theme={theme} onThemeChange={onThemeChange} installApp={installApp} />
   ) : (
-    <Auth onLogin={setUser} initialError={sessionMessage} />
+    <Auth onLogin={setUser} initialError={sessionMessage} profileLink={!!sharedProfileUsername()} />
   );
 }
-function SharedPost({ postId, user, onFlash, onOpenProfile }) {
+function SharedPost({ postId, user, onFlash, onOpenProfile, openComments = false, targetCommentId, targetCommentLabel }) {
   const [post, setPost] = useState(null),
     [error, setError] = useState("");
   useEffect(() => {
@@ -2210,13 +3362,16 @@ function SharedPost({ postId, user, onFlash, onOpenProfile }) {
     <>
       <PageTitle kicker="REDE" title="Publicação" />
       {error ? (
-        <div className="empty">{error}</div>
+        <div className="empty" role="alert">{error}</div>
       ) : post ? (
         <Post
           post={post}
           currentUserId={user.id}
           onFlash={onFlash}
           onOpenProfile={onOpenProfile}
+          openComments={openComments}
+          targetCommentId={targetCommentId}
+          targetCommentLabel={targetCommentLabel}
           onDelete={() => {
             setPost(null);
             setError("Publicação excluída.");
@@ -2231,3 +3386,9 @@ function SharedPost({ postId, user, onFlash, onOpenProfile }) {
 export { Root, Messages, Post, EditFile, ProtectedImage, MapView, Files, Videos, ProtectedVideo, Moderation };
 const root = document.getElementById("root");
 if (root) createRoot(root).render(<Root />);
+
+if (import.meta.env?.PROD && window.isSecureContext && "serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/sw.js").catch((error) => {
+    console.warn("O modo offline não pôde ser ativado:", error.message);
+  });
+}

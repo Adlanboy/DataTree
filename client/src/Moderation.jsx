@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { api } from "./api.js";
+import { ReportQueue } from "./Reports.jsx";
 
 export const titleLabel = (title) => title === "usuario" || !title ? "usuário" : title;
 export function TitleBadge({ title }) {
@@ -67,10 +68,11 @@ export default function Moderation({ user, onFlash }) {
   return <>
     <div className="page-title"><div><div className="eyebrow">CONTROLE DE ACESSO</div><h1>Moderação</h1></div><TitleBadge title={user.title} /></div>
     <p>Suspensões bloqueiam o acesso à aplicação e expiram automaticamente. Dev gerencia staff e banimentos; staff modera usuários comuns.</p>
+    <ReportQueue onFlash={onFlash} onHistory={load} />
     <label className="moderation-search">Buscar conta<input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Nome ou @usuário" /></label>
     {error && <div className="error" role="alert">{error}<button onClick={() => load()}>Tentar novamente</button></div>}
     {loading ? <div className="empty">Carregando contas…</div> : <div className="moderation-grid">{accounts.map((account) => <AccountActions key={account.id} account={account} user={user} onChange={load} onFlash={onFlash} />)}{!accounts.length && <div className="empty">Nenhuma conta encontrada.</div>}</div>}
     <h2 className="subsection-title">Histórico de moderação</h2>
-    <div className="moderation-history">{logs.map((entry) => <div className="card" key={entry.id}><b>@{entry.actor} → @{entry.target}</b><p>{({ suspend: "Suspensão", ban: "Banimento", clear: "Acesso restaurado", "title:staff": "Título staff concedido", "title:usuario": "Título staff retirado", "remove-post": "Publicação removida" })[entry.action] || entry.action} · {new Date(entry.created_at).toLocaleString("pt-BR")}</p><p>{entry.reason}</p></div>)}{!logs.length && <p>Nenhuma ação registrada.</p>}</div>
+    <div className="moderation-history">{logs.map((entry) => <div className="card" key={entry.id}><b>@{entry.actor} → @{entry.target}</b><p>{({ suspend: "Suspensão", ban: "Banimento", clear: "Acesso restaurado", "title:staff": "Título staff concedido", "title:usuario": "Título staff retirado", "remove-post": "Publicação removida", "close-reports": "Denúncias encerradas", "remove-comment": "Comentário removido", "close-comment-reports": "Denúncias de comentário encerradas" })[entry.action] || entry.action} · {new Date(entry.created_at).toLocaleString("pt-BR")}</p><p>{entry.reason}</p></div>)}{!logs.length && <p>Nenhuma ação registrada.</p>}</div>
   </>;
 }

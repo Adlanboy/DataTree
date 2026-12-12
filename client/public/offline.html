@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111111">
+  <title>DataTree • Sem conexão</title>
+  <style>
+    :root{color-scheme:light dark;font:16px system-ui,sans-serif}
+    body{min-height:100vh;display:grid;place-items:center;margin:0;padding:1.5rem;box-sizing:border-box}
+    main{max-width:28rem}
+    a{display:inline-block;color:inherit;border:1px solid currentColor;border-radius:.6rem;padding:.7rem 1rem}
+  </style>
+</head>
+<body>
+  <main>
+    <p>DataTree</p>
+    <h1>Você está sem conexão</h1>
+    <p>Reconecte-se para acessar o feed, as conversas e os arquivos.</p>
+    <a id="retry-offline" href="/">Tentar novamente</a>
+  </main>
+  <script>
+    // The service worker serves this document at the URL the person requested.
+    if (location.pathname === "/") {
+      const retry = document.getElementById("retry-offline");
+      retry.setAttribute("href", location.pathname + location.search + location.hash);
+      retry.addEventListener("click", (event) => {
+        if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        location.reload();
+      });
+    }
+  </script>
+</body>
+</html>

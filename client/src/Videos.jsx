@@ -1,21 +1,22 @@
 import React, { useEffect, useRef, useState } from "react";
 import { api, request } from "./api.js";
 
-export function ProtectedVideo({ file, active = true, autoPlay = false }) {
+export function ProtectedVideo({ file, active = true, autoPlay = false, muted = true, loop = true, retry = false }) {
   const [src, setSrc] = useState(""), [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
   const video = useRef(null);
   useEffect(() => {
     if (!active) return;
     const controller = new AbortController();
     let objectUrl = "";
     setSrc(""); setError("");
-    request(file.previewUrl, { signal: controller.signal })
+    request(file.previewUrl, { signal: controller.signal, cache: "no-store" })
       .then((response) => response.blob()).then((blob) => {
         if (controller.signal.aborted) return;
         objectUrl = URL.createObjectURL(blob); setSrc(objectUrl);
       }).catch((e) => { if (!controller.signal.aborted) setError(e.message); });
     return () => { controller.abort(); if (objectUrl) URL.revokeObjectURL(objectUrl); };
-  }, [file.previewUrl, active]);
+  }, [file.previewUrl, active, attempt]);
   useEffect(() => {
     const element = video.current;
     if (!element || !src) return;
@@ -24,8 +25,13 @@ export function ProtectedVideo({ file, active = true, autoPlay = false }) {
     document.addEventListener("visibilitychange", pauseWhenHidden);
     return () => { element.pause(); document.removeEventListener("visibilitychange", pauseWhenHidden); };
   }, [src, active, autoPlay]);
-  return <div className="post-video">{src ? <video ref={video} src={src} controls playsInline loop muted autoPlay={active && autoPlay}
-    aria-label={file.name} onError={() => setError("Não foi possível reproduzir este vídeo. Tente um arquivo MP4 ou WebM compatível com seu navegador.")} /> : <p role="status">{error || "Carregando vídeo…"}</p>}{src && error && <p role="alert">{error}</p>}</div>;
+  return <div className="post-video">
+    {src ? <video ref={video} src={src} controls playsInline loop={loop} muted={muted} autoPlay={active && autoPlay}
+      aria-label={file.name} onError={() => setError("Não foi possível reproduzir este vídeo. Tente um arquivo MP4 ou WebM compatível com seu navegador.")} />
+      : !error && <p role="status">Carregando vídeo…</p>}
+    {error && <p role="alert">{error} {retry && <button className="secondary" type="button"
+      onClick={() => setAttempt((value) => value + 1)}>Tentar novamente</button>}</p>}
+  </div>;
 }
 
 function VideoUpload({ onPublished, onFlash }) {

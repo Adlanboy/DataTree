@@ -32,9 +32,11 @@ export async function api(path, options = {}) {
   return response.status === 204 ? null : response.json();
 }
 
-export async function downloadFile(file) {
-  const response = await request(file.downloadUrl);
-  const url = URL.createObjectURL(await response.blob());
+export async function downloadFile(file, options) {
+  const response = await request(file.downloadUrl, options);
+  const contents = await response.blob();
+  options?.signal?.throwIfAborted();
+  const url = URL.createObjectURL(contents);
   const anchor = document.createElement("a");
   anchor.href = url;
   anchor.download = file.name;

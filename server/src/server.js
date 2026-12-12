@@ -9,12 +9,33 @@ import path from "path";
 import fs from "fs";
 import { fileURLToPath } from "url";
 import dotenv from "dotenv";
+import { installCards } from "./cards.js";
+import { createLiveEvents } from "./events.js";
+import { installSearch } from "./search.js";
+import { installNearby } from "./nearby.js";
+import { installReports } from "./reports.js";
+import { createInviteStore } from "./invites.js";
+import { installMessagePrivacy } from "./message-privacy.js";
+import { installFileShares } from "./file-shares.js";
+import { installPostDrafts } from "./post-drafts.js";
+import { installAccountExport } from "./account-export.js";
+import { installNotificationPreferences } from "./notification-preferences.js";
+import { installProfilePins } from "./profile-pins.js";
+import { installBookmarkCollections } from "./bookmark-collections.js";
+import { installProfileNetwork } from "./profile-network.js";
+import { installFeedMutes } from "./feed-mutes.js";
+import { installMessagePages } from "./message-pages.js";
+import { createMessageReplies } from "./message-replies.js";
+import { installMessageSearch } from "./message-search.js";
+import { installMessageAttachments } from "./message-attachments.js";
 import { migrateModeration, permissions, restriction, canModerate, installModeration } from "./moderation.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT = path.resolve(__dirname, "..");
-dotenv.config({ path: path.join(ROOT, ".env") });
+if (process.env.DATATREE_USE_LOCAL_ENV !== "false") {
+  dotenv.config({ path: path.join(ROOT, ".env") });
+}
 const DATA_DIR = process.env.DATA_DIR
   ? path.resolve(process.env.DATA_DIR)
   : path.join(ROOT, "data");
@@ -25,6 +46,7 @@ fs.mkdirSync(DATA_DIR, { recursive: true });
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
 const app = express();
+const liveEvents = createLiveEvents();
 const PORT = Number(process.env.PORT || 3001);
 // Keep local sessions valid across restarts without using a publicly known secret.
 function sessionSecret() {
@@ -45,7 +67,7 @@ const db = new Database(path.join(DATA_DIR, "datatree.sqlite"));
 db.pragma("journal_mode = WAL");
 db.pragma("foreign_keys = ON");
 
-app.use(cors({ origin: process.env.CLIENT_ORIGIN || "http://localhost:5173" }));
+app.use(cors({ origin: process.env.CLIENT_ORIGIN || "http://localhost:5173", exposedHeaders: ["X-Next-Cursor", "X-Latest-Cursor", "X-Feed-Head", "X-Messages-Read", "X-Notifications-Unread"] }));
 app.use(express.json({ limit: "2mb" }));
 app.use((req, res, next) => {
   if (
@@ -97,6 +119,10 @@ CREATE TABLE IF NOT EXISTS users (
   show_on_map INTEGER NOT NULL DEFAULT 0, latitude REAL, longitude REAL,
   created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS profile_avatars (
+  user_id TEXT PRIMARY KEY, token TEXT NOT NULL UNIQUE, bytes BLOB NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
 CREATE TABLE IF NOT EXISTS follows (
   follower_id TEXT NOT NULL, following_id TEXT NOT NULL,
   created_at TEXT NOT NULL, PRIMARY KEY (follower_id, following_id),
@@ -108,6 +134,14 @@ CREATE TABLE IF NOT EXISTS posts (
   file_id TEXT, created_at TEXT NOT NULL,
   FOREIGN KEY (author_id) REFERENCES users(id) ON DELETE CASCADE
 );
+CREATE TABLE IF NOT EXISTS bookmarks (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  post_id TEXT NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, post_id)
+);
+CREATE INDEX IF NOT EXISTS idx_bookmarks_saved ON bookmarks(user_id,created_at DESC,post_id DESC);
+CREATE INDEX IF NOT EXISTS idx_bookmarks_post ON bookmarks(post_id);
 CREATE TABLE IF NOT EXISTS likes (
   post_id TEXT NOT NULL, user_id TEXT NOT NULL, created_at TEXT NOT NULL,
   PRIMARY KEY (post_id, user_id),
@@ -128,6 +162,13 @@ CREATE TABLE IF NOT EXISTS files (
   created_at TEXT NOT NULL,
   FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE
 );
+CREATE TABLE IF NOT EXISTS upload_receipts (
+  owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  upload_key TEXT NOT NULL,
+  file_id TEXT NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+  PRIMARY KEY (owner_id, upload_key)
+);
+CREATE INDEX IF NOT EXISTS idx_upload_receipt_file ON upload_receipts(file_id);
 CREATE TABLE IF NOT EXISTS messages (
   id TEXT PRIMARY KEY, sender_id TEXT NOT NULL, receiver_id TEXT NOT NULL,
   text TEXT NOT NULL, created_at TEXT NOT NULL, read_at TEXT,
@@ -141,10 +182,16 @@ CREATE TABLE IF NOT EXISTS notifications (
   FOREIGN KEY (actor_id) REFERENCES users(id) ON DELETE SET NULL
 );
 CREATE INDEX IF NOT EXISTS idx_posts_created ON posts(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_posts_author_timeline ON posts(author_id,created_at DESC,id DESC);
 CREATE INDEX IF NOT EXISTS idx_messages_pair ON messages(sender_id, receiver_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_messages_history_pair ON messages(sender_id,receiver_id);
 CREATE INDEX IF NOT EXISTS idx_files_owner ON files(owner_id, created_at DESC);
 `);
 migrateModeration(db);
+const postColumns = db.prepare("PRAGMA table_info(posts)").all().map((column) => column.name);
+if (!postColumns.includes("edited_at")) db.exec("ALTER TABLE posts ADD COLUMN edited_at TEXT");
+if (!postColumns.includes("edit_version")) db.exec("ALTER TABLE posts ADD COLUMN edit_version INTEGER NOT NULL DEFAULT 0");
+if (!postColumns.includes("image_alt")) db.exec("ALTER TABLE posts ADD COLUMN image_alt TEXT NOT NULL DEFAULT ''");
 
 const now = () => new Date().toISOString();
 const id = () => crypto.randomUUID();
@@ -164,16 +211,8 @@ const publicUser = (row, viewerId) =>
         avatarUrl: row.avatar_url || "",
         publicProfile: bool(row.public_profile),
         showOnMap: bool(row.show_on_map),
-        latitude:
-          row.id === viewerId ||
-          (bool(row.public_profile) && bool(row.show_on_map))
-            ? row.latitude
-            : null,
-        longitude:
-          row.id === viewerId ||
-          (bool(row.public_profile) && bool(row.show_on_map))
-            ? row.longitude
-            : null,
+        latitude: row.id === viewerId ? row.latitude : null,
+        longitude: row.id === viewerId ? row.longitude : null,
         createdAt: row.created_at,
       }
     : null;
@@ -200,15 +239,21 @@ const canAccessFile = (viewerId, file) => {
     return isFollowing(viewerId, file.owner_id);
   return false;
 };
+const notificationPreferences = installNotificationPreferences(app, { db, auth, invalid });
 const createNotification = (userId, actorId, type, message, link = "") => {
-  if (userId === actorId) return;
+  if (userId === actorId || notificationPreferences.isMuted(userId, type)) return;
   db.prepare(
     "INSERT INTO notifications (id,user_id,actor_id,type,message,link,created_at) VALUES (?,?,?,?,?,?,?)",
   ).run(id(), userId, actorId, type, message, link, now());
+  liveEvents.signal(userId, "notifications");
 };
 
 // Seed demo data only once.
-if (db.prepare("SELECT COUNT(*) n FROM users").get().n === 0) {
+if (
+  process.env.SEED_DEMO !== "false" &&
+  process.env.NODE_ENV !== "production" &&
+  db.prepare("SELECT COUNT(*) n FROM users").get().n === 0
+) {
   const insert = db.prepare(`INSERT INTO users
     (id,name,username,email,password_hash,bio,role,city,website,public_profile,show_on_map,latitude,longitude,created_at)
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
@@ -292,6 +337,15 @@ function auth(req, res, next) {
   next();
 }
 
+app.get("/api/events", auth, (req, res) => {
+  const accountId = req.user.id;
+  const expires = req.user.exp * 1000;
+  liveEvents.open(accountId, res, () => {
+    const account = getUser(accountId);
+    return expires > Date.now() && account && !restriction(account);
+  });
+});
+
 const upload = multer({
   defParamCharset: "utf8",
   storage: multer.diskStorage({
@@ -334,13 +388,14 @@ function serializeFile(f) {
     previewUrl: `/api/files/${f.id}/preview`,
   };
 }
+const bookmarkExists = db.prepare("SELECT 1 FROM bookmarks WHERE user_id=? AND post_id=?");
 function serializePost(p, viewerId) {
   const author = getUser(p.author_id);
   const likeCount = db
     .prepare("SELECT COUNT(*) n FROM likes WHERE post_id=?")
     .get(p.id).n;
   const commentCount = db
-    .prepare("SELECT COUNT(*) n FROM comments WHERE post_id=?")
+    .prepare("SELECT COUNT(*) n FROM comments WHERE post_id=? AND deleted_at IS NULL")
     .get(p.id).n;
   const liked = !!db
     .prepare("SELECT 1 FROM likes WHERE post_id=? AND user_id=?")
@@ -348,19 +403,24 @@ function serializePost(p, viewerId) {
   const file = p.file_id
     ? db.prepare("SELECT * FROM files WHERE id=?").get(p.file_id)
     : null;
+  const fileVisible = canAccessFile(viewerId, file);
   return {
     id: p.id,
     content: p.content,
     createdAt: p.created_at,
+    editedAt: p.edited_at ?? null,
+    editVersion: p.edit_version ?? 0,
     author: userWithStats(author, viewerId),
     likes: likeCount,
     comments: commentCount,
     liked,
+    bookmarked: !!bookmarkExists.get(viewerId, p.id),
     reposts: db.prepare("SELECT COUNT(*) n FROM reposts WHERE post_id=?").get(p.id).n,
     reposted: !!db.prepare("SELECT 1 FROM reposts WHERE post_id=? AND user_id=?").get(p.id, viewerId),
     canRemove: canModerate(getUser(viewerId), author),
-    file: canAccessFile(viewerId, file) ? serializeFile(file) : null,
-    fileUnavailable: !!file && !canAccessFile(viewerId, file),
+    file: fileVisible ? serializeFile(file) : null,
+    fileUnavailable: !!file && !fileVisible,
+    imageAlt: fileVisible && file.mime_type?.startsWith("image/") ? (p.image_alt || "") : null,
   };
 }
 
@@ -369,8 +429,20 @@ app.get("/api/health", (req, res) =>
 );
 
 // ---------- Auth ----------
+const registrationInvites = createInviteStore(db);
+const inviteOnly = process.env.DATATREE_INVITE_ONLY === "1";
+const inviteRequired = (res) => res.status(403).json({
+  code: "INVITE_REQUIRED", error: "Use um convite válido, dentro do prazo e ainda não utilizado.",
+});
+app.get("/api/auth/options", (req, res) => {
+  res.set("Cache-Control", "no-store");
+  res.json({ inviteOnly });
+});
 app.post("/api/auth/register", async (req, res) => {
+  res.set("Cache-Control", "no-store");
   const body = req.body || {};
+  const invite = inviteOnly ? registrationInvites.validate(body.inviteCode) : null;
+  if (inviteOnly && !invite) return inviteRequired(res);
   const name = text(body.name, "Nome", 100, { required: true });
   const cleanUsername = text(body.username, "Usuário", 31, { required: true })
     .replace(/^@/, "")
@@ -414,10 +486,15 @@ app.post("/api/auth/register", async (req, res) => {
     created_at: now(),
   };
   try {
-    db.prepare(
-      `INSERT INTO users (id,name,username,email,password_hash,bio,role,city,website,avatar_url,public_profile,show_on_map,latitude,longitude,created_at)
-      VALUES (@id,@name,@username,@email,@password_hash,@bio,@role,@city,@website,@avatar_url,@public_profile,@show_on_map,@latitude,@longitude,@created_at)`,
-    ).run(user);
+    const created = db.transaction(() => {
+      if (inviteOnly && !registrationInvites.claim(invite)) return false;
+      db.prepare(
+        `INSERT INTO users (id,name,username,email,password_hash,bio,role,city,website,avatar_url,public_profile,show_on_map,latitude,longitude,created_at)
+        VALUES (@id,@name,@username,@email,@password_hash,@bio,@role,@city,@website,@avatar_url,@public_profile,@show_on_map,@latitude,@longitude,@created_at)`,
+      ).run(user);
+      return true;
+    })();
+    if (!created) return inviteRequired(res);
   } catch (error) {
     if (error.code === "SQLITE_CONSTRAINT_UNIQUE")
       return res.status(409).json({ error: "Email ou usuário já cadastrado." });
@@ -455,11 +532,35 @@ app.post("/api/auth/login", async (req, res) => {
 
 // ---------- Profile ----------
 installModeration(app, { db, auth, getUser, publicUser, text, invalid, id, now });
+const unpublishCard = installCards(app, { db, auth, invalid, text, restriction });
 app.get("/api/me", auth, (req, res) => {
   const u = getUser(req.user.id);
   if (!u) return res.status(404).json({ error: "Usuário não encontrado." });
   res.json({ ...userWithStats(u, req.user.id), email: u.email });
 });
+function avatarJpeg(value) {
+  if (typeof value !== "string" || !value.length || value.length > 350000 ||
+      !/^[A-Za-z0-9+/]+={0,2}$/.test(value)) throw invalid("Foto inválida.");
+  const bytes = Buffer.from(value, "base64");
+  if (bytes.toString("base64") !== value || bytes.length < 32 || bytes.length > 256 * 1024 ||
+      bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff ||
+      bytes.at(-2) !== 0xff || bytes.at(-1) !== 0xd9) {
+    throw invalid("A foto precisa ser JPEG, com até 256 KB após a conversão.");
+  }
+  return bytes;
+}
+
+app.get("/api/avatars/:token", (req, res) => {
+  if (!/^[a-f0-9]{32}$/.test(req.params.token)) return res.sendStatus(404);
+  const avatar = db.prepare("SELECT bytes FROM profile_avatars WHERE token=?").get(req.params.token);
+  if (!avatar) return res.sendStatus(404);
+  res.set({
+    "Content-Type": "image/jpeg", "Cache-Control": "private, no-cache",
+    "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; sandbox",
+  });
+  res.send(avatar.bytes);
+});
+
 app.patch("/api/me/profile", auth, (req, res) => {
   const u = getUser(req.user.id);
   if (!u) return res.status(404).json({ error: "Usuário não encontrado." });
@@ -480,6 +581,10 @@ app.patch("/api/me/profile", auth, (req, res) => {
       throw invalid(`${key} inválida.`);
     return value;
   };
+  const hasAvatar = Object.hasOwn(body, "avatarImage");
+  const photo = hasAvatar ? avatarJpeg(body.avatarImage) : null;
+  const photoToken = photo ? crypto.randomBytes(16).toString("hex") : null;
+  const hasUrl = Object.hasOwn(body, "avatarUrl");
   const data = {
     name: bodyText(body, "name", u.name, "Nome", 100, { required: true }),
     bio: bodyText(body, "bio", u.bio, "Bio", 2000),
@@ -488,9 +593,8 @@ app.patch("/api/me/profile", auth, (req, res) => {
     website: Object.hasOwn(body, "website")
       ? webUrl(body.website, "Site")
       : u.website,
-    avatar_url: Object.hasOwn(body, "avatarUrl")
-      ? webUrl(body.avatarUrl, "Foto")
-      : u.avatar_url,
+    avatar_url: photoToken ? `/api/avatars/${photoToken}`
+      : hasUrl ? webUrl(body.avatarUrl, "Foto") : u.avatar_url,
     public_profile: Object.hasOwn(body, "publicProfile")
       ? Number(body.publicProfile)
       : u.public_profile,
@@ -500,12 +604,26 @@ app.patch("/api/me/profile", auth, (req, res) => {
     latitude: coordinate("latitude", u.latitude, 90),
     longitude: coordinate("longitude", u.longitude, 180),
   };
+  if (!data.public_profile) {
+    if (body.showOnMap === true) throw invalid("Só perfis públicos podem aparecer na descoberta.");
+    data.show_on_map = 0;
+  }
   if (data.show_on_map && (data.latitude === null || data.longitude === null))
     throw invalid("Informe latitude e longitude para aparecer no mapa.");
-  db.prepare(
-    `UPDATE users SET name=@name,bio=@bio,role=@role,city=@city,website=@website,avatar_url=@avatar_url,
-    public_profile=@public_profile,show_on_map=@show_on_map,latitude=@latitude,longitude=@longitude WHERE id=@id`,
-  ).run({ ...data, id: req.user.id });
+  db.transaction(() => {
+    db.prepare(
+      `UPDATE users SET name=@name,bio=@bio,role=@role,city=@city,website=@website,avatar_url=@avatar_url,
+      public_profile=@public_profile,show_on_map=@show_on_map,latitude=@latitude,longitude=@longitude WHERE id=@id`,
+    ).run({ ...data, id: req.user.id });
+    if (photo) {
+      db.prepare(`INSERT INTO profile_avatars (user_id,token,bytes) VALUES (?,?,?)
+        ON CONFLICT(user_id) DO UPDATE SET token=excluded.token, bytes=excluded.bytes`)
+        .run(req.user.id, photoToken, photo);
+    } else if (hasUrl) {
+      db.prepare("DELETE FROM profile_avatars WHERE user_id=?").run(req.user.id);
+    }
+    if (!data.public_profile) unpublishCard(req.user.id);
+  })();
   res.json({
     ...userWithStats(getUser(req.user.id), req.user.id),
     email: u.email,
@@ -523,13 +641,15 @@ app.get("/api/users", auth, (req, res) => {
     .all(`%${q}%`, `%${q}%`, `%${q}%`, `%${q}%`);
   res.json(rows.map((u) => userWithStats(u, req.user.id)));
 });
+const feedMutes = installFeedMutes(app, { db, auth, canSeeUser, now });
 app.get("/api/users/:username", auth, (req, res) => {
+  res.set("Cache-Control", "private, no-store");
   const u = db
     .prepare("SELECT * FROM users WHERE username=?")
     .get(req.params.username.toLowerCase());
   if (!u || (!bool(u.public_profile) && u.id !== req.user.id))
     return res.status(404).json({ error: "Perfil não encontrado." });
-  res.json(userWithStats(u, req.user.id));
+  res.json({ ...userWithStats(u, req.user.id), feedMuted: feedMutes.has(req.user.id, u.id) });
 });
 app.post("/api/users/:id/follow", auth, (req, res) => {
   const target = getUser(req.params.id);
@@ -559,17 +679,54 @@ app.post("/api/users/:id/follow", auth, (req, res) => {
   res.json({ following: !exists, user: userWithStats(target, req.user.id) });
 });
 
+installSearch(app, { db, auth, invalid });
+
 // ---------- Feed / posts ----------
-app.get("/api/feed", auth, (req, res) => {
-  const rows = db
-    .prepare(
-      `SELECT p.* FROM posts p JOIN users u ON u.id=p.author_id
-    WHERE p.removed_at IS NULL AND (p.author_id=? OR u.public_profile=1)
-    ORDER BY COALESCE((SELECT MAX(r.created_at) FROM reposts r
-      JOIN users ru ON ru.id=r.user_id WHERE r.post_id=p.id AND (ru.public_profile=1 OR ru.id=?)),p.created_at) DESC, p.rowid DESC LIMIT 50`,
+const timelineLimit = 50;
+const feedQueries = new Map();
+function getTimeline(viewer, scope, before, headOnly) {
+  if (!["community", "following"].includes(scope)) throw invalid("Tipo de feed inválido.");
+  const following = scope === "following";
+  const key = `${scope}:${!!before}:${headOnly}`;
+  if (!feedQueries.has(key)) feedQueries.set(key, db.prepare(`
+    WITH muted AS (SELECT target_id FROM feed_mutes WHERE owner_id=@viewer), timeline AS (
+      SELECT p.*,
+        ${following ? "p.created_at" : `COALESCE((SELECT MAX(r.created_at) FROM reposts r
+          JOIN users ru ON ru.id=r.user_id WHERE r.post_id=p.id
+          AND (ru.public_profile=1 OR ru.id=@viewer)
+          AND r.user_id NOT IN (SELECT target_id FROM muted)
+          AND ru.banned_at IS NULL AND (ru.suspended_until IS NULL OR ru.suspended_until<=@now)),p.created_at)`} AS timeline_at
+      FROM posts p JOIN users u ON u.id=p.author_id
+      WHERE p.removed_at IS NULL AND (p.author_id=@viewer OR u.public_profile=1)
+      AND p.author_id NOT IN (SELECT target_id FROM muted)
+      AND u.banned_at IS NULL AND (u.suspended_until IS NULL OR u.suspended_until<=@now)
+      ${following ? "AND (p.author_id=@viewer OR EXISTS (SELECT 1 FROM follows WHERE follower_id=@viewer AND following_id=p.author_id))" : ""}
     )
-    .all(req.user.id, req.user.id);
-  res.json(rows.map((p) => serializePost(p, req.user.id)));
+    SELECT ${headOnly ? "id,timeline_at" : "*"} FROM timeline
+    ${before ? "WHERE (timeline_at,id) < (@beforeAt,@beforeId)" : ""}
+    ORDER BY timeline_at DESC,id DESC LIMIT ${headOnly ? 1 : timelineLimit + 1}
+  `));
+  return feedQueries.get(key).all({
+    viewer, now: now(), ...(before ? { beforeAt: before[0], beforeId: before[1] } : {}),
+  });
+}
+const feedHead = (row) => row ? timelineCursor(row.timeline_at, row.id) : "empty";
+app.get("/api/feed/head", auth, (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  const [top] = getTimeline(req.user.id, req.query.scope ?? "community", null, true);
+  res.json({ head: feedHead(top) });
+});
+app.get("/api/feed", auth, (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  const before = beforeTimeline(req.query.before);
+  const rows = getTimeline(req.user.id, req.query.scope ?? "community", before, false);
+  if (!before) res.set("X-Feed-Head", feedHead(rows[0]));
+  const page = rows.slice(0, timelineLimit);
+  if (rows.length > timelineLimit) {
+    const last = page.at(-1);
+    res.set("X-Next-Cursor", timelineCursor(last.timeline_at, last.id));
+  }
+  res.json(page.map((p) => serializePost(p, req.user.id)));
 });
 app.get("/api/videos", auth, (req, res) => {
   const offset = Number(req.query.offset || 0);
@@ -583,7 +740,9 @@ app.get("/api/videos", auth, (req, res) => {
   res.json({ posts: rows.slice(0, 10).map((p) => serializePost(p, req.user.id)),
     nextOffset: rows.length > 10 ? offset + 10 : null });
 });
+const readProfilePin = installProfilePins(app, { db, auth });
 app.get("/api/users/:username/posts", auth, (req, res) => {
+  res.set("Cache-Control", "private, no-store");
   const user = db
     .prepare("SELECT * FROM users WHERE username=?")
     .get(req.params.username.toLowerCase());
@@ -591,41 +750,148 @@ app.get("/api/users/:username/posts", auth, (req, res) => {
     return res.status(404).json({ error: "Perfil não encontrado." });
   const rows = db
     .prepare(
-      "SELECT * FROM posts WHERE author_id=? AND removed_at IS NULL ORDER BY created_at DESC, rowid DESC",
+      `SELECT p.*, (p.id IS pin.post_id) AS pinned FROM posts p
+      LEFT JOIN profile_pins pin ON pin.owner_id=p.author_id
+      WHERE p.author_id=? AND p.removed_at IS NULL
+      ORDER BY pinned DESC, p.created_at DESC, p.id DESC`,
     )
     .all(user.id);
-  res.json(rows.map((post) => serializePost(post, req.user.id)));
+  res.json(rows.map((post) => ({ ...serializePost(post, req.user.id), pinned: Boolean(post.pinned) })));
+});
+const bookmarkPageSize = 20;
+const timelineCursor = (timestamp, postId) => Buffer.from(JSON.stringify([timestamp, postId])).toString("base64url");
+function beforeTimeline(value) {
+  if (value === undefined) return null;
+  if (typeof value !== "string" || !/^[A-Za-z0-9_-]{1,240}$/.test(value)) throw invalid("Página inválida.");
+  let values;
+  try { values = JSON.parse(Buffer.from(value, "base64url").toString("utf8")); }
+  catch { throw invalid("Página inválida."); }
+  if (!Array.isArray(values) || values.length !== 2 ||
+      typeof values[0] !== "string" || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(values[0]) ||
+      typeof values[1] !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(values[1])) {
+    throw invalid("Página inválida.");
+  }
+  return values;
+}
+installProfileNetwork(app, { db, auth, canSeeUser, invalid, decodeCursor: beforeTimeline, encodeCursor: timelineCursor });
+const bookmarkCollections = installBookmarkCollections(app, { db, auth, text, id });
+const foldBookmarkSearch = (value) => value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+db.function("bookmark_search_text", { deterministic: true }, foldBookmarkSearch);
+function sendBookmarks(req, res, { collection, before: cursor }, search = null) {
+  res.set("Cache-Control", "private, no-store");
+  const before = beforeTimeline(cursor);
+  if (collection !== undefined && typeof collection !== "string") throw invalid("Coleção inválida.");
+  if (collection !== undefined && collection !== "unfiled" && !bookmarkCollections.owns(req.user.id, collection))
+    return res.status(404).json({ error: "Coleção não encontrada." });
+  const rows = db.prepare(`SELECT p.*, b.created_at AS bookmarked_at, membership.collection_id
+    FROM bookmarks b
+    JOIN posts p ON p.id=b.post_id
+    JOIN users u ON u.id=p.author_id
+    LEFT JOIN bookmark_membership membership ON membership.owner_id=b.user_id AND membership.post_id=b.post_id
+    WHERE b.user_id=? AND p.removed_at IS NULL AND (p.author_id=? OR u.public_profile=1)
+    ${collection === "unfiled" ? "AND membership.collection_id IS NULL" : collection ? "AND membership.collection_id=?" : ""}
+    ${before ? "AND (b.created_at,b.post_id) < (?,?)" : ""}
+    ${search ? `AND (instr(bookmark_search_text(COALESCE(p.content,'')), ?) > 0
+      OR instr(bookmark_search_text(u.name), ?) > 0 OR instr('@' || u.username, ?) > 0)` : ""}
+    ORDER BY b.created_at DESC, b.post_id DESC LIMIT ?`)
+    .all(req.user.id, req.user.id, ...(collection && collection !== "unfiled" ? [collection] : []),
+      ...(before || []), ...(search ? [search, search, search] : []), bookmarkPageSize + 1);
+  const page = rows.slice(0, bookmarkPageSize);
+  const last = page.at(-1);
+  res.json({
+    posts: page.map((row) => ({ ...serializePost(row, req.user.id), collectionId: row.collection_id })),
+    nextCursor: rows.length > bookmarkPageSize
+      ? timelineCursor(last.bookmarked_at, last.id)
+      : null,
+  });
+}
+app.get("/api/bookmarks", auth, (req, res) => sendBookmarks(req, res, req.query));
+app.post("/api/bookmarks/search", (_req, res, next) => {
+  res.set("Cache-Control", "private, no-store");
+  next();
+}, auth, (req, res) => {
+  const query = foldBookmarkSearch(text(req.body?.query, "Busca", 100, { required: true }));
+  if (Array.from(query).length < 2) throw invalid("Digite pelo menos dois caracteres para buscar nos salvos.");
+  return sendBookmarks(req, res, req.body, query);
+});
+app.put("/api/posts/:id/bookmark", auth, (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  const post = db.prepare("SELECT author_id FROM posts WHERE id=? AND removed_at IS NULL").get(req.params.id);
+  if (!post || !canSeeUser(req.user.id, post.author_id))
+    return res.status(404).json({ error: "Publicação não encontrada." });
+  db.prepare("INSERT OR IGNORE INTO bookmarks (user_id,post_id,created_at) VALUES (?,?,?)")
+    .run(req.user.id, req.params.id, now());
+  res.json({ bookmarked: true });
+});
+app.delete("/api/posts/:id/bookmark", auth, (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  db.prepare("DELETE FROM bookmarks WHERE user_id=? AND post_id=?").run(req.user.id, req.params.id);
+  res.json({ bookmarked: false });
 });
 app.get("/api/posts/:id", auth, (req, res) => {
+  res.set("Cache-Control", "private, no-store");
   const post = db.prepare("SELECT * FROM posts WHERE id=? AND removed_at IS NULL").get(req.params.id);
   if (!post || !canSeeUser(req.user.id, post.author_id))
     return res.status(404).json({ error: "Publicação não encontrada." });
   res.json(serializePost(post, req.user.id));
 });
+const drafts = installPostDrafts(app, { db, auth, text, id, invalid, now });
 app.post("/api/posts", auth, (req, res) => {
   const body = req.body || {};
   const content = bodyText(body, "content", "", "Publicação", 5000);
   const fileId = body.fileId ?? null;
+  const usesDraft = Object.hasOwn(body, "draftRevision");
   if (fileId !== null && typeof fileId !== "string")
     throw invalid("Arquivo inválido.");
   if (!content && !fileId)
     return res.status(400).json({ error: "Escreva algo ou anexe um arquivo." });
-  if (fileId) {
-    const f = db.prepare("SELECT * FROM files WHERE id=?").get(fileId);
-    if (!f || f.owner_id !== req.user.id)
-      return res.status(403).json({ error: "Arquivo inválido." });
-  }
+  const file = fileId && db.prepare("SELECT * FROM files WHERE id=?").get(fileId);
+  if (fileId && (!file || file.owner_id !== req.user.id))
+    return res.status(403).json({ error: "Arquivo inválido." });
+  const imageAlt = bodyText(body, "imageAlt", "", "Descrição da imagem", 300);
+  if (imageAlt && !file?.mime_type?.startsWith("image/")) throw invalid("A descrição precisa de uma imagem anexada.");
   const post = {
     id: id(),
     author_id: req.user.id,
     content: String(content).trim(),
     file_id: fileId,
+    image_alt: imageAlt,
     created_at: now(),
   };
-  db.prepare(
-    "INSERT INTO posts (id,author_id,content,file_id,created_at) VALUES (@id,@author_id,@content,@file_id,@created_at)",
-  ).run(post);
+  const created = db.transaction(() => {
+    if (usesDraft && !drafts.consume(req.user.id, body.draftRevision)) return false;
+    db.prepare(
+      "INSERT INTO posts (id,author_id,content,file_id,image_alt,created_at) VALUES (@id,@author_id,@content,@file_id,@image_alt,@created_at)",
+    ).run(post);
+    return true;
+  })();
+  if (!created) return drafts.conflict(res);
   res.status(201).json(serializePost(post, req.user.id));
+});
+app.patch("/api/posts/:id", auth, (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  const post = db.prepare("SELECT * FROM posts WHERE id=? AND author_id=? AND removed_at IS NULL")
+    .get(req.params.id, req.user.id);
+  if (!post) return res.status(404).json({ error: "Publicação não encontrada." });
+  const { editVersion } = req.body || {};
+  if (!Number.isSafeInteger(editVersion) || editVersion < 0) throw invalid("Versão da publicação inválida.");
+  const content = bodyText(req.body || {}, "content", post.content, "Publicação", 5000);
+  const file = post.file_id && db.prepare("SELECT mime_type FROM files WHERE id=? AND owner_id=?")
+    .get(post.file_id, req.user.id);
+  const imageAlt = bodyText(req.body || {}, "imageAlt", post.image_alt, "Descrição da imagem", 300);
+  if (imageAlt && !file?.mime_type?.startsWith("image/")) throw invalid("A descrição precisa de uma imagem anexada.");
+  if (!content && !file) throw invalid("Escreva algo para salvar esta publicação.");
+  const conflict = () => res.status(409).json({
+    code: "POST_EDIT_CONFLICT", error: "Esta publicação mudou em outra sessão. Confira a versão atual antes de salvar.",
+  });
+  if (post.edit_version !== editVersion) return conflict();
+  if (post.content === content && post.image_alt === imageAlt) return res.json(serializePost(post, req.user.id));
+  const update = db.prepare(`UPDATE posts SET content=?, image_alt=?, edited_at=?, edit_version=edit_version+1
+    WHERE id=? AND author_id=? AND removed_at IS NULL AND edit_version=?`)
+    .run(content, imageAlt, now(), post.id, req.user.id, editVersion);
+  if (!update.changes) return conflict();
+  const saved = db.prepare("SELECT * FROM posts WHERE id=?").get(post.id);
+  res.json(serializePost(saved, req.user.id));
 });
 app.delete("/api/posts/:id", auth, (req, res) => {
   const p = db
@@ -677,22 +943,39 @@ app.post("/api/posts/:id/repost", auth, (req, res) => {
   }
   res.json({ reposted: !exists, reposts: db.prepare("SELECT COUNT(*) n FROM reposts WHERE post_id=?").get(post.id).n });
 });
+const commentColumns = db.prepare("PRAGMA table_info(comments)").all();
+if (!commentColumns.some((column) => column.name === "parent_id"))
+  db.exec("ALTER TABLE comments ADD COLUMN parent_id TEXT REFERENCES comments(id) ON DELETE SET NULL");
+if (!commentColumns.some((column) => column.name === "edited_at"))
+  db.exec("ALTER TABLE comments ADD COLUMN edited_at TEXT");
+if (!commentColumns.some((column) => column.name === "edit_version"))
+  db.exec("ALTER TABLE comments ADD COLUMN edit_version INTEGER NOT NULL DEFAULT 0");
+if (!commentColumns.some((column) => column.name === "deleted_at"))
+  db.exec("ALTER TABLE comments ADD COLUMN deleted_at TEXT");
+db.exec(`CREATE INDEX IF NOT EXISTS idx_comments_parent ON comments(parent_id) WHERE parent_id IS NOT NULL;
+  CREATE INDEX IF NOT EXISTS idx_comments_post_time ON comments(post_id,created_at)`);
 app.get("/api/posts/:id/comments", auth, (req, res) => {
+  res.set("Cache-Control", "private, no-store");
   const post = db.prepare("SELECT * FROM posts WHERE id=? AND removed_at IS NULL").get(req.params.id);
   if (!post || !canSeeUser(req.user.id, post.author_id))
     return res.status(404).json({ error: "Publicação não encontrada." });
   const rows = db
     .prepare(
-      `SELECT c.*,u.name,u.username FROM comments c JOIN users u ON u.id=c.user_id WHERE c.post_id=? ORDER BY c.created_at ASC`,
+      `SELECT c.*,u.name,u.username FROM comments c JOIN users u ON u.id=c.user_id WHERE c.post_id=?
+       AND (c.deleted_at IS NULL OR EXISTS (SELECT 1 FROM comments r WHERE r.parent_id=c.id AND r.deleted_at IS NULL))
+       ORDER BY c.created_at ASC,c.rowid ASC`,
     )
     .all(req.params.id);
   res.json(
-    rows.map((c) => ({
+    rows.map((c) => c.deleted_at ? { id: c.id, parentId: c.parent_id, deleted: true } : {
       id: c.id,
       text: c.text,
       createdAt: c.created_at,
+      parentId: c.parent_id,
+      editedAt: c.edited_at,
+      editVersion: c.edit_version,
       user: { id: c.user_id, name: c.name, username: c.username },
-    })),
+    }),
   );
 });
 app.post("/api/posts/:id/comments", auth, (req, res) => {
@@ -702,25 +985,74 @@ app.post("/api/posts/:id/comments", auth, (req, res) => {
   const p = db.prepare("SELECT * FROM posts WHERE id=? AND removed_at IS NULL").get(req.params.id);
   if (!p || !canSeeUser(req.user.id, p.author_id))
     return res.status(404).json({ error: "Publicação não encontrada." });
+  const requestedParent = req.body?.parentId ?? null;
+  let parent = null;
+  if (requestedParent !== null) {
+    if (typeof requestedParent !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(requestedParent))
+      throw invalid("Comentário inválido.");
+    parent = db.prepare("SELECT id,user_id FROM comments WHERE id=? AND post_id=? AND parent_id IS NULL AND deleted_at IS NULL")
+      .get(requestedParent, p.id);
+    if (!parent) return res.status(404).json({ error: "Comentário original não encontrado nesta publicação." });
+  }
   const c = {
     id: id(),
     post_id: p.id,
     user_id: req.user.id,
     text: commentText,
     created_at: now(),
+    parent_id: parent?.id ?? null,
   };
   db.prepare(
-    "INSERT INTO comments (id,post_id,user_id,text,created_at) VALUES (@id,@post_id,@user_id,@text,@created_at)",
+    "INSERT INTO comments (id,post_id,user_id,text,created_at,parent_id) VALUES (@id,@post_id,@user_id,@text,@created_at,@parent_id)",
   ).run(c);
   createNotification(
-    p.author_id,
+    parent?.user_id ?? p.author_id,
     req.user.id,
     "comment",
-    "comentou na sua publicação.",
-    `post:${p.id}`,
+    parent ? "respondeu ao seu comentário." : "comentou na sua publicação.",
+    `post:${p.id}:comment:${c.id}`,
   );
   res.status(201).json(c);
 });
+
+app.patch("/api/posts/:id/comments/:commentId", auth, (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  const post = db.prepare("SELECT author_id FROM posts WHERE id=? AND removed_at IS NULL").get(req.params.id);
+  if (!post || !canSeeUser(req.user.id, post.author_id))
+    return res.status(404).json({ error: "Publicação não encontrada." });
+  const current = db.prepare("SELECT id,text,edited_at,edit_version FROM comments WHERE id=? AND post_id=? AND user_id=? AND deleted_at IS NULL")
+    .get(req.params.commentId, req.params.id, req.user.id);
+  if (!current) return res.status(404).json({ error: "Comentário não encontrado." });
+  const nextText = text(req.body?.text, "Comentário", 2000, { required: true });
+  const { editVersion } = req.body;
+  if (!Number.isSafeInteger(editVersion) || editVersion < 0) throw invalid("Versão do comentário inválida.");
+  const conflict = () => res.status(409).json({
+    code: "COMMENT_EDIT_CONFLICT", error: "O comentário mudou em outra aba. Confira a versão atual antes de salvar.",
+  });
+  if (current.edit_version !== editVersion) return conflict();
+  if (current.text === nextText) return res.json({
+    id: current.id, text: current.text, editedAt: current.edited_at, editVersion,
+  });
+  const editedAt = now();
+  const saved = db.prepare(`UPDATE comments SET text=?,edited_at=?,edit_version=edit_version+1
+    WHERE id=? AND post_id=? AND user_id=? AND edit_version=? AND deleted_at IS NULL`)
+    .run(nextText, editedAt, current.id, req.params.id, req.user.id, editVersion);
+  if (!saved.changes) return conflict();
+  return res.json({ id: current.id, text: nextText, editedAt, editVersion: editVersion + 1 });
+});
+
+app.delete("/api/posts/:id/comments/:commentId", auth, (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  const post = db.prepare("SELECT author_id FROM posts WHERE id=? AND removed_at IS NULL").get(req.params.id);
+  if (!post || !canSeeUser(req.user.id, post.author_id))
+    return res.status(404).json({ error: "Publicação não encontrada." });
+  const result = db.prepare(`UPDATE comments SET text='',edited_at=NULL,deleted_at=COALESCE(deleted_at,?)
+    WHERE id=? AND post_id=? AND user_id=?`).run(now(), req.params.commentId, req.params.id, req.user.id);
+  if (!result.changes) return res.status(404).json({ error: "Comentário não encontrado." });
+  return res.status(204).end();
+});
+
+installReports(app, { db, auth, canSeeUser, getUser, text, invalid, id, now });
 
 // ---------- Files ----------
 app.get("/api/files", auth, (req, res) => {
@@ -729,38 +1061,89 @@ app.get("/api/files", auth, (req, res) => {
     .all(req.user.id);
   res.json(rows.map(serializeFile));
 });
+const knownUpload = db.prepare(`SELECT f.* FROM upload_receipts r JOIN files f ON f.id=r.file_id
+  WHERE r.owner_id=? AND r.upload_key=?`);
+const insertFile = db.transaction((f, key) => {
+  db.prepare(
+    `INSERT INTO files (id,owner_id,original_name,stored_name,mime_type,size_bytes,visibility,folder,description,tags,created_at)
+    VALUES (@id,@owner_id,@original_name,@stored_name,@mime_type,@size_bytes,@visibility,@folder,@description,@tags,@created_at)`,
+  ).run(f);
+  if (key) db.prepare("INSERT INTO upload_receipts(owner_id,upload_key,file_id) VALUES (?,?,?)")
+    .run(f.owner_id, key, f.id);
+});
 app.post("/api/files/upload", auth, upload.single("file"), (req, res) => {
-  if (!req.file)
-    return res.status(400).json({ error: "Selecione um arquivo." });
+  if (!req.file) return res.status(400).json({ error: "Selecione um arquivo." });
+  let saved, status;
   try {
-    const body = req.body || {};
-    const visibility = body.visibility ?? "private";
-    if (!["public", "followers", "private"].includes(visibility))
-      throw invalid("Visibilidade inválida.");
-    const f = {
-      id: id(),
-      owner_id: req.user.id,
-      original_name: text(req.file.originalname, "Nome do arquivo", 255, {
-        required: true,
-      }),
-      stored_name: req.file.filename,
-      mime_type: req.file.mimetype,
-      size_bytes: req.file.size,
-      visibility,
-      folder: bodyText(body, "folder", "", "Pasta", 255),
-      description: bodyText(body, "description", "", "Descrição", 5000),
-      tags: bodyText(body, "tags", "", "Tags", 500),
-      created_at: now(),
-    };
-    db.prepare(
-      `INSERT INTO files (id,owner_id,original_name,stored_name,mime_type,size_bytes,visibility,folder,description,tags,created_at)
-      VALUES (@id,@owner_id,@original_name,@stored_name,@mime_type,@size_bytes,@visibility,@folder,@description,@tags,@created_at)`,
-    ).run(f);
-    res.status(201).json(serializeFile(f));
+    const key = req.get("X-Upload-Key");
+    if (key !== undefined && !/^[a-f0-9]{32}$/.test(key)) throw invalid("Identificador de envio inválido.");
+    const existing = key && knownUpload.get(req.user.id, key);
+    if (existing) {
+      fs.rmSync(req.file.path, { force: true });
+      saved = existing;
+      status = 200;
+    } else {
+      const body = req.body || {};
+      const visibility = body.visibility ?? "private";
+      if (!["public", "followers", "private"].includes(visibility))
+        throw invalid("Visibilidade inválida.");
+      saved = {
+        id: id(),
+        owner_id: req.user.id,
+        original_name: text(req.file.originalname, "Nome do arquivo", 255, { required: true }),
+        stored_name: req.file.filename,
+        mime_type: req.file.mimetype,
+        size_bytes: req.file.size,
+        visibility,
+        folder: bodyText(body, "folder", "", "Pasta", 255),
+        description: bodyText(body, "description", "", "Descrição", 5000),
+        tags: bodyText(body, "tags", "", "Tags", 500),
+        created_at: now(),
+      };
+      insertFile(saved, key);
+      status = 201;
+    }
   } catch (error) {
     fs.rmSync(req.file.path, { force: true });
     throw error;
   }
+  res.status(status).json(serializeFile(saved));
+});
+const ownsMoveFile = db.prepare("SELECT 1 FROM files WHERE id=? AND owner_id=?");
+const moveFileToFolder = db.prepare("UPDATE files SET folder=? WHERE id=? AND owner_id=?");
+const moveOwnedFiles = db.transaction((ownerId, ids, folder) => {
+  if (!ids.every((fileId) => ownsMoveFile.get(fileId, ownerId))) return false;
+  for (const fileId of ids) moveFileToFolder.run(folder, fileId, ownerId);
+  return true;
+});
+app.patch("/api/files/batch/folder", auth, (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  const { ids, folder } = req.body || {};
+  if (!Array.isArray(ids) || ids.length === 0 || ids.length > 50 ||
+      ids.some((value) => typeof value !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(value)) ||
+      new Set(ids).size !== ids.length) throw invalid("Selecione de 1 a 50 arquivos diferentes.");
+  if (typeof folder !== "string") throw invalid("Escolha a pasta de destino.");
+  const nextFolder = text(folder, "Pasta", 255);
+  if (!moveOwnedFiles.immediate(req.user.id, ids, nextFolder))
+    return res.status(404).json({ error: "Algum arquivo não está mais disponível. Nenhum arquivo foi movido." });
+  return res.json({ moved: ids.length, folder: nextFolder });
+});
+const folderExists = db.prepare("SELECT 1 FROM files WHERE owner_id=? AND folder=? LIMIT 1");
+const updateFolder = db.prepare("UPDATE files SET folder=? WHERE owner_id=? AND folder=?");
+const renameOwnedFolder = db.transaction((ownerId, from, to) => {
+  if (!folderExists.get(ownerId, from)) return { missing: true };
+  if (folderExists.get(ownerId, to)) return { conflict: true };
+  return { renamed: updateFolder.run(to, ownerId, from).changes };
+});
+app.patch("/api/files/folders/rename", auth, (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  const from = text(req.body?.from, "Pasta atual", 255, { required: true });
+  const to = text(req.body?.to, "Novo nome", 255, { required: true });
+  if (from === to) throw invalid("Escolha um nome diferente.");
+  const result = renameOwnedFolder.immediate(req.user.id, from, to);
+  if (result.missing) return res.status(404).json({ error: "Esta pasta não está mais disponível." });
+  if (result.conflict) return res.status(409).json({ error: "Já existe uma pasta com esse nome. Escolha outro." });
+  return res.json({ folder: to, renamed: result.renamed });
 });
 app.patch("/api/files/:id", auth, (req, res) => {
   const f = db
@@ -803,20 +1186,44 @@ app.delete("/api/files/:id", auth, (req, res) => {
     db.prepare("DELETE FROM posts WHERE file_id=? AND trim(content)=''").run(
       f.id,
     );
-    db.prepare("UPDATE posts SET file_id=NULL WHERE file_id=?").run(f.id);
+    db.prepare("UPDATE posts SET file_id=NULL, image_alt='' WHERE file_id=?").run(f.id);
+    db.prepare("UPDATE post_drafts SET image_alt='' WHERE file_id=?").run(f.id);
     db.prepare("DELETE FROM files WHERE id=?").run(f.id);
   })();
   res.status(204).end();
 });
-app.get("/api/files/:id/preview", auth, (req, res) => {
+installFileShares(app, { db, auth, invalid, now, uploadDir: UPLOAD_DIR, restriction });
+const textPreviewBytes = 64 * 1024;
+app.get("/api/files/:id/preview", auth, async (req, res) => {
   const f = db.prepare("SELECT * FROM files WHERE id=?").get(req.params.id);
+  res.set("Cache-Control", "private, no-store");
   if (!f || !canAccessFile(req.user.id, f))
-    return res
-      .status(403)
-      .json({ error: "Você não tem permissão para visualizar este arquivo." });
-  if (!/^(image|video)\//.test(f.mime_type || ""))
-    return res.status(415).json({ error: "Este arquivo não é uma imagem ou vídeo." });
+    return res.status(403).json({ error: "Você não tem permissão para visualizar este arquivo." });
   const absolute = path.join(UPLOAD_DIR, f.stored_name);
+  if (f.mime_type === "text/plain") {
+    let handle;
+    try {
+      handle = await fs.promises.open(absolute, "r");
+      const buffer = Buffer.alloc(textPreviewBytes + 1);
+      let length = 0;
+      while (length < buffer.length) {
+        const { bytesRead } = await handle.read(buffer, length, buffer.length - length, length);
+        if (!bytesRead) break;
+        length += bytesRead;
+      }
+      const truncated = length > textPreviewBytes;
+      const bytes = buffer.subarray(0, Math.min(length, textPreviewBytes));
+      const preview = new TextDecoder().decode(bytes, { stream: truncated });
+      return res.set("X-Content-Type-Options", "nosniff").json({ text: preview, truncated });
+    } catch (error) {
+      if (error.code === "ENOENT") return res.status(404).json({ error: "Arquivo não está disponível no servidor." });
+      throw error;
+    } finally {
+      await handle?.close();
+    }
+  }
+  if (!/^(image|video|audio)\//.test(f.mime_type || ""))
+    return res.status(415).json({ error: "Este formato não tem prévia." });
   if (!fs.existsSync(absolute))
     return res
       .status(404)
@@ -843,6 +1250,7 @@ app.get("/api/files/:id/download", auth, (req, res) => {
   res.download(absolute, f.original_name);
 });
 app.get("/api/users/:username/files", auth, (req, res) => {
+  res.set("Cache-Control", "private, no-store");
   const u = db
     .prepare("SELECT * FROM users WHERE username=?")
     .get(req.params.username.toLowerCase());
@@ -856,105 +1264,317 @@ app.get("/api/users/:username/files", auth, (req, res) => {
 });
 
 // ---------- Messages ----------
-app.get("/api/conversations", auth, (req, res) => {
-  const rows = db
-    .prepare(
-      `SELECT u.id,u.name,u.username,u.avatar_url,
-    (SELECT text FROM messages m2 WHERE (m2.sender_id=u.id AND m2.receiver_id=?) OR (m2.sender_id=? AND m2.receiver_id=u.id) ORDER BY m2.created_at DESC LIMIT 1) lastText,
-    (SELECT created_at FROM messages m3 WHERE (m3.sender_id=u.id AND m3.receiver_id=?) OR (m3.sender_id=? AND m3.receiver_id=u.id) ORDER BY m3.created_at DESC LIMIT 1) lastAt
-    FROM users u WHERE u.id IN (SELECT receiver_id FROM messages WHERE sender_id=? UNION SELECT sender_id FROM messages WHERE receiver_id=?) ORDER BY lastAt DESC`,
-    )
-    .all(
-      req.user.id,
-      req.user.id,
-      req.user.id,
-      req.user.id,
-      req.user.id,
-      req.user.id,
-    );
-  res.json(rows);
+db.exec("CREATE INDEX IF NOT EXISTS idx_messages_unread_inbox ON messages(receiver_id,sender_id) WHERE read_at IS NULL");
+db.exec(`CREATE TABLE IF NOT EXISTS chat_pins (
+  owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  contact_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  PRIMARY KEY (owner_id,contact_id)
+);
+CREATE TABLE IF NOT EXISTS chat_notification_mutes (
+  owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  contact_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  PRIMARY KEY (owner_id,contact_id)
+)`);
+const chatPinExists = db.prepare("SELECT 1 FROM chat_pins WHERE owner_id=? AND contact_id=?");
+const chatPinCount = db.prepare("SELECT COUNT(*) AS count FROM chat_pins WHERE owner_id=?");
+const chatPinAdd = db.prepare("INSERT INTO chat_pins (owner_id,contact_id) VALUES (?,?)");
+const chatPinRemove = db.prepare("DELETE FROM chat_pins WHERE owner_id=? AND contact_id=?");
+const existingChatPair = db.prepare(`SELECT 1 FROM messages
+  WHERE (sender_id=? AND receiver_id=?) OR (sender_id=? AND receiver_id=?) LIMIT 1`);
+const addChatPin = db.transaction((me, other) => {
+  if (!existingChatPair.get(me, other, other, me)) return 404;
+  if (chatPinExists.get(me, other)) return 204;
+  if (chatPinCount.get(me).count >= 5) return 409;
+  chatPinAdd.run(me, other);
+  return 201;
 });
-app.get("/api/messages/:userId", auth, (req, res) => {
-  const other = getUser(req.params.userId);
-  if (!other) return res.status(404).json({ error: "Usuário não encontrado." });
-  db.prepare(
-    "UPDATE messages SET read_at=? WHERE sender_id=? AND receiver_id=? AND read_at IS NULL",
-  ).run(now(), other.id, req.user.id);
-  const rows = db
-    .prepare(
-      "SELECT * FROM messages WHERE (sender_id=? AND receiver_id=?) OR (sender_id=? AND receiver_id=?) ORDER BY created_at ASC",
-    )
-    .all(req.user.id, other.id, other.id, req.user.id);
-  res.json(rows);
+app.put("/api/conversations/:id/pin", auth, (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  const me = req.user.id;
+  const outcome = addChatPin.immediate(me, req.params.id);
+  if (outcome === 404) return res.status(404).json({ error: "Conversa não encontrada." });
+  if (outcome === 409) return res.status(409).json({ error: "Você pode fixar até 5 conversas. Desafixe uma para fixar outra." });
+  if (outcome === 201) liveEvents.signal(me, "inbox");
+  return res.sendStatus(204);
+});
+app.delete("/api/conversations/:id/pin", auth, (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  if (chatPinRemove.run(req.user.id, req.params.id).changes) liveEvents.signal(req.user.id, "inbox");
+  return res.sendStatus(204);
+});
+const chatIsMuted = db.prepare("SELECT 1 FROM chat_notification_mutes WHERE owner_id=? AND contact_id=?");
+const muteChat = db.prepare("INSERT OR IGNORE INTO chat_notification_mutes (owner_id,contact_id) VALUES (?,?)");
+const unmuteChat = db.prepare("DELETE FROM chat_notification_mutes WHERE owner_id=? AND contact_id=?");
+app.put("/api/conversations/:id/mute", auth, (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  const me = req.user.id;
+  const other = req.params.id;
+  if (other === me || !existingChatPair.get(me, other, other, me))
+    return res.status(404).json({ error: "Conversa não encontrada." });
+  if (muteChat.run(me, other).changes) liveEvents.signal(me, "inbox");
+  return res.sendStatus(204);
+});
+app.delete("/api/conversations/:id/mute", auth, (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  if (unmuteChat.run(req.user.id, req.params.id).changes) liveEvents.signal(req.user.id, "inbox");
+  return res.sendStatus(204);
+});
+const unreadConversations = db.prepare(`SELECT COUNT(DISTINCT sender_id) AS count FROM messages
+  WHERE receiver_id=? AND sender_id<>receiver_id AND read_at IS NULL`);
+app.get("/api/conversations/unread", auth, (req, res) => {
+  res.set("Cache-Control", "private, no-store").json(unreadConversations.get(req.user.id));
+});
+app.get("/api/conversations", auth, (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  const rows = db.prepare(`SELECT u.id,u.name,u.username,u.avatar_url,(p.contact_id IS NOT NULL) AS pinned,
+    (m.contact_id IS NOT NULL) AS muted,
+    (SELECT CASE WHEN m2.text='' THEN 'Enviou um anexo' ELSE m2.text END FROM messages m2
+      WHERE (m2.sender_id=u.id AND m2.receiver_id=@me) OR (m2.sender_id=@me AND m2.receiver_id=u.id)
+      ORDER BY m2.created_at DESC,m2.rowid DESC LIMIT 1) lastText,
+    (SELECT created_at FROM messages m3 WHERE (m3.sender_id=u.id AND m3.receiver_id=@me)
+      OR (m3.sender_id=@me AND m3.receiver_id=u.id) ORDER BY m3.created_at DESC LIMIT 1) lastAt,
+    (SELECT COUNT(*) FROM messages incoming WHERE incoming.sender_id=u.id
+      AND incoming.receiver_id=@me AND incoming.sender_id<>@me AND incoming.read_at IS NULL) unreadCount
+    FROM users u LEFT JOIN chat_pins p ON p.owner_id=@me AND p.contact_id=u.id
+    LEFT JOIN chat_notification_mutes m ON m.owner_id=@me AND m.contact_id=u.id
+    WHERE u.id IN (SELECT receiver_id FROM messages WHERE sender_id=@me
+      UNION SELECT sender_id FROM messages WHERE receiver_id=@me)
+    ORDER BY pinned DESC,p.rowid DESC,lastAt DESC,u.id`).all({ me: req.user.id });
+  res.json(rows.map((row) => ({ ...row, pinned: Boolean(row.pinned), muted: Boolean(row.muted) })));
+});
+const canSendMessage = installMessagePrivacy(app, {
+  db, auth, getUser, restriction, invalid, now,
+  onChange: (userId) => liveEvents.signal(userId, "messages"),
+});
+const messageReplies = createMessageReplies(db);
+
+const messageAttachments = installMessageAttachments(app, { db, auth, uploadDir: UPLOAD_DIR, liveEvents, getUser, text, invalid });
+const serializeMessage = (row) => messageAttachments.withAttachment(messageReplies.withReply(row));
+const chatOriginal = db.prepare(`SELECT id,sender_id,text,created_at FROM messages WHERE id=?
+  AND ((sender_id=? AND receiver_id=?) OR (sender_id=? AND receiver_id=?))`);
+app.get("/api/messages/:userId/original/:messageId", auth, (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  const me = req.user.id;
+  const { userId: other, messageId } = req.params;
+  const row = chatOriginal.get(messageId, me, other, other, me);
+  if (!row) return res.status(404).json({ error: "A mensagem original não está disponível nesta conversa." });
+  const file = messageAttachments.withAttachment(row).attachment;
+  return res.json({ ...row, ...(file && { attachment: file.unavailable ? { unavailable: true } : { name: file.name } }) });
+});
+const insertChatMessage = db.prepare(
+  "INSERT INTO messages (id,sender_id,receiver_id,text,created_at,reply_to_id) VALUES (@id,@sender_id,@receiver_id,@text,@created_at,@replyId)",
+);
+const sendChatMessage = db.transaction((message, replyId, fileId) => {
+  if (fileId !== null && !messageAttachments.owns(fileId, message.sender_id)) return false;
+  insertChatMessage.run({ ...message, replyId });
+  if (fileId !== null) messageAttachments.add(message.id, fileId);
+  return true;
+});
+installMessagePages(app, { db, auth, getUser, invalid, now, serializeMessage,
+  onRead: (userId) => liveEvents.signal(userId, "inbox"),
+});
+installMessageSearch(app, { db, auth, getUser, text, invalid });
+function prepareChatMessage(req, res) {
+  const to = text(req.body?.to, "Destinatário", 100, { required: true });
+  const messageText = bodyText(req.body || {}, "text", "", "Mensagem", 5000);
+  const other = getUser(to);
+  if (!other) {
+    res.status(400).json({ error: "Destinatário e mensagem são obrigatórios." });
+    return null;
+  }
+  const replyId = req.body.replyToId;
+  let replyTo = null;
+  if (replyId !== undefined && replyId !== null) {
+    if (typeof replyId !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(replyId) ||
+        !(replyTo = messageReplies.find(replyId, req.user.id, other.id))) {
+      res.status(400).json({ code: "MESSAGE_REPLY_INVALID", error: "Só dá para responder a mensagens desta conversa." });
+      return null;
+    }
+  }
+  return { other, replyTo, message: {
+    id: id(), sender_id: req.user.id, receiver_id: other.id, text: messageText,
+    created_at: now(), read_at: null,
+  } };
+}
+function chatSendAllowed(req, res, other) {
+  if (canSendMessage(req.user.id, other)) return true;
+  res.status(403).json({ code: "MESSAGE_UNAVAILABLE", error: "Esta conversa não está aceitando novas mensagens." });
+  return false;
+}
+function chatMessageSent({ message, replyTo }, res) {
+  if (!chatIsMuted.get(message.receiver_id, message.sender_id))
+    createNotification(message.receiver_id, message.sender_id, "message", "enviou uma mensagem.");
+  for (const person of new Set([message.receiver_id, message.sender_id])) liveEvents.signal(person, "messages");
+  res.status(201).json(messageAttachments.withAttachment(replyTo ? { ...message, replyTo } : message));
+}
+db.exec(`CREATE TABLE IF NOT EXISTS chat_send_receipts (
+  sender_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  send_key TEXT NOT NULL,
+  payload_hash TEXT NOT NULL,
+  message_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+  PRIMARY KEY(sender_id,send_key)
+);
+CREATE INDEX IF NOT EXISTS idx_chat_send_message ON chat_send_receipts(message_id)`);
+const chatSendReceipt = db.prepare(`SELECT r.payload_hash, m.* FROM chat_send_receipts r
+  JOIN messages m ON m.id=r.message_id AND m.sender_id=r.sender_id
+  WHERE r.sender_id=? AND r.send_key=?`);
+const addChatSendReceipt = db.prepare("INSERT INTO chat_send_receipts(sender_id,send_key,payload_hash,message_id) VALUES (?,?,?,?)");
+const sendChatOnce = db.transaction((message, replyId, fileId, key) => {
+  const fingerprint = key && crypto.createHash("sha256")
+    .update(JSON.stringify([message.receiver_id, message.text, replyId, fileId])).digest("hex");
+  const prior = key && chatSendReceipt.get(message.sender_id, key);
+  if (prior) {
+    const { payload_hash, ...row } = prior;
+    return payload_hash === fingerprint ? { prior: row } : { conflict: true };
+  }
+  if (!sendChatMessage(message, replyId, fileId)) return { missingFile: true };
+  if (key) addChatSendReceipt.run(message.sender_id, key, fingerprint, message.id);
+  return {};
 });
 app.post("/api/messages", auth, (req, res) => {
-  const to = text(req.body?.to, "Destinatário", 100, { required: true });
-  const messageText = text(req.body?.text, "Mensagem", 5000, {
-    required: true,
-  });
-  const other = getUser(to);
-  if (!other)
-    return res
-      .status(400)
-      .json({ error: "Destinatário e mensagem são obrigatórios." });
-  const m = {
-    id: id(),
-    sender_id: req.user.id,
-    receiver_id: other.id,
-    text: messageText,
-    created_at: now(),
-    read_at: null,
-  };
-  db.prepare(
-    "INSERT INTO messages (id,sender_id,receiver_id,text,created_at) VALUES (@id,@sender_id,@receiver_id,@text,@created_at)",
-  ).run(m);
-  createNotification(other.id, req.user.id, "message", "enviou uma mensagem.");
-  res.status(201).json(m);
+  res.set("Cache-Control", "private, no-store");
+  const key = req.get("X-Message-Key");
+  if (key !== undefined && !/^[a-f0-9]{32}$/.test(key))
+    throw invalid("Identificador de envio inválido.");
+  const fileId = req.body?.attachmentFileId ?? null;
+  if (fileId !== null && (typeof fileId !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(fileId)))
+    throw invalid("Arquivo inválido.");
+  const prepared = prepareChatMessage(req, res);
+  if (!prepared) return;
+  if (!prepared.message.text && fileId === null) throw invalid("Escreva uma mensagem ou escolha um arquivo.");
+  if (!chatSendAllowed(req, res, prepared.other)) return;
+  const result = sendChatOnce.immediate(prepared.message, prepared.replyTo?.id ?? null, fileId, key);
+  if (result.conflict)
+    return res.status(409).json({ error: "Esse envio já foi concluído com outra mensagem. Confira a conversa." });
+  if (result.missingFile)
+    return res.status(404).json({ error: "Arquivo não encontrado entre os teus arquivos." });
+  if (result.prior) return res.json(serializeMessage(result.prior));
+  chatMessageSent(prepared, res);
+});
+
+db.exec(`CREATE TABLE IF NOT EXISTS chat_upload_receipts (
+  owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  upload_key TEXT NOT NULL,
+  message_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+  PRIMARY KEY(owner_id,upload_key)
+);
+CREATE INDEX IF NOT EXISTS idx_chat_upload_message ON chat_upload_receipts(message_id)`);
+const chatUploadReceipt = db.prepare(`SELECT m.* FROM chat_upload_receipts r
+  JOIN messages m ON m.id=r.message_id AND m.sender_id=r.owner_id
+  WHERE r.owner_id=? AND r.upload_key=?`);
+const addChatUploadReceipt = db.prepare("INSERT INTO chat_upload_receipts(owner_id,upload_key,message_id) VALUES (?,?,?)");
+const sendNewChatFile = db.transaction((prepared, file, key) => {
+  const prior = chatUploadReceipt.get(file.owner_id, key);
+  if (prior) return prior;
+  insertFile(file);
+  if (!sendChatMessage(prepared.message, prepared.replyTo?.id ?? null, file.id)) throw new Error("Anexo não foi gravado.");
+  addChatUploadReceipt.run(file.owner_id, key, prepared.message.id);
+  return null;
+});
+app.post("/api/messages/upload", auth, (req, res, next) => {
+  res.set("Cache-Control", "private, no-store");
+  if (!/^[a-f0-9]{32}$/.test(req.get("X-Upload-Key") || "")) return next(invalid("Identificador de envio inválido."));
+  next();
+}, upload.single("file"), (req, res) => {
+  if (!req.file) return res.status(400).json({ error: "Selecione um arquivo do aparelho." });
+  let committed = false;
+  try {
+    const prepared = prepareChatMessage(req, res);
+    if (!prepared || !chatSendAllowed(req, res, prepared.other)) return;
+    const file = {
+      id: id(), owner_id: req.user.id,
+      original_name: text(req.file.originalname, "Nome do arquivo", 255, { required: true }),
+      stored_name: req.file.filename, mime_type: req.file.mimetype, size_bytes: req.file.size,
+      visibility: "private", folder: "", description: "", tags: "", created_at: now(),
+    };
+    const prior = sendNewChatFile(prepared, file, req.get("X-Upload-Key"));
+    if (prior) {
+      if (prior.receiver_id !== prepared.other.id || prior.text !== prepared.message.text ||
+          prior.reply_to_id !== (prepared.replyTo?.id ?? null))
+        return res.status(409).json({ error: "Esse envio já foi concluído com outra mensagem. Confira a conversa." });
+      return res.json(serializeMessage(prior));
+    }
+    committed = true;
+    chatMessageSent(prepared, res);
+  } finally {
+    if (!committed) fs.rmSync(req.file.path, { force: true });
+  }
 });
 
 // ---------- Notifications / map ----------
+function notificationTarget(row) {
+  if (["like", "comment", "repost"].includes(row.type)) {
+    const pattern = row.type === "comment"
+      ? /^post:([a-zA-Z0-9_-]{1,100})(?::comment:([a-zA-Z0-9_-]{1,100}))?$/
+      : /^post:([a-zA-Z0-9_-]{1,100})$/;
+    const match = pattern.exec(row.link || "");
+    return match ? { kind: "post", id: match[1], comments: row.type === "comment",
+      ...(match[2] ? { commentId: match[2] } : {}) } : null;
+  }
+  if (row.type === "message" && row.actor_id && row.username)
+    return { kind: "chat", person: { id: row.actor_id, name: row.name, username: row.username } };
+  if (row.type === "follow" && row.username)
+    return { kind: "profile", person: { name: row.name, username: row.username } };
+  return null;
+}
+const notificationPageSize = 50;
+db.exec(`CREATE INDEX IF NOT EXISTS idx_notifications_archive ON notifications(user_id,created_at DESC,id DESC);
+  CREATE INDEX IF NOT EXISTS idx_notifications_unread_count ON notifications(user_id) WHERE read_at IS NULL`);
+const countUnreadNotifications = db.prepare("SELECT COUNT(*) AS count FROM notifications WHERE user_id=? AND read_at IS NULL");
+const notificationBoundary = db.prepare("SELECT id,created_at FROM notifications WHERE user_id=? AND id=?");
+const notificationPage = (older) => db.prepare(`SELECT n.*,u.name,u.username FROM notifications n
+  LEFT JOIN users u ON u.id=n.actor_id WHERE n.user_id=?
+  ${older ? "AND (n.created_at,n.id)<(?,?)" : ""} ORDER BY n.created_at DESC,n.id DESC LIMIT ?`);
+const newestNotifications = notificationPage(false);
+const previousNotifications = notificationPage(true);
 app.get("/api/notifications", auth, (req, res) => {
-  const rows = db
-    .prepare(
-      `SELECT n.*,u.name,u.username FROM notifications n LEFT JOIN users u ON u.id=n.actor_id WHERE n.user_id=? ORDER BY n.created_at DESC LIMIT 50`,
-    )
-    .all(req.user.id);
+  res.set("Cache-Control", "private, no-store");
+  const { before } = req.query;
+  let rows;
+  if (before === undefined) {
+    rows = newestNotifications.all(req.user.id, notificationPageSize + 1);
+    res.set("X-Notifications-Unread", String(countUnreadNotifications.get(req.user.id).count));
+  } else {
+    const anchor = typeof before === "string" && /^[a-zA-Z0-9_-]{1,100}$/.test(before)
+      && notificationBoundary.get(req.user.id, before);
+    if (!anchor) throw invalid("Página de notificações inválida.");
+    rows = previousNotifications.all(req.user.id, anchor.created_at, anchor.id, notificationPageSize + 1);
+  }
+  const hasMore = rows.length > notificationPageSize;
+  if (hasMore) rows.pop();
+  if (hasMore) res.set("X-Next-Cursor", rows.at(-1).id);
   res.json(
     rows.map((n) => ({
       id: n.id,
       type: n.type,
       message: n.message,
       link: n.link,
+      target: notificationTarget(n),
       read: !!n.read_at,
       createdAt: n.created_at,
       actor: n.actor_id ? { name: n.name, username: n.username } : null,
     })),
   );
 });
+const readNotification = db.prepare(`UPDATE notifications SET read_at=? WHERE id=? AND user_id=? AND read_at IS NULL`);
+const ownNotification = db.prepare("SELECT 1 FROM notifications WHERE id=? AND user_id=?");
+app.put("/api/notifications/:id/read", auth, (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  const args = [req.params.id, req.user.id];
+  const updated = readNotification.run(now(), ...args);
+  if (updated.changes) liveEvents.signal(req.user.id, "notifications");
+  else if (!ownNotification.get(...args)) return res.status(404).json({ error: "Notificação não encontrada." });
+  return res.json({ read: true });
+});
 app.post("/api/notifications/read", auth, (req, res) => {
   db.prepare(
     "UPDATE notifications SET read_at=? WHERE user_id=? AND read_at IS NULL",
   ).run(now(), req.user.id);
+  liveEvents.signal(req.user.id, "notifications");
   res.json({ ok: true });
 });
-app.get("/api/map", auth, (req, res) => {
-  const rows = db
-    .prepare(
-      "SELECT * FROM users WHERE public_profile=1 AND show_on_map=1 AND latitude IS NOT NULL AND longitude IS NOT NULL",
-    )
-    .all();
-  res.json(
-    rows.map((u) => ({
-      id: u.id,
-      name: u.name,
-      username: u.username,
-      role: u.role,
-      city: u.city,
-      latitude: u.latitude,
-      longitude: u.longitude,
-    })),
-  );
-});
+installNearby(app, { db, auth, invalid, restriction });
+installAccountExport(app, { db, auth, now, readNotificationPreferences: notificationPreferences.read, readProfilePin });
 
 app.use("/api", (req, res) =>
   res.status(404).json({ error: "Rota não encontrada." }),
@@ -977,18 +1597,21 @@ app.use((err, req, res, next) => {
   console.error(err);
   res.status(500).json({ error: "Erro interno do servidor." });
 });
-export { app, db };
+const closeEvents = liveEvents.closeAll;
+export { app, db, closeEvents };
 if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
   const server = app.listen(PORT, () =>
     console.log(
       `DataTree API 2.0 rodando em http://localhost:${server.address().port}`,
     ),
   );
-  const shutdown = () =>
+  const shutdown = () => {
+    closeEvents();
     server.close(() => {
       db.close();
       process.exit(0);
     });
+  };
   process.once("SIGINT", shutdown);
   process.once("SIGTERM", shutdown);
 }

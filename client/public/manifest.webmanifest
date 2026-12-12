@@ -1,0 +1,16 @@
+{
+  "id": "/",
+  "name": "DataTree",
+  "short_name": "DataTree",
+  "description": "Uma rede para se conectar, compartilhar ideias e organizar arquivos.",
+  "lang": "pt-BR",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f4f4f1",
+  "theme_color": "#111111",
+  "icons": [
+    { "src": "/datatree-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/datatree-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

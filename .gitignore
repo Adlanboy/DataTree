@@ -7,3 +7,5 @@ server/uploads/
 coverage/
 test-results/
 playwright-report/
+
+/.pilot/
