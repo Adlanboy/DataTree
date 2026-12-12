@@ -67,7 +67,7 @@ const db = new Database(path.join(DATA_DIR, "datatree.sqlite"));
 db.pragma("journal_mode = WAL");
 db.pragma("foreign_keys = ON");
 
-app.use(cors({ origin: process.env.CLIENT_ORIGIN || "http://localhost:5173", exposedHeaders: ["X-Next-Cursor", "X-Latest-Cursor", "X-Feed-Head", "X-Messages-Read"] }));
+app.use(cors({ origin: process.env.CLIENT_ORIGIN || "http://localhost:5173", exposedHeaders: ["X-Next-Cursor", "X-Latest-Cursor", "X-Feed-Head", "X-Messages-Read", "X-Notifications-Unread"] }));
 app.use(express.json({ limit: "2mb" }));
 app.use((req, res, next) => {
   if (
@@ -1448,7 +1448,9 @@ function notificationTarget(row) {
   return null;
 }
 const notificationPageSize = 50;
-db.exec("CREATE INDEX IF NOT EXISTS idx_notifications_archive ON notifications(user_id,created_at DESC,id DESC)");
+db.exec(`CREATE INDEX IF NOT EXISTS idx_notifications_archive ON notifications(user_id,created_at DESC,id DESC);
+  CREATE INDEX IF NOT EXISTS idx_notifications_unread_count ON notifications(user_id) WHERE read_at IS NULL`);
+const countUnreadNotifications = db.prepare("SELECT COUNT(*) AS count FROM notifications WHERE user_id=? AND read_at IS NULL");
 const notificationBoundary = db.prepare("SELECT id,created_at FROM notifications WHERE user_id=? AND id=?");
 const notificationPage = (older) => db.prepare(`SELECT n.*,u.name,u.username FROM notifications n
   LEFT JOIN users u ON u.id=n.actor_id WHERE n.user_id=?
@@ -1459,8 +1461,10 @@ app.get("/api/notifications", auth, (req, res) => {
   res.set("Cache-Control", "private, no-store");
   const { before } = req.query;
   let rows;
-  if (before === undefined) rows = newestNotifications.all(req.user.id, notificationPageSize + 1);
-  else {
+  if (before === undefined) {
+    rows = newestNotifications.all(req.user.id, notificationPageSize + 1);
+    res.set("X-Notifications-Unread", String(countUnreadNotifications.get(req.user.id).count));
+  } else {
     const anchor = typeof before === "string" && /^[a-zA-Z0-9_-]{1,100}$/.test(before)
       && notificationBoundary.get(req.user.id, before);
     if (!anchor) throw invalid("Página de notificações inválida.");

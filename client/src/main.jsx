@@ -216,6 +216,8 @@ function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
     [notifications, setNotifications] = useState([]);
   const [notificationDestination, setNotificationDestination] = useState(null);
   const [notificationFilter, setNotificationFilter] = useState({ type: "all", unread: false });
+  const [notificationTotal, setNotificationTotal] = useState(null);
+  const unreadNoticeCount = notificationTotal ?? notifications.filter((notice) => !notice.read).length;
   const [notificationCursor, setNotificationCursor] = useState(null);
   const [notificationArchiveBusy, setNotificationArchiveBusy] = useState(false);
   const notificationArchive = useRef(null);
@@ -309,13 +311,17 @@ function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
   const notificationsPage = async (signal, cursor) => {
     const query = cursor ? `?before=${encodeURIComponent(cursor)}` : "";
     const response = await request(`/api/notifications${query}`, { signal });
-    return { rows: await response.json(), next: response.headers.get("X-Next-Cursor") };
+    const unread = response.headers.get("X-Notifications-Unread");
+    const total = unread !== null && /^\d+$/.test(unread) ? Number(unread) : null;
+    return { rows: await response.json(), next: response.headers.get("X-Next-Cursor"),
+      total: Number.isSafeInteger(total) ? total : null };
   };
   const loadNotifications = async (signal) => {
     const requestId = ++notificationsRequest.current;
     try {
-      const { rows, next } = await notificationsPage(signal);
+      const { rows, next, total } = await notificationsPage(signal);
       if (!signal?.aborted && requestId === notificationsRequest.current) {
+        setNotificationTotal(total);
         setNotifications((previous) => {
           if (!expandedNotifications.current) return rows;
           const incoming = new Set(rows.map((notice) => notice.id));
@@ -356,6 +362,7 @@ function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
     notificationArchive.current?.abort();
     notificationArchive.current = null;
     setNotificationArchiveBusy(false);
+    setNotificationTotal(0);
     setNotifications((rows) => rows.map((notice) => ({ ...notice, read: true })));
     await loadNotifications();
   }
@@ -397,6 +404,7 @@ function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
       await api(`/notifications/${encodeURIComponent(item.id)}/read`, { method: "PUT" });
       notificationsRequest.current++;
       setNotifications((rows) => rows.map((row) => row.id === item.id ? { ...row, read: true } : row));
+      void loadNotifications().catch(() => { /* Live updates and periodic refresh retry. */ });
     } catch (error) {
       flash(error.message);
     }
@@ -514,9 +522,13 @@ function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
             />
           </form>
           <div className="top-actions">
-            <button className="icon-btn" aria-label="Notificações" onClick={() => go("notifications")}>
-              ♡<em>{notifications.filter((n) => !n.read).length || ""}</em>
+            <button className="icon-btn" aria-label="Notificações" onClick={() => go("notifications")}
+              aria-describedby={unreadNoticeCount ? "notification-count-description" : undefined}>
+              ♡<em aria-hidden="true">{unreadNoticeCount > 99 ? "99+" : unreadNoticeCount || ""}</em>
             </button>
+            {unreadNoticeCount > 0 && <span id="notification-count-description" className="conversation-badge-description">
+              {unreadNoticeCount === 1 ? "1 notificação não lida" : `${unreadNoticeCount} notificações não lidas`}
+            </span>}
             <button className="mini-user" aria-label="Abrir meu perfil" onClick={() => go("profile")}>
               <Avatar user={user} />
               <span>{user.name.split(" ")[0]}</span>
@@ -655,6 +667,7 @@ function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
             <Notifications
               onFlash={flash}
               items={notifications}
+              unreadCount={unreadNoticeCount}
               filter={notificationFilter}
               onFilter={setNotificationFilter}
               onPreferences={() => { go("settings"); setFocusTarget("notification-preferences"); }}
@@ -3017,7 +3030,7 @@ const notificationFilters = [
   ["all", "Todos os tipos"], ["comment", "Comentários"], ["message", "Mensagens"],
   ["like", "Curtidas"], ["follow", "Novos seguidores"], ["repost", "Reposts"],
 ];
-function Notifications({ items, filter, onFilter, onMarkAll, older, olderBusy, onOlder, online,
+function Notifications({ items, unreadCount, filter, onFilter, onMarkAll, older, olderBusy, onOlder, online,
   onOpenNotification, onMarkNotification, onFlash, onPreferences }) {
   const [busy, setBusy] = useState(false);
   const visible = items.filter((notice) => (filter.type === "all" || filter.type === notice.type) &&
@@ -3039,7 +3052,7 @@ function Notifications({ items, filter, onFilter, onMarkAll, older, olderBusy, o
           <button type="button" className="secondary" onClick={onPreferences}>Preferências</button>
           <button
             className="secondary"
-            disabled={busy || !items.some((n) => !n.read)}
+            disabled={busy || !unreadCount}
             onClick={read}
           >
             {busy ? "Atualizando…" : "Marcar todas como lidas"}

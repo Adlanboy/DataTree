@@ -2535,3 +2535,27 @@ it("loads older notifications without dropping the filter or duplicate items on 
   expect(screen.getAllByText("Aviso recente")).toHaveLength(1);
   expect(screen.getByText("Comentário mais antigo")).toBeTruthy();
 });
+
+it("shows the full unread notification total and can mark older notices even before loading them", async () => {
+  localStorage.setItem("datatree_token", "session");
+  let count = 104;
+  vi.stubGlobal("fetch", async (url, options) => {
+    const respond = (data, headers) => new Response(JSON.stringify(data), { headers });
+    if (url === "/api/me") return respond(currentUser);
+    if (url === "/api/notifications/read" && options.method === "POST") { count = 0; return respond({ ok: true }); }
+    if (url === "/api/notifications") return respond([{
+      id: "already-read", type: "like", message: "Lida na primeira página", read: true, createdAt: "2026-12-11T12:00:00Z",
+    }], { "X-Notifications-Unread": String(count), "X-Next-Cursor": "already-read" });
+    return respond([]);
+  });
+  render(<Root />);
+  const bell = await screen.findByRole("button", { name: "Notificações", exact: true });
+  await within(bell).findByText("99+");
+  expect(document.getElementById(bell.getAttribute("aria-describedby")).textContent.trim()).toBe("104 notificações não lidas");
+  fireEvent.click(bell);
+  const all = await screen.findByRole("button", { name: "Marcar todas como lidas" });
+  expect(all.disabled).toBe(false);
+  fireEvent.click(all);
+  await waitFor(() => expect(bell.getAttribute("aria-describedby")).toBeNull());
+  expect(screen.getByRole("button", { name: "Marcar todas como lidas" }).disabled).toBe(true);
+});

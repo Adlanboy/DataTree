@@ -2412,3 +2412,25 @@ test("notifications paginate a stable private history even when timestamps match
   assert.equal((await call("/notifications?before=notice-03", { session: other })).status, 400);
   assert.equal((await call("/notifications?before=notice-foreign", { session: reader })).status, 400);
 });
+
+test("notification count includes older unread items and remains private to the account", async () => {
+  const reader = await register("unread-total-reader");
+  const other = await register("unread-total-other");
+  const insert = db.prepare("INSERT INTO notifications (id,user_id,type,message,link,created_at,read_at) VALUES (?,?,?,?,?,?,?)");
+  for (let i=0; i<55; i++) {
+    const old = i < 5;
+    const when = old ? "2026-01-02T00:00:00.000Z" : "2026-01-03T00:00:00.000Z";
+    insert.run(`total-notice-${i}`, reader.user.id, "comment", "Teste", "", when, old ? null : when);
+  }
+  const get = (session = reader) => call("/notifications", { session, headers: { Origin: "http://localhost:5173" } });
+  const first = await get();
+  assert.equal(first.data.length, 50);
+  assert.equal(first.data.filter((row) => !row.read).length, 0);
+  assert.equal(first.headers.get("x-notifications-unread"), "5");
+  assert.match(first.headers.get("access-control-expose-headers"), /X-Notifications-Unread/i);
+  assert.equal((await get(other)).headers.get("x-notifications-unread"), "0");
+  assert.equal((await call("/notifications/total-notice-0/read", { session: reader, method: "PUT" })).status, 200);
+  assert.equal((await get()).headers.get("x-notifications-unread"), "4");
+  assert.equal((await call("/notifications/read", { session: reader, method: "POST" })).status, 200);
+  assert.equal((await get()).headers.get("x-notifications-unread"), "0");
+});
