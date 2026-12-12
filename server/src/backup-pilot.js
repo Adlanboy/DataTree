@@ -15,7 +15,7 @@ try {
       recursive: true,
       filter: (source) => source !== lock.lock,
     });
-    fs.cpSync(storage.uploads, path.join(destination, "uploads"), { recursive: true });
+    fs.cpSync(storage.uploads, path.join(destination, "uploads"), { recursive: true, filter: file => file !== path.join(storage.uploads, ".chat-once") });
     fs.writeFileSync(path.join(destination, "backup.json"), JSON.stringify({
       format: "datatree-pilot-v1",
       createdAt: new Date().toISOString(),

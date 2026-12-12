@@ -1,0 +1,54 @@
+// Legacy modules keep idempotent startup DDL. Numbered migrations are immutable.
+const migrations = [
+  [1, 'security', `
+    CREATE TABLE sessions (
+      id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      device TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL,
+      revoked_at INTEGER, last_seen INTEGER NOT NULL
+    );
+    CREATE INDEX sessions_user ON sessions(user_id,expires_at);
+    CREATE TABLE account_security (
+      user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      verified_at INTEGER, totp TEXT, pending TEXT, pending_until INTEGER, last_otp INTEGER,
+      google_id TEXT UNIQUE, reject_legacy INTEGER DEFAULT 0
+    );
+    CREATE TABLE security_events(
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, action TEXT NOT NULL,
+      device TEXT NOT NULL, at INTEGER NOT NULL
+    );
+    CREATE INDEX events_user ON security_events(user_id,at DESC);
+    CREATE TABLE email_codes (
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, purpose TEXT NOT NULL,
+      hash TEXT NOT NULL, expires INTEGER NOT NULL, PRIMARY KEY(user_id,purpose)
+    );
+    CREATE TABLE passkeys(
+      id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      public_key BLOB NOT NULL, counter INTEGER NOT NULL, created_at INTEGER NOT NULL
+    );`],
+  [2, 'root', `
+    CREATE TABLE root_usage (
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      at INTEGER NOT NULL, operation TEXT NOT NULL, provider TEXT NOT NULL,
+      result TEXT
+    );
+    CREATE INDEX root_usage_user ON root_usage(user_id,at DESC);
+    CREATE TABLE appeals (
+      id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      message TEXT NOT NULL, created_at INTEGER NOT NULL, reviewed_at INTEGER,
+      reviewer TEXT, decision TEXT
+    );
+    CREATE UNIQUE INDEX appeal_open ON appeals(user_id) WHERE reviewed_at IS NULL;`]
+];
+
+export function migrate(db) {
+  db.exec('CREATE TABLE IF NOT EXISTS schema_migrations(version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied INTEGER NOT NULL)');
+  db.transaction(() => {
+    for (const [version,name,sql] of migrations) {
+      if (db.prepare('SELECT 1 FROM schema_migrations WHERE version=?').get(version)) continue;
+      db.exec(sql);
+      db.prepare('INSERT INTO schema_migrations VALUES(?,?,?)').run(version,name,Date.now());
+    }
+    if (db.prepare('SELECT max(version) v FROM schema_migrations').get().v > migrations.at(-1)[0])
+      throw new Error('Versão de banco mais recente que este servidor.');
+  }).immediate();
+}

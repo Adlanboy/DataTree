@@ -27,7 +27,7 @@ process.env.SEED_DEMO = "false";
 process.env.NODE_ENV = "production";
 
 try {
-  const { app: api, db, closeEvents } = await import("./server.js");
+  const { app: api, db, bindLive, closeEvents } = await import("./server.js");
   const app = express();
   app.disable("x-powered-by");
   // Keep unknown API routes in the API, not the static frontend.
@@ -41,6 +41,7 @@ try {
   }));
 
   const server = app.listen(Number(process.env.PORT || 3001), process.env.PILOT_HOST || "127.0.0.1");
+  bindLive(server);
   server.once("listening", () => {
     const address = server.address();
     const host = address.family === "IPv6" ? `[${address.address}]` : address.address;
