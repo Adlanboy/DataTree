@@ -56,6 +56,7 @@ export function UploadBatch({ Modal, onClose, onUploaded, initialFolder, fmtSize
   const [pending, setPending] = useState([]);
   const [meta, setMeta] = useState({ visibility: "private", folder: initialFolder, description: "", tags: "" });
   const [status, setStatus] = useState(null);
+  const [parallel, setParallel] = useState(false);
   const [error, setError] = useState("");
   const [pauseQueued, setPauseQueued] = useState(false);
   const [pauseReason, setPauseReason] = useState("");
@@ -92,28 +93,34 @@ export function UploadBatch({ Modal, onClose, onUploaded, initialFolder, fmtSize
     setPauseReason("");
     setPauseQueued(false);
     setError("");
-    for (const [index, item] of pending.entries()) {
-      if (signal.aborted || pauseRequested.current) break;
-      if (navigator.onLine === false) {
-        lostNetwork = true;
-        break;
-      }
-      attempted++;
-      setStatus({ index: index + 1, total: pending.length, name: item.file.name });
-      const body = new FormData();
-      body.append("file", item.file);
-      for (const [key, value] of Object.entries(meta)) body.append(key, value);
-      try {
-        await api("/files/upload", {
-          method: "POST", headers: { "X-Upload-Key": item.key }, body, signal,
-        });
-        sent++;
-      } catch (failure) {
-        lostNetwork = failure instanceof TypeError || navigator.onLine === false;
-        failed.push({ ...item, error: lostNetwork ? "Envio não confirmado." : failure.message });
+    async function worker() {
+      while (attempted < pending.length) {
         if (lostNetwork) break;
+        const index = attempted;
+        const item = pending[index];
+        if (signal.aborted || pauseRequested.current) break;
+        if (navigator.onLine === false) {
+          lostNetwork = true;
+          break;
+        }
+        attempted++;
+        setStatus({ index: index + 1, total: pending.length, name: item.file.name });
+        const body = new FormData();
+        body.append("file", item.file);
+        for (const [key, value] of Object.entries(meta)) body.append(key, value);
+        try {
+          await api("/files/upload", {
+            method: "POST", headers: { "X-Upload-Key": item.key }, body, signal,
+          });
+          sent++;
+        } catch (failure) {
+          lostNetwork = failure instanceof TypeError || navigator.onLine === false;
+          failed.push({ ...item, error: lostNetwork ? "Envio não confirmado." : failure.message });
+          if (lostNetwork) break;
+        }
       }
     }
+    await Promise.all(Array.from({ length: parallel ? 3 : 1 }, worker));
     sending.current = null;
     if (signal.aborted) return;
     const reason = lostNetwork ? "network" : attempted < pending.length ? "manual" : "";
@@ -135,6 +142,17 @@ export function UploadBatch({ Modal, onClose, onUploaded, initialFolder, fmtSize
     <Modal title="Enviar arquivos" onClose={onClose} busy={busy}>
       <form className="file-batch" onSubmit={upload}>
         <fieldset disabled={busy}>
+          <div className="drop-files" onDragOver={(event) => event.preventDefault()} onDrop={(event) => {
+            event.preventDefault();
+            if (!busy) select({ target: { files: event.dataTransfer.files } });
+          }}>Arraste arquivos para cá</div>
+          <label>Digitalizar com a câmera
+            <input type="file" accept="image/*" capture="environment" onChange={select} />
+          </label>
+          <label className="check">
+            <input style={{ width: "auto" }} type="checkbox" checked={parallel} onChange={(e) => setParallel(e.target.checked)} />
+            Enviar até três arquivos ao mesmo tempo
+          </label>
           <label>Selecionar arquivos <input type="file" multiple onChange={select} /></label>
           <small>Até 10 arquivos por vez, com 50 MB por arquivo.</small>
           {pending.length > 0 && (
@@ -162,6 +180,7 @@ export function UploadBatch({ Modal, onClose, onUploaded, initialFolder, fmtSize
           <small>Esta pasta e a mesma regra de acesso valem para todo o envio.</small>
         </fieldset>
         {error && <div className="error" role="alert">{error}</div>}
+        {status && <progress value={status.index - 1} max={status.total} aria-label="Progresso do lote" />}
         {status && <p role="status">Enviando {status.index} de {status.total}: {status.name}.
           {pauseQueued && " O lote vai pausar depois deste arquivo."}</p>}
         {!busy && pending.length > 0 && (!online || pauseReason) && <p role="status">

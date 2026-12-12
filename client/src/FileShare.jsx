@@ -4,6 +4,7 @@ import { api } from "./api.js";
 export default function FileShare({ Modal, file, onClose }) {
   const [info, setInfo] = useState(null);
   const [link, setLink] = useState("");
+  const [password, setPassword] = useState("");
   const [hours, setHours] = useState(24);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -34,10 +35,11 @@ export default function FileShare({ Modal, file, onClose }) {
         setNotice("Link revogado.");
       } else {
         const data = await api(endpoint, {
-          method: "POST", body: JSON.stringify({ hours, replace: info.active }),
+          method: "POST", body: JSON.stringify({ hours, replace: info.active, ...(password && { password }) }),
         });
         setInfo({ active: true, expiresAt: data.expiresAt });
         setLink(new URL(data.path, window.location.origin).href);
+        setPassword("");
         setNotice("Link criado.");
       }
     } catch (e) {
@@ -69,6 +71,11 @@ export default function FileShare({ Modal, file, onClose }) {
           {link ? <label>Endereço para compartilhar
             <input value={link} readOnly aria-label="Endereço para compartilhar" onFocus={(e) => e.target.select()} />
           </label> : info.active && <p>O endereço só aparece quando é criado. Se gerar outro, o anterior deixa de funcionar.</p>}
+          <label>Senha opcional do link
+            <input disabled={busy} value={password} autoComplete="new-password" type="password" minLength={10}
+              onChange={(e) => setPassword(e.target.value)} placeholder="Pelo menos 10 caracteres" />
+          </label>
+          <small>A senha protege apenas este link. O arquivo continua público para usuários do DataTree.</small>
           <label>Validade do próximo link
             <select aria-label="Validade do próximo link" value={hours} disabled={busy} onChange={(e) => setHours(Number(e.target.value))}>
               <option value={1}>1 hora</option>

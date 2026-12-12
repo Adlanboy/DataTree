@@ -1,0 +1,38 @@
+.post-video .media-options {
+  position: absolute;
+  top: .5rem;
+  left: .5rem;
+  color: white;
+  background: #111e;
+  font-size: .8rem;
+  border-radius: .8rem;
+  max-height: 65%;
+  overflow-y: auto;
+  z-index: 3;
+}
+.video-post .media-options { top: 4.5rem; }
+.media-options summary, .play-history summary { cursor: pointer; padding: .75rem; font-weight: 700; }
+.media-options > div { padding: 0 .75rem .75rem; display: grid; gap: .6rem; }
+.media-options label { display: flex; align-items: center; gap: .5rem; }
+.media-options select { width: auto; padding: .25rem; color: #111; }
+.media-options input[type="checkbox"] { width: auto; }
+.play-history { margin: 0 0 .75rem; font-size: .875rem; border: 1px solid #8886; border-radius: .8rem; }
+.play-history[open] { padding: 0 .75rem .75rem; }
+.play-history > div:not(.post-video) { display: flex; gap: .4rem; overflow-x: auto; margin-bottom: .6rem; }
+.play-history > div button { max-width: 17rem; white-space: nowrap; overflow: hidden; flex: none; text-overflow: ellipsis; }
+.library-tools { display: grid; min-width: 0; gap: 1rem; padding: 0; border: 0; font-size: .875rem; overflow-wrap: anywhere; }
+.library-tools details { border-top: 1px solid #8885; padding-top: .5rem; }
+.library-tools details[open] { display: grid; gap: .7rem; }
+.library-tools summary { cursor: pointer; padding: .6rem 0; font-weight: 700; }
+.library-tools pre { white-space: pre-wrap; max-height: 15rem; overflow: auto; padding: 1rem; background: #8881; }
+.library-tools progress, .file-batch progress { display: block; width: 100%; accent-color: currentColor; }
+.library-tools select, .library-tools input { min-width: 0; max-width: 100%; margin-top: .4rem; }
+.library-tools button { overflow-wrap: anywhere; max-width: 100%; }
+.library-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .5rem; }
+.library-pdf.modal { width: min(90vw, 960px); }
+.library-pdf img { max-width: 100%; height: auto; }
+.file-icon img { width: 45px; height: 45px; object-fit: cover; border-radius: inherit; }
+.file-batch .drop-files { padding: .7rem; border: 1px dashed #888; border-radius: .8rem; }
+.file-card .file-actions { flex-wrap: wrap; flex-shrink: 0; }
+@media (max-width: 1050px) { .file-card .file-actions { max-width: 115px; } }
+@media (max-width: 500px) { .file-card .file-actions { max-width: 82px; } }

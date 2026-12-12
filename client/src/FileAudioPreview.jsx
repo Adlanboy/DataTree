@@ -1,34 +1,16 @@
-import React, { useEffect, useState } from "react";
-import { request } from "./api.js";
+import React, { useState } from "react";
+import { useMediaSource } from "./media-stream.js";
 
 export default function FileAudioPreview({ file, Modal, onClose, closeLabel = "Voltar aos arquivos" }) {
-  const [src, setSrc] = useState("");
-  const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    const controller = new AbortController();
-    const { signal } = controller;
-    let objectUrl;
-    request(file.previewUrl, { cache: "no-store", signal })
-      .then((response) => response.blob())
-      .then((blob) => {
-        if (signal.aborted) return;
-        objectUrl = URL.createObjectURL(blob);
-        setSrc(objectUrl);
-      })
-      .catch((reason) => { if (!signal.aborted) setError(reason.message); });
-    return () => {
-      controller.abort();
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-    };
-  }, [file.previewUrl, attempt]);
+  const { source, error, setError } = useMediaSource(file, true, attempt);
+  const src = source?.url;
   return (
     <Modal title="Prévia do áudio" className="file-audio-preview" onClose={onClose}>
       <p>{file.name}</p>
       {error ? <>
         <p className="error" role="alert">{error}</p>
         <button className="secondary" type="button" onClick={() => {
-          setSrc("");
           setError("");
           setAttempt((value) => value + 1);
         }}>Tentar novamente</button>

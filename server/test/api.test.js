@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import jwt from "jsonwebtoken";
+import { mediaBytes } from "../test-helpers/media.js";
 
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "datatree-test-"));
 process.env.DATA_DIR = path.join(temporary, "data");
@@ -52,7 +53,7 @@ async function upload(
   const form = new FormData();
   form.append(
     "file",
-    new Blob(["file contents"], { type }),
+    new Blob([mediaBytes[type] ?? "file contents"], { type }),
     name || (type === "image/png" ? "image.png" : "report.txt"),
   );
   form.append("visibility", visibility);
@@ -491,7 +492,7 @@ test("a prévia de áudio respeita privacidade e serve o arquivo sem cache", asy
   assert.equal(result.headers.get("cache-control"), "private, no-store");
   assert.equal(result.headers.get("x-content-type-options"), "nosniff");
   assert.match(result.headers.get("content-security-policy"), /sandbox/);
-  assert.equal(result.data, "file contents");
+  assert.equal(result.data, mediaBytes["audio/wav"].toString());
   await call(`/files/${file.id}`, { session: sender, method: "PATCH", body: { visibility: "public" } });
   assert.equal((await preview(reader)).status, 200);
   await call(`/files/${file.id}`, { session: sender, method: "PATCH", body: { visibility: "private" } });
@@ -638,7 +639,7 @@ test("titles cannot be acquired via registration, profile edits, or JWT role cla
   assert.equal(edited.data.role, "dev");
   assert.equal(edited.data.title, "usuario");
   assert.equal(edited.data.permissions.banUsers, false);
-  const spoofed = { token: jwt.sign({ id: session.user.id, title: "dev", account_role: "dev" }, process.env.JWT_SECRET) };
+  const spoofed = { token: jwt.sign({ ...jwt.decode(session.token), title: "dev", account_role: "dev" }, process.env.JWT_SECRET) };
   for (const route of ["/moderation/users", "/moderation/log"])
     assert.equal((await call(route, { session: spoofed })).status, 403);
   const registered = await call("/auth/register", { method: "POST", body: {
@@ -1720,7 +1721,7 @@ test("prévia de foto no chat é privada, sem cache e revogável por mensagem", 
   assert.equal(preview.headers.get("cache-control"), "private, no-store");
   assert.equal(preview.headers.get("x-content-type-options"), "nosniff");
   assert.match(preview.headers.get("content-security-policy"), /sandbox/);
-  assert.equal(await preview.text(), "file contents");
+  assert.deepEqual(Buffer.from(await preview.arrayBuffer()), mediaBytes["image/png"]);
   assert.equal((await get(owner)).status, 200);
   assert.equal((await get()).status, 401);
   assert.equal((await get(stranger)).status, 404);
@@ -1781,7 +1782,7 @@ test("a prévia de áudio no chat é limitada à dupla e à mensagem que deu ace
   assert.equal(preview.status, 200);
   assert.equal(preview.headers.get("cache-control"), "private, no-store");
   assert.equal(preview.headers.get("content-type"), "audio/wav");
-  assert.equal(preview.data, "file contents");
+  assert.equal(preview.data, mediaBytes["audio/wav"].toString());
   const gallery = () => call(`/messages/${sender.user.id}/attachments/list`, { session: receiver,
     method: "POST", body: { kind: "audio", query: "aula", direction: "received" } });
   const photos = await call(`/messages/${sender.user.id}/attachments/list`, { session: receiver,

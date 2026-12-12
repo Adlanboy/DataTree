@@ -1,0 +1,151 @@
+import { before, after, test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { once } from "node:events";
+import path from "node:path";
+import os from "node:os";
+import { mediaBytes } from "../test-helpers/media.js";
+import sharp from "sharp";
+
+const root = fs.mkdtempSync(path.join(os.tmpdir(), "datatree-media-"));
+process.env.DATA_DIR = path.join(root, "data");
+process.env.UPLOAD_DIR = path.join(root, "uploads");
+process.env.SEED_DEMO = "false";
+process.env.DATATREE_USE_LOCAL_ENV = "false";
+let server, db, base, owner, visitor;
+
+const request = (route, user, { method = "GET", body, headers = {} } = {}) => {
+  if (user) headers.Authorization = "Bearer " + user.token;
+  if (body && !(body instanceof FormData)) {
+    headers["Content-Type"] = "application/json";
+    body = JSON.stringify(body);
+  }
+  return fetch(base + route, { method, headers, body });
+};
+async function json(route, user, method, body) {
+  const response = await request(route, user, { method, body });
+  const data = response.status === 204 ? null : await response.json();
+  assert(response.ok, route + " " + JSON.stringify(data));
+  return data;
+}
+function upload(type, bytes, name = "notas.txt", visibility = "private") {
+  const body = new FormData();
+  body.append("file", new Blob([bytes], { type }), name);
+  body.append("visibility", visibility);
+  return request("/api/files/upload", owner, { method: "POST", body });
+}
+before(async () => {
+  const application = await import("../src/server.js");
+  db = application.db;
+  server = application.app.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  base = "http://127.0.0.1:" + server.address().port;
+  const register = (username) => json("/api/auth/register", null, "POST", {
+    username, name: username, email: username + "@example.test", password: "Regression-123!",
+  });
+  owner = await register("autorvideo");
+  visitor = await register("leitorvideo");
+});
+after(() => {
+  server?.close();
+  db?.close();
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+test("stream protege intervalos, legendas, permissões e histórico por conta", async () => {
+  const clip = mediaBytes["video/mp4"];
+  const file = await (await upload("video/mp4", clip, "clipe.mp4", "public")).json();
+  assert.equal(file.streamable, true);
+  const route = "/api/files/" + file.id;
+  const captions = { captions: "WEBVTT\n\n00:00.000 --> 00:01.000\nOi" };
+  assert.equal((await request(route + "/captions", visitor, { method: "PUT", body: captions })).status, 404);
+  await json(route + "/captions", owner, "PUT", captions);
+  const response = await request(route + "/stream", visitor, { method: "POST" });
+  const source = await response.json();
+  assert.equal(source.url, route + "/stream");
+  assert.equal(source.captions, true);
+  const cookie = response.headers.get("set-cookie");
+  assert.match(cookie, /HttpOnly.*SameSite=Strict/);
+  assert(!cookie.includes(visitor.token));
+  const headers = { Cookie: cookie.split(";")[0] };
+  assert.equal((await request(source.url)).status, 404);
+  assert.equal(await (await request(source.url + "/captions", null, { headers })).text(), captions.captions);
+  const stream = (range) => request(source.url, null, { headers: { ...headers, Range: range } });
+  const part = await stream("bytes=100-139");
+  assert.equal(part.status, 206);
+  assert.equal(part.headers.get("content-range"), "bytes 100-139/" + clip.length);
+  assert.deepEqual(Buffer.from(await part.arrayBuffer()), clip.subarray(100,140));
+  assert.equal((await stream("bytes=9000-")).status,416);
+  for (const position of [4,6]) await json(route + "/progress", visitor, "PUT", { position });
+  assert.equal((await json(route + "/stream", owner, "POST")).views,1);
+  assert.equal((await json("/api/video-history",visitor))[0].position,6);
+  assert.deepEqual(await json("/api/video-history",owner),[]);
+  await json(route, owner, "PATCH", { visibility: "private" });
+  assert.equal((await stream("bytes=0-9")).status,404);
+  assert.equal((await request(route + "/stream",visitor,{method:"POST"})).status,404);
+  assert.deepEqual(await json("/api/video-history",visitor),[]);
+});
+
+test("bloqueia formato falso e executável, remove metadados e aplica cota ao gravar", async () => {
+  for (const [type,bytes,name] of [["image/png","texto","foto.png"], ["video/mp4","texto","filme.mp4"],
+      ["application/octet-stream","MZ...","times.dat"], ["text/plain","oi","nota.exe"]])
+    assert.equal((await upload(type,bytes,name)).status,400);
+  const original = await sharp(mediaBytes["image/png"]).withMetadata().jpeg().toBuffer();
+  assert((await sharp(original).metadata()).exif);
+  const file = await (await upload("image/jpeg",original,"foto.jpg")).json();
+  const bytes = Buffer.from(await (await request(file.downloadUrl,owner)).arrayBuffer());
+  assert.equal((await sharp(bytes).metadata()).exif,undefined);
+  const thumb = "/api/files/" + file.id + "/thumbnail";
+  assert.equal((await request(thumb,visitor)).status,404);
+  assert.equal((await request(thumb,owner)).headers.get("content-type"),"image/jpeg");
+  db.prepare("UPDATE files SET size_bytes=? WHERE id=?").run(1024**3,file.id);
+  assert.equal((await upload("text/plain","mais")).status,400);
+  db.prepare("UPDATE files SET size_bytes=? WHERE id=?").run(bytes.length,file.id);
+});
+
+test("um link protegido requer a senha, é revogável e não conserva senha aberta", async () => {
+  const file = await (await upload("text/plain","rascunho","nota.txt","public")).json();
+  const endpoint = "/api/files/" + file.id + "/share";
+  const password = "Senha de teste para link";
+  const { path } = await json(endpoint, owner, "POST", { hours:1, password });
+  assert.notEqual(db.prepare("SELECT password_hash FROM file_share_links WHERE file_id=?").get(file.id).password_hash,password);
+  assert.match(await (await request(path)).text(), /Senha do link/);
+  assert.equal((await request(path,null,{method:"POST",body:{password:"errada"}})).status,403);
+  assert.equal(await (await request(path,null,{method:"POST",body:{password}})).text(),"rascunho");
+  await json(endpoint, owner, "DELETE");
+  assert.equal((await request(path)).status,404);
+});
+
+test("pastas, cópias, favoritos, índice e recuperação conservam o isolamento", async () => {
+  const file = await (await upload("text/plain","nuvem de notas")).json();
+  const lib = "/api/library", route = lib + "/" + file.id;
+  await json(lib + "/folders",owner,"POST",{folder:"A/B"});
+  const copy = await json(route + "/copy",owner,"POST",{folder:"A/B"});
+  await json(route + "/favorite",owner,"PUT",{favorite:true});
+  const data = await json(lib,owner);
+  assert.deepEqual(data.favorites,[file.id]);
+  assert(data.duplicates.includes(copy.id));
+  assert.deepEqual(data.folders,["A","A/B"]);
+  await json("/api/files/folders/rename",owner,"PATCH",{from:"A",to:"C"});
+  assert.deepEqual((await json(lib,owner)).folders,["C","C/B"]);
+  await json(route + "/extract",owner,"POST",{});
+  assert.equal((await json(lib + "/search",owner,"POST",{query:"NUVEM"}))[0].id,file.id);
+  assert.deepEqual(await json(lib + "/search",visitor,"POST",{query:"nuvem"}),[]);
+  await json(lib + "/grants",owner,"POST",{folder:"C/B",mode:"read",username:visitor.user.username});
+  const received = (await json(lib,visitor)).received[0];
+  assert.equal(await (await request(received.downloadUrl,visitor)).text(),"nuvem de notas");
+  const edit = () => request(lib + "/received/" + copy.id,visitor,{method:"PATCH",body:{description:"Atualizado"}});
+  assert.equal((await edit()).status,404);
+  await json(lib + "/grants",owner,"POST",{folder:"C/B",mode:"edit",username:visitor.user.username});
+  assert.equal((await edit()).status,204);
+  assert.equal((await json(lib + "/" + copy.id + "/revisions",owner)).length,1);
+  await json("/api/files/" + copy.id,owner,"DELETE");
+  assert.equal((await request(received.downloadUrl,visitor)).status,404);
+  const restore = lib + "/trash/" + copy.id + "/restore";
+  assert.equal((await request(restore,visitor,{method:"POST"})).status,404);
+  const restored = await json(restore,owner,"POST");
+  assert.equal(restored.visibility,"private");
+  assert.notEqual(restored.id,copy.id);
+  assert.equal(await (await request(restored.downloadUrl,owner)).text(),"nuvem de notas");
+  assert.equal((await request(restored.downloadUrl,visitor)).status,403);
+});
