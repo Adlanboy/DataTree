@@ -1109,6 +1109,25 @@ app.post("/api/files/upload", auth, upload.single("file"), (req, res) => {
   }
   res.status(status).json(serializeFile(saved));
 });
+const ownsMoveFile = db.prepare("SELECT 1 FROM files WHERE id=? AND owner_id=?");
+const moveFileToFolder = db.prepare("UPDATE files SET folder=? WHERE id=? AND owner_id=?");
+const moveOwnedFiles = db.transaction((ownerId, ids, folder) => {
+  if (!ids.every((fileId) => ownsMoveFile.get(fileId, ownerId))) return false;
+  for (const fileId of ids) moveFileToFolder.run(folder, fileId, ownerId);
+  return true;
+});
+app.patch("/api/files/batch/folder", auth, (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  const { ids, folder } = req.body || {};
+  if (!Array.isArray(ids) || ids.length === 0 || ids.length > 50 ||
+      ids.some((value) => typeof value !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(value)) ||
+      new Set(ids).size !== ids.length) throw invalid("Selecione de 1 a 50 arquivos diferentes.");
+  if (typeof folder !== "string") throw invalid("Escolha a pasta de destino.");
+  const nextFolder = text(folder, "Pasta", 255);
+  if (!moveOwnedFiles.immediate(req.user.id, ids, nextFolder))
+    return res.status(404).json({ error: "Algum arquivo não está mais disponível. Nenhum arquivo foi movido." });
+  return res.json({ moved: ids.length, folder: nextFolder });
+});
 app.patch("/api/files/:id", auth, (req, res) => {
   const f = db
     .prepare("SELECT * FROM files WHERE id=? AND owner_id=?")

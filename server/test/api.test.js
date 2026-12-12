@@ -2331,3 +2331,31 @@ test("text preview is permission-checked and caps bytes without cutting a UTF-8 
   const exact = await call(small.data.previewUrl.slice(4), { session: author });
   assert.deepEqual(exact.data, { text: "file contents", truncated: false });
 });
+
+test("moving multiple files updates only folders and rejects mixed owners without a partial move", async () => {
+  const author = await register("folder-move-owner");
+  const visitor = await register("folder-move-other");
+  const first = (await upload(author, "private", "text/plain", "primeiro.txt")).data;
+  const second = (await upload(author, "public", "text/plain", "segundo.txt")).data;
+  const other = (await upload(visitor, "public", "text/plain", "alheio.txt")).data;
+  const move = (ids, folder) => call("/files/batch/folder", {
+    session: author, method: "PATCH", body: { ids, folder },
+  });
+  const files = async () => (await call("/files", { session: author })).data;
+  assert.equal((await move([first.id, other.id], "Sem efeito")).status, 404);
+  assert.ok((await files()).every((file) => file.folder === ""));
+  assert.equal((await move([first.id, first.id], "Duplicado")).status, 400);
+  assert.equal((await move([first.id], null)).status, 400);
+  const result = await move([first.id, second.id], "  Faculdade  ");
+  assert.equal(result.status, 200);
+  assert.equal(result.headers.get("cache-control"), "private, no-store");
+  assert.deepEqual(result.data, { moved: 2, folder: "Faculdade" });
+  for (const file of await files()) {
+    const original = file.id === first.id ? first : second;
+    assert.deepEqual(file, { ...original, folder: "Faculdade" });
+  }
+  assert.equal((await move([first.id], "")).status, 200);
+  assert.equal((await files()).find((file) => file.id === first.id).folder, "");
+  const forbidden = await call(first.downloadUrl.slice(4), { session: visitor });
+  assert.equal(forbidden.status, 403);
+});

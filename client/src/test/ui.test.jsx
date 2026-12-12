@@ -2437,3 +2437,40 @@ it("renders text file previews literally and shows whether more content is avail
   expect(within(modal).getByRole("status").textContent).toContain("só o início");
   expect(request.mock.calls.map(([url]) => url)).toEqual([file.previewUrl]);
 });
+
+it("moves only selected library files into a new folder after explicit confirmation", async () => {
+  let files = [
+    { id: "one", name: "Primeiro.txt", size: 10, visibility: "private", folder: "" },
+    { id: "two", name: "Segundo.txt", size: 10, visibility: "public", folder: "" },
+    { id: "three", name: "Terceiro.txt", size: 11, visibility: "followers", folder: "" },
+  ];
+  const onFlash = vi.fn();
+  api.mockImplementation(async (route, options) => {
+    if (route === "/files") return files;
+    if (route === "/files/batch/folder") {
+      expect(options.method).toBe("PATCH");
+      const { ids, folder } = JSON.parse(options.body);
+      files = files.map((file) => ids.includes(file.id) ? { ...file, folder } : file);
+      return { moved: ids.length, folder };
+    }
+    return [];
+  });
+  render(<Files onFlash={onFlash} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Selecionar arquivos", exact: true }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Selecionar Primeiro.txt" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Selecionar Segundo.txt" }));
+  fireEvent.click(screen.getByRole("button", { name: "Mover selecionados" }));
+  const modal = screen.getByRole("dialog", { name: "Mover arquivos" });
+  expect(within(modal).getByRole("button", { name: "Confirmar mudança de pasta" }).disabled).toBe(true);
+  const list = within(modal).getByRole("list", { name: "Arquivos selecionados" });
+  expect(within(list).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Primeiro.txt", "Segundo.txt"]);
+  fireEvent.change(within(modal).getByRole("combobox", { name: "Destino" }), { target: { value: "new:" } });
+  fireEvent.change(within(modal).getByRole("textbox", { name: "Nome da nova pasta" }), { target: { value: "Trabalhos" } });
+  expect(api.mock.calls.some(([route]) => route === "/files/batch/folder")).toBe(false);
+  fireEvent.click(within(modal).getByRole("button", { name: "Confirmar mudança de pasta" }));
+  await waitFor(() => expect(onFlash).toHaveBeenCalledWith("2 arquivos movidos."));
+  expect(files.map((file) => [file.folder, file.visibility])).toEqual([
+    ["Trabalhos", "private"], ["Trabalhos", "public"], ["", "followers"],
+  ]);
+  expect(screen.queryByRole("dialog")).toBeNull();
+});

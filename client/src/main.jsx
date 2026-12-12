@@ -32,6 +32,7 @@ import FeedMutes, { feedMutePath } from "./FeedMutes.jsx";
 import FirstSteps, { showFirstSteps, hideFirstSteps } from "./FirstSteps.jsx";
 import FileShare from "./FileShare.jsx";
 import FileTextPreview from "./FileTextPreview.jsx";
+import MoveFiles from "./MoveFiles.jsx";
 import PostEdit from "./PostEdit.jsx";
 import CommentThreads from "./CommentThreads.jsx";
 import { sharedCommentId } from "./CommentShare.jsx";
@@ -1444,6 +1445,9 @@ function Files({ onFlash, refresh, online = true }) {
     [editing, setEditing] = useState(null),
     [sharing, setSharing] = useState(null),
     [previewing, setPreviewing] = useState(null),
+    [selecting, setSelecting] = useState(false),
+    [selectedFiles, setSelectedFiles] = useState([]),
+    [moving, setMoving] = useState(null),
     [fileSearch, setFileSearch] = useState(""),
     [folder, setFolder] = useState(allFolders),
     [accessFilter, setAccessFilter] = useState("all"),
@@ -1453,6 +1457,7 @@ function Files({ onFlash, refresh, online = true }) {
   const folders = [...new Set(files.map(folderName).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR"));
   const effectiveFolder = folder === unfiled || folders.includes(folder.slice("folder:".length)) ? folder : allFolders;
   const visible = filterFiles(files, fileSearch, effectiveFolder, accessFilter, fileOrder);
+  const selection = files.filter((file) => selectedFiles.includes(file.id));
   const requestId = useRef(0),
     alive = useRef(true);
   const load = async (signal) => {
@@ -1492,10 +1497,19 @@ function Files({ onFlash, refresh, online = true }) {
   return (
     <>
       <PageTitle kicker="SEU ESPAÇO" title="Arquivos">
-        <button className="primary" onClick={() => setOpen(true)}>
-          ＋ Enviar arquivos
-        </button>
+        <div className="file-selection-actions">
+          {(files.length > 0 || selecting) && <button type="button" className="secondary" onClick={() => {
+            setSelecting((active) => !active);
+            setSelectedFiles([]);
+          }}>{selecting ? "Cancelar seleção" : "Selecionar arquivos"}</button>}
+          {!selecting && <button className="primary" onClick={() => setOpen(true)}>＋ Enviar arquivos</button>}
+        </div>
       </PageTitle>
+      {selecting && <div className="file-selection-toolbar">
+        <span role="status">{selection.length} de até 50 arquivos selecionados</span>
+        <button type="button" className="primary" disabled={!selection.length || !online}
+          onClick={() => setMoving(selection)}>Mover selecionados</button>
+      </div>}
       <div className="file-library-filters">
         <label>Buscar nos meus arquivos
           <input type="search" placeholder="Nome, pasta ou tag…" value={fileSearch}
@@ -1534,7 +1548,15 @@ function Files({ onFlash, refresh, online = true }) {
         onClick={() => { setFetching(true); setLoadError(""); load(); }}>Tentar novamente</button></div>}
       <div className="file-grid">
         {visible.map((file) => (
-          <div className="file-card card" key={file.id}>
+          <div className="file-card card" key={file.id} data-selected={selecting && selectedFiles.includes(file.id)}>
+            {selecting && <label className="file-selection-target">
+              <input type="checkbox" aria-label={`Selecionar ${file.name}`} checked={selectedFiles.includes(file.id)}
+                disabled={selection.length >= 50 && !selectedFiles.includes(file.id)}
+                onChange={(event) => {
+                  const checked = event.target.checked;
+                  setSelectedFiles((ids) => checked ? [...ids, file.id] : ids.filter((id) => id !== file.id));
+                }} />
+            </label>}
             <div className="file-icon">
               {file.name.split(".").pop()?.slice(0, 4).toUpperCase()}
             </div>
@@ -1548,7 +1570,7 @@ function Files({ onFlash, refresh, online = true }) {
                 {file.tags ? ` · ${file.tags}` : ""}
               </small>
             </div>
-            <div className="file-actions">
+            {!selecting && <div className="file-actions">
               {(file.type === "text/plain" || /^(image|video)\//.test(file.type || "")) && file.previewUrl &&
                 <button type="button" className="file-preview-button" aria-label={`Visualizar ${file.name}`}
                   onClick={() => setPreviewing(file)}>◉</button>}
@@ -1574,7 +1596,7 @@ function Files({ onFlash, refresh, online = true }) {
               >
                 ×
               </button>
-            </div>
+            </div>}
           </div>
         ))}
         {!visible.length && !fetching && !loadError && (
@@ -1596,6 +1618,17 @@ function Files({ onFlash, refresh, online = true }) {
           }}
         />
       )}{" "}
+      {moving && <MoveFiles Modal={Modal} files={moving} folders={folders} online={online}
+        onClose={() => setMoving(null)}
+        onMoved={(destination) => {
+          const ids = new Set(moving.map((file) => file.id));
+          setFiles((rows) => rows.map((file) => ids.has(file.id) ? { ...file, folder: destination } : file));
+          setMoving(null);
+          setSelectedFiles([]);
+          setSelecting(false);
+          onFlash(ids.size === 1 ? "Arquivo movido." : `${ids.size} arquivos movidos.`);
+          void load();
+        }} />}
       {sharing && <FileShare Modal={Modal} key={sharing.id} file={sharing} onClose={() => setSharing(null)} />}
       {previewing && (previewing.type === "text/plain" ?
         <FileTextPreview key={previewing.id} file={previewing} Modal={Modal} onClose={() => setPreviewing(null)} />
