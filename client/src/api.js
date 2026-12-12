@@ -1,12 +1,17 @@
+import { plugins, saveDocument } from "./native-bridge.js";
+
 export const token = () => localStorage.getItem("datatree_token");
 
 export async function request(url, options = {}) {
+  if (typeof url !== "string" || !url.startsWith("/api/") ||
+      !new URL(url, window.location.origin).pathname.startsWith("/api/"))
+    throw new Error("Endereço da API inválido.");
   const session = token();
   const headers = new Headers(options.headers);
   if (session) headers.set("Authorization", `Bearer ${session}`);
   if (options.body && !(options.body instanceof FormData))
     headers.set("Content-Type", "application/json");
-  const response = await fetch(url, { ...options, headers });
+  const response = await fetch(url, { ...options, headers, redirect: "error" });
   if (!response.ok) {
     let payload = {};
     try { payload = (await response.json()) || {}; } catch { /* Some failures have no JSON body. */ }
@@ -34,6 +39,8 @@ export async function api(path, options = {}) {
 
 export async function downloadFile(file, options) {
   const response = await request(file.downloadUrl, options);
+  const documents = plugins()?.DataTreeDocuments;
+  if (documents) return saveDocument(documents, response, file.name, options?.signal);
   const contents = await response.blob();
   options?.signal?.throwIfAborted();
   const url = URL.createObjectURL(contents);

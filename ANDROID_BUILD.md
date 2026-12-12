@@ -1,0 +1,56 @@
+# DataTree no Android
+
+O diretório `mobile/` contém um projeto Capacitor 8.7.1 com código Java, Gradle Wrapper 8.14.3 e dependências próprias. A interface é o build do React da mesma revisão usada pelo servidor. O pacote de teste usa o identificador provisório `com.datatree.app`, API mínima 24 e SDK de compilação e destino 36. Confirme a titularidade do identificador, a compatibilidade do WebView e o SDK exigido pela Play Store antes de distribuir.
+
+## Preparar e verificar
+
+Use Node 24, JDK 21, Android SDK Platform 36, Build Tools compatíveis com o Android Gradle Plugin 8.13, Android Platform Tools e o Android System WebView atualizado. Configure `JAVA_HOME`, `ANDROID_HOME` e `PATH` para essas instalações. O responsável pela conta deve revisar as licenças do SDK.
+
+Na raiz do projeto, em um terminal POSIX, execute
+
+```sh
+npm ci --prefix client
+npm ci --prefix mobile --ignore-scripts
+npm run build
+npm test --prefix mobile
+npm run sync --prefix mobile
+```
+
+O último comando gera os arquivos da instalação, copia o ícone oficial e empacota o build local. Sem domínio, o endereço reservado `datatree.invalid` permite testar a abertura sem enviar credenciais a um servidor real. Para testar autenticação, streaming e mensagens, defina `DATATREE_HOST` como o domínio HTTPS de homologação do DataTree, em minúsculas, sem esquema, porta ou caminho. O domínio deve servir a API em `/api/` e WebSockets em `/api/live`. O WebView mantém a interface embutida, usa a rede para a API e conserva a mesma origem para cookies de mídia.
+
+```sh
+export DATATREE_HOST=homologacao.seu-dominio.example
+npm run debug --prefix mobile
+```
+
+Troque o domínio reservado pelo endereço que controla. No Windows PowerShell, defina `$env:DATATREE_HOST`, rode a sincronização e execute `.\gradlew.bat assembleDebug bundleDebug` em `mobile/android`. Para abrir o projeto no Android Studio, sincronize antes de importar essa pasta.
+
+- APK de teste em `mobile/android/app/build/outputs/apk/debug/app-debug.apk`.
+- AAB de teste em `mobile/android/app/build/outputs/bundle/debug/app-debug.aab`.
+- A integração em `.github/workflows/android.yml` verifica o pacote, executa o lint Android e guarda artefatos de depuração por sete dias nos PRs relevantes ou no disparo manual. A variável pública do repositório `DATATREE_HOST` é opcional. A rotina não publica na loja.
+
+## Permissões e integrações
+
+A câmera e o microfone são usados pelo chat via `getUserMedia` e `MediaRecorder`, com solicitações do WebView na origem confiável. A galeria e a biblioteca usam seletores de arquivos. Downloads usam o seletor de destino Android e gravação em blocos de 16 KiB, sem acesso geral ao armazenamento. Uma interrupção ao gravar pode deixar um arquivo parcial no destino escolhido. A localização é solicitada pelo mapa somente durante o uso. O app usa o compartilhamento do sistema, retorno por botão, vibração discreta e eventos de visibilidade para suspender sincronizações em segundo plano. As notificações remotas dependem do Firebase.
+
+### App Links
+
+A verificação Android só funciona após hospedar `https://DOMINIO/.well-known/assetlinks.json` com HTTPS válido e conteúdo JSON. Declare a relação `delegate_permission/common.handle_all_urls`, o namespace `android_app`, o identificador do aplicativo e a impressão SHA-256 do certificado de assinatura do aplicativo correspondente. Use a impressão do Play App Signing se essa for a assinatura instalada. O verificador aceita apenas links na raiz da origem configurada com `profile`, `card`, `post` e comentário opcional, ou `space` com UUID. O servidor continua responsável pela autorização.
+
+### Notificações opcionais
+
+1. Cadastre o pacote do ambiente no projeto Firebase correspondente. Coloque a configuração do cliente em `mobile/android/app/google-services.json`, ignorada pelo Git, e repita o build. A configuração do cliente será incorporada ao aplicativo, portanto não use credenciais de servidor nesse arquivo.
+2. No servidor, defina `DATATREE_FCM_CREDENTIALS` como o caminho absoluto para o JSON privado de uma conta de serviço dedicada com permissão mínima de envio FCM. Monte o arquivo somente para leitura fora do repositório. A API Firebase Cloud Messaging HTTP v1 deve estar habilitada.
+3. Na conta de teste, abra as configurações e ative as notificações. Valide a recusa e a concessão do Android, a entrega com a tela bloqueada, o toque para abrir as notificações, a desativação e a revogação da sessão.
+
+A API autenticada `GET /api/me/android-push` informa disponibilidade e adesão. `PUT` recebe o token do dispositivo. `DELETE` remove a adesão da sessão. O servidor guarda o registro cifrado, o associa à sessão, respeita as preferências existentes e envia um aviso genérico. O Firebase recebe o identificador de entrega. A inscrição não é ativada automaticamente. O envio é oportunista e pode agrupar ou descartar avisos em sobrecarga. O histórico no aplicativo continua disponível. Se o aparelho trocar o token, reative as notificações. Sem as duas configurações, use os avisos internos.
+
+## Assinatura e lançamento
+
+Injete por um gerenciador de segredos as variáveis `DATATREE_KEYSTORE` (caminho absoluto fora do projeto), `DATATREE_KEYSTORE_PASSWORD`, `DATATREE_KEY_ALIAS` e `DATATREE_KEY_PASSWORD`. Defina um `DATATREE_VERSION_CODE` positivo, crescente e exclusivo para cada lançamento. No terminal POSIX rode `npm run release --prefix mobile`. O Gradle exige as quatro variáveis e recusa o domínio de teste inválido. O comando gera um bundle e não envia conteúdo à Play Store.
+
+Antes de lançar, revise a assinatura, os termos de uso, o formulário de segurança de dados, as permissões, a página de exclusão de conta e os requisitos atuais da Google Play. Teste em dispositivo de pouca memória e tablet com contas descartáveis. Verifique orientação, escala de fonte, botão Voltar, desconexão durante gravação e download, retorno do segundo plano, seletor de arquivos, câmera frontal e traseira, GPS, áudio, ligação e vídeo protegido. Use Android Studio Profiler ou `adb shell dumpsys meminfo com.datatree.app` para medir o consumo em uso e após sair do chat.
+
+## Estado verificado
+
+A sincronização do Capacitor, cinco testes do módulo móvel, quatro testes de interface da ponte e três testes de servidor com provedor substituído passaram localmente. O build chegou ao Gradle com JDK 21 e parou pela ausência do SDK Android. APK, AAB, lint do Android, assinatura, teste em dispositivo, App Links verificados pelo sistema e entrega FCM real ainda exigem validação. A configuração reproduzível e o fluxo de CI foram preparados sem publicação.

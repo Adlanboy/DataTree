@@ -1,0 +1,49 @@
+name: Android de teste
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "mobile/**"
+      - "client/**"
+      - ".github/workflows/android.yml"
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Verificar SDK e instalar dependências
+        run: |
+          test -f "$ANDROID_HOME/platforms/android-36/android.jar"
+          npm ci --prefix client
+          npm ci --prefix mobile --ignore-scripts
+      - name: Verificar a ponte e sincronizar a interface empacotada
+        env:
+          DATATREE_HOST: ${{ vars.DATATREE_HOST || 'datatree.invalid' }}
+        run: |
+          npm run build
+          npm test --prefix mobile
+          npm run sync --prefix mobile
+      - name: Gerar e inspecionar APK e AAB de teste
+        working-directory: mobile/android
+        run: ./gradlew --no-daemon lintDebug assembleDebug bundleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: datatree-android-debug
+          retention-days: 7
+          if-no-files-found: error
+          path: |
+            mobile/android/app/build/outputs/apk/debug/*.apk
+            mobile/android/app/build/outputs/bundle/debug/*.aab
