@@ -51,6 +51,69 @@ export default function FeedMutes({ onFlash }) {
       ))}</ul> : <p>Nenhum perfil silenciado.</p>
         : error ? <button className="secondary" onClick={() => setAttempt((n) => n + 1)}>Tentar de novo</button>
           : <p role="status">Carregando perfis silenciados…</p>}
+      <FeedFilters onFlash={onFlash} />
     </section>
   );
+}
+
+export function FeedFilters({ onFlash }) {
+  const [open, setOpen] = useState(false);
+  const [data, setData] = useState(null);
+  const [terms, setTerms] = useState("");
+  const [username, setUsername] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    if (!open || data) return;
+    const controller = new AbortController();
+    setError("");
+    api("/me/feed-filters", { signal: controller.signal }).then((value) => {
+      if (controller.signal.aborted) return;
+      setTerms(value.terms.join("\n"));
+      setData(value);
+    }).catch((e) => { if (!controller.signal.aborted) setError(e.message); });
+    return () => controller.abort();
+  }, [open, data]);
+  async function save(path, body) {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await api("/me/feed-" + path, body ? { method: "PUT", body: JSON.stringify(body) } : { method: "DELETE" });
+      if (path === "filters") setTerms(result.terms.join("\n"));
+      else {
+        setData((current) => ({ ...current, restricted: result }));
+        setUsername("");
+      }
+      onFlash("Preferências do feed atualizadas.");
+    } catch (e) { setError(e.message); }
+    finally { setBusy(false); }
+  }
+  return <>
+    <button type="button" className="secondary" aria-expanded={open} onClick={() => setOpen(!open)}>
+      Palavras ocultas e contas restritas
+    </button>
+    {open && <>
+      {error && <p role="alert" className="error">{error}</p>}
+      {!data && !error && <p role="status">Lendo preferências…</p>}
+      {data && <fieldset disabled={busy} className="feed-forms">
+        <label>Ocultar textos e comentários de outras contas com estes termos
+          <textarea rows={4} value={terms} onChange={(e) => setTerms(e.target.value)} />
+        </label>
+        <small>Até 30 termos, um por linha. O filtro ignora maiúsculas e acentos, e encontra trechos de palavras.</small>
+        <button className="secondary" type="button" onClick={() => save("filters", { terms: terms.split("\n").filter((t) => t.trim()) })}>
+          Salvar palavras ocultas
+        </button>
+        <label>Restringir participação nas minhas publicações
+          <input value={username} onChange={(event) => setUsername(event.target.value)} placeholder="@usuario" />
+        </label>
+        <small>Só a conta restrita verá os comentários dela nas suas publicações. Você deixará de receber novos avisos de interações dela no feed. Remover a restrição volta a exibir esses comentários.</small>
+        <button type="button" className="secondary" disabled={!username.trim()} onClick={() => save("restrictions", { username })}>Restringir conta</button>
+        {data.restricted.map((item) => <button key={item.id} className="secondary" type="button"
+          onClick={() => save("restrictions/" + encodeURIComponent(item.id))}>
+          Remover restrição de {item.username ? "@" + item.username : "perfil indisponível"}
+        </button>)}
+      </fieldset>}
+    </>}
+  </>;
 }

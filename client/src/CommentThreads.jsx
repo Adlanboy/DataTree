@@ -3,7 +3,7 @@ import { ReportDialog } from "./Reports.jsx";
 import CommentShare from "./CommentShare.jsx";
 import { api } from "./api.js";
 
-function CommentContent({ comment, mine, route, onSaved, onRemoved, postId, Modal, onFlash, targetCommentId, targetCommentLabel }) {
+function CommentContent({ comment, onRefresh, Image, canPin, mine, route, onSaved, onRemoved, postId, Modal, onFlash, targetCommentId, targetCommentLabel }) {
   const [editing, setEditing] = useState(false);
   const [reporting, setReporting] = useState(false);
   const [sharing, setSharing] = useState(false);
@@ -90,6 +90,10 @@ function CommentContent({ comment, mine, route, onSaved, onRemoved, postId, Moda
     await api(`${route}/${encodeURIComponent(comment.id)}`, { method: "DELETE", signal });
     if (!signal.aborted) onRemoved(comment.id);
   });
+  const toggle = (action, active) => run(async (signal) => {
+    await api(`${route}/${encodeURIComponent(comment.id)}/${action}`, { method: active ? "DELETE" : "PUT", signal });
+    if (!signal.aborted) await onRefresh(signal);
+  });
   return <div className={targeted ? "comment comment-targeted" : "comment"}
     ref={targeted ? target : undefined} tabIndex={targeted ? -1 : undefined}
     role={targeted ? "group" : undefined} aria-label={targeted ? targetCommentLabel || "Comentário da notificação" : undefined}>
@@ -106,7 +110,16 @@ function CommentContent({ comment, mine, route, onSaved, onRemoved, postId, Moda
         <button className="primary" type="submit" disabled={busy || !value.trim() || (changed && !latest)}>Salvar comentário</button>
       </div>
     </form> : <>
+      {comment.pinned && <small>Fixado</small>}
       <span>{comment.text}</span>
+      {comment.file && <Image file={comment.file} imageAlt={comment.text} />}
+      {!confirming && <>
+        <button type="button" className="comment-reply-button" disabled={busy} aria-pressed={!!comment.liked}
+          onClick={() => toggle("like", comment.liked)}>{comment.liked ? "Descurtir" : "Curtir"} comentário · {comment.likes || 0}</button>
+        {canPin && !comment.parentId && <button className="comment-reply-button" type="button" disabled={busy}
+          onClick={() => toggle("pin", comment.pinned)}>{comment.pinned ? "Desafixar" : "Fixar"} comentário</button>}
+        {error && <p role="alert" className="error">{error}</p>}
+      </>}
       {mine && !confirming && <>
         <button type="button" ref={editButton} className="comment-reply-button" onClick={open}>Editar meu comentário</button>
         <button type="button" className="comment-reply-button" onClick={() => { setError(""); setConfirming(true); }}>Apagar meu comentário</button>
@@ -162,7 +175,7 @@ function CommentThread({ root, replies, onReply, busy, currentUserId, contentPro
   </li>;
 }
 
-export default function CommentThreads({ comments, onReply, busy, currentUserId, postId, onSaved, onRemoved, Modal, onFlash, targetCommentId, targetCommentLabel }) {
+export default function CommentThreads({ comments, onRefresh, Image, canPin, onReply, busy, currentUserId, postId, onSaved, onRemoved, Modal, onFlash, targetCommentId, targetCommentLabel }) {
   const roots = new Set(comments.filter((row) => !row.parentId).map((row) => row.id));
   const top = [];
   const replies = new Map();
@@ -174,7 +187,7 @@ export default function CommentThreads({ comments, onReply, busy, currentUserId,
     }
   }
   if (!top.length) return null;
-  const contentProps = { route: `/posts/${encodeURIComponent(postId)}/comments`, postId, Modal, onFlash, onSaved, onRemoved, targetCommentId, targetCommentLabel };
+  const contentProps = { onRefresh, Image, canPin, route: `/posts/${encodeURIComponent(postId)}/comments`, postId, Modal, onFlash, onSaved, onRemoved, targetCommentId, targetCommentLabel };
   return <ul className="comment-threads" aria-label="Comentários">
     {top.map((root) => <CommentThread key={root.id} root={root} replies={replies.get(root.id) || []}
       onReply={onReply} busy={busy} currentUserId={currentUserId} contentProps={contentProps} />)}

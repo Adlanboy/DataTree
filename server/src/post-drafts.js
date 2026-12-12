@@ -10,10 +10,12 @@ export function installPostDrafts(app, { db, auth, text, id, invalid, now }) {
   if (!db.prepare("PRAGMA table_info(post_drafts)").all().some((column) => column.name === "image_alt")) {
     db.exec("ALTER TABLE post_drafts ADD COLUMN image_alt TEXT NOT NULL DEFAULT ''");
   }
-  const findDraft = db.prepare("SELECT content,file_id,image_alt,revision,updated_at FROM post_drafts WHERE owner_id=?");
+  if (!db.prepare("PRAGMA table_info(post_drafts)").all().some((column) => column.name === "options"))
+    db.exec("ALTER TABLE post_drafts ADD COLUMN options TEXT NOT NULL DEFAULT '{}'");
+  const findDraft = db.prepare("SELECT content,file_id,image_alt,options,revision,updated_at FROM post_drafts WHERE owner_id=?");
   const removeDraft = db.prepare("DELETE FROM post_drafts WHERE owner_id=? AND revision=?");
   function serialize(draft) {
-    return draft ? { content: draft.content, fileId: draft.file_id, imageAlt: draft.image_alt, revision: draft.revision, updatedAt: draft.updated_at } : null;
+    return draft ? { content: draft.content, fileId: draft.file_id, imageAlt: draft.image_alt, options: JSON.parse(draft.options), revision: draft.revision, updatedAt: draft.updated_at } : null;
   }
   const conflict = (res) => res.status(409).json({
     code: "DRAFT_CONFLICT", error: "Este rascunho mudou em outro dispositivo. Confira a versão salva antes de continuar.",
@@ -37,14 +39,24 @@ export function installPostDrafts(app, { db, auth, text, id, invalid, now }) {
     if (fileId !== null && !file) return res.status(403).json({ error: "Arquivo inválido." });
     const imageAlt = Object.hasOwn(req.body, "imageAlt") ? text(req.body.imageAlt, "Descrição da imagem", 300) : "";
     if (imageAlt && !file?.mime_type?.startsWith("image/")) throw invalid("A descrição precisa de uma imagem anexada.");
+    // An unpublished form can have partially filled fields. Keep only the
+    // supported shape and validate again at publication time.
+    const options = req.body.options ?? {};
+    const known = ["audience", "place", "schedule", "story", "sensitive", "images", "choices"];
+    if (typeof options !== "object" || Array.isArray(options) || Object.keys(options).some((key) => !known.includes(key))
+      || ["audience", "place", "schedule", "choices"].some((key) => key in options && typeof options[key] !== "string")
+      || ["story", "sensitive"].some((key) => key in options && typeof options[key] !== "boolean")
+      || ("images" in options && (!Array.isArray(options.images) || options.images.length > 9 ||
+        options.images.some((item) => typeof item?.id !== "string" || typeof item.alt !== "string")))
+      || JSON.stringify(options).length > 12000) throw invalid("Opções de rascunho inválidas.");
     const saved = db.transaction(() => {
       const current = findDraft.get(req.user.id);
       if ((current?.revision ?? null) !== revision) return null;
-      const row = { content, file_id: fileId, image_alt: imageAlt, revision: id(), updated_at: now() };
-      db.prepare(`INSERT INTO post_drafts(owner_id,content,file_id,image_alt,revision,updated_at) VALUES (?,?,?,?,?,?)
+      const row = { content, file_id: fileId, image_alt: imageAlt, options: JSON.stringify(options), revision: id(), updated_at: now() };
+      db.prepare(`INSERT INTO post_drafts(owner_id,content,file_id,image_alt,options,revision,updated_at) VALUES (?,?,?,?,?,?,?)
         ON CONFLICT(owner_id) DO UPDATE SET content=excluded.content,file_id=excluded.file_id,
-          image_alt=excluded.image_alt,revision=excluded.revision,updated_at=excluded.updated_at`)
-        .run(req.user.id, row.content, row.file_id, row.image_alt, row.revision, row.updated_at);
+          image_alt=excluded.image_alt,options=excluded.options,revision=excluded.revision,updated_at=excluded.updated_at`)
+        .run(req.user.id, row.content, row.file_id, row.image_alt, row.options, row.revision, row.updated_at);
       return row;
     })();
     if (!saved) return conflict(res);

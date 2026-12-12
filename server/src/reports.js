@@ -1,10 +1,11 @@
+import { commentVisibility } from "./feed-schema.js";
 import { canModerate, permissions } from "./moderation.js";
 
 const categories = new Set(["spam", "harassment", "inappropriate", "other"]);
 const dailyLimit = 12;
 const dayMs = 86400000;
 
-export function installReports(app, { db, auth, canSeeUser, getUser, invalid, text, id, now }) {
+export function installReports(app, { db, auth, canViewPost, getUser, invalid, text, id, now }) {
   db.exec(`CREATE TABLE IF NOT EXISTS post_reports (
     post_id TEXT NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
     reporter_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -52,7 +53,7 @@ export function installReports(app, { db, auth, canSeeUser, getUser, invalid, te
   app.post("/api/posts/:id/report", auth, (req, res) => {
     res.set("Cache-Control", "private, no-store");
     const post = activePost.get(req.params.id);
-    if (!post || !canSeeUser(req.user.id, post.author_id))
+    if (!post || !canViewPost(req.user.id, post))
       return res.status(404).json({ error: "Publicação não encontrada." });
     if (post.author_id === req.user.id) throw invalid("Você não pode denunciar sua própria publicação.");
     const exists = db.prepare("SELECT 1 FROM post_reports WHERE post_id=? AND reporter_id=?").get(post.id, req.user.id);
@@ -67,7 +68,8 @@ export function installReports(app, { db, auth, canSeeUser, getUser, invalid, te
   app.post("/api/posts/:postId/comments/:id/report", auth, (req, res) => {
     res.set("Cache-Control", "private, no-store");
     const comment = openComment.get(req.params.id);
-    if (!comment || comment.post_id !== req.params.postId || !canSeeUser(req.user.id, comment.post_author_id))
+    if (!comment || comment.post_id !== req.params.postId || !canViewPost(req.user.id, { id: comment.post_id })
+      || !db.prepare(`SELECT 1 FROM comments c WHERE c.id=@id AND ${commentVisibility("c")}`).get({ viewer: req.user.id, id: comment.id }))
       return res.status(404).json({ error: "Comentário não encontrado." });
     if (comment.user_id === req.user.id) throw invalid("Você não pode denunciar seu próprio comentário.");
     const prior = db.prepare("SELECT 1 FROM comment_reports WHERE comment_id=? AND reporter_id=?")
@@ -82,12 +84,12 @@ export function installReports(app, { db, auth, canSeeUser, getUser, invalid, te
 
   app.get("/api/moderation/reports", auth, moderator, (req, res) => {
     const rows = db.prepare(`SELECT 'post' AS kind, p.id AS targetId, p.content, u.id AS authorId, u.account_role, u.username,
-      u.public_profile AS isPublic, COUNT(*) AS count, MIN(r.created_at) AS firstReport
+      (u.public_profile AND p.audience='profile' AND p.story_until IS NULL) AS isPublic, COUNT(*) AS count, MIN(r.created_at) AS firstReport
       FROM post_reports r JOIN posts p ON p.id=r.post_id JOIN users u ON u.id=p.author_id
       WHERE r.closed_at IS NULL AND p.removed_at IS NULL GROUP BY p.id
       UNION ALL
       SELECT 'comment', c.id,c.text,u.id,u.account_role,u.username,
-      (u.public_profile AND parent.public_profile),COUNT(*),MIN(r.created_at)
+      (u.public_profile AND parent.public_profile AND p.audience='profile' AND p.story_until IS NULL),COUNT(*),MIN(r.created_at)
       FROM comment_reports r JOIN comments c ON c.id=r.comment_id
       JOIN posts p ON p.id=c.post_id JOIN users parent ON parent.id=p.author_id JOIN users u ON u.id=c.user_id
       WHERE r.closed_at IS NULL AND c.deleted_at IS NULL AND p.removed_at IS NULL GROUP BY c.id
