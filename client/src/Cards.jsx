@@ -1,6 +1,19 @@
 import React, { useEffect, useRef, useState } from "react";
 import { api } from "./api.js";
 import logo from "./logo.jpeg";
+import { QRCodeSVG } from "qrcode.react";
+import { Link, Briefcase, Code, Video, Music, ShoppingBag, BookOpen, Globe } from "lucide-react";
+
+const icons = { link: ["Link",Link], briefcase: ["Trabalho",Briefcase], code: ["Código",Code], video: ["Vídeo",Video],
+  music: ["Música",Music], shop: ["Loja",ShoppingBag], book: ["Livro",BookOpen], globe: ["Site",Globe] };
+
+function recordClick(username,index,url) {
+  // Leave navigation independent of the availability of analytics.
+  fetch(`/api/public/cards/${encodeURIComponent(username)}/click`, {
+    method: "POST", credentials: "omit", keepalive: true, headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ index, url }),
+  }).catch(() => {});
+}
 
 const cardUrl = (username) => {
   const url = new URL("/", window.location.origin);
@@ -17,17 +30,20 @@ function Card({ data, preview = false }) {
       {data.description && <p>{data.description}</p>}
       <ul className="tree-card-links">
         {data.links.map((link, index) => {
+          const Icon = icons[link.icon]?.[1] || Link;
           let domain = "";
           try { domain = new URL(link.url).hostname; } catch { /* Incomplete preview. */ }
           return (
             <li key={index}>
               {preview ? (
                 <span className="tree-card-link">
+                  <Icon size={20} aria-hidden="true" />
                   <span>{link.label || "Seu link"}{domain && <small>{domain}</small>}</span>
                   <span aria-hidden="true">↗</span>
                 </span>
               ) : (
-                <a className="tree-card-link" href={link.url} target="_blank" rel="noopener noreferrer nofollow ugc">
+                <a className="tree-card-link" href={link.url} onClick={() => recordClick(data.username,index,link.url)} target="_blank" rel="noopener noreferrer nofollow ugc">
+                  <Icon size={20} aria-hidden="true" />
                   <span>{link.label}<small>{domain}</small></span>
                   <span aria-hidden="true">↗</span>
                 </a>
@@ -83,7 +99,12 @@ export function CardEditor({ user, onBack }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const clickLabel = url => {
+    const n = saved.clicks?.[saved.links.findIndex(link => link.url === url)] ?? 0;
+    return n === 1 ? "1 clique" : `${n} cliques`;
+  };
   const nextKey = useRef(0);
+  const dragging = useRef(null);
   const hydrate = (card) => ({ ...card, links: card.links.map((link) => ({ ...link, key: ++nextKey.current })) });
 
   useEffect(() => {
@@ -108,7 +129,7 @@ export function CardEditor({ user, onBack }) {
     const links = [...current.links];
     const destination = index + by;
     if (destination < 0 || destination >= links.length) return current;
-    [links[index], links[destination]] = [links[destination], links[index]];
+    links.splice(destination,0,...links.splice(index,1));
     return { ...current, links };
   });
 
@@ -120,7 +141,7 @@ export function CardEditor({ user, onBack }) {
     try {
       const card = await api(unpublish ? "/me/card/unpublish" : "/me/card", unpublish
         ? { method: "POST" }
-        : { method: "PUT", body: JSON.stringify({ ...draft, links: draft.links.map(({ label, url }) => ({ label, url })) }) });
+        : { method: "PUT", body: JSON.stringify({ ...draft, links: draft.links.map(({ label, url, icon }) => ({ label, url, icon })) }) });
       setSaved(card);
       if (unpublish) edit({ published: false });
       else setDraft(hydrate(card));
@@ -169,7 +190,21 @@ export function CardEditor({ user, onBack }) {
                 <fieldset disabled={busy}>
                   <legend>Links (até 8)</legend>
                   {draft.links.map((item, index) => (
-                    <div key={item.key} className="tree-editor-link">
+                    <div key={item.key} className="tree-editor-link" draggable={!busy}
+                      onDragStart={event => { dragging.current = index; event.dataTransfer.setData("text/plain",String(index)); }}
+                      onDragEnd={() => { dragging.current = null; }}
+                      onDragOver={event => { if (dragging.current !== null) event.preventDefault(); }}
+                      onDrop={event => {
+                        event.preventDefault();
+                        if (!busy && dragging.current !== null) move(dragging.current,index-dragging.current);
+                        dragging.current = null;
+                      }}>
+                      <small>⠿ Arraste para mover · {clickLabel(item.url)}</small>
+                      <label>Ícone do link {index + 1}
+                        <select value={item.icon || "link"} onChange={event => updateLink(item.key,{ icon: event.target.value })}>
+                          {Object.entries(icons).map(([name,[label]]) => <option key={name} value={name}>{label}</option>)}
+                        </select>
+                      </label>
                       <label>Nome do link {index + 1}
                         <input required maxLength={48} value={item.label} onChange={(e) => updateLink(item.key, { label: e.target.value })} />
                       </label>
@@ -203,6 +238,8 @@ export function CardEditor({ user, onBack }) {
               </form>
               {saved.published && (
                 <div className="card tree-editor-share">
+                  <QRCodeSVG className="profile-qr" value={cardUrl(user.username)} size={168} marginSize={4} title="QR Code do cartão" />
+                  <p>Cliques são aproximados e somados por URL. Remover a URL do cartão apaga a contagem.</p>
                   <label>Link compartilhável
                     <input value={cardUrl(user.username)} readOnly onFocus={(event) => event.target.select()} />
                   </label>

@@ -1,0 +1,251 @@
+import React, { useState, useEffect } from "react";
+import { api, request } from "./api.js";
+import "./identity.css";
+
+const kinds = { personal: "Pessoal", creator: "Criador", business: "Empresa", organization: "Organização" };
+const fields = [
+  ["status","Status",100], ["interests","Interesses",320], ["skills","Habilidades e competências",320],
+  ["education","Formação acadêmica",600], ["experience","Experiência profissional",1200], ["portfolio","Portfólio",1200],
+];
+
+export async function prepareProfilePhoto(file, cover = false) {
+  if (cover) {
+    if (!["image/jpeg","image/png","image/webp"].includes(file.type) || file.size > 12 * 1024 * 1024)
+      throw new Error("Escolha uma capa JPG, PNG ou WebP de até 12 MB.");
+    const bitmap = await createImageBitmap(file);
+    try {
+      const canvas = document.createElement("canvas");
+      canvas.width = 1200;
+      canvas.height = 400;
+      const scale = Math.max(1200/bitmap.width,400/bitmap.height);
+      const width = bitmap.width * scale, height = bitmap.height * scale;
+      canvas.getContext("2d").drawImage(bitmap,(1200-width)/2,(400-height)/2,width,height);
+      return canvas.toDataURL("image/jpeg",0.84);
+    } finally { bitmap.close(); }
+  }
+  if (file.type !== "image/gif" || file.size > 256 * 1024)
+    throw new Error("Escolha um GIF de até 256 KB.");
+  return new Promise((resolve,reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Erro ao carregar GIF."));
+    reader.onload = () => resolve(reader.result);
+    reader.readAsDataURL(file);
+  });
+}
+
+export function Cover({ identity, owner = false }) {
+  const [state, setState] = useState(null);
+  const path = identity?.cover;
+  useEffect(() => {
+    if (!path) return;
+    const controller = new AbortController();
+    let src;
+    request(path,{ signal: controller.signal }).then(response => response.blob()).then(blob => {
+      if (controller.signal.aborted) return;
+      src = URL.createObjectURL(blob);
+      setState({ src, path });
+    }).catch(() => { if (!controller.signal.aborted) setState({ path }); });
+    return () => {
+      controller.abort();
+      if (src) URL.revokeObjectURL(src);
+    };
+  },[path]);
+  if (!owner && !path && (!identity || identity.theme === "mono")) return null;
+  return <div className="profile-cover identity-cover" data-look={identity?.theme}>
+    {path && state?.path === path && (state.src
+      ? <img src={state.src} alt="Capa do perfil" /> : <span role="status">Capa indisponível</span>)}
+  </div>;
+}
+
+export function Resume({ profile }) {
+  const data = profile?.identity;
+  if (!data) return null;
+  return <section className="resume" aria-label="Identidade profissional" data-look={data.theme}>
+    <div className="resume-badges">
+      <span>{kinds[data.kind]}</span>
+      {data.verified && <span>✓ Nome verificado</span>}
+      {data.friends && <span>Amigos · Seguem um ao outro</span>}
+      {data.badges?.map(badge => <span key={badge}>{badge}</span>)}
+      {data.card && <a href={`/?card=${encodeURIComponent(profile.username)}`}>Cartão público ↗</a>}
+    </div>
+    {fields.map(([key,label]) => data[key] ? <div key={key}><h3>{label}</h3><p>{data[key]}</p></div> : null)}
+  </section>;
+}
+
+export function ResumeFields({ form, setForm, disabled }) {
+  const data = form.identity || {};
+  const edit = patch => setForm(current => ({ ...current, identity: { ...current.identity, ...patch } }));
+  return <fieldset disabled={disabled}>
+    <legend>Identidade profissional</legend>
+    <div className="profile-editor-fields">
+      <label>Tipo de perfil
+        <select value={data.kind || "personal"} onChange={e => edit({ kind: e.target.value })}>
+          {Object.entries(kinds).map(([value,label]) => <option key={value} value={value}>{label}</option>)}
+        </select>
+      </label>
+      <label>Tema do perfil
+        <select value={data.theme || "mono"} onChange={e => edit({ theme: e.target.value })}>
+          <option value="mono">Monocromático</option><option value="ink">Tinta</option><option value="paper">Papel</option>
+        </select>
+      </label>
+      {fields.map(([key,label,maxLength]) => <label key={key} className={maxLength > 320 ? "profile-editor-wide" : ""}>{label}
+        {React.createElement(maxLength > 320 ? "textarea" : "input", {
+          maxLength, value: data[key] || "", placeholder: key === "interests" ? "Separe com vírgulas" : undefined,
+          onChange: event => edit({ [key]: event.target.value }),
+        })}
+      </label>)}
+      <small className="profile-editor-wide">O tipo de perfil é autodeclarado e não concede permissões administrativas.</small>
+    </div>
+  </fieldset>;
+}
+
+function localTime(value) {
+  if (!value) return "";
+  const date = new Date(value);
+  return new Date(date.getTime()-date.getTimezoneOffset()*60000).toISOString().slice(0,16);
+}
+
+export function VisibilityFields({ user, form, setForm }) {
+  const policy = form.identity?.location || {};
+  const edit = (patch, other = {}) => setForm(current => ({ ...current, ...other, identity: {
+    ...current.identity, location: { ...current.identity?.location, ...patch },
+  }}));
+  return <>
+    <label className="profile-editor-wide">Proteção por faixa etária
+      <select value={policy.age || "unknown"} disabled={user.identity?.location?.age === "minor"}
+        onChange={e => edit({ age: e.target.value, marker: false }, e.target.value === "minor"
+          ? { showOnMap: false, latitude: null, longitude: null } : {})}>
+        <option value="unknown">Não informada · Sem marcador</option>
+        <option value="adult">Declaro ter 18 anos ou mais</option>
+        <option value="minor">Menor de 18 anos · Bloquear localização</option>
+      </select>
+    </label>
+    {policy.age === "minor" && <small className="profile-editor-wide">Ao salvar, a região será apagada. Só uma revisão poderá liberar a localização novamente.</small>}
+    {form.showOnMap && <>
+      <label className="profile-editor-wide">Quem pode ver minha região
+        <select value={policy.audience || "everyone"} onChange={e => edit({ audience: e.target.value })}>
+          <option value="everyone">Qualquer pessoa com conta</option><option value="friends">Só amigos que sigo e que me seguem</option>
+        </select>
+      </label>
+      {policy.age === "adult" && <label className="check profile-editor-wide">
+        <input type="checkbox" checked={!!policy.marker} onChange={e => edit({ marker: e.target.checked })} />
+        Autorizar marcador da minha região e descoberta por cidade
+      </label>}
+      <label>Início diário (UTC)
+        <input type="time" value={policy.from || ""} onChange={e => edit({ from: e.target.value })} />
+      </label>
+      <label>Fim diário (UTC)
+        <input type="time" value={policy.to || ""} onChange={e => edit({ to: e.target.value })} />
+      </label>
+      <label className="profile-editor-wide">Parar de compartilhar em (hora local)
+        <input type="datetime-local" value={localTime(policy.until)} onChange={e =>
+          edit({ until: e.target.value ? new Date(e.target.value).toISOString() : null })} />
+      </label>
+      {policy.until && Date.parse(policy.until) <= Date.now() &&
+        <small className="profile-editor-wide">Compartilhamento expirado. Atualize ou limpe a data para reativar.</small>}
+    </>}
+  </>;
+}
+
+export function FollowRequests({ user, onUser, onOpenProfile }) {
+  const [opened, setOpened] = useState(false);
+  const [rows, setRows] = useState([]);
+  const [username, setUsername] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  async function update(action, viewer) {
+    if (busy) return;
+    setBusy(true);
+    setNotice("");
+    try {
+      const base = "/me/follow-requests";
+      if (action === "refresh") setRows(await api(base));
+      else if (action === "send") {
+        await api(base,{ method: "POST", body: JSON.stringify({ username }) });
+        setUsername("");
+        setNotice("Se o perfil aceitar solicitações, receberá seu pedido.");
+      } else {
+        const result = await api(`${base}/${encodeURIComponent(viewer)}`,{ method: "PATCH", body: JSON.stringify({ action }) });
+        onUser(current => ({ ...current, followers: result.followers }));
+        setRows(await api(base));
+        setNotice("Acesso atualizado.");
+      }
+    } catch (error) { setNotice(error.message); }
+    finally { setBusy(false); }
+  }
+  return <div className="follow-requests">
+    <button className="secondary" aria-expanded={opened} onClick={() => {
+      if (!opened) update("refresh");
+      setOpened(!opened);
+    }}>Solicitações para seguir</button>
+    {opened && <section className="card">
+      <form className="discover-city" onSubmit={event => { event.preventDefault(); update("send"); }}>
+        <input value={username} aria-label="Usuário do perfil privado" placeholder="@usuário de perfil privado"
+          onChange={event => setUsername(event.target.value)} maxLength={31} required />
+        <button className="primary" disabled={busy}>Pedir para seguir</button>
+      </form>
+      {!user.publicProfile && <>
+        <h3>Pedidos e acessos autorizados</h3>
+        {!rows.length && !busy && <p>Nenhum pedido ou acesso autorizado.</p>}
+        {rows.map(row => <div className="access-row" key={row.id}>
+          <strong>@{row.username}</strong>
+          {row.approved
+            ? <button className="secondary" disabled={busy} onClick={() => update("revoke",row.id)}>Revogar</button>
+            : <>
+              <button className="primary" disabled={busy} onClick={() => update("approve",row.id)}>Aceitar</button>
+              <button className="secondary" disabled={busy} onClick={() => update("deny",row.id)}>Recusar</button>
+            </>}
+        </div>)}
+      </>}
+      <button className="secondary" disabled={busy} onClick={() => update("refresh")}>Atualizar lista</button>
+      {notice && <p role="status">{notice}</p>}
+    </section>}
+  </div>;
+}
+
+export function Proof({ user, onUser }) {
+  const [consent, setConsent] = useState(false);
+  const [proof,setProof] = useState("");
+  const [url,setUrl] = useState("");
+  const [busy,setBusy] = useState(false);
+  const [message,setMessage] = useState("");
+  async function submit(method) {
+    if (busy) return;
+    setMessage("");
+    setBusy(true);
+    try {
+      const data = await api("/me/identity-proof", {
+        method, body: method === "DELETE" ? undefined : JSON.stringify(method === "POST" ? { consent } : { proof }),
+      });
+      if (method === "POST") setUrl(data.url);
+      else {
+        setUrl("");
+        setConsent(false);
+        setProof("");
+        onUser(current => ({ ...current, identity: { ...current.identity, verified: data.verified } }));
+        setMessage(data.verified ? "Nome verificado por 90 dias." : "Verificação removida.");
+      }
+    } catch (error) { setMessage(error.message); }
+    finally { setBusy(false); }
+  }
+  return <details className="identity-proof">
+    <summary>Verificação de identidade</summary>
+    <p>O verificador externo valida o seu nome. O DataTree só recebe o comprovante assinado e não guarda documentos. Alterar seu nome cancela o selo.</p>
+    {user.identity?.verified
+      ? <button className="secondary" disabled={busy} onClick={() => submit("DELETE")}>Remover verificação</button>
+      : <>
+        <label><input type="checkbox" checked={consent} onChange={event => {
+          setConsent(event.target.checked); setUrl(""); setProof("");
+        }} /> Autorizo o uso de um código temporário pelo verificador.</label>
+        <button className="secondary" disabled={!consent || busy} onClick={() => submit("POST")}>Gerar código de verificação</button>
+        {consent && url && <>
+          <a href={url} target="_blank" rel="noopener noreferrer">Validar nome em {new URL(url).hostname} ↗</a>
+          <label>Comprovante assinado (válido por 10 minutos)
+            <input autoComplete="off" type="password" value={proof} maxLength={4096} onChange={e => setProof(e.target.value)} />
+          </label>
+          <button className="primary" disabled={busy || !proof} onClick={() => submit("PUT")}>Confirmar verificação</button>
+        </>}
+      </>}
+    {message && <p role="status">{message}</p>}
+  </details>;
+}

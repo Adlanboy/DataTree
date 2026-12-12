@@ -1,0 +1,193 @@
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { generateKeyPairSync } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import os from "node:os";
+import jwt from "jsonwebtoken";
+import sharp from "sharp";
+import { visibleNow } from "../src/nearby.js";
+
+const root = fs.mkdtempSync(path.join(os.tmpdir(),"dt-identity-"));
+const { publicKey, privateKey } = generateKeyPairSync("rsa",{ modulusLength:2048 });
+Object.assign(process.env, {
+  DATA_DIR: path.join(root,"db"), UPLOAD_DIR: path.join(root,"files"), SEED_DEMO: "false",
+  DATATREE_USE_LOCAL_ENV: "false", IDENTITY_PROVIDER:"https://verify.example.test/verify",
+  IDENTITY_PUBLIC_KEY: publicKey.export({ type:"spki",format:"pem" }),
+});
+let base, server, db;
+
+function call(url,session,method="GET",body) {
+  return fetch(base+url,{
+    method, headers: { ...(session && { Authorization: "Bearer "+session.token }),
+      ...(body && { "Content-Type":"application/json" }) }, body:body && JSON.stringify(body),
+  });
+}
+async function json(...args) {
+  const r = await call(...args);
+  const body = await r.json();
+  assert.ok(r.ok, `${args[0]} ${r.status} ${body.error}`);
+  return body;
+}
+const register = username => json("/api/auth/register",null,"POST", {
+  name:username, username, email:username+"@example.test", password:"local-testing-2026",
+});
+const patch = (user,body) => json("/api/me/profile",user,"PATCH",body);
+
+before(async () => {
+  const module = await import("../src/server.js");
+  db = module.db;
+  server = module.app.listen(0,"127.0.0.1");
+  await once(server,"listening");
+  base = "http://127.0.0.1:"+server.address().port;
+});
+after(async () => {
+  if (server) {
+    server.closeAllConnections();
+    await new Promise(resolve => server.close(resolve));
+  }
+  db?.close();
+  fs.rmSync(root,{recursive:true,force:true});
+});
+
+test("identidade profissional persiste sem permissões, foto animada e capa respeitam os limites",async () => {
+  const owner = await register("perfil-qa");
+  const viewer = await register("observador-qa");
+  const photo = sharp({create:{ width:14,height:28,channels:3,background:"white" }});
+  const coverImage = (await photo.clone().jpeg().toBuffer()).toString("base64");
+  const avatarImage = (await sharp({create:{ width:10, height:20, pageHeight:10, channels:3, background:"red" }})
+    .gif({ delay:[60,60],keepDuplicateFrames:true }).toBuffer()).toString("base64");
+  const identity = { kind:"creator", theme:"paper", status:"On", education:"Curso", portfolio:"Trabalho",
+    skills:"UX", experience:"3 anos", interests:"Arte", verified:true, account_role:"dev" };
+  const saved = await patch(owner,{ identity,coverImage,avatarImage });
+  assert.equal(saved.identity.verified,false);
+  assert.equal(saved.title,"usuario");
+  assert.equal(saved.identity.account_role,undefined);
+  assert.equal((await call(saved.avatarUrl)).headers.get("content-type"),"image/gif");
+  assert.equal((await call(saved.identity.cover)).status,401);
+  assert.equal((await call(saved.identity.cover,viewer)).status,200);
+  const profile = await json("/api/users/perfil-qa",viewer);
+  assert.deepEqual(profile.identity.badges,["Trajetória completa"]);
+  assert.equal(profile.identity.location,undefined);
+  assert.equal(profile.identity.portfolio,"Trabalho");
+  assert.equal(profile.identity.status,"On");
+  assert.equal(profile.identity.theme,"paper");
+  assert.equal((await call("/api/me/profile",owner,"PATCH",{ identity:{ kind:"admin" } })).status,400);
+  assert.equal((await call("/api/me/profile",owner,"PATCH",{ coverImage:avatarImage })).status,400);
+  assert.equal((await patch(owner,{ identity:{ kind:"organization" }, publicProfile:false })).identity.kind,"organization");
+  assert.equal((await call(saved.identity.cover,viewer)).status,404);
+  await patch(owner,{ coverImage:null });
+  assert.equal((await call(saved.identity.cover,owner)).status,404);
+});
+
+test("solicitação privada exige aceite pelo titular e revoga perfil e posts",async () => {
+  const owner = await register("privado-qa");
+  const viewer = await register("seguidor-qa");
+  await patch(owner,{ publicProfile:false });
+  const post = await json("/api/posts",owner,"POST",{ content:"Privado" });
+  const requests = "/api/me/follow-requests";
+  const review = requests+"/"+viewer.user.id;
+  for (let n=0;n<2;n++) await json(requests,viewer,"POST",{ username:"@privado-qa" });
+  assert.equal((await json(requests,owner)).length,1);
+  assert.equal((await call("/api/users/privado-qa",viewer)).status,404);
+  assert.equal((await call(review,viewer,"PATCH",{ action:"approve" })).status,404);
+  const approvals = await Promise.all([1,2].map(() => call(review,owner,"PATCH",{ action:"approve" })));
+  assert.deepEqual(approvals.map(r => r.status).sort(),[200,404]);
+  assert.equal((await json("/api/users/privado-qa",viewer)).isFollowing,true);
+  assert.equal((await json("/api/posts/"+post.id,viewer)).id,post.id);
+  assert.equal((await json(requests,owner))[0].approved,1);
+  await json(review,owner,"PATCH",{ action:"revoke" });
+  assert.equal((await call("/api/users/privado-qa",viewer)).status,404);
+  assert.equal((await call("/api/posts/"+post.id,viewer)).status,404);
+});
+
+test("região aproximada exige consentimento, amizades, validade e ausência de bloqueio",async () => {
+  const owner = await register("vizinho-qa");
+  const viewer = await register("visitante-qa");
+  const exact = { latitude:-5.8113, longitude:-35.209 };
+  const endpoint = "/api/map/discover";
+  const people = async () => (await json(endpoint,viewer,"POST",exact)).people;
+  assert.equal((await call(endpoint,null,"POST",exact)).status,401);
+  assert.equal((await call(endpoint,viewer,"POST",{ latitude:0, longitude:181 })).status,400);
+  const saved = await patch(owner,{ ...exact, showOnMap:true, city:"Natal", identity:{ kind:"business", interests:"Arte, Design" } });
+  assert.equal(saved.latitude,-5.8);
+  assert.equal(saved.longitude,-35.2);
+  assert.equal((await people())[0].region,undefined);
+  assert.equal((await call("/api/me/profile",owner,"PATCH",{ identity:{location:{ marker:true }} })).status,400);
+  const location = { marker:true, age:"adult", audience:"friends" };
+  await patch(owner,{ identity:{ location } });
+  await patch(viewer,{ identity:{ interests:"design" } });
+  await json("/api/users/"+owner.user.id+"/follow",viewer,"POST");
+  assert.deepEqual(await people(),[]);
+  await json("/api/users/"+viewer.user.id+"/follow",owner,"POST");
+  assert.equal((await json("/api/users/vizinho-qa",viewer)).identity.friends,true);
+  const found = (await people())[0];
+  assert.deepEqual(found.region,{latitude:-5.8,longitude:-35.2});
+  assert.equal(found.common,1);
+  assert.equal(found.kind,"business");
+  await json("/api/posts",owner,"POST",{ content:"No cais", place:"Natal" });
+  const city = await json(endpoint,viewer,"POST",{ city:"Natal" });
+  assert.equal(city.people.length,1);
+  assert.equal(city.places[0].place,"Natal");
+  await patch(owner,{ identity:{ location:{ until:"2025-01-01T00:00:00Z" } } });
+  assert.deepEqual(await people(),[]);
+  assert.deepEqual((await json("/api/map/nearby",viewer,"POST",exact)).people,[]);
+  await patch(owner,{ identity:{ location:{ until:null } } });
+  await json("/api/messages/blocks/"+viewer.user.id,owner,"PUT");
+  assert.deepEqual(await people(),[]);
+  assert.equal((await call("/api/users/vizinho-qa",viewer)).status,404);
+  assert.equal((await json("/api/me",viewer)).latitude,null);
+});
+
+test("região fica indisponível para menores e consultas repetidas recebem limite",async () => {
+  const user = await register("jovem-qa");
+  const here = { latitude:12.34,longitude:32.12 };
+  const saved = await patch(user,{ ...here,identity:{ location:{ age:"minor" } } });
+  assert.equal(saved.latitude,null);
+  assert.equal((await call("/api/map/discover",user,"POST",here)).status,403);
+  assert.equal((await call("/api/me/profile",user,"PATCH",{identity:{location:{age:"adult"}}})).status,400);
+  const other = await register("consulta-qa");
+  for (let i=0;i<15;i++) assert.equal((await call("/api/map",other)).status,200);
+  assert.equal((await call("/api/map",other)).status,429);
+  assert.equal(visibleNow({from:"19:00",to:"06:00"},"2026-01-01T05:59:00Z"),true);
+  assert.equal(visibleNow({from:"19:00",to:"06:00"},"2026-01-01T06:00:00Z"),false);
+  assert.equal(visibleNow({from:"08:00",to:"18:00"},"2026-01-01T08:00:00Z"),true);
+});
+
+test("cartão digital mantém os cliques por endereço, oculta contagens e rejeita ícones inválidos",async () => {
+  const owner = await register("links-qa");
+  const url = "https://example.org/";
+  const link = { label:"Loja",url,icon:"shop" };
+  const card = { title:"Meu perfil", description:"", theme:"claro", links:[link,{label:"Site",url:url+"site"}], published:true };
+  const path = "/api/public/cards/links-qa";
+  const me = "/api/me/card";
+  await json(me,owner,"PUT",card);
+  assert.equal((await call(path+"/click",null,"POST",{index:1,url})).status,404);
+  assert.equal((await call(path+"/click",null,"POST",{index:0,url})).status,204);
+  const changed = await json(me,owner,"PUT",{ ...card, links:[...card.links].reverse() });
+  assert.deepEqual(changed.clicks,[0,1]);
+  const visible = await json(path);
+  assert.equal(visible.clicks,undefined);
+  assert.equal(visible.links[1].icon,"shop");
+  assert.equal((await call(me,owner,"PUT",{...card,links:[{...link,icon:"<svg>"}]})).status,400);
+  await json(me+"/unpublish",owner,"POST");
+  assert.equal((await call(path+"/click",null,"POST",{index:1,url})).status,404);
+});
+
+test("verificação exige consentimento, identidade assinada e nonce de uso único, e expira na troca do nome",async () => {
+  const user = await register("prova-qa");
+  const path = "/api/me/identity-proof";
+  assert.equal((await call(path,user,"POST",{})).status,400);
+  const {url} = await json(path,user,"POST",{consent:true});
+  const nonce = new URL(url).searchParams.get("nonce");
+  const sign = name => jwt.sign({ nonce,name,identity_verified:true },privateKey,{
+    algorithm:"RS256", audience:"datatree-profile",issuer:"https://verify.example.test", expiresIn:300,
+  });
+  assert.equal((await call(path,user,"PUT",{proof:sign("Outro")})).status,400);
+  const proof = sign(user.user.name);
+  assert.equal((await json(path,user,"PUT",{proof})).verified,true);
+  assert.equal((await call(path,user,"PUT",{proof})).status,400);
+  assert.equal((await json("/api/me",user)).identity.verified,true);
+  assert.equal((await patch(user,{name:"Novo"})).identity.verified,false);
+});
