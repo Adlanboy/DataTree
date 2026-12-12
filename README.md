@@ -21,6 +21,8 @@
 
 ## Sobre o projeto
 
+> **Versão piloto:** as melhorias deste guia estão na branch `dot/datatree-base-piloto`, reunidas no [PR em rascunho #1](https://github.com/Adlanboy/DataTree/pull/1). A branch `main` preserva a versão acadêmica. Este piloto roda no navegador; não é uma publicação na Play Store.
+
 O **DataTree** é uma aplicação web full-stack desenvolvida para centralizar a experiência de interação social e organização digital. A proposta é reduzir a necessidade de alternar entre plataformas diferentes para compartilhar conteúdos, conversar, organizar arquivos e descobrir pessoas.
 
 O projeto combina recursos de rede social, perfis personalizados, mensagens privadas, biblioteca de arquivos e descoberta de usuários por localização. A versão atual funciona pelo navegador, com uma interface adaptada a diferentes tamanhos de tela, e serve como base para a evolução da plataforma.
@@ -33,14 +35,14 @@ O projeto combina recursos de rede social, perfis personalizados, mensagens priv
 | Perfis | Edição de informações, foto do dispositivo ou por URL, perfis públicos e privados e busca de usuários. |
 | Rede social | Feed da comunidade ou de contas seguidas, publicações, curtidas, comentários, compartilhamento por link e repostagens. |
 | Vídeos | Feed vertical, publicação com legenda, reprodução, navegação por gestos, teclado e botões. |
-| Mensagens | Conversas privadas com atualização ao vivo enquanto o app está aberto. |
-| Notificações | Alertas de interações e marcação de leitura, com atualização ao vivo. |
-| Arquivos | Envio em lote, busca por nome/tag, filtro por pasta e compartilhamento com controle de visibilidade. |
+| Mensagens | Conversas privadas, citações que abrem a mensagem original, busca no histórico, rascunhos por conversa, anexos e prévia de fotos e áudios. |
+| Notificações | Avisos ao vivo enquanto o app está em primeiro plano, filtros, preferências por tipo e opção de silenciar uma conversa. |
+| Arquivos | Envio em lote com retomada, filtros por tipo, pasta e acesso, prévias de imagem, áudio, vídeo e texto simples, e organização em lote. |
 | Mapa | Descoberta de perfis participantes por faixas de distância, sem exibir coordenadas. |
 | Busca | Encontra perfis, publicações e legendas de vídeos com filtros por categoria. |
-| Salvos | Coleção privada de posts e vídeos para rever depois. |
+| Salvos | Coleções privadas e busca em posts e vídeos salvos. |
 | Cartão de links | Página pública opcional, com título, descrição, tema e até oito links escolhidos. |
-| Personalização | Configurações de perfil e alternância de tema da interface. |
+| Personalização | Perfis, temas claro e escuro ou seguindo o sistema, e até cinco conversas fixadas. |
 | Moderação | Fila de denúncias, controle de títulos, suspensões, banimentos, remoção de publicações e registro de ações. |
 
 ### Vídeos e arquivos
@@ -145,11 +147,11 @@ No PowerShell, se o npm for bloqueado pela política de execução de scripts, s
 ### 2. Obter o código
 
 ```bash
-git clone https://github.com/Adlanboy/DataTree.git
-cd DataTree
+git clone --branch dot/datatree-base-piloto https://github.com/Adlanboy/DataTree.git DataTree-piloto
+cd DataTree-piloto
 ```
 
-Alternativamente, use **Code → Download ZIP** no [repositório](https://github.com/Adlanboy/DataTree), extraia os arquivos e abra a pasta que contém `client` e `server`.
+Alternativamente, abra a [branch do piloto](https://github.com/Adlanboy/DataTree/tree/dot/datatree-base-piloto), use **Code → Download ZIP** e extraia em uma pasta nova. Assim, a cópia usada na faculdade continua intacta.
 
 ### 3. Iniciar o backend
 
@@ -270,11 +272,12 @@ Com as dependências de `server` e `client` instaladas, execute na raiz:
 npm test
 ```
 
-O comando reúne três verificações:
+O comando reúne quatro verificações:
 
 1. Testes da API, utilizando SQLite e uploads temporários.
 2. Testes automatizados da interface e do cliente HTTP.
 3. Compilação de produção do frontend.
+4. Inicialização do piloto integrado com dados temporários e verificações de permissões, convites e restauração.
 
 É possível testar cada camada separadamente:
 
@@ -322,6 +325,15 @@ Abra `http://127.0.0.1:3001`. Cadastre uma conta nova: o piloto não cria as con
 - Isso não publica o site nem configura HTTPS. Antes de abrir acesso externo, use HTTPS via proxy reverso, mantenha o piloto restrito a convidados, e valide proteção contra abuso e restauração de backup. Não exponha diretamente esta porta à internet.
 
 `npm test` executa os testes da API e da interface, compila o frontend e verifica o piloto real. Se o build já estiver pronto, rode somente `npm run test:pilot`.
+
+### Roteiro rápido com duas contas
+
+Use duas contas fictícias em navegadores ou perfis separados, no mesmo piloto:
+
+1. Na conta A, publique uma foto com descrição. Na conta B, procure a publicação pela busca do topo, salve e abra pela aba **Salvos**.
+2. Envie uma mensagem com uma foto ou áudio no chat. Na conta B, abra a prévia ou procure o arquivo em **Anexos**. Na conta A, retire o acesso ao anexo e confirme que a conta B não consegue abrir de novo.
+3. Em **⋯ Opções da conversa**, fixe a conversa ou silencie os avisos. Confira se a conversa continua entregando mensagens e se a marcação só aparece na conta que a ativou.
+4. Em **Arquivos**, combine os filtros **Pasta**, **Acesso** e **Tipo de arquivo**. Selecione somente os arquivos visíveis e revise a lista antes de confirmar uma mudança de pasta.
 
 ### Backup e restauração do piloto
 
@@ -371,7 +383,7 @@ Para escolher uma foto, vá em **Meu perfil → Editar perfil → Escolher foto 
 
 ### Adicionar à tela inicial
 
-O build web inclui o manifesto de instalação e ícones do DataTree. Depois de hospedar o piloto com **HTTPS**, abra o endereço no navegador do celular e use a opção de instalar ou adicionar à tela inicial, quando disponível. Isso instala a versão web, não uma versão nativa da Play Store.
+O build web inclui o manifesto de instalação e ícones do DataTree. Depois de hospedar o piloto com **HTTPS**, abra o endereço no navegador do celular e use **Configurações → Aplicativo → Instalar DataTree**, quando disponível, ou a opção equivalente do navegador. Isso instala a versão web, não uma versão nativa da Play Store.
 
 Sem conexão, a reabertura pode mostrar uma tela de reconexão. O modo offline guarda somente essa página estática: mensagens, arquivos e demais dados continuam dependendo da conexão.
 
@@ -389,7 +401,7 @@ Toque no marcador de um post ou vídeo e abra **Salvos** (no menu **Mais** em te
 
 ## Atualização ao vivo
 
-Mensagens e alertas aparecem nas abas abertas da conta sem esperar a próxima consulta periódica. Isso não envia notificações do sistema enquanto o aplicativo está fechado. Em um piloto por trás de proxy, não acumule a resposta de `/api/events`: ela precisa ser entregue aos poucos. Os avisos ficam no processo do backend, por isso use uma única instância para o piloto; uma implantação com várias instâncias precisa de um canal compartilhado.
+Mensagens e alertas aparecem enquanto o aplicativo está visível e conectado. O DataTree pausa as atualizações em segundo plano e busca o que chegou ao voltar, sem enviar rascunhos. Isso não envia notificações do sistema enquanto o aplicativo está fechado. Em um piloto por trás de proxy, não acumule a resposta de `/api/events`: ela precisa ser entregue aos poucos. Os avisos ficam no processo do backend, por isso use uma única instância para o piloto; uma implantação com várias instâncias precisa de um canal compartilhado.
 
 
 ## Busca geral
@@ -409,6 +421,8 @@ Para aparecer, mantenha seu perfil público e ative **Mostrar no mapa** depois d
 ## Biblioteca de arquivos
 
 Em **Arquivos**, busque por nome, pasta, descrição ou tag, e use o filtro **Pasta** para restringir a lista. **Enviar arquivos** coloca até 10 itens na fila, com até 50 MB cada; nome de pasta, tags, descrição e regra de acesso são compartilhados pelo lote. A opção inicial é **Somente eu**. Se um item falhar, a janela mantém só os itens pendentes. Repetir um envio pela mesma janela não cria uma segunda cópia de um item cuja resposta se perdeu.
+
+Combine **Tipo de arquivo**, **Acesso** e **Ordenar por** com a busca. O botão **Visualizar** abre fotos, vídeos, áudios e textos simples em formatos compatíveis, sem criar outra cópia no aparelho. Para organizar arquivos em lote, use **Selecionar arquivos → Selecionar visíveis** (até 50), confira se há seleções fora do filtro e revise os nomes em **Mover selecionados**. Mover ou renomear uma pasta não altera quem pode ver seus arquivos.
 
 
 ## Filtros do feed
@@ -450,6 +464,8 @@ Com `1`, novas contas precisam colar um código em **Criar uma conta**. Contas e
 ## Privacidade do chat
 
 Em **Configurações → Privacidade das mensagens**, escolha entre aceitar novas mensagens de **qualquer conta**, de **só quem você segue** ou de **ninguém**. Isso controla o que chega até você, não o que você pode enviar. Bloquear uma conta dentro da conversa impede novos envios nos **dois sentidos**, mantém o histórico e não envia aviso. Desbloqueie na própria conversa ou na lista de bloqueios em Configurações.
+
+No chat, **⋯ Opções da conversa** reúne **Fixar conversa**, **Silenciar avisos** e **Bloquear mensagens**. Fixar e silenciar valem só na sua conta. Silenciar impede novos avisos na central, mas não impede a entrega nem altera o contador de mensagens não lidas.
 
 ## Links de download
 
@@ -507,7 +523,7 @@ No mesmo seletor do chat, use **Escolher arquivo do aparelho** para anexar um ar
 
 ### Anexos da conversa
 
-Abra **Anexos** no cabeçalho do chat para achar os arquivos que vocês trocaram, inclusive os de páginas antigas. Filtre pelo nome ou por **Enviados** e **Recebidos**. A lista mostra só anexos ainda disponíveis nessa conversa, não os arquivos pessoais da outra conta.
+Abra **Anexos** no cabeçalho do chat para achar os arquivos que vocês trocaram, inclusive os de páginas antigas. Combine nome, direção (**Enviados** e **Recebidos**) e tipo (**Somente imagens** ou **Somente áudios**). Fotos e áudios em formatos compatíveis com o navegador têm prévia de até 10 MiB; os demais continuam com a opção de baixar. A lista mostra só anexos ainda disponíveis nessa conversa, não os arquivos pessoais da outra conta.
 
 ## Link do perfil
 
