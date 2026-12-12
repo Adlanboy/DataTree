@@ -1269,15 +1269,20 @@ db.exec(`CREATE TABLE IF NOT EXISTS chat_pins (
   owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   contact_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   PRIMARY KEY (owner_id,contact_id)
+);
+CREATE TABLE IF NOT EXISTS chat_notification_mutes (
+  owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  contact_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  PRIMARY KEY (owner_id,contact_id)
 )`);
 const chatPinExists = db.prepare("SELECT 1 FROM chat_pins WHERE owner_id=? AND contact_id=?");
 const chatPinCount = db.prepare("SELECT COUNT(*) AS count FROM chat_pins WHERE owner_id=?");
 const chatPinAdd = db.prepare("INSERT INTO chat_pins (owner_id,contact_id) VALUES (?,?)");
 const chatPinRemove = db.prepare("DELETE FROM chat_pins WHERE owner_id=? AND contact_id=?");
-const chatPinPair = db.prepare(`SELECT 1 FROM messages
+const existingChatPair = db.prepare(`SELECT 1 FROM messages
   WHERE (sender_id=? AND receiver_id=?) OR (sender_id=? AND receiver_id=?) LIMIT 1`);
 const addChatPin = db.transaction((me, other) => {
-  if (!chatPinPair.get(me, other, other, me)) return 404;
+  if (!existingChatPair.get(me, other, other, me)) return 404;
   if (chatPinExists.get(me, other)) return 204;
   if (chatPinCount.get(me).count >= 5) return 409;
   chatPinAdd.run(me, other);
@@ -1297,6 +1302,23 @@ app.delete("/api/conversations/:id/pin", auth, (req, res) => {
   if (chatPinRemove.run(req.user.id, req.params.id).changes) liveEvents.signal(req.user.id, "inbox");
   return res.sendStatus(204);
 });
+const chatIsMuted = db.prepare("SELECT 1 FROM chat_notification_mutes WHERE owner_id=? AND contact_id=?");
+const muteChat = db.prepare("INSERT OR IGNORE INTO chat_notification_mutes (owner_id,contact_id) VALUES (?,?)");
+const unmuteChat = db.prepare("DELETE FROM chat_notification_mutes WHERE owner_id=? AND contact_id=?");
+app.put("/api/conversations/:id/mute", auth, (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  const me = req.user.id;
+  const other = req.params.id;
+  if (other === me || !existingChatPair.get(me, other, other, me))
+    return res.status(404).json({ error: "Conversa não encontrada." });
+  if (muteChat.run(me, other).changes) liveEvents.signal(me, "inbox");
+  return res.sendStatus(204);
+});
+app.delete("/api/conversations/:id/mute", auth, (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  if (unmuteChat.run(req.user.id, req.params.id).changes) liveEvents.signal(req.user.id, "inbox");
+  return res.sendStatus(204);
+});
 const unreadConversations = db.prepare(`SELECT COUNT(DISTINCT sender_id) AS count FROM messages
   WHERE receiver_id=? AND sender_id<>receiver_id AND read_at IS NULL`);
 app.get("/api/conversations/unread", auth, (req, res) => {
@@ -1305,6 +1327,7 @@ app.get("/api/conversations/unread", auth, (req, res) => {
 app.get("/api/conversations", auth, (req, res) => {
   res.set("Cache-Control", "private, no-store");
   const rows = db.prepare(`SELECT u.id,u.name,u.username,u.avatar_url,(p.contact_id IS NOT NULL) AS pinned,
+    (m.contact_id IS NOT NULL) AS muted,
     (SELECT CASE WHEN m2.text='' THEN 'Enviou um anexo' ELSE m2.text END FROM messages m2
       WHERE (m2.sender_id=u.id AND m2.receiver_id=@me) OR (m2.sender_id=@me AND m2.receiver_id=u.id)
       ORDER BY m2.created_at DESC,m2.rowid DESC LIMIT 1) lastText,
@@ -1313,10 +1336,11 @@ app.get("/api/conversations", auth, (req, res) => {
     (SELECT COUNT(*) FROM messages incoming WHERE incoming.sender_id=u.id
       AND incoming.receiver_id=@me AND incoming.sender_id<>@me AND incoming.read_at IS NULL) unreadCount
     FROM users u LEFT JOIN chat_pins p ON p.owner_id=@me AND p.contact_id=u.id
+    LEFT JOIN chat_notification_mutes m ON m.owner_id=@me AND m.contact_id=u.id
     WHERE u.id IN (SELECT receiver_id FROM messages WHERE sender_id=@me
       UNION SELECT sender_id FROM messages WHERE receiver_id=@me)
     ORDER BY pinned DESC,p.rowid DESC,lastAt DESC,u.id`).all({ me: req.user.id });
-  res.json(rows.map((row) => ({ ...row, pinned: Boolean(row.pinned) })));
+  res.json(rows.map((row) => ({ ...row, pinned: Boolean(row.pinned), muted: Boolean(row.muted) })));
 });
 const canSendMessage = installMessagePrivacy(app, {
   db, auth, getUser, restriction, invalid, now,
@@ -1378,7 +1402,8 @@ function chatSendAllowed(req, res, other) {
   return false;
 }
 function chatMessageSent({ message, replyTo }, res) {
-  createNotification(message.receiver_id, message.sender_id, "message", "enviou uma mensagem.");
+  if (!chatIsMuted.get(message.receiver_id, message.sender_id))
+    createNotification(message.receiver_id, message.sender_id, "message", "enviou uma mensagem.");
   for (const person of new Set([message.receiver_id, message.sender_id])) liveEvents.signal(person, "messages");
   res.status(201).json(messageAttachments.withAttachment(replyTo ? { ...message, replyTo } : message));
 }

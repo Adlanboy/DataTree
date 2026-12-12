@@ -1398,6 +1398,34 @@ it("previews a chat photo only on demand, then rechecks access when reopened", a
     .toEqual([[file.previewUrl, "no-store"], [file.previewUrl, "no-store"]]);
 });
 
+it("toggles alerts for one chat without losing the draft", async () => {
+  let muted = false;
+  const changes = [];
+  api.mockImplementation(async (route, options) => {
+    if (route === "/conversations") return [{ ...alice, muted }, bruno];
+    if (route === "/conversations/alice/mute") {
+      changes.push(options.method);
+      muted = options.method === "PUT";
+    }
+    return [];
+  });
+  render(<Messages user={currentUser} onFlash={vi.fn()} />);
+  const list = screen.getByRole("region", { name: "Conversas" });
+  fireEvent.click(await within(list).findByRole("button", { name: /Alice/ }));
+  const composer = screen.getByRole("textbox", { name: "Escreva uma mensagem" });
+  fireEvent.change(composer, { target: { value: "Continuo escrevendo" } });
+  fireEvent.click(screen.getByRole("button", { name: "Silenciar avisos", exact: true }));
+  const reactivate = await screen.findByRole("button", { name: "Reativar avisos", exact: true });
+  expect(within(list).getByRole("button", { name: /Alice.*Silenciada/ })).toBeTruthy();
+  expect(within(list).getByRole("button", { name: /Bruno/ }).textContent).not.toContain("Silenciada");
+  expect(screen.getByRole("button", { name: "Enviar", exact: true }).disabled).toBe(false);
+  fireEvent.click(reactivate);
+  await screen.findByRole("button", { name: "Silenciar avisos", exact: true });
+  expect(within(list).queryByText("Silenciada")).toBeNull();
+  expect(composer.value).toBe("Continuo escrevendo");
+  expect(changes).toEqual(["PUT", "DELETE"]);
+});
+
 it("pins and unpins a conversation without losing the draft and keeps the server order", async () => {
   let pinned = false;
   const changes = [];

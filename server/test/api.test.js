@@ -2352,6 +2352,37 @@ test("repeat chat sends return the original message and notify only once", async
   assert.deepEqual(retry.data.attachment, { unavailable: true });
 });
 
+test("muting a chat skips only that account's new notifications, not delivery or unread counts", async () => {
+  const sender = await register("silencia-chat-envia");
+  const reader = await register("silencia-chat-recebe");
+  const outsider = await register("silencia-chat-outra");
+  const send = (session, to, text) => call("/messages", { session, method: "POST", body: { to: to.user.id, text } });
+  const put = (session, method = "PUT") =>
+    call(`/conversations/${sender.user.id}/mute`, { session, method });
+  const list = async (session) => (await call("/conversations", { session })).data;
+  const countNotices = async (session) => (await call("/notifications", { session })).data
+    .filter((notice) => notice.type === "message").length;
+  assert.equal((await put()).status, 401);
+  assert.equal((await put(reader)).status, 404);
+  assert.equal((await send(sender, reader, "Antes")).status, 201);
+  assert.equal((await put(reader)).status, 204);
+  assert.equal((await put(reader)).status, 204);
+  assert.equal((await list(reader))[0].muted, true);
+  assert.equal((await list(sender))[0].muted, false);
+  assert.equal((await send(sender, reader, "Durante")).status, 201);
+  assert.equal((await list(reader))[0].lastText, "Durante");
+  assert.equal((await list(reader))[0].unreadCount, 2);
+  assert.equal(await countNotices(reader), 1);
+  assert.equal((await send(outsider, reader, "Outra conversa")).status, 201);
+  assert.equal((await send(reader, sender, "A direção oposta continua com aviso")).status, 201);
+  assert.equal(await countNotices(reader), 2);
+  assert.equal(await countNotices(sender), 1);
+  assert.equal((await put(reader, "DELETE")).status, 204);
+  assert.equal((await send(sender, reader, "Depois")).status, 201);
+  assert.equal(await countNotices(reader), 3);
+  assert.equal((await list(reader)).find((row) => row.id === sender.user.id).muted, false);
+});
+
 test("pinned chats sort privately, are reversible, and are limited to five existing conversations", async () => {
   const me = await register("fixa-minha-conta");
   const people = await Promise.all(Array.from({ length: 6 }, (_, i) => register("fixa-contato-" + i)));

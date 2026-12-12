@@ -1989,8 +1989,8 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
     [selected, setSelected] = useState(null),
     [msgs, setMsgs] = useState([]);
   const selectedConversation = convs.find((row) => row.id === selected?.id);
-  const [pinBusy, setPinBusy] = useState(false);
-  const pinRequest = useRef(null);
+  const [chatOptionBusy, setChatOptionBusy] = useState(false);
+  const chatOptionRequest = useRef(null);
   const timeline = useMemo(() => chatTimeline(msgs), [msgs]);
   const [conversationQuery, setConversationQuery] = useState("");
   const [unreadOnly, setUnreadOnly] = useState(false);
@@ -2171,25 +2171,26 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
         onFlash(error.message);
     }
   };
-  async function toggleConversationPin() {
-    if (!selectedConversation || pinRequest.current || !online) return;
+  async function toggleConversationOption(option) {
+    if (!selectedConversation || chatOptionRequest.current || !online) return;
     const controller = new AbortController();
-    pinRequest.current = controller;
-    setPinBusy(true);
-    const { id, pinned } = selectedConversation;
+    chatOptionRequest.current = controller;
+    setChatOptionBusy(true);
+    const { id, pinned, muted } = selectedConversation;
+    const enabled = option === "pin" ? pinned : muted;
     try {
-      await api(`/conversations/${encodeURIComponent(id)}/pin`, {
-        method: pinned ? "DELETE" : "PUT", signal: controller.signal,
+      await api(`/conversations/${encodeURIComponent(id)}/${option}`, {
+        method: enabled ? "DELETE" : "PUT", signal: controller.signal,
       });
       if (!controller.signal.aborted) await loadConversations(controller.signal);
     } catch (error) {
       if (!controller.signal.aborted) onFlash(error.message);
     } finally {
-      pinRequest.current = null;
-      if (!controller.signal.aborted) setPinBusy(false);
+      chatOptionRequest.current = null;
+      if (!controller.signal.aborted) setChatOptionBusy(false);
     }
   }
-  useEffect(() => () => pinRequest.current?.abort(), []);
+  useEffect(() => () => chatOptionRequest.current?.abort(), []);
   useEffect(() => refreshOnEvents({
     target: live, type: ["messages", "inbox"], interval: 10000, load: loadConversations,
   }), [live]);
@@ -2395,7 +2396,8 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
                 }}
               />
               <div>
-                <b>{c.name}{c.pinned && <small className="conversation-pin-label">Fixada</small>}</b>
+                <b>{c.name}{c.pinned && <small className="conversation-flag">Fixada</small>}
+                  {c.muted && <small className="conversation-flag">Silenciada</small>}</b>
                 <span>{session.hasDraft(c.id) ? "Rascunho" : (c.lastText || "Conversa iniciada")}</span>
               </div>
               {c.unreadCount > 0 && <strong className="conversation-badge">
@@ -2438,9 +2440,13 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
                 <button type="button" className="secondary chat-gallery-open" onClick={() => setGalleryOpen(true)}>Anexos</button>
                 <button type="button" className="secondary chat-search-open" aria-label="Buscar na conversa"
                   onClick={() => setSearchOpen(true)}><span aria-hidden="true">⌕</span></button>
-                {selectedConversation && <button className="secondary chat-pin-action" type="button"
-                  disabled={pinBusy || !online} onClick={toggleConversationPin}>
+                {selectedConversation && <button className="secondary chat-option-action" type="button"
+                  disabled={chatOptionBusy || !online} onClick={() => toggleConversationOption("pin")}>
                   {selectedConversation.pinned ? "Desafixar conversa" : "Fixar conversa"}
+                </button>}
+                {selectedConversation && selected.id !== user.id && <button className="secondary chat-option-action" type="button"
+                  disabled={chatOptionBusy || !online} onClick={() => toggleConversationOption("mute")}>
+                  {selectedConversation.muted ? "Reativar avisos" : "Silenciar avisos"}
                 </button>}
                 {selected.id !== user.id && <button className="secondary chat-privacy-action" type="button"
                   disabled={blockBusy || busy} onClick={toggleChatBlock}>

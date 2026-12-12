@@ -602,9 +602,10 @@ a.tree-card-link:hover, a.tree-card-link:focus-visible { outline: 2px solid var(
 .chat-reply-preview .chat-quote { flex: 1; min-width: 110px; margin: 0; font-size: 12px; }
 .chat-reply-preview button { min-height: 44px; font-size: 12px; }
 
+.chat-head { flex-wrap: wrap; }
 .chat-head .chat-search-open { flex: none; min-width: 44px; min-height: 44px; padding: 0 7px; font-size: 22px; }
-.chat-head .chat-pin-action { min-height: 44px; padding: 6px 8px; font-size: 12px; }
-.conversation-pin-label { display: inline-block; margin-inline-start: .45em; color: var(--muted, #555); font-size: 10px; }
+.chat-head .chat-option-action { min-height: 44px; padding: 6px 8px; font-size: 12px; }
+.conversation-flag { display: inline-block; margin-inline-start: .45em; color: var(--muted, #555); font-size: 10px; }
 .chat-search-form { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
 .chat-search-form label { flex: 1 1 180px; font-weight: 700; }
 .chat-search-form input { margin-top: 4px; }
@@ -615,7 +616,6 @@ a.tree-card-link:hover, a.tree-card-link:focus-visible { outline: 2px solid var(
 .chat-search-results mark { background: #fff1a8; color: #211900; border-radius: 3px; }
 .chat-search-result-actions { display: flex; flex-wrap: wrap; gap: 5px; }
 @media (max-width: 430px) {
-  .chat-head { flex-wrap: wrap; }
   .chat-head .chat-privacy-action { margin-left: 0; }
 }
 
