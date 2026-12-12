@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --loader ./src/test/jsx-loader.js --test src/test/*.test.js src/test/*.test.jsx"
+    "test": "node --loader ./src/test/jsx-loader.js --test src/test/*.test.js src/test/*.test.jsx",
+    "e2e": "playwright test"
   },
   "dependencies": {
     "@simplewebauthn/browser": "^14.2.0",

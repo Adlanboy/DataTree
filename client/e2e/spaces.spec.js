@@ -1,0 +1,107 @@
+import { randomUUID } from "node:crypto";
+import { expect, test } from "@playwright/test";
+
+async function setup({ browser, request, baseURL }) {
+  const register = async () => {
+    const username = "esp" + randomUUID().slice(0, 8);
+    const response = await request.post("/api/auth/register", {
+      data: { name: username, username, email: username + "@example.org", password: randomUUID() },
+    });
+    expect(response.status()).toBe(201);
+    return response.json();
+  };
+  const owner = await register();
+  const member = await register();
+  const login = async (tab, account, path) => {
+    await tab.goto("/");
+    await tab.evaluate((token) => localStorage.setItem("datatree_token", token), account.token);
+    await tab.goto(path);
+  };
+  const mobile = await browser.newPage({ baseURL, viewport: { width: 360, height: 800 } });
+  const submit = (tab, name) => tab.getByRole("button", { name, exact: true }).click();
+  const input = (tab, label) => tab.locator(".space-hub").getByLabel(label, { exact: true });
+  return { owner, member, login, mobile, submit, input };
+}
+
+test("grupo privado, convite, enquete e tarefa em duas sessões", async ({ page, browser, request, baseURL }) => {
+  const { owner, member, login, mobile, submit, input } = await setup({ browser, request, baseURL });
+  try {
+    await login(page, owner, "/?space=new");
+    await input(page, "Nome").fill("Produção de áudio");
+    await submit(page, "Criar espaço");
+    const link = page.getByRole("link", { name: "Link do espaço" });
+    await expect(link).toBeVisible();
+    const path = await link.getAttribute("href");
+    await page.getByText(/Participantes ·/).click();
+    await input(page, "Convidar por nome de usuário").fill(member.user.username);
+    await submit(page, "Enviar convite");
+    await expect(page.getByText("Convite enviado.")).toBeVisible();
+    await page.locator(".space-hub select[name=kind]").selectOption("poll");
+    await input(page, "Texto").fill("Qual dia?");
+    await input(page, "Opções, uma por linha").fill("Terça\nQuinta");
+    await submit(page, "Publicar no espaço");
+    await expect(page.getByText("Qual dia?", { exact: true })).toBeVisible();
+
+    await login(mobile, member, path);
+    await expect(mobile.getByText("Qual dia?", { exact: true })).toHaveCount(0);
+    await submit(mobile, "Aceitar convite");
+    await submit(mobile, "Terça 0");
+    await expect(mobile.getByRole("button", { name: "Terça 1" })).toHaveAttribute("aria-pressed", "true");
+    await input(mobile, "Texto").fill("Editar o episódio");
+    await submit(mobile, "Enviar ao grupo");
+    await submit(mobile, "Criar tarefa");
+    await input(mobile, "Texto").fill("Finalizar a edição");
+    await submit(mobile, "Publicar no espaço");
+    await submit(mobile, "Concluir");
+    await expect(mobile.getByText("Concluída", { exact: true })).toBeVisible();
+    expect(await mobile.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
+
+    await page.goto(path);
+    await expect(page.getByText("Concluída", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Terça 1" })).toBeVisible();
+  } finally { await mobile.close(); }
+});
+
+test("loja pública, diretório opcional, avaliação e indicações sem cobrança", async ({ page, browser, request, baseURL }) => {
+  const { owner, member, login, mobile, submit, input } = await setup({ browser, request, baseURL });
+  const store = "Estúdio " + owner.user.username;
+  const service = "Mixagem " + owner.user.username;
+  try {
+    await login(page, owner, "/?space=new");
+    await page.locator(".space-hub select[name=kind]").selectOption("store");
+    await input(page, "Nome").fill(store);
+    await input(page, "Descrição").fill("Produção musical");
+    await page.getByLabel(/Público para a comunidade/).check();
+    await page.getByLabel(/Permitir acesso ao nome/).check();
+    await submit(page, "Criar espaço");
+    await expect(page.getByText(store, { exact: true })).toBeVisible();
+    const path = await page.getByRole("link", { name: "Link do espaço" }).getAttribute("href");
+    const list = await (await request.get("/api/v1/spaces")).json();
+    expect(list.items.some((item) => item.name === store)).toBeTruthy();
+    await input(page, "Texto").fill(service);
+    await input(page, "Preço em reais").fill("125");
+    await page.getByLabel(/Divulgar este item/).check();
+    await submit(page, "Publicar no espaço");
+    await expect(page.getByText(service)).toBeVisible();
+
+    await login(mobile, member, "/?space=new");
+    await submit(mobile, "Catálogo");
+    await mobile.getByText(service).click();
+    await expect(mobile.getByText(store, { exact: true })).toBeVisible();
+    await expect(mobile.getByText(/Pedido de teste/)).toHaveCount(0);
+    await submit(mobile, "Participar");
+    await mobile.getByLabel(/Avaliar serviço como participante/).selectOption("5");
+    await expect(mobile.getByText(/5.0 de 5/)).toBeVisible();
+    await page.goto(path);
+    await expect(page.getByText(/5.0 de 5/)).toBeVisible();
+    await submit(mobile, "Meu painel");
+    await mobile.getByLabel(/Quem indicou/).fill(owner.user.username);
+    await submit(mobile, "Registrar indicação");
+    await expect(mobile.getByRole("button", { name: "Remover indicação" })).toBeVisible();
+    await submit(page, "Meu painel");
+    await expect(page.getByText("Indicações", { exact: true }).locator("..").filter({ has: page.locator("dd") })
+      .locator("dd")).toHaveText("1");
+    await submit(page, "Participar do programa");
+    await expect(page.getByRole("button", { name: "Sair do programa" })).toBeVisible();
+  } finally { await mobile.close(); }
+});

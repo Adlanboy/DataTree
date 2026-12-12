@@ -1,0 +1,88 @@
+import { randomUUID } from "node:crypto";
+import { expect, test } from "@playwright/test";
+
+test("conversa em dois dispositivos, autorização, mídia única e texto protegido",async ({page,browser,request,baseURL}) => {
+  test.setTimeout(90000);
+  async function register() {
+    const username="chat"+randomUUID().slice(0,8);
+    const response=await request.post("/api/auth/register",{data:{
+      name:username,username,email:username+"@example.org",password:randomUUID(),
+    }});
+    expect(response.status()).toBe(201);
+    return response.json();
+  }
+  const a=await register(), b=await register();
+  const mobile=await browser.newPage({baseURL,viewport:{width:360,height:800}});
+  const button=(p,name) => p.getByRole("button",{name,exact:true});
+  async function open(p,from,to) {
+    await p.goto("/");
+    await p.evaluate((token) => localStorage.setItem("datatree_token",token),from.token);
+    await p.goto("/?profile="+to.user.username);
+    await button(p,"Enviar mensagem").click();
+  }
+  const options=async (p) => {
+    await button(p,"Opções da conversa").click();
+    await button(p,"Escrever texto protegido").click();
+    return p.getByRole("dialog",{name:/OpenPGP/});
+  };
+  const passphrase=randomUUID();
+  async function setup(p) {
+    const panel=await options(p);
+    await panel.getByLabel("Frase secreta da chave").fill(passphrase);
+    await button(panel,"Criar e publicar chave pública").click();
+    const code=await panel.locator("code").innerText();
+    await button(panel,"Fechar e bloquear").click();
+    return code;
+  }
+  async function trust(panel,code) {
+    await panel.getByLabel("Frase secreta da chave").fill(passphrase);
+    await button(panel,"Desbloquear nesta janela").click();
+    await panel.getByLabel(/Peça a @/).fill(code);
+    await panel.getByRole("button",{name:/Confirmar chave/}).click();
+  }
+  try {
+    await request.patch("/api/me/message-privacy",{headers:{Authorization:"Bearer "+b.token},data:{policy:"requests"}});
+    await open(page,a,b);
+    await button(page,"Solicitar conversa").click();
+    await open(mobile,b,a);
+    await mobile.getByText(/Solicitações de mensagens/).click();
+    await button(mobile,"Aceitar").click();
+    await page.getByLabel("Escreva uma mensagem").fill("Primeiro contato");
+    await button(page,"Enviar").click();
+    await expect(mobile.locator(".chat-messages").getByText("Primeiro contato",{exact:true})).toBeVisible();
+    await button(page,"Opções da mensagem").click();
+    await page.getByText("Editar texto",{exact:true}).click();
+    await page.getByLabel("Novo texto").fill("Contato confirmado");
+    await button(page,"Salvar texto").click();
+    await expect(mobile.locator(".chat-messages").getByText("Contato confirmado",{exact:true})).toBeVisible({timeout:15000});
+    await button(page,"Anexar arquivo").click();
+    await page.getByText("Criar figurinha").click();
+    await page.getByLabel("Frase da figurinha").fill("DataTree");
+    await button(page,"Usar figurinha").click();
+    await button(page,"Enviar").click();
+    await expect(mobile.getByAltText("Figurinha")).toBeVisible();
+    await button(page,"Câmera e galeria").click();
+    const png=await page.evaluate(() => document.createElement("canvas").toDataURL().split(",")[1]);
+    await page.getByLabel("Escolher da galeria").setInputFiles({name:"foto.png",mimeType:"image/png",buffer:Buffer.from(png,"base64")});
+    await page.getByLabel("Visualização única").check();
+    await button(page,"Enviar uma vez").click();
+    await mobile.getByRole("button",{name:/Abrir foto uma vez/}).click();
+    await button(mobile,"Abrir agora").click();
+    await expect(mobile.getByRole("dialog").getByAltText("Foto")).toBeVisible();
+    await button(mobile.getByRole("dialog"),"Fechar").click();
+    await expect(mobile.getByText("Mídia aberta",{exact:true})).toBeVisible();
+    const fpA=await setup(page),fpB=await setup(mobile);
+    const compose=await options(page);
+    await trust(compose,fpB);
+    await compose.getByLabel("Texto protegido",{exact:true}).fill("Texto criptografado na sessão");
+    await button(compose,"Assinar, criptografar e enviar").click();
+    await button(mobile,"Abrir texto protegido").click();
+    const viewer=mobile.getByRole("dialog",{name:/OpenPGP/});
+    await trust(viewer,fpA);
+    await button(viewer,"Verificar assinatura e abrir").click();
+    await expect(viewer.getByText("Texto criptografado na sessão")).toBeVisible();
+    await button(viewer,"Fechar e bloquear").click();
+    await expect(mobile.getByText("Texto criptografado na sessão")).toHaveCount(0);
+    expect(await mobile.evaluate(() => document.documentElement.scrollWidth<=window.innerWidth)).toBeTruthy();
+  } finally { await mobile.close(); }
+});
