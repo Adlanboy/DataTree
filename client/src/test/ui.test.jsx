@@ -2810,6 +2810,54 @@ it("combines library file type, folder and access without requesting previews or
   expect(api.mock.calls.map(([route]) => route)).toEqual(["/files"]);
 });
 
+it("selects visible files in bulk and excludes hidden selections before confirming a move", async () => {
+  const files = [
+    { id: "a", name: "Capa.png", type: "image/png" },
+    { id: "b", name: "Foto.png", type: "image/png" },
+    { id: "c", name: "Notas.pdf", type: "application/pdf" },
+  ].map((file) => ({ ...file, size: 10, folder: "Faculdade", visibility: "private" }));
+  const updates = [];
+  api.mockImplementation(async (route, options) => {
+    if (route === "/files") return files;
+    if (route === "/files/batch/folder") {
+      updates.push(JSON.parse(options.body));
+      return { folder: "" };
+    }
+    return [];
+  });
+  render(<Files onFlash={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Selecionar arquivos", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Selecionar visíveis" }));
+  expect(screen.getAllByRole("checkbox").every((box) => box.checked)).toBe(true);
+  fireEvent.change(screen.getByRole("combobox", { name: "Tipo de arquivo" }), { target: { value: "image" } });
+  expect(screen.getByText("1 arquivo selecionado fora do filtro.")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Desmarcar fora do filtro" }));
+  expect(screen.queryByText(/selecionado fora do filtro/)).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Mover selecionados" }));
+  const dialog = screen.getByRole("dialog", { name: "Mover arquivos" });
+  expect(within(dialog).getAllByRole("listitem").map((row) => row.textContent)).toEqual(["Capa.png", "Foto.png"]);
+  expect(updates).toEqual([]);
+  fireEvent.change(within(dialog).getByRole("combobox", { name: "Destino" }), { target: { value: "folder:" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Confirmar mudança de pasta" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(updates).toEqual([{ ids: ["a", "b"], folder: "" }]);
+});
+
+it("does not partially select a list over the bulk limit", async () => {
+  const files = Array.from({ length: 51 }, (_, index) => ({ id: String(index),
+    name: `Arquivo ${index}.txt`, size: 10, type: "text/plain", visibility: index === 50 ? "public" : "private" }));
+  api.mockImplementation(async (route) => route === "/files" ? files : []);
+  render(<Files onFlash={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Selecionar arquivos", exact: true }));
+  const selectAll = screen.getByRole("button", { name: "Selecionar visíveis" });
+  expect(selectAll.disabled).toBe(true);
+  expect(screen.getAllByRole("checkbox").every((box) => !box.checked)).toBe(true);
+  fireEvent.change(screen.getByRole("combobox", { name: "Acesso" }), { target: { value: "private" } });
+  expect(selectAll.disabled).toBe(false);
+  fireEvent.click(selectAll);
+  expect(screen.getAllByRole("checkbox").filter((box) => box.checked)).toHaveLength(50);
+});
+
 it("keeps the file library filters across app navigation but not a new session mount", async () => {
   const fixtures = [
     { id: "notes", name: "Notas de matemática.txt", visibility: "private", folder: "Faculdade", size: 12 },

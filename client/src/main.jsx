@@ -1539,6 +1539,8 @@ function PersonCard({
     </div>
   );
 }
+const fileSelectionLimit = 50;
+
 function Files({ onFlash, refresh, online = true, filters, onFilters }) {
   const [files, setFiles] = useState([]),
     [open, setOpen] = useState(false),
@@ -1560,7 +1562,19 @@ function Files({ onFlash, refresh, online = true, filters, onFilters }) {
   const visible = filterFiles(files, fileSearch, effectiveFolder, accessFilter, fileOrder, kindFilter);
   const activeFolderName = effectiveFolder !== allFolders && effectiveFolder !== unfiled
     ? effectiveFolder.slice("folder:".length) : "";
-  const selection = files.filter((file) => selectedFiles.includes(file.id));
+  const selectedIds = new Set(selectedFiles);
+  const visibleIds = new Set(visible.map((file) => file.id));
+  const selection = files.filter((file) => selectedIds.has(file.id));
+  const hiddenSelected = selection.filter((file) => !visibleIds.has(file.id)).length;
+  const visiblePending = visible.filter((file) => !selectedIds.has(file.id));
+  const overSelectionLimit = selection.length + visiblePending.length > fileSelectionLimit;
+  function selectVisibleFiles() {
+    setSelectedFiles((ids) => {
+      const current = new Set(ids);
+      const combined = new Set([...files.filter((file) => current.has(file.id)).map((file) => file.id), ...visibleIds]);
+      return combined.size <= fileSelectionLimit ? [...combined] : ids;
+    });
+  }
   const requestId = useRef(0),
     alive = useRef(true);
   const load = async (signal) => {
@@ -1609,9 +1623,21 @@ function Files({ onFlash, refresh, online = true, filters, onFilters }) {
         </div>
       </PageTitle>
       {selecting && <div className="file-selection-toolbar">
-        <span role="status">{selection.length} de até 50 arquivos selecionados</span>
-        <button type="button" className="primary" disabled={!selection.length || !online}
-          onClick={() => setMoving(selection)}>Mover selecionados</button>
+        <div role="status">
+          {selection.length} de até {fileSelectionLimit} arquivos selecionados
+          {hiddenSelected > 0 && <span className="file-selection-hidden">
+            {hiddenSelected === 1 ? "1 arquivo selecionado fora do filtro." : `${hiddenSelected} arquivos selecionados fora do filtro.`}
+          </span>}
+        </div>
+        <div className="file-selection-actions">
+          <button type="button" className="secondary" disabled={!visiblePending.length || overSelectionLimit}
+            onClick={selectVisibleFiles}>Selecionar visíveis</button>
+          {hiddenSelected > 0 && <button type="button" className="secondary"
+            onClick={() => setSelectedFiles((ids) => ids.filter((id) => visibleIds.has(id)))}>Desmarcar fora do filtro</button>}
+          <button type="button" className="primary" disabled={!selection.length || !online}
+            onClick={() => setMoving(selection)}>Mover selecionados</button>
+        </div>
+        {overSelectionLimit && <small>Refine os filtros ou desmarque arquivos para selecionar até {fileSelectionLimit}.</small>}
       </div>}
       <div className="file-library-filters">
         <label>Buscar nos meus arquivos
@@ -1659,13 +1685,18 @@ function Files({ onFlash, refresh, online = true, filters, onFilters }) {
         onClick={() => { setFetching(true); setLoadError(""); load(); }}>Tentar novamente</button></div>}
       <div className="file-grid">
         {visible.map((file) => (
-          <div className="file-card card" key={file.id} data-selected={selecting && selectedFiles.includes(file.id)}>
+          <div className="file-card card" key={file.id} data-selected={selecting && selectedIds.has(file.id)}>
             {selecting && <label className="file-selection-target">
-              <input type="checkbox" aria-label={`Selecionar ${file.name}`} checked={selectedFiles.includes(file.id)}
-                disabled={selection.length >= 50 && !selectedFiles.includes(file.id)}
+              <input type="checkbox" aria-label={`Selecionar ${file.name}`} checked={selectedIds.has(file.id)}
+                disabled={selection.length >= fileSelectionLimit && !selectedIds.has(file.id)}
                 onChange={(event) => {
                   const checked = event.target.checked;
-                  setSelectedFiles((ids) => checked ? [...ids, file.id] : ids.filter((id) => id !== file.id));
+                  setSelectedFiles((ids) => {
+                    if (!checked) return ids.filter((id) => id !== file.id);
+                    const current = new Set(ids);
+                    const fresh = files.filter((row) => current.has(row.id)).map((row) => row.id);
+                    return fresh.length < fileSelectionLimit ? [...new Set([...fresh, file.id])] : ids;
+                  });
                 }} />
             </label>}
             <div className="file-icon">
