@@ -1,7 +1,7 @@
 import React from "react";
 
 export default function ChatOptions({ Modal, name, conversation, self, blocked, optionsBusy, blockBusy,
-  online, onOption, onBlock, onClose }) {
+  online, onOption, onBlock, onClose, children }) {
   return (
     <Modal title="Opções da conversa" onClose={onClose} className="chat-options">
       <p>{name}</p>
@@ -23,6 +23,7 @@ export default function ChatOptions({ Modal, name, conversation, self, blocked, 
         </button>
         <small>O bloqueio impede novas mensagens, mas não apaga o histórico.</small>
       </section>}
+      {children}
     </Modal>
   );
 }

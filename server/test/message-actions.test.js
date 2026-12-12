@@ -1,0 +1,211 @@
+import test, { after, before } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { randomBytes } from "node:crypto";
+import { mediaBytes } from "../test-helpers/media.js";
+
+const folder = fs.mkdtempSync(path.join(os.tmpdir(),"chat-actions-"));
+process.env.DATA_DIR = path.join(folder,"data");
+process.env.UPLOAD_DIR = path.join(folder,"files");
+process.env.DATATREE_USE_LOCAL_ENV = "false";
+process.env.SEED_DEMO = "false";
+let url, server, db, a, b, c;
+async function call(person,route,method="GET",body,headers={}) {
+  if (person) headers.Authorization = "Bearer "+person.token;
+  if (body && !(body instanceof FormData)) {
+    headers["Content-Type"]="application/json";
+    body = JSON.stringify(body);
+  }
+  const response = await fetch(url+"/api"+route,{method,headers,body});
+  const data = response.status===204 ? null : response.headers.get("content-type")?.includes("json") ?
+    await response.json() : Buffer.from(await response.arrayBuffer());
+  return {status:response.status,data,headers:response.headers};
+}
+async function register(username) {
+  const {data,status} = await call(null,"/auth/register","POST",{
+    username,name:username,email:username+"@example.com",password:randomBytes(16).toString("hex"),
+  });
+  assert.equal(status,201);
+  return {id:data.user.id,token:data.token};
+}
+before(async () => {
+  const service = await import("../src/server.js");
+  db=service.db;
+  server=service.app.listen(0,"127.0.0.1");
+  await new Promise((resolve,reject) => server.once("listening",resolve).once("error",reject));
+  url="http://127.0.0.1:"+server.address().port;
+  a=await register("ana_chat");
+  b=await register("bia_chat");
+  c=await register("caio_chat");
+});
+after(async () => {
+  if (server) await new Promise((resolve) => server.close(resolve));
+  db?.close();
+  fs.rmSync(folder,{recursive:true,force:true});
+});
+const key = () => randomBytes(16).toString("hex");
+const send = (from,to,text,extra) => call(from,"/messages","POST",{to:to.id,text,...extra});
+const update = (person,id,action,value) => call(person,"/messages/item/"+id,"PATCH",{action,value});
+const history = async (person,other) => (await call(person,"/messages/"+other.id)).data;
+const consume = (person,id) => call(person,"/messages/once/"+id+"/consume","POST");
+async function once(type, token=key(), bytes=mediaBytes[type]) {
+  const form=new FormData();
+  form.set("file",new Blob([bytes],{type}),"captura."+type.split("/")[1]);
+  form.set("to",b.id);
+  form.set("once","1");
+  form.set("text","Legenda");
+  return call(a,"/messages/upload","POST",form,{"X-Upload-Key":token});
+}
+for (const type of ["image/png","audio/wav","video/mp4"]) {
+  test("uso único "+type+" só autoriza uma leitura mesmo em concorrência",async () => {
+    const idempotency=key();
+    const {data,status}=await once(type,idempotency);
+    assert.equal(status,201);
+    assert.equal(data.once.kind,type.split("/")[0]);
+    assert.equal(data.once.consumed,false);
+    assert.equal(data.attachment,undefined);
+    assert.equal((await once(type,idempotency)).data.id,data.id);
+    assert.equal((await call(a,"/files")).data.length,0);
+    assert.equal((await call(b,"/messages/attachments/"+data.id+"/download")).status,404);
+    assert.equal((await consume(null,data.id)).status,401);
+    assert.equal((await consume(c,data.id)).status,404);
+    assert.equal((await consume(a,data.id)).status,404);
+    const opens=await Promise.all([consume(b,data.id),consume(b,data.id),consume(b,data.id)]);
+    assert.deepEqual(opens.map((item) => item.status).sort(),[200,404,404]);
+    const result=opens.find((item) => item.status===200);
+    assert.ok(result.data.length>0);
+    assert.match(result.headers.get("cache-control"),/no-store/);
+    assert.equal(result.headers.get("content-type"),type);
+    assert.equal((await history(b,a)).at(-1).once.consumed,true);
+    assert.equal((await consume(b,data.id)).status,404);
+    assert.deepEqual(fs.readdirSync(path.join(process.env.UPLOAD_DIR,".chat-once")),[]);
+  });
+}
+test("mídia inválida, expirada, bloqueada e retirada",async () => {
+  assert.equal((await once("audio/wav",key(),"invalid")).status,400);
+  const expired=(await once("image/png")).data.id;
+  db.prepare("UPDATE chat_once SET expires=0 WHERE message_id=?").run(expired);
+  assert.equal((await consume(b,expired)).status,404);
+  const blocked=(await once("image/png")).data.id;
+  await call(b,"/messages/blocks/"+a.id,"PUT");
+  assert.equal((await consume(b,blocked)).status,404);
+  await call(b,"/messages/blocks/"+a.id,"DELETE");
+  assert.equal((await update(a,blocked,"delete")).status,200);
+  assert.equal((await consume(b,blocked)).status,404);
+});
+test("edição, reações, marcadores privados e remoção respeitam a dupla",async () => {
+  const {data:{id}}=await send(a,b,"Inicial");
+  assert.equal((await update(c,id,"favorite",true)).status,404);
+  assert.equal((await update(b,id,"edit","Não")).status,404);
+  assert.equal((await update(a,id,"edit","Revista")).data.text,"Revista");
+  assert.equal((await update(b,id,"reaction","texto livre")).status,400);
+  assert.equal((await update(b,id,"reaction","👍")).status,200);
+  for (const action of ["favorite","pinned"]) assert.ok((await update(b,id,action,true)).data[action]);
+  assert.equal((await call(b,"/messages/"+a.id+"/marked")).data.at(0).text,"Revista");
+  assert.equal((await call(a,"/messages/"+b.id+"/marked")).data.length,0);
+  const sent=(await history(a,b)).at(-1);
+  assert.equal(sent.favorite,undefined);
+  assert.deepEqual(sent.reactions,["👍"]);
+  assert.equal((await update(b,id,"delete")).status,404);
+  assert.ok((await update(b,id,"hide",true)).data.removed);
+  assert.equal((await history(b,a)).at(-1).text,undefined);
+  assert.equal((await history(a,b)).at(-1).text,"Revista");
+  assert.equal((await call(b,"/messages/"+a.id+"/original/"+id)).status,404);
+  assert.deepEqual((await call(b,"/messages/"+a.id+"/search","POST",{query:"Revista"})).data.matches,[]);
+  assert.deepEqual((await call(c,"/messages/"+a.id+"/refresh","POST",{ids:[id]})).data,[]);
+  assert.ok((await update(a,id,"delete")).data.removed);
+  assert.equal((await history(a,b)).at(-1).text,undefined);
+});
+test("arquivamento, papel de parede, presença opcional, entrega e leitura",async () => {
+  assert.equal((await call(a,"/conversations/"+b.id+"/view","PATCH",{archived:true,wallpaper:"grid"})).status,204);
+  assert.equal((await call(a,"/conversations")).data[0].wallpaper,"grid");
+  assert.equal((await call(a,"/conversations")).data[0].archived,true);
+  assert.equal((await call(b,"/conversations")).data[0].archived,false);
+  const activity=() => call(b,"/messages/activity/"+a.id,"PUT",{mode:"recording"});
+  const status=async () => (await call(a,"/messages/permissions/"+b.id)).data.activity;
+  await activity();
+  assert.equal(await status(),undefined);
+  await call(b,"/me/message-privacy","PATCH",{policy:"everyone",activity:true,receipts:false});
+  await activity();
+  assert.equal((await status()).mode,"recording");
+  await send(a,b,"Teste");
+  await call(b,"/conversations");
+  assert.ok((await history(a,b)).at(-1).delivered_at);
+  await history(b,a);
+  assert.equal((await history(a,b)).at(-1).read_at,null);
+  await call(b,"/me/message-privacy","PATCH",{policy:"everyone",activity:false,receipts:true});
+  assert.equal(await status(),undefined);
+  await send(a,b,"Nova mensagem");
+  await history(b,a);
+  assert.ok((await history(a,b)).at(-1).read_at);
+});
+test("autorização, consentimento bilateral e encerramento da sinalização WebRTC",async () => {
+  const invite=(to) => call(a,"/calls","POST",{to,kind:"video"});
+  assert.equal((await invite(c.id)).status,403);
+  const {data:{id},status}=await invite(b.id);
+  assert.equal(status,201);
+  const path="/calls/"+id+"/";
+  assert.equal((await call(c,"/calls")).data,null);
+  assert.equal((await call(c,path+"accept","POST")).status,404);
+  assert.equal((await call(a,path+"accept","POST")).status,409);
+  assert.equal((await call(a,path+"offer","POST",{sdp:"v=0"})).status,409);
+  assert.equal((await call(b,path+"accept","POST")).status,200);
+  assert.equal((await call(a,path+"offer","POST",{sdp:"v=0"})).status,200);
+  assert.equal((await call(b,"/calls")).data.description.type,"offer");
+  assert.equal((await call(b,path+"answer","POST",{sdp:"v=0"})).status,200);
+  assert.equal((await call(a,"/calls")).data.description.type,"answer");
+  assert.equal((await call(c,path+"end","POST")).status,404);
+  await call(b,"/messages/blocks/"+a.id,"PUT");
+  assert.equal((await call(a,"/calls")).data,null);
+  await call(b,"/messages/blocks/"+a.id,"DELETE");
+});
+test("autoconversa, expiração e agendamento com cancelamento privado e revalidação",async () => {
+  const saved=await send(c,c,"Anotação");
+  assert.equal((await history(c,c)).at(-1).id,saved.data.id);
+  const temporary=(await send(a,b,"Temporária",{ttl:60})).data;
+  assert.ok(temporary.expires_at);
+  db.prepare("UPDATE messages SET expires_at='2001-01-01' WHERE id=?").run(temporary.id);
+  assert.ok((await history(b,a)).at(-1).removed);
+  const schedule="/messages/"+b.id+"/schedule";
+  const enqueue=(from,text) => call(from,schedule,"POST",{text,sendAt:new Date(Date.now()+60000).toISOString()},{"X-Message-Key":key()});
+  assert.equal((await enqueue(a,"Cancelar")).status,204);
+  const route="/messages/schedule/"+(await call(a,schedule)).data[0].id;
+  assert.equal((await call(c,route,"DELETE")).status,404);
+  assert.equal((await call(a,route,"DELETE")).status,204);
+  await enqueue(a,"Entregar");
+  await enqueue(c,"Recusar");
+  await call(b,"/messages/blocks/"+c.id,"PUT");
+  db.prepare("UPDATE chat_schedule SET send_at='2001-01-01'").run();
+  for (let tries=0;tries<70;tries++) {
+    if (!db.prepare("SELECT 1 FROM chat_schedule WHERE failed=0").get()) break;
+    await new Promise((resolve) => setTimeout(resolve,100));
+  }
+  assert.equal((await history(b,a)).at(-1).text,"Entregar");
+  assert.equal((await call(c,schedule)).data[0].failed,1);
+  assert.equal((await history(b,c)).length,0);
+});
+test("contrato de envelopes não aceita chaves privadas, texto aberto ou edição posterior",async () => {
+  // Only API shape is tested here. Real key verification runs in chat-keys.test.js.
+  const armored = (kind,payload) => "-----BEGIN PGP "+kind+"-----\n\n"+payload+"\n-----END PGP "+kind+"-----";
+  const publish = (person,publicKey) => call(person,"/me/chat-key","PUT",{publicKey});
+  assert.equal((await publish(a,armored("PRIVATE KEY BLOCK","QQ=="))).status,400);
+  assert.equal((await publish(a,armored("PUBLIC KEY BLOCK","QQ=="))).status,204);
+  assert.equal((await publish(a,armored("PUBLIC KEY BLOCK","TQ=="))).status,409);
+  assert.equal((await publish(b,armored("PUBLIC KEY BLOCK","Qg=="))).status,204);
+  const route="/messages/"+b.id+"/sealed";
+  const nonce=key();
+  assert.equal((await call(a,route,"POST",{nonce,ciphertext:"Título privado"})).status,400);
+  const envelope={nonce,ciphertext:armored("MESSAGE","Qg==")};
+  const result=await call(a,route,"POST",envelope);
+  assert.equal(result.status,201);
+  assert.equal((await call(a,route,"POST",envelope)).data.id,result.data.id);
+  const {id}=result.data;
+  assert.equal((await update(a,id,"edit","Outro texto")).status,400);
+  assert.equal(db.prepare("SELECT text FROM messages WHERE id=?").get(id).text,"");
+  assert.deepEqual((await history(b,a)).at(-1).sealed,envelope);
+  assert.ok(!(await history(c,a)).some((row) => row.id===id));
+  assert.ok((await update(a,id,"delete")).data.removed);
+  assert.equal(db.prepare("SELECT ciphertext FROM chat_sealed WHERE message_id=?").get(id).ciphertext,null);
+});

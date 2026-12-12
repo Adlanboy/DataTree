@@ -3,6 +3,7 @@ import { api } from "./api.js";
 
 export default function ChatSettings({ onFlash }) {
   const [state, setState] = useState(null);
+  const [privacy,setPrivacy] = useState({});
   const [policy, setPolicy] = useState("everyone");
   const [working, setWorking] = useState(false);
   const [error, setError] = useState("");
@@ -16,6 +17,7 @@ export default function ChatSettings({ onFlash }) {
       if (!data?.policy || !Array.isArray(data.blocked)) throw new Error("Não deu pra carregar as opções de mensagens.");
       setState(data);
       setPolicy(data.policy);
+      setPrivacy({receipts: data.receipts,activity: data.activity});
     }).catch((e) => { if (!signal.aborted) setError(e.message); });
     return () => controller.abort();
   }, [attempt]);
@@ -26,9 +28,10 @@ export default function ChatSettings({ onFlash }) {
     setWorking(true);
     setError("");
     try {
-      const data = await api("/me/message-privacy", { method: "PATCH", body: JSON.stringify({ policy }) });
+      const data = await api("/me/message-privacy", { method: "PATCH", body: JSON.stringify({ policy, ...privacy }) });
       setState(data);
       setPolicy(data.policy);
+      setPrivacy({receipts: data.receipts,activity: data.activity});
       onFlash("Privacidade das mensagens salva.");
     } catch (e) { setError(e.message); }
     finally { setWorking(false); }
@@ -61,7 +64,12 @@ export default function ChatSettings({ onFlash }) {
                 <option value="none">Ninguém</option>
               </select>
             </label>
-            <button className="secondary" disabled={working || policy === state.policy}>Salvar privacidade</button>
+            <label className="chat-option-check"><input type="checkbox" checked={!!privacy.receipts}
+              onChange={(e) => setPrivacy({...privacy, receipts:e.target.checked})}/>Compartilhar confirmações de leitura</label>
+            <label className="chat-option-check"><input type="checkbox" checked={!!privacy.activity}
+              onChange={(e) => setPrivacy({...privacy, activity:e.target.checked})}/>
+              Mostrar presença, digitação e gravação nesta conversa enquanto estiver aberta e último acesso por 24 h</label>
+            <button className="secondary" disabled={working || (policy === state.policy && privacy.receipts === state.receipts && privacy.activity === state.activity)}>Salvar privacidade</button>
           </form>
           <h3>Bloqueios no chat</h3>
           <p>Bloquear impede novos envios nos dois sentidos, mas mantém o histórico e não avisa a pessoa.</p>
