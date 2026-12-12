@@ -967,6 +967,47 @@ it("guarda um rascunho no feed sem publicar e envia a revisão ao publicar de ve
   expect(JSON.parse(options.body)).toEqual({ content: "Meu texto privado", fileId: null, draftRevision: "rev-teste" });
 });
 
+it("checks the DataTree server only on demand, without credentials or a cached response", async () => {
+  localStorage.setItem("datatree_token", "session");
+  const checks = [];
+  let online = true;
+  Object.defineProperty(navigator, "onLine", { configurable: true, get: () => online });
+  vi.stubGlobal("fetch", async (url, options) => {
+    if (url === "/api/health") {
+      checks.push(options);
+      if (checks.length === 1) return new Response("<!doctype html>Outra página");
+      return new Response(JSON.stringify({ ok: true, service: "datatree-api" }));
+    }
+    return new Response(JSON.stringify(url === "/api/me" ? currentUser : []));
+  });
+  try {
+    render(<Root />);
+    await screen.findByRole("heading", { name: "Seu feed" });
+    fireEvent.click(screen.getByRole("button", { name: "Configurações", exact: true }));
+    const diagnostics = screen.getByRole("region", { name: "Conexão com o servidor" });
+    const button = within(diagnostics).getByRole("button", { name: "Testar conexão" });
+    expect(checks).toHaveLength(0);
+    online = false;
+    fireEvent(window, new window.Event("offline"));
+    fireEvent.click(button);
+    expect(within(diagnostics).getByRole("status").textContent).toContain("sem conexão");
+    expect(checks).toHaveLength(0);
+    online = true;
+    fireEvent(window, new window.Event("online"));
+    expect(checks).toHaveLength(0);
+    fireEvent.click(button);
+    await within(diagnostics).findByText(/respondeu, mas não confirmou/);
+    expect(checks[0].cache).toBe("no-store");
+    expect(checks[0].credentials).toBe("omit");
+    expect(checks[0].headers).toBeUndefined();
+    fireEvent.click(button);
+    await within(diagnostics).findByText("O servidor do DataTree está respondendo.");
+    expect(localStorage.getItem("datatree_token")).toBe("session");
+  } finally {
+    delete navigator.onLine;
+  }
+});
+
 it("allows retrying a failed private export from Settings", async () => {
   localStorage.setItem("datatree_token", "session");
   const pending = deferred();

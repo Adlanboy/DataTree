@@ -298,7 +298,7 @@ A cobertura funcional inclui validação de dados, autenticação, privacidade, 
 | `npm ci` exige um lockfile | Execute o comando em `server` ou `client`, não na raiz. |
 | Erro de ABI, `libnode.so` ou `better-sqlite3` | Utilize Node.js 22 LTS e reinstale as dependências na pasta `server` com `npm ci`. Não copie `node_modules` entre máquinas. |
 | `EPERM` ao remover dependências no Windows | Encerre os processos do projeto que estejam utilizando os arquivos e tente novamente. |
-| Interface não conecta à API | Confira se os dois terminais estão ativos e acesse `/api/health` na porta 3001. |
+| Interface não conecta à API | Se o app estiver aberto, use **Configurações → Ajuda → Testar conexão**. No desenvolvimento, confira também se os dois terminais estão ativos; no piloto, confira o processo de `start:pilot`. |
 
 Ao atualizar uma instalação existente, preserve `server/data/` e `server/uploads/`. Não apague o banco de dados para corrigir problemas de dependências.
 

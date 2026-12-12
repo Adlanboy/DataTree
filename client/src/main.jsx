@@ -26,6 +26,7 @@ import { createCommentSession } from "./comment-session.js";
 import ChatFilePicker from "./ChatFilePicker.jsx";
 import ChatAttachments from "./ChatAttachments.jsx";
 import AccountExport from "./AccountExport.jsx";
+import ConnectionCheck from "./ConnectionCheck.jsx";
 import ProfileShare, { sharedProfileUsername } from "./ProfileShare.jsx";
 import NetworkStats from "./ProfileNetwork.jsx";
 import NotificationPreferences from "./NotificationPreferences.jsx";
@@ -675,6 +676,7 @@ function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
               theme={theme}
               onThemeChange={onThemeChange}
               installApp={installApp}
+              online={online}
               onOpenProfile={() => go("profile")}
               onOpenGuide={() => { go("feed"); openGuide(); }}
               onLogout={logout}
@@ -3061,7 +3063,7 @@ function Profile({ user, onUser, onFlash, onOpenProfile, onOpenCard }) {
     </>
   );
 }
-function Settings({ user, onUser, onFlash, onLogout, theme, onThemeChange, onOpenProfile, onOpenGuide, installApp }) {
+function Settings({ user, onUser, onFlash, onLogout, theme, onThemeChange, onOpenProfile, onOpenGuide, installApp, online }) {
   const needsCoordinates = !user.showOnMap && (user.latitude == null || user.longitude == null);
   return (
     <>
@@ -3094,6 +3096,7 @@ function Settings({ user, onUser, onFlash, onLogout, theme, onThemeChange, onOpe
         <h2 id="guide-settings-title">Ajuda</h2>
         <p>Saiba por onde começar no DataTree.</p>
         <button className="secondary" onClick={onOpenGuide}>Abrir guia de primeiros passos</button>
+        <ConnectionCheck online={online} />
       </section>
       <div className="settings card">
         <h2>Privacidade e perfil</h2>
