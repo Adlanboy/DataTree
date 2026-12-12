@@ -2390,3 +2390,30 @@ it("opens a comment permalink and copies the destination without sharing comment
     delete navigator.clipboard;
   }
 });
+
+it("previews a video in Arquivos only on demand, without autoplay or looping", async () => {
+  const file = { id: "private-movie", name: "Vídeo privado.webm", size: 20,
+    visibility: "private", type: "video/webm", previewUrl: "/api/files/private-movie/preview" };
+  api.mockImplementation(async (route) => route === "/files" ? [file] : []);
+  request.mockImplementationOnce(async () => new Response(JSON.stringify({ error: "Falha temporária no vídeo" }), {
+    status: 503, headers: { "Content-Type": "application/json" },
+  })).mockImplementationOnce(async () => new Response(new Blob(["video"], { type: "video/webm" })));
+  render(<Files onFlash={vi.fn()} />);
+  const launch = await screen.findByRole("button", { name: "Visualizar Vídeo privado.webm" });
+  expect(request.mock.calls).toHaveLength(0);
+  launch.focus();
+  fireEvent.click(launch);
+  const dialog = screen.getByRole("dialog", { name: "Prévia do vídeo" });
+  expect((await within(dialog).findByRole("alert")).textContent).toContain("Falha temporária no vídeo");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Tentar novamente" }));
+  await waitFor(() => expect(dialog.querySelector("video")).toBeTruthy());
+  const video = dialog.querySelector("video");
+  expect(video.controls).toBe(true);
+  expect(video.autoplay).toBe(false);
+  expect(video.loop).toBe(false);
+  expect(video.muted).toBe(false);
+  fireEvent.keyDown(dialog, { key: "Escape" });
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(document.activeElement).toBe(launch);
+  expect(request.mock.calls.map(([url]) => url)).toEqual([file.previewUrl, file.previewUrl]);
+});

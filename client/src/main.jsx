@@ -1548,7 +1548,7 @@ function Files({ onFlash, refresh, online = true }) {
               </small>
             </div>
             <div className="file-actions">
-              {file.type?.startsWith("image/") && file.previewUrl &&
+              {/^(image|video)\//.test(file.type || "") && file.previewUrl &&
                 <button type="button" className="file-preview-button" aria-label={`Visualizar ${file.name}`}
                   onClick={() => setPreviewing(file)}>◉</button>}
               {file.visibility === "public" && <button className="file-share-button"
@@ -1596,7 +1596,12 @@ function Files({ onFlash, refresh, online = true }) {
         />
       )}{" "}
       {sharing && <FileShare Modal={Modal} key={sharing.id} file={sharing} onClose={() => setSharing(null)} />}
-      {previewing && <ProtectedImage key={previewing.id} file={previewing} onClose={() => setPreviewing(null)} />}
+      {previewing && (previewing.type?.startsWith("video/") ? createPortal(
+        <Modal title="Prévia do vídeo" className="file-video-viewer" onClose={() => setPreviewing(null)}>
+          <p className="file-video-name">{previewing.name}</p>
+          <ProtectedVideo key={previewing.id} file={previewing} muted={false} loop={false} retry />
+        </Modal>, document.body,
+      ) : <ProtectedImage key={previewing.id} file={previewing} onClose={() => setPreviewing(null)} />)}
       {editing && (
         <EditFile
           onFlash={onFlash}
