@@ -1398,6 +1398,34 @@ it("previews a chat photo only on demand, then rechecks access when reopened", a
     .toEqual([[file.previewUrl, "no-store"], [file.previewUrl, "no-store"]]);
 });
 
+it("pins and unpins a conversation without losing the draft and keeps the server order", async () => {
+  let pinned = false;
+  const changes = [];
+  api.mockImplementation(async (route, options) => {
+    if (route === "/conversations") return pinned ? [{ ...alice, pinned }, bruno] : [bruno, { ...alice, pinned }];
+    if (route === "/conversations/alice/pin") {
+      changes.push(options.method);
+      pinned = options.method === "PUT";
+    }
+    return [];
+  });
+  render(<Messages user={currentUser} onFlash={vi.fn()} />);
+  const list = screen.getByRole("region", { name: "Conversas" });
+  fireEvent.click(await within(list).findByRole("button", { name: /Alice/ }));
+  const composer = screen.getByRole("textbox", { name: "Escreva uma mensagem" });
+  fireEvent.change(composer, { target: { value: "Ainda não enviei" } });
+  fireEvent.click(screen.getByRole("button", { name: "Fixar conversa", exact: true }));
+  const unpin = await screen.findByRole("button", { name: "Desafixar conversa", exact: true });
+  expect(within(list).getAllByRole("button").filter((node) => node.hasAttribute("aria-pressed"))[0].textContent).toContain("Alice");
+  expect(within(list).getByText("Fixada")).toBeTruthy();
+  fireEvent.click(unpin);
+  await screen.findByRole("button", { name: "Fixar conversa", exact: true });
+  expect(within(list).queryByText("Fixada")).toBeNull();
+  expect(within(list).getAllByRole("button").filter((node) => node.hasAttribute("aria-pressed"))[0].textContent).toContain("Bruno");
+  expect(composer.value).toBe("Ainda não enviei");
+  expect(changes).toEqual(["PUT", "DELETE"]);
+});
+
 it("reads a quoted message outside the loaded history without resetting the active draft", async () => {
   const original = { ...message("old", "Começo da frase\nContinuação da mensagem original"), attachment: { unavailable: true } };
   const quote = { ...message("new", "Resposta de hoje"), replyTo: { id: original.id, senderId: alice.id, excerpt: "Começo da frase…" } };

@@ -1988,6 +1988,9 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
   const [convs, setConvs] = useState([]),
     [selected, setSelected] = useState(null),
     [msgs, setMsgs] = useState([]);
+  const selectedConversation = convs.find((row) => row.id === selected?.id);
+  const [pinBusy, setPinBusy] = useState(false);
+  const pinRequest = useRef(null);
   const timeline = useMemo(() => chatTimeline(msgs), [msgs]);
   const [conversationQuery, setConversationQuery] = useState("");
   const [unreadOnly, setUnreadOnly] = useState(false);
@@ -2168,6 +2171,25 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
         onFlash(error.message);
     }
   };
+  async function toggleConversationPin() {
+    if (!selectedConversation || pinRequest.current || !online) return;
+    const controller = new AbortController();
+    pinRequest.current = controller;
+    setPinBusy(true);
+    const { id, pinned } = selectedConversation;
+    try {
+      await api(`/conversations/${encodeURIComponent(id)}/pin`, {
+        method: pinned ? "DELETE" : "PUT", signal: controller.signal,
+      });
+      if (!controller.signal.aborted) await loadConversations(controller.signal);
+    } catch (error) {
+      if (!controller.signal.aborted) onFlash(error.message);
+    } finally {
+      pinRequest.current = null;
+      if (!controller.signal.aborted) setPinBusy(false);
+    }
+  }
+  useEffect(() => () => pinRequest.current?.abort(), []);
   useEffect(() => refreshOnEvents({
     target: live, type: ["messages", "inbox"], interval: 10000, load: loadConversations,
   }), [live]);
@@ -2373,7 +2395,7 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
                 }}
               />
               <div>
-                <b>{c.name}</b>
+                <b>{c.name}{c.pinned && <small className="conversation-pin-label">Fixada</small>}</b>
                 <span>{session.hasDraft(c.id) ? "Rascunho" : (c.lastText || "Conversa iniciada")}</span>
               </div>
               {c.unreadCount > 0 && <strong className="conversation-badge">
@@ -2416,6 +2438,10 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
                 <button type="button" className="secondary chat-gallery-open" onClick={() => setGalleryOpen(true)}>Anexos</button>
                 <button type="button" className="secondary chat-search-open" aria-label="Buscar na conversa"
                   onClick={() => setSearchOpen(true)}><span aria-hidden="true">⌕</span></button>
+                {selectedConversation && <button className="secondary chat-pin-action" type="button"
+                  disabled={pinBusy || !online} onClick={toggleConversationPin}>
+                  {selectedConversation.pinned ? "Desafixar conversa" : "Fixar conversa"}
+                </button>}
                 {selected.id !== user.id && <button className="secondary chat-privacy-action" type="button"
                   disabled={blockBusy || busy} onClick={toggleChatBlock}>
                   {access.blockedByMe ? "Desbloquear mensagens" : "Bloquear mensagens"}

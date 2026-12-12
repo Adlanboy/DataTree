@@ -2352,6 +2352,35 @@ test("repeat chat sends return the original message and notify only once", async
   assert.deepEqual(retry.data.attachment, { unavailable: true });
 });
 
+test("pinned chats sort privately, are reversible, and are limited to five existing conversations", async () => {
+  const me = await register("fixa-minha-conta");
+  const people = await Promise.all(Array.from({ length: 6 }, (_, i) => register("fixa-contato-" + i)));
+  const noChat = await register("fixa-sem-conversa");
+  const seed = db.prepare("INSERT INTO messages (id,sender_id,receiver_id,text,created_at) VALUES (?,?,?,?,?)");
+  for (const [i, person] of people.entries())
+    seed.run(`fixar-chat-${i}`, person.user.id, me.user.id, "Mensagem", `2026-01-0${i + 1}T00:00:00.000Z`);
+  const pin = (person, session = me, method = "PUT") =>
+    call(`/conversations/${person.user.id}/pin`, { session, method });
+  const list = async (session) => (await call("/conversations", { session })).data;
+  assert.equal((await pin(people[0], null)).status, 401);
+  assert.equal((await pin(noChat)).status, 404);
+  assert.equal((await list(me))[0].id, people[5].user.id);
+  assert.equal((await pin(people[0])).status, 204);
+  assert.equal((await pin(people[0])).status, 204);
+  assert.equal((await list(me))[0].id, people[0].user.id);
+  assert.equal((await list(me))[0].pinned, true);
+  assert.equal((await list(people[0]))[0].pinned, false);
+  for (const person of people.slice(1, 5)) assert.equal((await pin(person)).status, 204);
+  assert.equal((await pin(people[5])).status, 409);
+  assert.equal((await pin(people[4])).status, 204, "repetir a fixação no limite não falha");
+  assert.equal((await pin(people[0], me, "DELETE")).status, 204);
+  assert.equal((await list(me)).find((row) => row.id === people[0].user.id).pinned, false);
+  assert.equal((await pin(people[5])).status, 204);
+  assert.equal((await list(me))[0].id, people[5].user.id);
+  assert.equal((await call("/notifications", { session: people[0] })).data.length, 0);
+  assert.equal((await call("/conversations/unread", { session: me })).data.count, 6);
+});
+
 test("conversation badges count only incoming messages and clear only the viewed conversation", async () => {
   const first = await register("unreadfirst");
   const second = await register("unreadsecond");

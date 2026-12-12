@@ -1265,6 +1265,38 @@ app.get("/api/users/:username/files", auth, (req, res) => {
 
 // ---------- Messages ----------
 db.exec("CREATE INDEX IF NOT EXISTS idx_messages_unread_inbox ON messages(receiver_id,sender_id) WHERE read_at IS NULL");
+db.exec(`CREATE TABLE IF NOT EXISTS chat_pins (
+  owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  contact_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  PRIMARY KEY (owner_id,contact_id)
+)`);
+const chatPinExists = db.prepare("SELECT 1 FROM chat_pins WHERE owner_id=? AND contact_id=?");
+const chatPinCount = db.prepare("SELECT COUNT(*) AS count FROM chat_pins WHERE owner_id=?");
+const chatPinAdd = db.prepare("INSERT INTO chat_pins (owner_id,contact_id) VALUES (?,?)");
+const chatPinRemove = db.prepare("DELETE FROM chat_pins WHERE owner_id=? AND contact_id=?");
+const chatPinPair = db.prepare(`SELECT 1 FROM messages
+  WHERE (sender_id=? AND receiver_id=?) OR (sender_id=? AND receiver_id=?) LIMIT 1`);
+const addChatPin = db.transaction((me, other) => {
+  if (!chatPinPair.get(me, other, other, me)) return 404;
+  if (chatPinExists.get(me, other)) return 204;
+  if (chatPinCount.get(me).count >= 5) return 409;
+  chatPinAdd.run(me, other);
+  return 201;
+});
+app.put("/api/conversations/:id/pin", auth, (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  const me = req.user.id;
+  const outcome = addChatPin.immediate(me, req.params.id);
+  if (outcome === 404) return res.status(404).json({ error: "Conversa não encontrada." });
+  if (outcome === 409) return res.status(409).json({ error: "Você pode fixar até 5 conversas. Desafixe uma para fixar outra." });
+  if (outcome === 201) liveEvents.signal(me, "inbox");
+  return res.sendStatus(204);
+});
+app.delete("/api/conversations/:id/pin", auth, (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  if (chatPinRemove.run(req.user.id, req.params.id).changes) liveEvents.signal(req.user.id, "inbox");
+  return res.sendStatus(204);
+});
 const unreadConversations = db.prepare(`SELECT COUNT(DISTINCT sender_id) AS count FROM messages
   WHERE receiver_id=? AND sender_id<>receiver_id AND read_at IS NULL`);
 app.get("/api/conversations/unread", auth, (req, res) => {
@@ -1272,7 +1304,7 @@ app.get("/api/conversations/unread", auth, (req, res) => {
 });
 app.get("/api/conversations", auth, (req, res) => {
   res.set("Cache-Control", "private, no-store");
-  const rows = db.prepare(`SELECT u.id,u.name,u.username,u.avatar_url,
+  const rows = db.prepare(`SELECT u.id,u.name,u.username,u.avatar_url,(p.contact_id IS NOT NULL) AS pinned,
     (SELECT CASE WHEN m2.text='' THEN 'Enviou um anexo' ELSE m2.text END FROM messages m2
       WHERE (m2.sender_id=u.id AND m2.receiver_id=@me) OR (m2.sender_id=@me AND m2.receiver_id=u.id)
       ORDER BY m2.created_at DESC,m2.rowid DESC LIMIT 1) lastText,
@@ -1280,9 +1312,11 @@ app.get("/api/conversations", auth, (req, res) => {
       OR (m3.sender_id=@me AND m3.receiver_id=u.id) ORDER BY m3.created_at DESC LIMIT 1) lastAt,
     (SELECT COUNT(*) FROM messages incoming WHERE incoming.sender_id=u.id
       AND incoming.receiver_id=@me AND incoming.sender_id<>@me AND incoming.read_at IS NULL) unreadCount
-    FROM users u WHERE u.id IN (SELECT receiver_id FROM messages WHERE sender_id=@me
-      UNION SELECT sender_id FROM messages WHERE receiver_id=@me) ORDER BY lastAt DESC`).all({ me: req.user.id });
-  res.json(rows);
+    FROM users u LEFT JOIN chat_pins p ON p.owner_id=@me AND p.contact_id=u.id
+    WHERE u.id IN (SELECT receiver_id FROM messages WHERE sender_id=@me
+      UNION SELECT sender_id FROM messages WHERE receiver_id=@me)
+    ORDER BY pinned DESC,p.rowid DESC,lastAt DESC,u.id`).all({ me: req.user.id });
+  res.json(rows.map((row) => ({ ...row, pinned: Boolean(row.pinned) })));
 });
 const canSendMessage = installMessagePrivacy(app, {
   db, auth, getUser, restriction, invalid, now,
