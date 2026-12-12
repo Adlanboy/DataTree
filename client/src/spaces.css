@@ -1,0 +1,32 @@
+.space-hub { max-width: 760px; margin: 0 auto; overflow-wrap: anywhere; }
+.space-hub .sp-stack, .space-hub.sp-stack, .space-hub .sp-form { display: grid; grid-template-columns: minmax(0,1fr); gap: 14px; }
+.space-hub :is(h1,h2,h3,p,dl,dd,fieldset,blockquote) { margin: 0; }
+.space-hub fieldset { padding: 0; border: 0; min-width: 0; }
+.space-hub :is(h2,strong) { font-size: 1.08rem; }
+.space-hub h3 { font-size: 1rem; }
+.space-hub .sp-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.space-hub :is(p,span,label,a,dt) { font-size: .89rem; line-height: 1.55; }
+.space-hub small, .space-hub dt { color: var(--muted); line-height: 1.45; }
+.space-hub .sp-body { white-space: pre-wrap; }
+.space-hub input[type=search] { flex: 1 1 12rem; }
+.space-hub label { display: grid; gap: 6px; font-weight: 550; }
+.space-hub label.sp-check { display: flex; align-items: flex-start; gap: 10px; }
+.space-hub :is(input:not([type=checkbox]),textarea,select) {
+  min-width: 0; width: 100%; padding: 12px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--surface); color: inherit; font: inherit;
+}
+.space-hub :is(button,summary) { cursor: pointer; min-height: 40px; }
+.space-hub summary { font-size: .89rem; font-weight: 650; line-height: 40px; }
+.space-hub details > .sp-row { justify-content: space-between; padding: 7px 0; }
+.space-hub a { color: inherit; text-underline-offset: 3px; }
+.space-hub .sp-author { border: none; background: transparent; color: inherit; font-weight: 650; padding: 0; }
+.space-hub .sp-choice { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.space-hub .sp-choice[aria-pressed=true] { outline: 2px solid currentColor; }
+.space-hub .sp-list, .space-hub .sp-numbers { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%,230px),1fr)); }
+.space-hub .sp-list > button { text-align: start; align-content: start; color: inherit; }
+.space-hub .sp-list > button:hover { border-color: currentColor; }
+.space-hub .sp-list span { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.space-hub .sp-numbers { grid-template-columns: repeat(auto-fit,minmax(min(100%,135px),1fr)); }
+.space-hub .sp-numbers > div, .space-hub blockquote { background: var(--surface-muted); padding: 14px; border-radius: 10px; }
+.space-hub dd { font-size: 1.4rem; font-weight: 650; margin-top: 4px; }
+.space-hub button:disabled { opacity: .65; cursor: wait; }
