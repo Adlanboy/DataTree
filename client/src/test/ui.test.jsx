@@ -2684,6 +2684,33 @@ it("follows changes to the device theme only in automatic mode", async () => {
   }
 });
 
+it("loads a private audio preview on demand, retries and releases it when closed", async () => {
+  const file = { id: "private-audio", name: "Gravação privada.wav", size: 128,
+    visibility: "private", type: "audio/wav", previewUrl: "/api/files/private-audio/preview" };
+  api.mockImplementation(async (route) => route === "/files" ? [file] : []);
+  request.mockResolvedValueOnce(new Response(JSON.stringify({ error: "Falha temporária" }), { status: 503 }))
+    .mockResolvedValueOnce(new Response(new Blob(["audio"], { type: "audio/wav" })));
+  render(<Files onFlash={vi.fn()} />);
+  const trigger = await screen.findByRole("button", { name: "Visualizar Gravação privada.wav" });
+  expect(request.mock.calls).toHaveLength(0);
+  trigger.focus();
+  fireEvent.click(trigger);
+  const dialog = screen.getByRole("dialog", { name: "Prévia do áudio" });
+  expect((await within(dialog).findByRole("alert")).textContent).toContain("Falha temporária");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Tentar novamente" }));
+  const audio = await within(dialog).findByLabelText(file.name);
+  expect(audio.tagName).toBe("AUDIO");
+  expect(audio.controls).toBe(true);
+  expect(audio.autoplay).toBe(false);
+  expect(request.mock.calls.map(([url, options]) => [url, options.cache]))
+    .toEqual([[file.previewUrl, "no-store"], [file.previewUrl, "no-store"]]);
+  const signal = request.mock.calls[1][1].signal;
+  fireEvent.keyDown(dialog, { key: "Escape" });
+  expect(signal.aborted).toBe(true);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(document.activeElement).toBe(trigger);
+});
+
 it("combines library file type, folder and access without requesting previews or changing files", async () => {
   const fixtures = [
     ["first", "Imagem.JPG", "application/octet-stream", "Faculdade", "private"],

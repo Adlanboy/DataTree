@@ -33,6 +33,7 @@ import FeedMutes, { feedMutePath } from "./FeedMutes.jsx";
 import FirstSteps, { showFirstSteps, hideFirstSteps } from "./FirstSteps.jsx";
 import FileShare from "./FileShare.jsx";
 import FileTextPreview from "./FileTextPreview.jsx";
+import FileAudioPreview from "./FileAudioPreview.jsx";
 import MoveFiles from "./MoveFiles.jsx";
 import RenameFolder from "./RenameFolder.jsx";
 import PostEdit from "./PostEdit.jsx";
@@ -1680,7 +1681,7 @@ function Files({ onFlash, refresh, online = true, filters, onFilters }) {
               </small>
             </div>
             {!selecting && <div className="file-actions">
-              {(file.type === "text/plain" || /^(image|video)\//.test(file.type || "")) && file.previewUrl &&
+              {(file.type === "text/plain" || /^(image|video|audio)\//.test(file.type || "")) && file.previewUrl &&
                 <button type="button" className="file-preview-button" aria-label={`Visualizar ${file.name}`}
                   onClick={() => setPreviewing(file)}>◉</button>}
               {file.visibility === "public" && <button className="file-share-button"
@@ -1751,6 +1752,8 @@ function Files({ onFlash, refresh, online = true, filters, onFilters }) {
       {sharing && <FileShare Modal={Modal} key={sharing.id} file={sharing} onClose={() => setSharing(null)} />}
       {previewing && (previewing.type === "text/plain" ?
         <FileTextPreview key={previewing.id} file={previewing} Modal={Modal} onClose={() => setPreviewing(null)} />
+      : previewing.type?.startsWith("audio/") ?
+        <FileAudioPreview key={previewing.id} file={previewing} Modal={Modal} onClose={() => setPreviewing(null)} />
       : previewing.type?.startsWith("video/") ? createPortal(
         <Modal title="Prévia do vídeo" className="file-video-viewer" onClose={() => setPreviewing(null)}>
           <p className="file-video-name">{previewing.name}</p>
@@ -1877,7 +1880,7 @@ function Modal({ title, onClose, children, className = "", busy = false }) {
     }
     if (event.key !== "Tab") return;
     const panel = dialog.current;
-    const controls = [...panel.querySelectorAll("button, input, select, textarea, a[href]")]
+    const controls = [...panel.querySelectorAll("button, input, select, textarea, a[href], audio[controls]")]
       .filter((control) => !control.matches(":disabled") && control.tabIndex >= 0);
     const first = controls[0];
     const last = controls.at(-1);

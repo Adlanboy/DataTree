@@ -448,6 +448,9 @@ a.tree-card-link:hover, a.tree-card-link:focus-visible { outline: 2px solid var(
   background: transparent; color: inherit; border: 1px solid #8a93876b;
 }
 .file-library-filters button { min-height: 44px; }
+.file-audio-preview p { margin: 0; overflow-wrap: anywhere; }
+.file-audio-preview audio { display: block; width: 100%; max-width: 100%; }
+.file-audio-preview button { min-height: 44px; }
 .file-batch { display: grid; gap: 12px; }
 .file-batch fieldset { display: grid; border: 0; margin: 0; padding: 0; gap: 10px; min-width: 0; }
 .file-batch label { display: grid; gap: 4px; }

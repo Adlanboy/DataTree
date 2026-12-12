@@ -1222,7 +1222,7 @@ app.get("/api/files/:id/preview", auth, async (req, res) => {
       await handle?.close();
     }
   }
-  if (!/^(image|video)\//.test(f.mime_type || ""))
+  if (!/^(image|video|audio)\//.test(f.mime_type || ""))
     return res.status(415).json({ error: "Este formato não tem prévia." });
   if (!fs.existsSync(absolute))
     return res

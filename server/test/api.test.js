@@ -476,6 +476,28 @@ test("file permissions also protect attachment metadata and reflect follow chang
   assert.equal((await call(unsupported.data.previewUrl.slice(4), { session: owner })).status, 415);
 });
 
+test("a prévia de áudio respeita privacidade e serve o arquivo sem cache", async () => {
+  const sender = await register("audio-privado-remetente");
+  const reader = await register("audio-privado-leitor");
+  const uploaded = await upload(sender, "private", "audio/wav", "Nota falada.wav");
+  assert.equal(uploaded.status, 201);
+  const file = uploaded.data;
+  const preview = (session) => call(file.previewUrl.slice(4), { session });
+  assert.equal((await preview()).status, 401);
+  assert.equal((await preview(reader)).status, 403);
+  const result = await preview(sender);
+  assert.equal(result.status, 200);
+  assert.equal(result.headers.get("content-type"), "audio/wav");
+  assert.equal(result.headers.get("cache-control"), "private, no-store");
+  assert.equal(result.headers.get("x-content-type-options"), "nosniff");
+  assert.match(result.headers.get("content-security-policy"), /sandbox/);
+  assert.equal(result.data, "file contents");
+  await call(`/files/${file.id}`, { session: sender, method: "PATCH", body: { visibility: "public" } });
+  assert.equal((await preview(reader)).status, 200);
+  await call(`/files/${file.id}`, { session: sender, method: "PATCH", body: { visibility: "private" } });
+  assert.equal((await preview(reader)).status, 403);
+});
+
 test("uploads reject invalid metadata without leaving orphaned files", async () => {
   const previous = fs.readdirSync(process.env.UPLOAD_DIR).sort();
   assert.equal((await upload(owner, "invalid")).status, 400);
