@@ -335,6 +335,8 @@ Use duas contas fictícias em navegadores ou perfis separados, no mesmo piloto:
 3. Em **⋯ Opções da conversa**, fixe a conversa ou silencie os avisos. Confira se a conversa continua entregando mensagens e se a marcação só aparece na conta que a ativou.
 4. Em **Arquivos**, combine os filtros **Pasta**, **Acesso** e **Tipo de arquivo**. Selecione somente os arquivos visíveis e revise a lista antes de confirmar uma mudança de pasta.
 
+Se configurar pastas personalizadas, use diretórios exclusivos para o piloto. Ele bloqueia `server/data`, `server/uploads` e caminhos que se sobrepõem a essas pastas, inclusive por links. Se o seu ambiente de desenvolvimento usa outros diretórios personalizados, mantenha-os separados também.
+
 ### Backup e restauração do piloto
 
 1. Pare o piloto com **Ctrl+C** no terminal em que ele está rodando. Use os mesmos valores de `PILOT_DATA_DIR` e `PILOT_UPLOAD_DIR` da execução que você quer copiar.

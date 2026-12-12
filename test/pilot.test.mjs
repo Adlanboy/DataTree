@@ -270,3 +270,31 @@ test("verificador do piloto detecta cópia alterada, incompleta ou antiga sem re
   await fs.rm(marker);
   assert.match(verifyPilotBackup(backup).stderr, /Falta o manifesto/);
 });
+
+
+test("piloto recusa pastas do desenvolvimento antes de criar ou alterar dados", async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "datatree-pilot-isolation-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const serverDir = fileURLToPath(new URL("../server/", import.meta.url));
+  const alias = path.join(root, "atalho");
+  await fs.symlink(serverDir, alias, "junction");
+  const rejected = [
+    [path.join(serverDir, "data", path.basename(root)), path.join(root, "uploads")],
+    [path.join(root, "data"), path.join(alias, "uploads", path.basename(root))],
+    [serverDir, path.join(root, "uploads")],
+  ];
+  for (const [data, uploads] of rejected) {
+    const child = spawnSync(process.execPath,
+      [fileURLToPath(new URL("../server/src/pilot.js", import.meta.url))],
+      { env: { ...process.env, PORT: "0", PILOT_INVITE_ONLY: "0", PILOT_DATA_DIR: data, PILOT_UPLOAD_DIR: uploads },
+        encoding: "utf8", timeout: 5000 },
+    );
+    assert.equal(child.status, 1, child.stderr);
+    assert.match(child.stderr, /pastas exclusivas do piloto/);
+    assert.doesNotMatch(child.stdout, /DataTree piloto:/);
+  }
+  assert.deepEqual(await fs.readdir(root), ["atalho"], "não cria nenhuma pasta se a configuração for inválida");
+  for (const area of ["data", "uploads"]) {
+    await assert.rejects(fs.stat(path.join(serverDir, area, path.basename(root))), { code: "ENOENT" });
+  }
+});
