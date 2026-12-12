@@ -1,0 +1,147 @@
+import React, { useEffect, useRef, useState } from "react";
+import { QRCodeSVG } from "qrcode.react";
+import { api } from "./api.js";
+
+const send = (url,body,method="POST") => api(url,{method,body:JSON.stringify(body)});
+const date = value => new Date(value).toLocaleString("pt-BR");
+
+function Google({clientId,onCredential}) {
+  const ref=useRef(null), callback=useRef(onCredential);
+  callback.current=onCredential;
+  const [active,setActive]=useState(false);
+  const [error,setError]=useState("");
+  useEffect(()=>{
+    if (!active) return;
+    const script=document.createElement("script");
+    script.src="https://accounts.google.com/gsi/client";
+    script.onload=()=>{
+      if (!ref.current) return;
+      const id=window.google.accounts.id;
+      id.initialize({client_id:clientId,callback:({credential})=>callback.current(credential)});
+      id.renderButton(ref.current,{theme:"outline",locale:"pt_BR"});
+    };
+    script.onerror=()=>setError("Não foi possível acessar o Google.");
+    document.head.appendChild(script);
+    return ()=>script.remove();
+  },[active,clientId]);
+  return active ? <div ref={ref}>{error}</div> : <button type="button" className="secondary" onClick={()=>setActive(true)}>Carregar login Google</button>;
+}
+
+export function LoginHelp({form,otp,setOtp,onLogin,penalty}) {
+  const [options,setOptions]=useState(null);
+  const [code,setCode]=useState(""), [password,setPassword]=useState(""), [appeal,setAppeal]=useState("");
+  const [busy,setBusy]=useState(false), [notice,setNotice]=useState("");
+  async function run(action) {
+    setNotice(""); setBusy(true);
+    try {
+      const data=await action();
+      if (data?.token) { localStorage.setItem("datatree_token",data.token); onLogin(data.user); }
+      else if (typeof data==="string") setNotice(data);
+    } catch(e) { setNotice(e.message); } finally { setBusy(false); }
+  }
+  return <details className="security-panel" open={penalty || undefined} onToggle={e=>{
+    if (e.currentTarget.open && !options) run(async()=>setOptions(await api("/auth/methods")));
+  }}>
+    <summary>Outras formas de acesso e ajuda</summary>
+    <fieldset disabled={busy}>
+      <label>Segundo fator, se ativo<input value={otp} autoComplete="one-time-code" inputMode="numeric" maxLength={6} onChange={e=>setOtp(e.target.value)}/></label>
+      {options?.passkeys && <button className="secondary" onClick={()=>run(async()=>{
+        const {startAuthentication}=await import("@simplewebauthn/browser");
+        const {options,key}=await send("/auth/passkey/options",{});
+        return send("/auth/passkey",{key,response:await startAuthentication({optionsJSON:options}),otp});
+      })}>Usar chave de acesso</button>}
+      {!window.Capacitor?.isNativePlatform?.() && options?.google && <Google clientId={options.google} onCredential={credential=>run(()=>send("/auth/google",{credential,otp}))}/>}
+      {options?.email ? <>
+        <p>Informe seu email verificado acima e solicite um código de recuperação.</p>
+        <button className="secondary" disabled={!form.email} onClick={()=>run(async()=>{
+          await send("/auth/recover",{email:form.email}); return "Se o email for elegível, o código chegará em breve.";
+        })}>Solicitar recuperação</button>
+        <label>Código do email<input value={code} onChange={e=>setCode(e.target.value)}/></label>
+        <label>Nova senha<input type="password" autoComplete="new-password" value={password} onChange={e=>setPassword(e.target.value)}/></label>
+        <button className="secondary" disabled={!code||password.length<10} onClick={()=>run(async()=>{
+          await send("/auth/reset",{email:form.email,password,code,otp}); setPassword(""); setCode(""); return "Senha alterada. Entre com a nova senha.";
+        })}>Redefinir senha</button>
+      </> : options && <p>Recuperação por email indisponível neste servidor.</p>}
+      {penalty && <>
+        <label>Recorrer da punição<textarea maxLength={1500} value={appeal} onChange={e=>setAppeal(e.target.value)}/></label>
+        <button className="secondary" onClick={()=>run(async()=>{
+          await send("/auth/appeal",{email:form.email,password:form.password,otp,message:appeal});
+          setAppeal(""); return "Recurso enviado à equipe.";
+        })}>Enviar recurso</button>
+      </>}
+      {notice && <p role="status">{notice}</p>}
+    </fieldset>
+  </details>;
+}
+
+export function Security({user,onLogout}) {
+  const [data,setData]=useState(null), [notice,setNotice]=useState(""), [busy,setBusy]=useState(false);
+  const [password,setPassword]=useState(""), [otp,setOtp]=useState(""), [code,setCode]=useState("");
+  const [setup,setSetup]=useState(null), [appeals,setAppeals]=useState([]);
+  const base="/me/security";
+  const proof={password,otp};
+  async function run(action) {
+    setBusy(true); setNotice("");
+    try {
+      const result=await action?.();
+      setData(await api(base));
+      if (user.title==="dev") setAppeals(await api("/appeals"));
+      if (action) {setPassword("");setOtp("");setNotice(result||"Segurança atualizada.");}
+    } catch (e) {setNotice(e.message);} finally {setBusy(false);}
+  }
+  return <details className="settings card security-panel" onToggle={e=>{
+    if (e.target!==e.currentTarget) return;
+    if (e.currentTarget.open) run();
+    else {setPassword("");setOtp("");setSetup(null);setCode("");}
+  }}>
+    <summary>Segurança e dispositivos</summary>
+    {notice && <p role="status">{notice}</p>}
+    {busy && <p role="status">Consultando conta…</p>}
+    {data && <fieldset disabled={busy}>
+      <h3>Sessões ativas</h3>
+      {data.sessions.map(row=><div key={row.id} className="session-item">
+        <strong>{row.current?"Este dispositivo":"Outro acesso"} · {date(row.last_seen)}</strong>
+        <small>{row.device}</small>
+        {!row.current && <button className="secondary" onClick={()=>run(()=>api(base+"/sessions/"+row.id,{method:"DELETE"}))}>Encerrar sessão</button>}
+      </div>)}
+      <button className="secondary" onClick={()=>run(()=>api(base+"/sessions/others",{method:"DELETE"}))}>Encerrar outras sessões</button>
+      <h3>Email {data.verified?"confirmado":"não confirmado"}</h3>
+      {!data.verified && (data.email ? <>
+        <button className="secondary" onClick={()=>run(async()=>{await send(base+"/verify",{});return "Verifique seu email.";})}>Enviar código</button>
+        <label>Código recebido<input value={code} onChange={e=>setCode(e.target.value)}/></label>
+        <button className="secondary" disabled={!code} onClick={()=>run(()=>send(base+"/verify",{code}))}>Confirmar email</button>
+      </> : <p>O servidor ainda não envia emails.</p>)}
+      <h3>Acesso à conta</h3>
+      <p>Confirme a senha antes de alterar seus métodos de entrada. A ativação do segundo fator encerra as outras sessões.</p>
+      <label>Senha atual<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)}/></label>
+      {setup && <><p>Escaneie o QR no autenticador ou copie a chave. Guarde uma cópia em local seguro antes de ativar.</p>
+        <QRCodeSVG value={setup.uri} marginSize={4} size={180}/><code>{setup.key}</code></>}
+      {(setup||data.totp) && <label>Código do autenticador<input inputMode="numeric" maxLength={6} value={otp} onChange={e=>setOtp(e.target.value)}/></label>}
+      {setup ? <button className="primary" onClick={()=>run(async()=>{await send(base+"/otp/enable",{otp});setSetup(null);})}>Ativar segundo fator</button> :
+        <button className="secondary" disabled={!password} onClick={()=>run(async()=>{
+          if (data.totp) await send(base+"/otp/disable",proof);
+          else setSetup(await send(base+"/otp/start",proof));
+        })}>{data.totp?"Desativar segundo fator":"Configurar autenticador"}</button>}
+      {data.passkeys && <>
+        <button className="secondary" disabled={!password} onClick={()=>run(async()=>{
+          const {startRegistration}=await import("@simplewebauthn/browser");
+          const {options,key}=await send(base+"/passkey/options",proof);
+          await send(base+"/passkey",{key,response:await startRegistration({optionsJSON:options})});
+        })}>Adicionar chave de acesso</button>
+        {data.passkeys.map(k=><button className="secondary" key={k.id} disabled={!password} onClick={()=>run(()=>send(base+"/passkey/"+k.id,proof,"DELETE"))}>Remover chave de {date(k.created_at)}</button>)}
+      </>}
+      {!window.Capacitor?.isNativePlatform?.() && data.google && (data.linked ? <button className="secondary" disabled={!password} onClick={()=>run(()=>send(base+"/google",{...proof,unlink:true}))}>Desvincular Google</button> :
+        <Google clientId={data.google} onCredential={credential=>run(()=>send(base+"/google",{...proof,credential}))}/>)}
+      <details><summary>Atividade recente</summary>
+        {data.events.map((e,i)=><p key={i}>{date(e.at)} · {e.action} · {e.device}</p>)}
+      </details>
+      {appeals.length>0 && <details><summary>Recursos de punições</summary>
+        <p>Registre a decisão aqui. A reversão da punição é feita na Moderação.</p>
+        {appeals.map(a=><div key={a.id}><p>@{a.username} · {a.message}</p>
+          {a.decision || <form onSubmit={e=>{e.preventDefault(); const decision=e.target.elements.decision.value;run(()=>send("/appeals/"+a.id,{decision},"PATCH"));}}>
+            <input required aria-label="Decisão" name="decision" maxLength={500}/><button className="secondary">Registrar decisão</button></form>}
+        </div>)}
+      </details>}
+    </fieldset>}
+  </details>;
+}
