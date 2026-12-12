@@ -340,8 +340,9 @@ Use duas contas fictícias em navegadores ou perfis separados, no mesmo piloto:
 1. Pare o piloto com **Ctrl+C** no terminal em que ele está rodando. Use os mesmos valores de `PILOT_DATA_DIR` e `PILOT_UPLOAD_DIR` da execução que você quer copiar.
 2. Na raiz do projeto execute `npm run backup:pilot -- "caminho-para-uma-pasta-nova"`. A pasta pai precisa existir e o destino deve ficar fora do repositório. O comando não sobrescreve backups.
 3. Guarde a pasta em local privado. O backup contém o SQLite, os arquivos enviados e a chave de sessão gerada localmente. Se você fornece `JWT_SECRET` pelo ambiente, guarde esse segredo separadamente; ele não aparece no backup.
-4. Para testar a recuperação sem tocar nos dados atuais, copie um backup concluído (com `backup.json`) para outro local. Aponte `PILOT_DATA_DIR` para a subpasta `data` e `PILOT_UPLOAD_DIR` para a subpasta `uploads` da **cópia**. Rode `npm run start:pilot` e confira cadastro/login e downloads. Se o ambiente usava `JWT_SECRET`, forneça a mesma chave para manter as sessões.
-5. Se uma interrupção deixar a pasta sem `backup.json`, não use essa cópia. Se ficar um arquivo `.pilot-lock` após um encerramento forçado, remova-o somente depois de confirmar que nenhum piloto ou backup está usando aquele banco.
+4. Antes de restaurar, execute `npm run verify:backup:pilot -- "caminho-da-copia"`. O comando só lê o backup e detecta arquivos ausentes, extras ou alterados em `data` e `uploads`. Backups antigos não têm essa verificação; teste a restauração em uma cópia separada. A verificação encontra danos na cópia, mas não substitui o teste de restauração.
+5. Para testar a recuperação sem tocar nos dados atuais, copie um backup concluído (com `backup.json`) para outro local e verifique essa cópia. Aponte `PILOT_DATA_DIR` para a subpasta `data` e `PILOT_UPLOAD_DIR` para a subpasta `uploads` da **cópia**. Rode `npm run start:pilot` e confira cadastro/login e downloads. Se o ambiente usava `JWT_SECRET`, forneça a mesma chave para manter as sessões.
+6. Se uma interrupção deixar a pasta sem `backup.json`, não use essa cópia. Se ficar um arquivo `.pilot-lock` após um encerramento forçado, remova-o somente depois de confirmar que nenhum piloto ou backup está usando aquele banco.
 
 ## Roadmap
 

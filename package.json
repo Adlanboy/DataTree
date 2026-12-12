@@ -7,6 +7,7 @@
     "start:pilot": "node server/src/pilot.js",
     "test:pilot": "node --test test/pilot.test.mjs",
     "backup:pilot": "node server/src/backup-pilot.js",
+    "verify:backup:pilot": "node server/src/verify-backup-pilot.js",
     "invite:pilot": "node server/src/invite-pilot.js"
   }
 }

@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { backupFormat, backupInventory } from "./pilot-backup-integrity.js";
 import { lockStorage, pilotStorage, resolveBackup } from "./pilot-config.js";
 
 try {
@@ -16,10 +17,14 @@ try {
       filter: (source) => source !== lock.lock,
     });
     fs.cpSync(storage.uploads, path.join(destination, "uploads"), { recursive: true });
-    fs.writeFileSync(path.join(destination, "backup.json"), JSON.stringify({
-      format: "datatree-pilot-v1",
+    const files = await backupInventory(destination);
+    const marker = path.join(destination, "backup.json.tmp");
+    fs.writeFileSync(marker, JSON.stringify({
+      format: backupFormat,
       createdAt: new Date().toISOString(),
+      files,
     }, null, 2) + "\n", { mode: 0o600 });
+    fs.renameSync(marker, path.join(destination, "backup.json"));
     console.log(`Backup concluído: ${destination}`);
   } finally {
     lock.release();

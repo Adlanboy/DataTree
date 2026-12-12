@@ -135,10 +135,14 @@ test("piloto serve a aplicação, protege arquivos privados e restaura um backup
     assert.match(await stream.text(), /: ready/);
     const saved = backup();
     assert.equal(saved.status, 0, saved.stderr);
-    assert.equal(JSON.parse(await fs.readFile(path.join(backupDir, "backup.json"), "utf8")).format, "datatree-pilot-v1");
+    assert.equal(JSON.parse(await fs.readFile(path.join(backupDir, "backup.json"), "utf8")).format, "datatree-pilot-v2");
     assert.equal(backup().status, 1, "não sobrescreve o backup existente");
     const restored = path.join(directory, "restored");
     await fs.cp(backupDir, restored, { recursive: true, errorOnExist: true, force: false });
+
+    const verified = verifyPilotBackup(restored);
+    assert.equal(verified.status, 0, verified.stderr);
+    assert.match(verified.stdout, /Integridade confirmada/);
 
     pilot = await launch(t, restored);
     const loggedIn = await json(pilot.base, "/api/auth/login", credentials);
@@ -218,4 +222,51 @@ test("piloto opcional restringe cadastro, recusa convite revogado e consome cada
     await pilot?.stop();
     await fs.rm(directory, { recursive: true, force: true });
   }
+});
+
+
+function verifyPilotBackup(directory) {
+  return spawnSync(process.execPath,
+    [fileURLToPath(new URL("../server/src/verify-backup-pilot.js", import.meta.url)), directory],
+    { encoding: "utf8", timeout: 5000 },
+  );
+}
+
+test("verificador do piloto detecta cópia alterada, incompleta ou antiga sem restaurar nada", async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "datatree-backup-integrity-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const data = path.join(root, "data");
+  const uploads = path.join(root, "uploads");
+  await fs.mkdir(data);
+  await fs.mkdir(uploads);
+  await fs.writeFile(path.join(data, "datatree.sqlite"), "banco de teste");
+  await fs.writeFile(path.join(uploads, "teste.txt"), "original");
+  const backup = path.join(root, "backup");
+  const saved = spawnSync(process.execPath,
+    [fileURLToPath(new URL("../server/src/backup-pilot.js", import.meta.url)), backup],
+    { env: { ...process.env, PILOT_DATA_DIR: data, PILOT_UPLOAD_DIR: uploads }, encoding: "utf8", timeout: 5000 },
+  );
+  assert.equal(saved.status, 0, saved.stderr);
+  assert.equal(verifyPilotBackup(backup).status, 0);
+  const asset = path.join(backup, "uploads", "teste.txt");
+  await fs.writeFile(asset, "alterado");
+  const corrupt = verifyPilotBackup(backup);
+  assert.equal(corrupt.status, 1);
+  assert.match(corrupt.stderr, /não confere/);
+  assert.equal(await fs.readFile(asset, "utf8"), "alterado", "a verificação não reescreve nenhum arquivo");
+  await fs.rm(asset);
+  assert.equal(verifyPilotBackup(backup).status, 1);
+  await fs.writeFile(asset, "original");
+  const extra = path.join(backup, "uploads", "extra.txt");
+  await fs.writeFile(extra, "extra");
+  assert.equal(verifyPilotBackup(backup).status, 1);
+  await fs.rm(extra);
+  assert.equal(verifyPilotBackup(backup).status, 0);
+  const marker = path.join(backup, "backup.json");
+  await fs.writeFile(marker, JSON.stringify({ format: "datatree-pilot-v1" }));
+  const legacy = verifyPilotBackup(backup);
+  assert.equal(legacy.status, 1);
+  assert.match(legacy.stderr, /backup antigo/);
+  await fs.rm(marker);
+  assert.match(verifyPilotBackup(backup).stderr, /Falta o manifesto/);
 });
