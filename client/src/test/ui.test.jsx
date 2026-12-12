@@ -1398,6 +1398,37 @@ it("previews a chat photo only on demand, then rechecks access when reopened", a
     .toEqual([[file.previewUrl, "no-store"], [file.previewUrl, "no-store"]]);
 });
 
+it("reads a quoted message outside the loaded history without resetting the active draft", async () => {
+  const original = { ...message("old", "Começo da frase\nContinuação da mensagem original"), attachment: { unavailable: true } };
+  const quote = { ...message("new", "Resposta de hoje"), replyTo: { id: original.id, senderId: alice.id, excerpt: "Começo da frase…" } };
+  const calls = [];
+  api.mockImplementation(async (route, options) => {
+    if (route === "/messages/alice") return [quote];
+    if (route === "/messages/alice/original/old") {
+      calls.push(options);
+      return original;
+    }
+    return [];
+  });
+  render(<Messages user={currentUser} initialContact={alice} onFlash={vi.fn()} />);
+  const button = await screen.findByRole("button", { name: /Abrir mensagem original de Alice/ });
+  const composer = screen.getByRole("textbox", { name: "Escreva uma mensagem" });
+  fireEvent.change(composer, { target: { value: "Meu próximo texto" } });
+  expect(calls).toHaveLength(0);
+  button.focus();
+  fireEvent.click(button);
+  const dialog = screen.getByRole("dialog", { name: "Mensagem original" });
+  expect((await within(dialog).findByText(/Continuação da mensagem original/)).textContent).toBe(original.text);
+  expect(within(dialog).getByText("Anexo indisponível")).toBeTruthy();
+  fireEvent.keyDown(dialog, { key: "Escape" });
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(document.activeElement).toBe(button);
+  expect(composer.value).toBe("Meu próximo texto");
+  expect(calls).toHaveLength(1);
+  expect(calls[0].cache).toBe("no-store");
+  expect(calls[0].signal.aborted).toBe(true);
+});
+
 it("opens chat audio from the message or the audio filter in Attachments", async () => {
   const attachment = { name: "Aula falada.wav", size: 20, previewKind: "audio",
     previewUrl: "/api/messages/attachments/audio/preview" };

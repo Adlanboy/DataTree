@@ -34,6 +34,7 @@ import FirstSteps, { showFirstSteps, hideFirstSteps } from "./FirstSteps.jsx";
 import FileShare from "./FileShare.jsx";
 import FileTextPreview from "./FileTextPreview.jsx";
 import FileAudioPreview from "./FileAudioPreview.jsx";
+import ChatOriginal from "./ChatOriginal.jsx";
 import MoveFiles from "./MoveFiles.jsx";
 import RenameFolder from "./RenameFolder.jsx";
 import PostEdit from "./PostEdit.jsx";
@@ -2002,6 +2003,7 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
   const [pickerOpen, setPickerOpen] = useState(false);
   const [galleryOpen, setGalleryOpen] = useState(false);
   const [previewMessageId, setPreviewMessageId] = useState(null);
+  const [quotedMessageId, setQuotedMessageId] = useState(null);
   const previewAttachment = previewMessageId && msgs.find((row) => row.id === previewMessageId)?.attachment;
   const [attachmentWorking, setAttachmentWorking] = useState(null);
   const [copyFallback, setCopyFallback] = useState(null);
@@ -2112,6 +2114,7 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
     setPickerOpen(false);
     setGalleryOpen(false);
     setPreviewMessageId(null);
+    setQuotedMessageId(null);
     copyRequest.current++;
     setCopyFallback(null);
     searchReplyFocus.current = false;
@@ -2370,6 +2373,7 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
                     copyRequest.current++;
                     setCopyFallback(null);
                     setPreviewMessageId(null);
+                    setQuotedMessageId(null);
                     setMobileThread(false);
                   }}><span aria-hidden="true">‹</span></button>
                 <Avatar user={selected} />
@@ -2389,6 +2393,9 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
                 onClose={() => setGalleryOpen(false)} formatDate={fmtDate} formatSize={fmtSize} />}
               {previewAttachment?.previewUrl && <ChatMediaPreview key={previewMessageId} file={previewAttachment}
                 onClose={() => setPreviewMessageId(null)} />}
+              {quotedMessageId && <ChatOriginal Modal={Modal} key={quotedMessageId} contact={selected.id}
+                messageId={quotedMessageId} authorName={replyAuthor} formatDate={fmtDate}
+                onClose={() => setQuotedMessageId(null)} />}
               {pickerOpen && <ChatFilePicker Modal={Modal} formatSize={fmtSize} onClose={() => setPickerOpen(false)}
                 onPick={(file) => { chooseFile(file); setPickerOpen(false); }}
                 onDeviceFile={(file) => {
@@ -2431,10 +2438,12 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
                           <time dateTime={day.key}>{day.label}</time>
                         </div>}
                         <div className={`bubble ${m.sender_id === user.id ? "mine" : ""}`}>
-                          {m.replyTo && <blockquote className="chat-quote">
+                          {m.replyTo && <button type="button" className="chat-quote chat-open-quote"
+                            aria-label={`Abrir mensagem original de ${replyAuthor(m.replyTo.senderId)}: ${m.replyTo.excerpt}`}
+                            onClick={() => setQuotedMessageId(m.replyTo.id)}>
                             <b>{replyAuthor(m.replyTo.senderId)}</b>
                             <span>{m.replyTo.excerpt}</span>
-                          </blockquote>}
+                          </button>}
                           {m.text && <div className="chat-message-text">{m.text}</div>}
                           {m.attachment && <div className="chat-attachment">
                             {m.attachment.unavailable ? <span>Anexo indisponível</span> : <>

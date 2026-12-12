@@ -1292,6 +1292,17 @@ const messageReplies = createMessageReplies(db);
 
 const messageAttachments = installMessageAttachments(app, { db, auth, uploadDir: UPLOAD_DIR, liveEvents, getUser, text, invalid });
 const serializeMessage = (row) => messageAttachments.withAttachment(messageReplies.withReply(row));
+const chatOriginal = db.prepare(`SELECT id,sender_id,text,created_at FROM messages WHERE id=?
+  AND ((sender_id=? AND receiver_id=?) OR (sender_id=? AND receiver_id=?))`);
+app.get("/api/messages/:userId/original/:messageId", auth, (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  const me = req.user.id;
+  const { userId: other, messageId } = req.params;
+  const row = chatOriginal.get(messageId, me, other, other, me);
+  if (!row) return res.status(404).json({ error: "A mensagem original não está disponível nesta conversa." });
+  const file = messageAttachments.withAttachment(row).attachment;
+  return res.json({ ...row, ...(file && { attachment: file.unavailable ? { unavailable: true } : { name: file.name } }) });
+});
 const insertChatMessage = db.prepare(
   "INSERT INTO messages (id,sender_id,receiver_id,text,created_at,reply_to_id) VALUES (@id,@sender_id,@receiver_id,@text,@created_at,@replyId)",
 );

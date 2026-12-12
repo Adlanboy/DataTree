@@ -1726,6 +1726,30 @@ test("prévia de foto no chat é privada, sem cache e revogável por mensagem", 
   assert.equal((await get(viewer, unsupported.data.attachment.downloadUrl)).status, 200);
 });
 
+test("abrir mensagem original confere a dupla sem mudar o estado de leitura", async () => {
+  const sender = await register("original-remetente");
+  const reader = await register("original-leitor");
+  const file = (await upload(sender, "private", "text/plain", "Notas da aula.txt")).data;
+  const text = "Trecho antigo\n" + "Agora o restante. ".repeat(20);
+  const sent = await call("/messages", { session: sender, method: "POST",
+    body: { to: reader.user.id, text, attachmentFileId: file.id } });
+  assert.equal(sent.status, 201);
+  const id = sent.data.id;
+  const original = (session, contact) => call(`/messages/${contact.user.id}/original/${id}`, { session });
+  assert.equal((await original(null, sender)).status, 401);
+  assert.equal((await original(stranger, sender)).status, 404);
+  assert.equal((await original(reader, stranger)).status, 404);
+  const result = await original(reader, sender);
+  assert.equal(result.status, 200);
+  assert.equal(result.headers.get("cache-control"), "private, no-store");
+  assert.deepEqual(result.data, { id, sender_id: sender.user.id, text: text.trim(),
+    created_at: sent.data.created_at, attachment: { name: "Notas da aula.txt" } });
+  assert.equal((await original(sender, reader)).status, 200);
+  assert.equal(db.prepare("SELECT read_at FROM messages WHERE id=?").get(id).read_at, null);
+  await call(`/messages/attachments/${id}`, { session: sender, method: "DELETE" });
+  assert.deepEqual((await original(reader, sender)).data.attachment, { unavailable: true });
+});
+
 test("a prévia de áudio no chat é limitada à dupla e à mensagem que deu acesso", async () => {
   const sender = await register("audio-chat-remetente");
   const receiver = await register("audio-chat-destino");
