@@ -39,19 +39,21 @@ export function installMessageAttachments(app, { db, auth, uploadDir, liveEvents
   db.function("chat_attachment_name", { deterministic: true }, normalize);
   const position = db.prepare(`SELECT rowid AS position FROM messages WHERE id=?
     AND ((sender_id=? AND receiver_id=?) OR (sender_id=? AND receiver_id=?))`);
-  const scan = db.prepare(`SELECT m.rowid AS position,m.id,m.sender_id,m.created_at,f.original_name,f.size_bytes
+  const scan = db.prepare(`SELECT m.rowid AS position,m.id,m.sender_id,m.created_at,f.original_name,f.size_bytes,f.mime_type
     FROM messages m INDEXED BY idx_messages_history_pair
     JOIN message_attachments a ON a.message_id=m.id
     JOIN files f ON f.id=a.file_id AND f.owner_id=m.sender_id
     WHERE m.sender_id=? AND m.receiver_id=? AND m.rowid < ?
     AND (?='' OR instr(chat_attachment_name(f.original_name),?)>0)
+    AND (?='all' OR f.mime_type GLOB 'image/*')
     ORDER BY m.rowid DESC LIMIT ?`);
   app.post("/api/messages/:userId/attachments/list", noStore, auth, (req, res) => {
     const me = req.user.id;
     const other = getUser(req.params.userId);
     if (!other) return res.status(404).json({ error: "Usuário não encontrado." });
-    const { query = "", direction = "all", before } = req.body || {};
+    const { query = "", direction = "all", kind = "all", before } = req.body || {};
     if (!["all", "sent", "received"].includes(direction)) throw invalid("Filtro de anexos inválido.");
+    if (!["all", "images"].includes(kind)) throw invalid("Tipo de anexo inválido.");
     const needle = normalize(text(query, "Nome do arquivo", 96));
     let boundary = Number.MAX_SAFE_INTEGER;
     if (before !== undefined) {
@@ -60,7 +62,7 @@ export function installMessageAttachments(app, { db, auth, uploadDir, liveEvents
       if (!anchor) throw invalid("Página de anexos inválida.");
       boundary = anchor.position;
     }
-    const args = [boundary, needle, needle, pageSize + 1];
+    const args = [boundary, needle, needle, kind, pageSize + 1];
     const rows = direction === "received" ? [] : scan.all(me, other.id, ...args);
     if (direction === "received" || (direction === "all" && me !== other.id))
       rows.push(...scan.all(other.id, me, ...args));
@@ -70,6 +72,7 @@ export function installMessageAttachments(app, { db, auth, uploadDir, liveEvents
       files: page.map((row) => ({
         messageId: row.id, name: row.original_name, size: row.size_bytes, createdAt: row.created_at,
         sent: row.sender_id === me, downloadUrl: downloadPath(row.id),
+        ...(canPreview(row) ? { previewUrl: previewPath(row.id) } : {}),
       })),
       nextCursor: rows.length > pageSize ? page.at(-1).id : null,
     });

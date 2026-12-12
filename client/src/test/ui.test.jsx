@@ -1329,6 +1329,44 @@ it("finds files shared in the open chat and filters sent vs. received without ch
   expect(document.activeElement).toBe(screen.getByRole("button", { name: "Anexos", exact: true }));
 });
 
+it("filters gallery images, opens one on demand and restores the applied list and focus", async () => {
+  const photo = { messageId: "photo", name: "Férias.png", size: 20, sent: false,
+    createdAt: "2026-12-11T12:00:00Z", previewUrl: "/api/messages/attachments/photo/preview" };
+  const doc = { ...photo, messageId: "text", name: "Notas.txt", previewUrl: undefined };
+  const calls = [];
+  api.mockImplementation(async (route, options) => {
+    if (route !== "/messages/alice/attachments/list") return [];
+    const filters = JSON.parse(options.body);
+    calls.push(filters);
+    return { files: filters.kind === "images" ? [photo] : [photo, doc], nextCursor: null };
+  });
+  request.mockResolvedValue(new Response(new Blob(["image"], { type: "image/png" })));
+  render(<Messages user={currentUser} initialContact={alice} onFlash={vi.fn()} />);
+  const attachments = await screen.findByRole("button", { name: "Anexos", exact: true });
+  attachments.focus();
+  fireEvent.click(attachments);
+  const gallery = screen.getByRole("dialog", { name: "Anexos da conversa" });
+  expect(await within(gallery).findByText(doc.name)).toBeTruthy();
+  fireEvent.change(within(gallery).getByRole("searchbox"), { target: { value: "ferias" } });
+  fireEvent.change(within(gallery).getByRole("combobox", { name: "Tipo" }), { target: { value: "images" } });
+  fireEvent.click(within(gallery).getByRole("button", { name: "Filtrar" }));
+  const launch = await within(gallery).findByRole("button", { name: `Visualizar ${photo.name}` });
+  expect(within(gallery).queryByText(doc.name)).toBeNull();
+  expect(request.mock.calls).toHaveLength(0);
+  fireEvent.click(launch);
+  const viewer = screen.getByRole("dialog", { name: "Prévia da imagem" });
+  expect(screen.getAllByRole("dialog")).toEqual([viewer]);
+  expect(await within(viewer).findByRole("img", { name: photo.name })).toBeTruthy();
+  fireEvent.keyDown(viewer, { key: "Escape" });
+  expect(screen.getAllByRole("dialog")).toEqual([gallery]);
+  expect(within(gallery).getByRole("searchbox").value).toBe("ferias");
+  expect(within(gallery).getByRole("combobox", { name: "Tipo" }).value).toBe("images");
+  expect(document.activeElement).toBe(launch);
+  expect(calls).toEqual([{ query: "", direction: "all" }, { query: "ferias", direction: "all", kind: "images" }]);
+  fireEvent.click(within(gallery).getByRole("button", { name: "Fechar" }));
+  expect(document.activeElement).toBe(attachments);
+});
+
 it("previews a chat photo only on demand, then rechecks access when reopened", async () => {
   const file = { name: "Foto no chat.png", size: 20,
     previewUrl: "/api/messages/attachments/foto/preview", downloadUrl: "/api/messages/attachments/foto/download" };

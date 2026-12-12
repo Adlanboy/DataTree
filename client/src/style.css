@@ -617,6 +617,7 @@ a.tree-card-link:hover, a.tree-card-link:focus-visible { outline: 2px solid var(
 .chat-attachments-panel .chat-search-form select { margin-top: 4px; }
 .chat-attachments-panel .chat-search-form label:nth-child(2) { flex: 0 1 130px; }
 .chat-attachments-panel li { overflow-wrap: anywhere; }
+.chat-attachment-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .chat-attachments-panel .secondary { min-height: 44px; }
 
 .profile-link-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }

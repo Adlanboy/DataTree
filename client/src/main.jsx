@@ -2370,7 +2370,7 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
                   {access.blockedByMe ? "Desbloquear mensagens" : "Bloquear mensagens"}
                 </button>}
               </div>
-              {galleryOpen && <ChatAttachments Modal={Modal} key={selected.id} contact={selected}
+              {galleryOpen && <ChatAttachments Modal={Modal} Preview={ProtectedImage} key={selected.id} contact={selected}
                 onClose={() => setGalleryOpen(false)} formatDate={fmtDate} formatSize={fmtSize} />}
               {previewAttachment?.previewUrl && <ProtectedImage key={previewMessageId} file={previewAttachment}
                 onClose={() => setPreviewMessageId(null)} />}

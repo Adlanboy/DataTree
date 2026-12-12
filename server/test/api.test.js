@@ -1799,6 +1799,42 @@ test("a lista de anexos é limitada à conversa e filtra inclusive arquivos de p
   assert.deepEqual((await list({ before: initial.nextCursor })).data.files.map((row) => row.messageId), [newest.id]);
 });
 
+test("a galeria encontra imagens antes de paginar e só oferece a prévia privada da conversa", async () => {
+  const sender = await register("galeria-remetente");
+  const receiver = await register("galeria-destino");
+  const list = (body, session = receiver) => call(`/messages/${sender.user.id}/attachments/list`, {
+    session, method: "POST", body,
+  });
+  const share = async (from, to, type, name) => {
+    const file = (await upload(from, "private", type, name)).data;
+    const result = await call("/messages", { session: from, method: "POST",
+      body: { to: to.user.id, attachmentFileId: file.id } });
+    assert.equal(result.status, 201);
+    return result.data;
+  };
+  const photo = await share(sender, receiver, "image/jpeg", "Férias na praia.jpg");
+  const sent = await share(receiver, sender, "image/svg+xml", "Férias.svg");
+  const forgedName = await share(sender, receiver, "text/plain", "Férias não é foto.jpg");
+  for (let i = 0; i < 20; i++) {
+    const id = `galeria-documento-${i}`;
+    db.prepare("INSERT INTO messages (id,sender_id,receiver_id,text,created_at) VALUES (?,?,?,?,?)")
+      .run(id, sender.user.id, receiver.user.id, "", new Date().toISOString());
+    db.prepare("INSERT INTO message_attachments (message_id,file_id) SELECT ?,file_id FROM message_attachments WHERE message_id=?")
+      .run(id, forgedName.id);
+  }
+  assert.equal((await list({})).data.files.some((row) => row.messageId === photo.id), false);
+  const result = await list({ kind: "images", query: "ferias", direction: "received" });
+  assert.equal(result.status, 200);
+  assert.deepEqual(result.data.files.map((row) => [row.messageId, row.previewUrl]), [[photo.id, photo.attachment.previewUrl]]);
+  assert.equal(result.data.nextCursor, null);
+  const mine = (await list({ kind: "images", direction: "sent" })).data.files;
+  assert.deepEqual(mine.map((row) => [row.messageId, row.previewUrl]), [[sent.id, undefined]]);
+  assert.deepEqual((await list({ kind: "images" }, stranger)).data.files, []);
+  assert.equal((await list({ kind: "unknown" })).status, 400);
+  await call(`/messages/attachments/${photo.id}`, { session: sender, method: "DELETE" });
+  assert.deepEqual((await list({ kind: "images", direction: "received" })).data.files, []);
+});
+
 test("o endereço de um perfil não libera email, arquivos privados ou acesso após ocultar o perfil", async () => {
   const profileOwner = await register("compartilha-perfil");
   const visitor = await register("visita-perfil");
