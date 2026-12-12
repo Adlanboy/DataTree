@@ -2684,6 +2684,37 @@ it("follows changes to the device theme only in automatic mode", async () => {
   }
 });
 
+it("combines library file type, folder and access without requesting previews or changing files", async () => {
+  const fixtures = [
+    ["first", "Imagem.JPG", "application/octet-stream", "Faculdade", "private"],
+    ["second", "Imagem pública.png", "image/png", "Faculdade", "public"],
+    ["doc", "Material final", "application/pdf", "Faculdade", "private"],
+    ["archive", "Cópia.zip", "application/zip", "", "private"],
+    ["audio", "Aula.ogg", "audio/ogg", "Faculdade", "private"],
+    ["fakeName", "Notas.png", "text/plain; charset=utf-8", "Faculdade", "private"],
+  ].map(([id, name, type, folder, visibility]) => ({ id, name, type, folder, visibility, size: 10 }));
+  api.mockImplementation(async (route) => route === "/files" ? fixtures : []);
+  render(<Files onFlash={vi.fn()} />);
+  await screen.findByTitle(fixtures[0].name);
+  const select = (name, value) => fireEvent.change(screen.getByRole("combobox", { name, exact: true }), { target: { value } });
+  const cards = () => [...document.querySelectorAll(".file-card [title]")].map((node) => node.title);
+  select("Tipo de arquivo", "image");
+  expect(cards()).toEqual([fixtures[0].name, fixtures[1].name]);
+  select("Pasta", "folder:Faculdade");
+  select("Acesso", "private");
+  expect(cards()).toEqual([fixtures[0].name]);
+  select("Tipo de arquivo", "document");
+  expect(cards()).toEqual([fixtures[2].name, fixtures[5].name]);
+  select("Tipo de arquivo", "audio");
+  expect(cards()).toEqual([fixtures[4].name]);
+  fireEvent.click(screen.getByRole("button", { name: "Limpar filtros" }));
+  expect(cards()).toEqual(fixtures.map((file) => file.name));
+  select("Tipo de arquivo", "archive");
+  expect(cards()).toEqual([fixtures[3].name]);
+  expect(request.mock.calls).toHaveLength(0);
+  expect(api.mock.calls.map(([route]) => route)).toEqual(["/files"]);
+});
+
 it("keeps the file library filters across app navigation but not a new session mount", async () => {
   const fixtures = [
     { id: "notes", name: "Notas de matemática.txt", visibility: "private", folder: "Faculdade", size: 12 },
@@ -2700,18 +2731,21 @@ it("keeps the file library filters across app navigation but not a new session m
   fireEvent.change(screen.getByRole("searchbox", { name: "Buscar nos meus arquivos" }), { target: { value: "matematica" } });
   fireEvent.change(screen.getByRole("combobox", { name: "Pasta", exact: true }), { target: { value: "folder:Faculdade" } });
   fireEvent.change(screen.getByRole("combobox", { name: "Acesso" }), { target: { value: "private" } });
+  fireEvent.change(screen.getByRole("combobox", { name: "Tipo de arquivo" }), { target: { value: "document" } });
   fireEvent.change(screen.getByRole("combobox", { name: "Ordenar por" }), { target: { value: "size" } });
   fireEvent.click(screen.getByRole("button", { name: "Feed", exact: true }));
   await open();
   expect(screen.getByRole("searchbox", { name: "Buscar nos meus arquivos" }).value).toBe("matematica");
   expect(screen.getByRole("combobox", { name: "Pasta", exact: true }).value).toBe("folder:Faculdade");
   expect(screen.getByRole("combobox", { name: "Acesso" }).value).toBe("private");
+  expect(screen.getByRole("combobox", { name: "Tipo de arquivo" }).value).toBe("document");
   expect(screen.getByRole("combobox", { name: "Ordenar por" }).value).toBe("size");
   expect(screen.queryByTitle("Lista de exercícios.txt")).toBeNull();
   app.unmount();
   render(<Root />);
   await open();
   expect(screen.getByRole("searchbox", { name: "Buscar nos meus arquivos" }).value).toBe("");
+  expect(screen.getByRole("combobox", { name: "Tipo de arquivo" }).value).toBe("all");
   expect(screen.getByTitle("Lista de exercícios.txt")).toBeTruthy();
 });
 

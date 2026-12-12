@@ -41,7 +41,7 @@ import { sharedCommentId } from "./CommentShare.jsx";
 import ImageAltField from "./ImageAltField.jsx";
 import { DraftControls, useFeedComposer } from "./PostDraft.jsx";
 import MapView, { browserArea } from "./Nearby.jsx";
-import { UploadBatch, allFolders, unfiled, defaultLibraryFilters, filterFiles, fileAccessLabels, folderName } from "./LibraryTools.jsx";
+import { UploadBatch, allFolders, unfiled, defaultLibraryFilters, filterFiles, fileAccessLabels, fileKindLabels, folderName } from "./LibraryTools.jsx";
 import { startLiveEvents, refreshOnEvents } from "./live.js";
 import InstallApp, { useInstallApp } from "./InstallApp.jsx";
 const fmtSize = (b) =>
@@ -1550,12 +1550,12 @@ function Files({ onFlash, refresh, online = true, filters, onFilters }) {
     [localFilters, setLocalFilters] = useState(defaultLibraryFilters),
     [fetching, setFetching] = useState(true),
     [loadError, setLoadError] = useState("");
-  const { query: fileSearch, folder, access: accessFilter, order: fileOrder } = filters ?? localFilters;
+  const { query: fileSearch, folder, access: accessFilter, order: fileOrder, kind: kindFilter = "all" } = filters ?? localFilters;
   const setFilters = onFilters ?? setLocalFilters;
   const changeFilter = (key, value) => setFilters((previous) => ({ ...previous, [key]: value }));
   const folders = [...new Set(files.map(folderName).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR"));
   const effectiveFolder = folder === unfiled || folders.includes(folder.slice("folder:".length)) ? folder : allFolders;
-  const visible = filterFiles(files, fileSearch, effectiveFolder, accessFilter, fileOrder);
+  const visible = filterFiles(files, fileSearch, effectiveFolder, accessFilter, fileOrder, kindFilter);
   const activeFolderName = effectiveFolder !== allFolders && effectiveFolder !== unfiled
     ? effectiveFolder.slice("folder:".length) : "";
   const selection = files.filter((file) => selectedFiles.includes(file.id));
@@ -1629,6 +1629,12 @@ function Files({ onFlash, refresh, online = true, filters, onFilters }) {
             {Object.entries(fileAccessLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
         </label>
+        <label>Tipo de arquivo
+          <select value={kindFilter} onChange={(event) => changeFilter("kind", event.target.value)}>
+            <option value="all">Todos os tipos</option>
+            {Object.entries(fileKindLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </label>
         <label>Ordenar por
           <select value={fileOrder} onChange={(event) => changeFilter("order", event.target.value)}>
             <option value="recent">Mais recentes</option>
@@ -1640,7 +1646,7 @@ function Files({ onFlash, refresh, online = true, filters, onFilters }) {
           onClick={() => setRenamingFolder({
             name: activeFolderName, count: files.filter((file) => folderName(file) === activeFolderName).length,
           })}>Renomear pasta</button>}
-        {(fileSearch || effectiveFolder !== allFolders || accessFilter !== "all" || fileOrder !== "recent") &&
+        {(fileSearch || effectiveFolder !== allFolders || accessFilter !== "all" || fileOrder !== "recent" || kindFilter !== "all") &&
           <button className="secondary" onClick={() => setFilters(defaultLibraryFilters)}>Limpar filtros</button>}
       </div>
       <div className="file-toolbar">

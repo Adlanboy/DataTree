@@ -3,16 +3,42 @@ import { api } from "./api.js";
 
 export const allFolders = "all:";
 export const unfiled = "folder:";
-export const defaultLibraryFilters = Object.freeze({ query: "", folder: allFolders, access: "all", order: "recent" });
+export const defaultLibraryFilters = Object.freeze({ query: "", folder: allFolders, access: "all", order: "recent", kind: "all" });
 export const folderName = (file) => (file.folder || "").trim();
 export const fileAccessLabels = { private: "Somente eu", followers: "Seguidores", public: "Público" };
+export const fileKindLabels = { image: "Imagens", video: "Vídeos", audio: "Áudios",
+  document: "Documentos", archive: "Compactados", other: "Outros" };
+const archives = new Set(["application/zip", "application/x-zip-compressed", "application/x-7z-compressed",
+  "application/vnd.rar", "application/x-rar-compressed", "application/x-tar", "application/gzip"]);
+const extensionGroups = {
+  image: new Set(["png", "jpg", "jpeg", "gif", "webp", "avif", "svg", "heic", "heif", "bmp", "tif", "tiff"]),
+  video: new Set(["mp4", "webm", "mov", "mkv", "avi", "m4v", "ogv"]),
+  audio: new Set(["mp3", "wav", "ogg", "oga", "m4a", "flac", "aac", "opus"]),
+  document: new Set(["pdf", "txt", "md", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "odp", "csv", "rtf"]),
+  archive: new Set(["zip", "rar", "7z", "tar", "gz", "tgz"]),
+};
+function fileKind(file) {
+  const type = (file.type || "").toLowerCase().split(";")[0].trim();
+  const family = type.split("/")[0];
+  if (["image", "video", "audio"].includes(family)) return family;
+  if (type === "application/ogg") return "audio";
+  if (archives.has(type)) return "archive";
+  if (family === "text" || ["application/pdf", "application/rtf", "application/msword"].includes(type) ||
+      /^application\/vnd\.(openxmlformats-officedocument\.|oasis\.opendocument\.|ms-)/.test(type)) return "document";
+  if (!type || type === "application/octet-stream") {
+    const extension = /\.([^.]+)$/.exec(file.name.toLowerCase())?.[1];
+    return Object.keys(extensionGroups).find((kind) => extensionGroups[kind].has(extension)) || "other";
+  }
+  return "other";
+}
 const compareNames = new Intl.Collator("pt-BR", { numeric: true, sensitivity: "base" });
 const normalized = (value) => value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-export function filterFiles(files, query, folder, access = "all", order = "recent") {
+export function filterFiles(files, query, folder, access = "all", order = "recent", kind = "all") {
   const words = normalized(query).trim().split(/\s+/).filter(Boolean);
   const matches = files.filter((file) => {
     if (folder !== allFolders && folderName(file) !== folder.slice("folder:".length)) return false;
     if (access !== "all" && file.visibility !== access) return false;
+    if (kind !== "all" && fileKind(file) !== kind) return false;
     const text = normalized([file.name, folderName(file), file.tags, file.description].filter(Boolean).join(" "));
     return words.every((word) => text.includes(word));
   });
