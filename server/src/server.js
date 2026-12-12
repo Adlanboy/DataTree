@@ -1,7 +1,14 @@
+import { installAssistant } from "./ai/assistant.js";
+import { installAndroidPush } from "./android-push.js";
 import express from "express";
 import cors from "cors";
 import bcrypt from "bcryptjs";
-import jwt from "jsonwebtoken";
+import { migrate } from "./migrations.js";
+import { installAccounts } from "./security/accounts.js";
+import { installTransport, limiter } from "./security/transport.js";
+import { vault } from "./security/vault.js";
+import { attachSockets } from "./sockets.js";
+import { installSpaces } from "./spaces.js";
 import crypto from "crypto";
 import Database from "better-sqlite3";
 import multer from "multer";
@@ -9,13 +16,15 @@ import path from "path";
 import fs from "fs";
 import { fileURLToPath } from "url";
 import dotenv from "dotenv";
+import { installIdentity, profileImage } from "./profile-identity.js";
 import { installCards } from "./cards.js";
 import { createLiveEvents } from "./events.js";
 import { installSearch } from "./search.js";
 import { installNearby } from "./nearby.js";
 import { installReports } from "./reports.js";
 import { createInviteStore } from "./invites.js";
-import { installMessagePrivacy } from "./message-privacy.js";
+import { installFeed, createTimeline, postVisibility, commentVisibility } from "./feed.js";
+import { migrateMessageBlocks, installMessagePrivacy } from "./message-privacy.js";
 import { installFileShares } from "./file-shares.js";
 import { installPostDrafts } from "./post-drafts.js";
 import { installAccountExport } from "./account-export.js";
@@ -67,8 +76,10 @@ const db = new Database(path.join(DATA_DIR, "datatree.sqlite"));
 db.pragma("journal_mode = WAL");
 db.pragma("foreign_keys = ON");
 
-app.use(cors({ origin: process.env.CLIENT_ORIGIN || "http://localhost:5173", exposedHeaders: ["X-Next-Cursor", "X-Latest-Cursor", "X-Feed-Head", "X-Messages-Read", "X-Notifications-Unread"] }));
+app.use(cors({ origin: process.env.CLIENT_ORIGIN || "http://localhost:5173", exposedHeaders: ["X-Chat-Revision", "X-Next-Cursor", "X-Latest-Cursor", "X-Feed-Head", "X-Messages-Read", "X-Notifications-Unread"] }));
 app.use(express.json({ limit: "2mb" }));
+installTransport(app);
+if (process.env.NODE_ENV === "production") app.use("/api/auth/register", limiter(30,60000));
 app.use((req, res, next) => {
   if (
     req.is("application/json") &&
@@ -188,6 +199,7 @@ CREATE INDEX IF NOT EXISTS idx_messages_history_pair ON messages(sender_id,recei
 CREATE INDEX IF NOT EXISTS idx_files_owner ON files(owner_id, created_at DESC);
 `);
 migrateModeration(db);
+migrate(db);
 const postColumns = db.prepare("PRAGMA table_info(posts)").all().map((column) => column.name);
 if (!postColumns.includes("edited_at")) db.exec("ALTER TABLE posts ADD COLUMN edited_at TEXT");
 if (!postColumns.includes("edit_version")) db.exec("ALTER TABLE posts ADD COLUMN edit_version INTEGER NOT NULL DEFAULT 0");
@@ -210,7 +222,7 @@ const publicUser = (row, viewerId) =>
         website: row.website || "",
         avatarUrl: row.avatar_url || "",
         publicProfile: bool(row.public_profile),
-        showOnMap: bool(row.show_on_map),
+        showOnMap: row.id === viewerId && bool(row.show_on_map),
         latitude: row.id === viewerId ? row.latitude : null,
         longitude: row.id === viewerId ? row.longitude : null,
         createdAt: row.created_at,
@@ -230,23 +242,30 @@ const isFollowing = (a, b) =>
     .get(a, b);
 const canSeeUser = (viewerId, ownerId) => {
   const u = getUser(ownerId);
-  return !!u && (u.id === viewerId || bool(u.public_profile));
+  return identity.canView(viewerId, u);
 };
 const canAccessFile = (viewerId, file) => {
   if (!file) return false;
-  if (file.owner_id === viewerId || file.visibility === "public") return true;
+  if (file.owner_id === viewerId) return true;
+  if (!canSeeUser(viewerId, file.owner_id)) return false;
+  if (file.visibility === "public") return true;
   if (file.visibility === "followers")
     return isFollowing(viewerId, file.owner_id);
   return false;
 };
 const notificationPreferences = installNotificationPreferences(app, { db, auth, invalid });
+const sendAndroidPush = installAndroidPush(app, { db, auth, secret: JWT_SECRET });
 const createNotification = (userId, actorId, type, message, link = "") => {
-  if (userId === actorId || notificationPreferences.isMuted(userId, type)) return;
+  if (actorId && ["like", "comment", "repost"].includes(type) && feed.restricted(userId, actorId)) return;
+  if (userId === actorId || (actorId && identity.blocked(userId, actorId)) || notificationPreferences.isMuted(userId, type)) return;
   db.prepare(
     "INSERT INTO notifications (id,user_id,actor_id,type,message,link,created_at) VALUES (?,?,?,?,?,?,?)",
   ).run(id(), userId, actorId, type, message, link, now());
   liveEvents.signal(userId, "notifications");
+  sendAndroidPush(userId);
 };
+
+const identity = installIdentity(app, { db, auth, text, invalid, now, getUser, isFollowing, restriction, createNotification });
 
 // Seed demo data only once.
 if (
@@ -321,10 +340,7 @@ function auth(req, res, next) {
   if (!token)
     return res.status(401).json({ error: "Faça login para continuar." });
   try {
-    const claims = jwt.verify(token, JWT_SECRET, { algorithms: ["HS256"] });
-    const account = typeof claims.id === "string" ? getUser(claims.id) : null;
-    if (!account)
-      throw new Error("Invalid user");
+    const {claims, account} = accounts.check(token, (req.get("user-agent") || "").slice(0,160));
     req.user = claims;
     req.account = account;
   } catch {
@@ -342,7 +358,7 @@ app.get("/api/events", auth, (req, res) => {
   const expires = req.user.exp * 1000;
   liveEvents.open(accountId, res, () => {
     const account = getUser(accountId);
-    return expires > Date.now() && account && !restriction(account);
+    return expires > Date.now() && accounts.valid(req.user) && account && !restriction(account);
   });
 });
 
@@ -355,18 +371,19 @@ const upload = multer({
   limits: { fileSize: 50 * 1024 * 1024, files: 1, fields: 4, fieldSize: 20000 },
 });
 
-function issueToken(user) {
-  return jwt.sign({ id: user.id, username: user.username }, JWT_SECRET, {
-    expiresIn: "7d",
-  });
-}
+const fields = vault(process.env.FIELD_SECRET || JWT_SECRET);
+const accounts = installAccounts(app, {
+  db, auth, secret: JWT_SECRET, vault: fields, getUser, restriction, invalid,
+  respond: (res, user, token) => res.json({
+    token, user: { ...userWithStats(user, user.id), email: user.email, identity: identity.read(user) }
+  })
+});
+const bindLive = server => attachSockets(server, { accounts, getUser, restriction, liveEvents });
 function userWithStats(user, viewerId = user.id) {
   const p = publicUser(user, viewerId);
   return {
     ...p,
-    posts: db
-      .prepare("SELECT COUNT(*) n FROM posts WHERE author_id=? AND removed_at IS NULL")
-      .get(user.id).n,
+    posts: feed.count(user.id, viewerId),
     followers: followersCount(user.id),
     following: followingCount(user.id),
     isFollowing: viewerId ? isFollowing(viewerId, user.id) : false,
@@ -384,6 +401,7 @@ function serializeFile(f) {
     tags: f.tags || "",
     createdAt: f.created_at,
     ownerId: f.owner_id,
+    streamable: /^(video\/|audio\/|application\/pdf$)/.test(f.mime_type),
     downloadUrl: `/api/files/${f.id}/download`,
     previewUrl: `/api/files/${f.id}/preview`,
   };
@@ -395,8 +413,8 @@ function serializePost(p, viewerId) {
     .prepare("SELECT COUNT(*) n FROM likes WHERE post_id=?")
     .get(p.id).n;
   const commentCount = db
-    .prepare("SELECT COUNT(*) n FROM comments WHERE post_id=? AND deleted_at IS NULL")
-    .get(p.id).n;
+    .prepare(`SELECT COUNT(*) n FROM comments WHERE post_id=@post AND deleted_at IS NULL AND ${commentVisibility("comments")}`)
+    .get({ post: p.id, viewer: viewerId }).n;
   const liked = !!db
     .prepare("SELECT 1 FROM likes WHERE post_id=? AND user_id=?")
     .get(p.id, viewerId);
@@ -405,6 +423,7 @@ function serializePost(p, viewerId) {
     : null;
   const fileVisible = canAccessFile(viewerId, file);
   return {
+    ...feed.details(p, viewerId),
     id: p.id,
     content: p.content,
     createdAt: p.created_at,
@@ -501,8 +520,8 @@ app.post("/api/auth/register", async (req, res) => {
     throw error;
   }
   res.status(201).json({
-    token: issueToken(user),
-    user: { ...userWithStats(user, user.id), email: user.email },
+    token: accounts.issue(user, req),
+    user: { ...userWithStats(user, user.id), email: user.email, identity: identity.read(user) },
   });
 });
 
@@ -522,12 +541,7 @@ app.post("/api/auth/login", async (req, res) => {
     !(await bcrypt.compare(String(password || ""), user.password_hash))
   )
     return res.status(401).json({ error: "Email ou senha inválidos." });
-  const blocked = restriction(user);
-  if (blocked) return res.status(403).json(blocked);
-  res.json({
-    token: issueToken(user),
-    user: { ...userWithStats(user, user.id), email: user.email },
-  });
+  accounts.login(req,res,user);
 });
 
 // ---------- Profile ----------
@@ -536,35 +550,25 @@ const unpublishCard = installCards(app, { db, auth, invalid, text, restriction }
 app.get("/api/me", auth, (req, res) => {
   const u = getUser(req.user.id);
   if (!u) return res.status(404).json({ error: "Usuário não encontrado." });
-  res.json({ ...userWithStats(u, req.user.id), email: u.email });
+  res.json({ ...userWithStats(u, req.user.id), email: u.email, identity: identity.read(u) });
 });
-function avatarJpeg(value) {
-  if (typeof value !== "string" || !value.length || value.length > 350000 ||
-      !/^[A-Za-z0-9+/]+={0,2}$/.test(value)) throw invalid("Foto inválida.");
-  const bytes = Buffer.from(value, "base64");
-  if (bytes.toString("base64") !== value || bytes.length < 32 || bytes.length > 256 * 1024 ||
-      bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff ||
-      bytes.at(-2) !== 0xff || bytes.at(-1) !== 0xd9) {
-    throw invalid("A foto precisa ser JPEG, com até 256 KB após a conversão.");
-  }
-  return bytes;
-}
-
 app.get("/api/avatars/:token", (req, res) => {
   if (!/^[a-f0-9]{32}$/.test(req.params.token)) return res.sendStatus(404);
   const avatar = db.prepare("SELECT bytes FROM profile_avatars WHERE token=?").get(req.params.token);
   if (!avatar) return res.sendStatus(404);
   res.set({
-    "Content-Type": "image/jpeg", "Cache-Control": "private, no-cache",
+    "Content-Type": avatar.bytes[0] === 71 ? "image/gif" : "image/jpeg", "Cache-Control": "private, no-cache",
     "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; sandbox",
   });
   res.send(avatar.bytes);
 });
 
-app.patch("/api/me/profile", auth, (req, res) => {
+app.patch("/api/me/profile", auth, async (req, res) => {
+  const body = req.body || {};
+  const photo = Object.hasOwn(body, "avatarImage") ? await profileImage(body.avatarImage, invalid) : null;
+  const cover = body.coverImage == null ? body.coverImage : await profileImage(body.coverImage, invalid, true);
   const u = getUser(req.user.id);
   if (!u) return res.status(404).json({ error: "Usuário não encontrado." });
-  const body = req.body || {};
   for (const key of ["publicProfile", "showOnMap"]) {
     if (Object.hasOwn(body, key) && typeof body[key] !== "boolean")
       throw invalid(`${key} deve ser verdadeiro ou falso.`);
@@ -579,10 +583,8 @@ app.patch("/api/me/profile", auth, (req, res) => {
       Math.abs(value) > limit
     )
       throw invalid(`${key} inválida.`);
-    return value;
+    return Math.round(value * 20) / 20;
   };
-  const hasAvatar = Object.hasOwn(body, "avatarImage");
-  const photo = hasAvatar ? avatarJpeg(body.avatarImage) : null;
   const photoToken = photo ? crypto.randomBytes(16).toString("hex") : null;
   const hasUrl = Object.hasOwn(body, "avatarUrl");
   const data = {
@@ -611,6 +613,7 @@ app.patch("/api/me/profile", auth, (req, res) => {
   if (data.show_on_map && (data.latitude === null || data.longitude === null))
     throw invalid("Informe latitude e longitude para aparecer no mapa.");
   db.transaction(() => {
+    identity.write(u, body.identity, cover, data);
     db.prepare(
       `UPDATE users SET name=@name,bio=@bio,role=@role,city=@city,website=@website,avatar_url=@avatar_url,
       public_profile=@public_profile,show_on_map=@show_on_map,latitude=@latitude,longitude=@longitude WHERE id=@id`,
@@ -626,6 +629,7 @@ app.patch("/api/me/profile", auth, (req, res) => {
   })();
   res.json({
     ...userWithStats(getUser(req.user.id), req.user.id),
+    identity: identity.read(getUser(req.user.id)),
     email: u.email,
   });
 });
@@ -639,7 +643,7 @@ app.get("/api/users", auth, (req, res) => {
       `SELECT * FROM users WHERE public_profile=1 AND (lower(name) LIKE ? OR lower(username) LIKE ? OR lower(role) LIKE ? OR lower(city) LIKE ?) ORDER BY name LIMIT 30`,
     )
     .all(`%${q}%`, `%${q}%`, `%${q}%`, `%${q}%`);
-  res.json(rows.map((u) => userWithStats(u, req.user.id)));
+  res.json(rows.filter(u => identity.canView(req.user.id, u) && !restriction(u)).map((u) => userWithStats(u, req.user.id)));
 });
 const feedMutes = installFeedMutes(app, { db, auth, canSeeUser, now });
 app.get("/api/users/:username", auth, (req, res) => {
@@ -647,15 +651,15 @@ app.get("/api/users/:username", auth, (req, res) => {
   const u = db
     .prepare("SELECT * FROM users WHERE username=?")
     .get(req.params.username.toLowerCase());
-  if (!u || (!bool(u.public_profile) && u.id !== req.user.id))
+  if (!identity.canView(req.user.id, u))
     return res.status(404).json({ error: "Perfil não encontrado." });
-  res.json({ ...userWithStats(u, req.user.id), feedMuted: feedMutes.has(req.user.id, u.id) });
+  res.json({ ...userWithStats(u, req.user.id), identity: identity.read(u,req.user.id), feedMuted: feedMutes.has(req.user.id, u.id) });
 });
 app.post("/api/users/:id/follow", auth, (req, res) => {
   const target = getUser(req.params.id);
   if (
     !target ||
-    (!bool(target.public_profile) && !isFollowing(req.user.id, target.id))
+    ((!bool(target.public_profile) || identity.blocked(req.user.id,target.id)) && !isFollowing(req.user.id, target.id))
   )
     return res.status(404).json({ error: "Usuário não encontrado." });
   if (target.id === req.user.id)
@@ -676,40 +680,20 @@ app.post("/api/users/:id/follow", auth, (req, res) => {
       "começou a seguir você.",
     );
   }
-  res.json({ following: !exists, user: userWithStats(target, req.user.id) });
+  res.json({ following: !exists, user: identity.canView(req.user.id,target)
+    ? { ...userWithStats(target, req.user.id), identity: identity.read(target,req.user.id) } : null });
 });
 
+migrateMessageBlocks(db);
+const feed = installFeed(app, { db, auth, invalid, now, text, canAccessFile, serializeFile, createNotification });
+function canViewPost(viewerId, post) {
+  return !!post && !!feed.find(viewerId, post.id);
+}
 installSearch(app, { db, auth, invalid });
 
 // ---------- Feed / posts ----------
 const timelineLimit = 50;
-const feedQueries = new Map();
-function getTimeline(viewer, scope, before, headOnly) {
-  if (!["community", "following"].includes(scope)) throw invalid("Tipo de feed inválido.");
-  const following = scope === "following";
-  const key = `${scope}:${!!before}:${headOnly}`;
-  if (!feedQueries.has(key)) feedQueries.set(key, db.prepare(`
-    WITH muted AS (SELECT target_id FROM feed_mutes WHERE owner_id=@viewer), timeline AS (
-      SELECT p.*,
-        ${following ? "p.created_at" : `COALESCE((SELECT MAX(r.created_at) FROM reposts r
-          JOIN users ru ON ru.id=r.user_id WHERE r.post_id=p.id
-          AND (ru.public_profile=1 OR ru.id=@viewer)
-          AND r.user_id NOT IN (SELECT target_id FROM muted)
-          AND ru.banned_at IS NULL AND (ru.suspended_until IS NULL OR ru.suspended_until<=@now)),p.created_at)`} AS timeline_at
-      FROM posts p JOIN users u ON u.id=p.author_id
-      WHERE p.removed_at IS NULL AND (p.author_id=@viewer OR u.public_profile=1)
-      AND p.author_id NOT IN (SELECT target_id FROM muted)
-      AND u.banned_at IS NULL AND (u.suspended_until IS NULL OR u.suspended_until<=@now)
-      ${following ? "AND (p.author_id=@viewer OR EXISTS (SELECT 1 FROM follows WHERE follower_id=@viewer AND following_id=p.author_id))" : ""}
-    )
-    SELECT ${headOnly ? "id,timeline_at" : "*"} FROM timeline
-    ${before ? "WHERE (timeline_at,id) < (@beforeAt,@beforeId)" : ""}
-    ORDER BY timeline_at DESC,id DESC LIMIT ${headOnly ? 1 : timelineLimit + 1}
-  `));
-  return feedQueries.get(key).all({
-    viewer, now: now(), ...(before ? { beforeAt: before[0], beforeId: before[1] } : {}),
-  });
-}
+const getTimeline = createTimeline(db, { now, invalid, limit: timelineLimit });
 const feedHead = (row) => row ? timelineCursor(row.timeline_at, row.id) : "empty";
 app.get("/api/feed/head", auth, (req, res) => {
   res.set("Cache-Control", "private, no-store");
@@ -732,11 +716,12 @@ app.get("/api/videos", auth, (req, res) => {
   const offset = Number(req.query.offset || 0);
   if (!Number.isSafeInteger(offset) || offset < 0) throw invalid("Página inválida.");
   const rows = db.prepare(`SELECT p.* FROM posts p JOIN users u ON u.id=p.author_id
-    JOIN files f ON f.id=p.file_id WHERE p.removed_at IS NULL AND f.mime_type LIKE 'video/%'
-    AND (p.author_id=? OR u.public_profile=1)
-    AND (f.owner_id=? OR f.visibility='public' OR (f.visibility='followers' AND EXISTS
-      (SELECT 1 FROM follows WHERE follower_id=? AND following_id=f.owner_id)))
-    ORDER BY p.created_at DESC, p.rowid DESC LIMIT 11 OFFSET ?`).all(req.user.id, req.user.id, req.user.id, offset);
+    JOIN files f ON f.id=p.file_id WHERE ${postVisibility} AND f.mime_type LIKE 'video/%'
+    AND p.story_until IS NULL AND (p.publish_at IS NULL OR p.publish_at<=@now)
+    AND NOT EXISTS (SELECT 1 FROM hidden_posts h WHERE h.user_id=@viewer AND h.post_id=p.id)
+    AND (f.owner_id=@viewer OR f.visibility='public' OR (f.visibility='followers' AND EXISTS
+      (SELECT 1 FROM follows WHERE follower_id=@viewer AND following_id=f.owner_id)))
+    ORDER BY p.created_at DESC, p.rowid DESC LIMIT 11 OFFSET @offset`).all({ viewer: req.user.id, now: now(), offset });
   res.json({ posts: rows.slice(0, 10).map((p) => serializePost(p, req.user.id)),
     nextOffset: rows.length > 10 ? offset + 10 : null });
 });
@@ -751,11 +736,13 @@ app.get("/api/users/:username/posts", auth, (req, res) => {
   const rows = db
     .prepare(
       `SELECT p.*, (p.id IS pin.post_id) AS pinned FROM posts p
+      JOIN users u ON u.id=p.author_id
       LEFT JOIN profile_pins pin ON pin.owner_id=p.author_id
-      WHERE p.author_id=? AND p.removed_at IS NULL
+      WHERE p.author_id=@author AND ${postVisibility}
+      AND (p.story_until IS NULL OR p.highlight=1) AND (p.publish_at IS NULL OR p.publish_at<=@now)
       ORDER BY pinned DESC, p.created_at DESC, p.id DESC`,
     )
-    .all(user.id);
+    .all({ author: user.id, viewer: req.user.id, now: now() });
   res.json(rows.map((post) => ({ ...serializePost(post, req.user.id), pinned: Boolean(post.pinned) })));
 });
 const bookmarkPageSize = 20;
@@ -788,13 +775,13 @@ function sendBookmarks(req, res, { collection, before: cursor }, search = null) 
     JOIN posts p ON p.id=b.post_id
     JOIN users u ON u.id=p.author_id
     LEFT JOIN bookmark_membership membership ON membership.owner_id=b.user_id AND membership.post_id=b.post_id
-    WHERE b.user_id=? AND p.removed_at IS NULL AND (p.author_id=? OR u.public_profile=1)
+    WHERE b.user_id=@viewer AND ${postVisibility}
     ${collection === "unfiled" ? "AND membership.collection_id IS NULL" : collection ? "AND membership.collection_id=?" : ""}
     ${before ? "AND (b.created_at,b.post_id) < (?,?)" : ""}
     ${search ? `AND (instr(bookmark_search_text(COALESCE(p.content,'')), ?) > 0
       OR instr(bookmark_search_text(u.name), ?) > 0 OR instr('@' || u.username, ?) > 0)` : ""}
     ORDER BY b.created_at DESC, b.post_id DESC LIMIT ?`)
-    .all(req.user.id, req.user.id, ...(collection && collection !== "unfiled" ? [collection] : []),
+    .all({ viewer: req.user.id, now: now() }, ...(collection && collection !== "unfiled" ? [collection] : []),
       ...(before || []), ...(search ? [search, search, search] : []), bookmarkPageSize + 1);
   const page = rows.slice(0, bookmarkPageSize);
   const last = page.at(-1);
@@ -816,8 +803,8 @@ app.post("/api/bookmarks/search", (_req, res, next) => {
 });
 app.put("/api/posts/:id/bookmark", auth, (req, res) => {
   res.set("Cache-Control", "private, no-store");
-  const post = db.prepare("SELECT author_id FROM posts WHERE id=? AND removed_at IS NULL").get(req.params.id);
-  if (!post || !canSeeUser(req.user.id, post.author_id))
+  const post = feed.find(req.user.id, req.params.id);
+  if (!post)
     return res.status(404).json({ error: "Publicação não encontrada." });
   db.prepare("INSERT OR IGNORE INTO bookmarks (user_id,post_id,created_at) VALUES (?,?,?)")
     .run(req.user.id, req.params.id, now());
@@ -830,8 +817,8 @@ app.delete("/api/posts/:id/bookmark", auth, (req, res) => {
 });
 app.get("/api/posts/:id", auth, (req, res) => {
   res.set("Cache-Control", "private, no-store");
-  const post = db.prepare("SELECT * FROM posts WHERE id=? AND removed_at IS NULL").get(req.params.id);
-  if (!post || !canSeeUser(req.user.id, post.author_id))
+  const post = feed.find(req.user.id, req.params.id);
+  if (!post)
     return res.status(404).json({ error: "Publicação não encontrada." });
   res.json(serializePost(post, req.user.id));
 });
@@ -860,24 +847,21 @@ app.post("/api/posts", auth, (req, res) => {
   };
   const created = db.transaction(() => {
     if (usesDraft && !drafts.consume(req.user.id, body.draftRevision)) return false;
-    db.prepare(
-      "INSERT INTO posts (id,author_id,content,file_id,image_alt,created_at) VALUES (@id,@author_id,@content,@file_id,@image_alt,@created_at)",
-    ).run(post);
+    feed.save(post, file, body);
     return true;
   })();
   if (!created) return drafts.conflict(res);
-  res.status(201).json(serializePost(post, req.user.id));
+  res.status(201).json(serializePost(feed.find(req.user.id, post.id), req.user.id));
 });
 app.patch("/api/posts/:id", auth, (req, res) => {
   res.set("Cache-Control", "private, no-store");
-  const post = db.prepare("SELECT * FROM posts WHERE id=? AND author_id=? AND removed_at IS NULL")
-    .get(req.params.id, req.user.id);
-  if (!post) return res.status(404).json({ error: "Publicação não encontrada." });
+  const post = feed.find(req.user.id, req.params.id);
+  if (!post || !feed.mayEdit(post, req.user.id)) return res.status(404).json({ error: "Publicação não encontrada." });
   const { editVersion } = req.body || {};
   if (!Number.isSafeInteger(editVersion) || editVersion < 0) throw invalid("Versão da publicação inválida.");
   const content = bodyText(req.body || {}, "content", post.content, "Publicação", 5000);
   const file = post.file_id && db.prepare("SELECT mime_type FROM files WHERE id=? AND owner_id=?")
-    .get(post.file_id, req.user.id);
+    .get(post.file_id, post.author_id);
   const imageAlt = bodyText(req.body || {}, "imageAlt", post.image_alt, "Descrição da imagem", 300);
   if (imageAlt && !file?.mime_type?.startsWith("image/")) throw invalid("A descrição precisa de uma imagem anexada.");
   if (!content && !file) throw invalid("Escreva algo para salvar esta publicação.");
@@ -886,9 +870,13 @@ app.patch("/api/posts/:id", auth, (req, res) => {
   });
   if (post.edit_version !== editVersion) return conflict();
   if (post.content === content && post.image_alt === imageAlt) return res.json(serializePost(post, req.user.id));
-  const update = db.prepare(`UPDATE posts SET content=?, image_alt=?, edited_at=?, edit_version=edit_version+1
-    WHERE id=? AND author_id=? AND removed_at IS NULL AND edit_version=?`)
-    .run(content, imageAlt, now(), post.id, req.user.id, editVersion);
+  const update = db.transaction(() => {
+    const result = db.prepare(`UPDATE posts SET content=?, image_alt=?, edited_at=?, edit_version=edit_version+1
+      WHERE id=? AND author_id=? AND removed_at IS NULL AND edit_version=?`)
+      .run(content, imageAlt, now(), post.id, post.author_id, editVersion);
+    if (result.changes) feed.index({ ...post, content }, post.content, req.user.id);
+    return result;
+  })();
   if (!update.changes) return conflict();
   const saved = db.prepare("SELECT * FROM posts WHERE id=?").get(post.id);
   res.json(serializePost(saved, req.user.id));
@@ -902,8 +890,8 @@ app.delete("/api/posts/:id", auth, (req, res) => {
   res.status(204).end();
 });
 app.post("/api/posts/:id/like", auth, (req, res) => {
-  const p = db.prepare("SELECT * FROM posts WHERE id=? AND removed_at IS NULL").get(req.params.id);
-  if (!p || !canSeeUser(req.user.id, p.author_id))
+  const p = feed.find(req.user.id, req.params.id);
+  if (!p)
     return res.status(404).json({ error: "Publicação não encontrada." });
   const exists = !!db
     .prepare("SELECT 1 FROM likes WHERE post_id=? AND user_id=?")
@@ -932,8 +920,8 @@ app.post("/api/posts/:id/like", auth, (req, res) => {
   });
 });
 app.post("/api/posts/:id/repost", auth, (req, res) => {
-  const post = db.prepare("SELECT * FROM posts WHERE id=? AND removed_at IS NULL").get(req.params.id);
-  if (!post || !canSeeUser(req.user.id, post.author_id))
+  const post = feed.find(req.user.id, req.params.id);
+  if (!post)
     return res.status(404).json({ error: "Publicação não encontrada." });
   const exists = !!db.prepare("SELECT 1 FROM reposts WHERE post_id=? AND user_id=?").get(post.id, req.user.id);
   if (exists) db.prepare("DELETE FROM reposts WHERE post_id=? AND user_id=?").run(post.id, req.user.id);
@@ -956,18 +944,25 @@ db.exec(`CREATE INDEX IF NOT EXISTS idx_comments_parent ON comments(parent_id) W
   CREATE INDEX IF NOT EXISTS idx_comments_post_time ON comments(post_id,created_at)`);
 app.get("/api/posts/:id/comments", auth, (req, res) => {
   res.set("Cache-Control", "private, no-store");
-  const post = db.prepare("SELECT * FROM posts WHERE id=? AND removed_at IS NULL").get(req.params.id);
-  if (!post || !canSeeUser(req.user.id, post.author_id))
+  const post = feed.find(req.user.id, req.params.id);
+  if (!post)
     return res.status(404).json({ error: "Publicação não encontrada." });
   const rows = db
     .prepare(
-      `SELECT c.*,u.name,u.username FROM comments c JOIN users u ON u.id=c.user_id WHERE c.post_id=?
-       AND (c.deleted_at IS NULL OR EXISTS (SELECT 1 FROM comments r WHERE r.parent_id=c.id AND r.deleted_at IS NULL))
-       ORDER BY c.created_at ASC,c.rowid ASC`,
+      `SELECT c.*,u.name,u.username,i.file_id,(pin.comment_id IS NOT NULL AND c.deleted_at IS NULL) AS pinned,
+       (SELECT COUNT(*) FROM comment_likes WHERE comment_id=c.id) AS likes,
+       EXISTS (SELECT 1 FROM comment_likes WHERE comment_id=c.id AND user_id=@viewer) AS liked
+       FROM comments c JOIN users u ON u.id=c.user_id
+       LEFT JOIN comment_images i ON i.comment_id=c.id
+       LEFT JOIN comment_pins pin ON pin.post_id=c.post_id AND pin.comment_id=c.id
+       WHERE c.post_id=@post AND ${commentVisibility("c")}
+       AND (c.deleted_at IS NULL OR EXISTS (SELECT 1 FROM comments r WHERE r.parent_id=c.id AND r.deleted_at IS NULL AND ${commentVisibility("r")}))
+       ORDER BY pinned DESC,c.created_at ASC,c.rowid ASC`,
     )
-    .all(req.params.id);
+    .all({ post: post.id, viewer: req.user.id });
   res.json(
     rows.map((c) => c.deleted_at ? { id: c.id, parentId: c.parent_id, deleted: true } : {
+      ...feed.commentDetails(c, req.user.id),
       id: c.id,
       text: c.text,
       createdAt: c.created_at,
@@ -982,16 +977,16 @@ app.post("/api/posts/:id/comments", auth, (req, res) => {
   const commentText = text(req.body?.text, "Comentário", 2000, {
     required: true,
   });
-  const p = db.prepare("SELECT * FROM posts WHERE id=? AND removed_at IS NULL").get(req.params.id);
-  if (!p || !canSeeUser(req.user.id, p.author_id))
+  const p = feed.find(req.user.id, req.params.id);
+  if (!p)
     return res.status(404).json({ error: "Publicação não encontrada." });
   const requestedParent = req.body?.parentId ?? null;
   let parent = null;
   if (requestedParent !== null) {
     if (typeof requestedParent !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(requestedParent))
       throw invalid("Comentário inválido.");
-    parent = db.prepare("SELECT id,user_id FROM comments WHERE id=? AND post_id=? AND parent_id IS NULL AND deleted_at IS NULL")
-      .get(requestedParent, p.id);
+    parent = db.prepare(`SELECT id,user_id FROM comments WHERE id=@id AND post_id=@post AND parent_id IS NULL AND deleted_at IS NULL
+      AND ${commentVisibility("comments")}`).get({ id: requestedParent, post: p.id, viewer: req.user.id });
     if (!parent) return res.status(404).json({ error: "Comentário original não encontrado nesta publicação." });
   }
   const c = {
@@ -1002,11 +997,15 @@ app.post("/api/posts/:id/comments", auth, (req, res) => {
     created_at: now(),
     parent_id: parent?.id ?? null,
   };
-  db.prepare(
-    "INSERT INTO comments (id,post_id,user_id,text,created_at,parent_id) VALUES (@id,@post_id,@user_id,@text,@created_at,@parent_id)",
-  ).run(c);
-  createNotification(
-    parent?.user_id ?? p.author_id,
+  db.transaction(() => {
+    db.prepare(
+      "INSERT INTO comments (id,post_id,user_id,text,created_at,parent_id) VALUES (@id,@post_id,@user_id,@text,@created_at,@parent_id)",
+    ).run(c);
+    feed.attachComment(c, req.body?.fileId);
+  })();
+  const recipient = parent?.user_id ?? p.author_id;
+  if (feed.canReadComment(recipient, c.id)) createNotification(
+    recipient,
     req.user.id,
     "comment",
     parent ? "respondeu ao seu comentário." : "comentou na sua publicação.",
@@ -1017,8 +1016,8 @@ app.post("/api/posts/:id/comments", auth, (req, res) => {
 
 app.patch("/api/posts/:id/comments/:commentId", auth, (req, res) => {
   res.set("Cache-Control", "private, no-store");
-  const post = db.prepare("SELECT author_id FROM posts WHERE id=? AND removed_at IS NULL").get(req.params.id);
-  if (!post || !canSeeUser(req.user.id, post.author_id))
+  const post = feed.find(req.user.id, req.params.id);
+  if (!post)
     return res.status(404).json({ error: "Publicação não encontrada." });
   const current = db.prepare("SELECT id,text,edited_at,edit_version FROM comments WHERE id=? AND post_id=? AND user_id=? AND deleted_at IS NULL")
     .get(req.params.commentId, req.params.id, req.user.id);
@@ -1043,8 +1042,8 @@ app.patch("/api/posts/:id/comments/:commentId", auth, (req, res) => {
 
 app.delete("/api/posts/:id/comments/:commentId", auth, (req, res) => {
   res.set("Cache-Control", "private, no-store");
-  const post = db.prepare("SELECT author_id FROM posts WHERE id=? AND removed_at IS NULL").get(req.params.id);
-  if (!post || !canSeeUser(req.user.id, post.author_id))
+  const post = feed.find(req.user.id, req.params.id);
+  if (!post)
     return res.status(404).json({ error: "Publicação não encontrada." });
   const result = db.prepare(`UPDATE comments SET text='',edited_at=NULL,deleted_at=COALESCE(deleted_at,?)
     WHERE id=? AND post_id=? AND user_id=?`).run(now(), req.params.commentId, req.params.id, req.user.id);
@@ -1052,31 +1051,40 @@ app.delete("/api/posts/:id/comments/:commentId", auth, (req, res) => {
   return res.status(204).end();
 });
 
-installReports(app, { db, auth, canSeeUser, getUser, text, invalid, id, now });
+installReports(app, { db, auth, canViewPost, getUser, text, invalid, id, now });
 
 // ---------- Files ----------
+import { verifyUpload, checkName } from "./upload-safety.js";
+import { installLibrary } from "./library.js";
+import { installMedia } from "./media.js";
+const mediaWorker = installMedia(app, { db, auth, canAccessFile, uploadDir: UPLOAD_DIR, invalid, now });
 app.get("/api/files", auth, (req, res) => {
   const rows = db
     .prepare("SELECT * FROM files WHERE owner_id=? ORDER BY created_at DESC")
     .all(req.user.id);
-  res.json(rows.map(serializeFile));
+  res.set("Cache-Control", "private, no-store").json(rows.map(serializeFile));
 });
 const knownUpload = db.prepare(`SELECT f.* FROM upload_receipts r JOIN files f ON f.id=r.file_id
   WHERE r.owner_id=? AND r.upload_key=?`);
 const insertFile = db.transaction((f, key) => {
+  library.checkCapacity(f.owner_id, f.size_bytes);
   db.prepare(
     `INSERT INTO files (id,owner_id,original_name,stored_name,mime_type,size_bytes,visibility,folder,description,tags,created_at)
     VALUES (@id,@owner_id,@original_name,@stored_name,@mime_type,@size_bytes,@visibility,@folder,@description,@tags,@created_at)`,
   ).run(f);
+  library.record(f);
   if (key) db.prepare("INSERT INTO upload_receipts(owner_id,upload_key,file_id) VALUES (?,?,?)")
     .run(f.owner_id, key, f.id);
 });
-app.post("/api/files/upload", auth, upload.single("file"), (req, res) => {
+const library = installLibrary(app, { db, auth, invalid, text, now, id, uploadDir: UPLOAD_DIR, insertFile,
+  serializeFile, getUser, restriction });
+app.post("/api/files/upload", auth, upload.single("file"), async (req, res) => {
   if (!req.file) return res.status(400).json({ error: "Selecione um arquivo." });
   let saved, status;
   try {
     const key = req.get("X-Upload-Key");
     if (key !== undefined && !/^[a-f0-9]{32}$/.test(key)) throw invalid("Identificador de envio inválido.");
+    const verified = await verifyUpload(req.file);
     const existing = key && knownUpload.get(req.user.id, key);
     if (existing) {
       fs.rmSync(req.file.path, { force: true });
@@ -1092,27 +1100,30 @@ app.post("/api/files/upload", auth, upload.single("file"), (req, res) => {
         owner_id: req.user.id,
         original_name: text(req.file.originalname, "Nome do arquivo", 255, { required: true }),
         stored_name: req.file.filename,
-        mime_type: req.file.mimetype,
-        size_bytes: req.file.size,
+        mime_type: verified.mimetype,
+        size_bytes: verified.size,
+        sha256: verified.sha256,
         visibility,
         folder: bodyText(body, "folder", "", "Pasta", 255),
         description: bodyText(body, "description", "", "Descrição", 5000),
         tags: bodyText(body, "tags", "", "Tags", 500),
         created_at: now(),
       };
-      insertFile(saved, key);
+      insertFile.immediate(saved, key);
       status = 201;
     }
   } catch (error) {
     fs.rmSync(req.file.path, { force: true });
     throw error;
   }
+  if (status === 201) mediaWorker.prepare(saved);
   res.status(status).json(serializeFile(saved));
 });
 const ownsMoveFile = db.prepare("SELECT 1 FROM files WHERE id=? AND owner_id=?");
 const moveFileToFolder = db.prepare("UPDATE files SET folder=? WHERE id=? AND owner_id=?");
 const moveOwnedFiles = db.transaction((ownerId, ids, folder) => {
   if (!ids.every((fileId) => ownsMoveFile.get(fileId, ownerId))) return false;
+  library.ensureFolder(ownerId, folder);
   for (const fileId of ids) moveFileToFolder.run(folder, fileId, ownerId);
   return true;
 });
@@ -1128,19 +1139,12 @@ app.patch("/api/files/batch/folder", auth, (req, res) => {
     return res.status(404).json({ error: "Algum arquivo não está mais disponível. Nenhum arquivo foi movido." });
   return res.json({ moved: ids.length, folder: nextFolder });
 });
-const folderExists = db.prepare("SELECT 1 FROM files WHERE owner_id=? AND folder=? LIMIT 1");
-const updateFolder = db.prepare("UPDATE files SET folder=? WHERE owner_id=? AND folder=?");
-const renameOwnedFolder = db.transaction((ownerId, from, to) => {
-  if (!folderExists.get(ownerId, from)) return { missing: true };
-  if (folderExists.get(ownerId, to)) return { conflict: true };
-  return { renamed: updateFolder.run(to, ownerId, from).changes };
-});
 app.patch("/api/files/folders/rename", auth, (req, res) => {
   res.set("Cache-Control", "private, no-store");
   const from = text(req.body?.from, "Pasta atual", 255, { required: true });
   const to = text(req.body?.to, "Novo nome", 255, { required: true });
   if (from === to) throw invalid("Escolha um nome diferente.");
-  const result = renameOwnedFolder.immediate(req.user.id, from, to);
+  const result = library.rename.immediate(req.user.id, from, to);
   if (result.missing) return res.status(404).json({ error: "Esta pasta não está mais disponível." });
   if (result.conflict) return res.status(409).json({ error: "Já existe uma pasta com esse nome. Escolha outro." });
   return res.json({ folder: to, renamed: result.renamed });
@@ -1158,16 +1162,19 @@ app.patch("/api/files/:id", auth, (req, res) => {
     required: true,
   });
   if (/[\/\\\x00-\x1f]/.test(name)) throw invalid("Nome de arquivo inválido.");
+  checkName(name);
+  const nextFolder = bodyText(body, "folder", f.folder || "", "Pasta", 255);
   db.prepare(
     "UPDATE files SET original_name=?,visibility=?,folder=?,description=?,tags=? WHERE id=?",
   ).run(
     name,
     visibility,
-    bodyText(body, "folder", f.folder || "", "Pasta", 255),
+    nextFolder,
     bodyText(body, "description", f.description || "", "Descrição", 5000),
     bodyText(body, "tags", f.tags || "", "Tags", 500),
     f.id,
   );
+  library.ensureFolder(req.user.id, nextFolder);
   res.json(
     serializeFile(db.prepare("SELECT * FROM files WHERE id=?").get(f.id)),
   );
@@ -1177,12 +1184,8 @@ app.delete("/api/files/:id", auth, (req, res) => {
     .prepare("SELECT * FROM files WHERE id=? AND owner_id=?")
     .get(req.params.id, req.user.id);
   if (!f) return res.status(404).json({ error: "Arquivo não encontrado." });
-  try {
-    fs.unlinkSync(path.join(UPLOAD_DIR, f.stored_name));
-  } catch (error) {
-    if (error.code !== "ENOENT") throw error;
-  }
   db.transaction(() => {
+    library.trash(f);
     db.prepare("DELETE FROM posts WHERE file_id=? AND trim(content)=''").run(
       f.id,
     );
@@ -1190,6 +1193,7 @@ app.delete("/api/files/:id", auth, (req, res) => {
     db.prepare("UPDATE post_drafts SET image_alt='' WHERE file_id=?").run(f.id);
     db.prepare("DELETE FROM files WHERE id=?").run(f.id);
   })();
+  mediaWorker.discard(f.id);
   res.status(204).end();
 });
 installFileShares(app, { db, auth, invalid, now, uploadDir: UPLOAD_DIR, restriction });
@@ -1222,7 +1226,7 @@ app.get("/api/files/:id/preview", auth, async (req, res) => {
       await handle?.close();
     }
   }
-  if (!/^(image|video|audio)\//.test(f.mime_type || ""))
+  if (f.mime_type === "image/svg+xml" || !/^(image|video|audio)\//.test(f.mime_type || ""))
     return res.status(415).json({ error: "Este formato não tem prévia." });
   if (!fs.existsSync(absolute))
     return res
@@ -1247,20 +1251,20 @@ app.get("/api/files/:id/download", auth, (req, res) => {
       .json({ error: "Arquivo não está disponível no servidor." });
   res.setHeader("Cache-Control", "private, no-store");
   res.setHeader("X-Content-Type-Options", "nosniff");
-  res.download(absolute, f.original_name);
+  res.type("application/octet-stream").download(absolute, f.original_name);
 });
 app.get("/api/users/:username/files", auth, (req, res) => {
   res.set("Cache-Control", "private, no-store");
   const u = db
     .prepare("SELECT * FROM users WHERE username=?")
     .get(req.params.username.toLowerCase());
-  if (!u || (!bool(u.public_profile) && u.id !== req.user.id))
+  if (!u || !canSeeUser(req.user.id, u.id))
     return res.status(404).json({ error: "Perfil não encontrado." });
   const rows = db
     .prepare("SELECT * FROM files WHERE owner_id=? ORDER BY created_at DESC")
     .all(u.id)
     .filter((f) => canAccessFile(req.user.id, f));
-  res.json(rows.map(serializeFile));
+  res.set("Cache-Control", "private, no-store").json(rows.map(serializeFile));
 });
 
 // ---------- Messages ----------
@@ -1288,6 +1292,7 @@ const addChatPin = db.transaction((me, other) => {
   chatPinAdd.run(me, other);
   return 201;
 });
+import { installChatActions } from "./message-actions.js";
 app.put("/api/conversations/:id/pin", auth, (req, res) => {
   res.set("Cache-Control", "private, no-store");
   const me = req.user.id;
@@ -1326,41 +1331,36 @@ app.get("/api/conversations/unread", auth, (req, res) => {
 });
 app.get("/api/conversations", auth, (req, res) => {
   res.set("Cache-Control", "private, no-store");
-  const rows = db.prepare(`SELECT u.id,u.name,u.username,u.avatar_url,(p.contact_id IS NOT NULL) AS pinned,
+  chatActions.delivered(req.user.id);
+  const rows = db.prepare(`SELECT u.id,u.name,u.username,u.avatar_url,
+    v.archived,v.wallpaper,(p.contact_id IS NOT NULL) AS pinned,
     (m.contact_id IS NOT NULL) AS muted,
-    (SELECT CASE WHEN m2.text='' THEN 'Enviou um anexo' ELSE m2.text END FROM messages m2
+    (SELECT CASE WHEN m2.deleted_at IS NOT NULL OR m2.expires_at<=@now OR
+        EXISTS (SELECT 1 FROM chat_marks k WHERE k.owner_id=@me AND k.message_id=m2.id AND k.hidden=1)
+        THEN 'Mensagem removida' WHEN EXISTS (SELECT 1 FROM chat_sealed WHERE message_id=m2.id)
+        THEN 'Mensagem protegida' WHEN m2.text='' THEN 'Enviou um anexo' ELSE m2.text END FROM messages m2
       WHERE (m2.sender_id=u.id AND m2.receiver_id=@me) OR (m2.sender_id=@me AND m2.receiver_id=u.id)
       ORDER BY m2.created_at DESC,m2.rowid DESC LIMIT 1) lastText,
     (SELECT created_at FROM messages m3 WHERE (m3.sender_id=u.id AND m3.receiver_id=@me)
       OR (m3.sender_id=@me AND m3.receiver_id=u.id) ORDER BY m3.created_at DESC LIMIT 1) lastAt,
     (SELECT COUNT(*) FROM messages incoming WHERE incoming.sender_id=u.id
       AND incoming.receiver_id=@me AND incoming.sender_id<>@me AND incoming.read_at IS NULL) unreadCount
-    FROM users u LEFT JOIN chat_pins p ON p.owner_id=@me AND p.contact_id=u.id
+    FROM users u LEFT JOIN chat_view v ON v.owner_id=@me AND v.contact_id=u.id
+    LEFT JOIN chat_pins p ON p.owner_id=@me AND p.contact_id=u.id
     LEFT JOIN chat_notification_mutes m ON m.owner_id=@me AND m.contact_id=u.id
     WHERE u.id IN (SELECT receiver_id FROM messages WHERE sender_id=@me
       UNION SELECT sender_id FROM messages WHERE receiver_id=@me)
-    ORDER BY pinned DESC,p.rowid DESC,lastAt DESC,u.id`).all({ me: req.user.id });
-  res.json(rows.map((row) => ({ ...row, pinned: Boolean(row.pinned), muted: Boolean(row.muted) })));
+    ORDER BY pinned DESC,p.rowid DESC,lastAt DESC,u.id`).all({ me: req.user.id, now: now() });
+  res.json(rows.map((row) => ({ ...row, archived: Boolean(row.archived), pinned: Boolean(row.pinned), muted: Boolean(row.muted) })));
 });
 const canSendMessage = installMessagePrivacy(app, {
   db, auth, getUser, restriction, invalid, now,
   onChange: (userId) => liveEvents.signal(userId, "messages"),
 });
+const chatActions = installChatActions(app, { db, auth, uploadDir: UPLOAD_DIR, liveEvents, text, invalid, getUser,
+  canSendMessage, now, id, restriction, serializeMessage, saveMessage: (...args) => sendChatMessage(...args), notify: notifyChat });
 const messageReplies = createMessageReplies(db);
 
-const messageAttachments = installMessageAttachments(app, { db, auth, uploadDir: UPLOAD_DIR, liveEvents, getUser, text, invalid });
-const serializeMessage = (row) => messageAttachments.withAttachment(messageReplies.withReply(row));
-const chatOriginal = db.prepare(`SELECT id,sender_id,text,created_at FROM messages WHERE id=?
-  AND ((sender_id=? AND receiver_id=?) OR (sender_id=? AND receiver_id=?))`);
-app.get("/api/messages/:userId/original/:messageId", auth, (req, res) => {
-  res.set("Cache-Control", "private, no-store");
-  const me = req.user.id;
-  const { userId: other, messageId } = req.params;
-  const row = chatOriginal.get(messageId, me, other, other, me);
-  if (!row) return res.status(404).json({ error: "A mensagem original não está disponível nesta conversa." });
-  const file = messageAttachments.withAttachment(row).attachment;
-  return res.json({ ...row, ...(file && { attachment: file.unavailable ? { unavailable: true } : { name: file.name } }) });
-});
 const insertChatMessage = db.prepare(
   "INSERT INTO messages (id,sender_id,receiver_id,text,created_at,reply_to_id) VALUES (@id,@sender_id,@receiver_id,@text,@created_at,@replyId)",
 );
@@ -1370,8 +1370,31 @@ const sendChatMessage = db.transaction((message, replyId, fileId) => {
   if (fileId !== null) messageAttachments.add(message.id, fileId);
   return true;
 });
-installMessagePages(app, { db, auth, getUser, invalid, now, serializeMessage,
-  onRead: (userId) => liveEvents.signal(userId, "inbox"),
+const messageAttachments = installMessageAttachments(app, { db, auth, uploadDir: UPLOAD_DIR, liveEvents, getUser, text, invalid,
+  onRevoke: (a,b) => chatActions.changed(a,b) });
+function serializeMessage(row, me = row.sender_id) {
+  const message = chatActions.describe(row, me);
+  if (message.removed) return message;
+  return messageAttachments.withAttachment(messageReplies.withReply(message, me));
+}
+const chatOriginal = db.prepare(`SELECT id,sender_id,text,created_at FROM messages WHERE id=? AND deleted_at IS NULL
+  AND (expires_at IS NULL OR expires_at>?)
+  AND ((sender_id=? AND receiver_id=?) OR (sender_id=? AND receiver_id=?))`);
+app.get("/api/messages/:userId/original/:messageId", auth, (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  const me = req.user.id;
+  const { userId: other, messageId } = req.params;
+  const row = !chatActions.hidden(me,messageId) && chatOriginal.get(messageId, now(), me, other, other, me);
+  if (!row) return res.status(404).json({ error: "A mensagem original não está disponível nesta conversa." });
+  const file = messageAttachments.withAttachment(row).attachment;
+  return res.json({ ...row, ...(file && { attachment: file.unavailable ? { unavailable: true } : { name: file.name } }) });
+});
+installMessagePages(app, { db, auth, getUser, invalid, now, serializeMessage, revision: chatActions.revision,
+  onRead: (userId, other) => {
+    chatActions.changed(userId, other);
+    liveEvents.signal(userId, "inbox");
+    if (userId !== other) liveEvents.signal(other, "messages");
+  },
 });
 installMessageSearch(app, { db, auth, getUser, text, invalid });
 function prepareChatMessage(req, res) {
@@ -1401,11 +1424,14 @@ function chatSendAllowed(req, res, other) {
   res.status(403).json({ code: "MESSAGE_UNAVAILABLE", error: "Esta conversa não está aceitando novas mensagens." });
   return false;
 }
-function chatMessageSent({ message, replyTo }, res) {
+function notifyChat(message) {
   if (!chatIsMuted.get(message.receiver_id, message.sender_id))
     createNotification(message.receiver_id, message.sender_id, "message", "enviou uma mensagem.");
   for (const person of new Set([message.receiver_id, message.sender_id])) liveEvents.signal(person, "messages");
-  res.status(201).json(messageAttachments.withAttachment(replyTo ? { ...message, replyTo } : message));
+}
+function chatMessageSent({ message, replyTo }, res) {
+  notifyChat(message);
+  res.status(201).json(serializeMessage({...message, reply_to_id: replyTo?.id}));
 }
 db.exec(`CREATE TABLE IF NOT EXISTS chat_send_receipts (
   sender_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -1419,15 +1445,19 @@ const chatSendReceipt = db.prepare(`SELECT r.payload_hash, m.* FROM chat_send_re
   JOIN messages m ON m.id=r.message_id AND m.sender_id=r.sender_id
   WHERE r.sender_id=? AND r.send_key=?`);
 const addChatSendReceipt = db.prepare("INSERT INTO chat_send_receipts(sender_id,send_key,payload_hash,message_id) VALUES (?,?,?,?)");
-const sendChatOnce = db.transaction((message, replyId, fileId, key) => {
+const sendChatOnce = db.transaction((message, replyId, fileId, key, ttl) => {
   const fingerprint = key && crypto.createHash("sha256")
-    .update(JSON.stringify([message.receiver_id, message.text, replyId, fileId])).digest("hex");
+    .update(JSON.stringify([message.receiver_id, message.text, replyId, fileId, ...(ttl ? [ttl] : [])])).digest("hex");
   const prior = key && chatSendReceipt.get(message.sender_id, key);
   if (prior) {
     const { payload_hash, ...row } = prior;
     return payload_hash === fingerprint ? { prior: row } : { conflict: true };
   }
   if (!sendChatMessage(message, replyId, fileId)) return { missingFile: true };
+  if (ttl) {
+    message.expires_at = new Date(Date.now() + ttl*1000).toISOString();
+    db.prepare("UPDATE messages SET expires_at=? WHERE id=?").run(message.expires_at,message.id);
+  }
   if (key) addChatSendReceipt.run(message.sender_id, key, fingerprint, message.id);
   return {};
 });
@@ -1443,7 +1473,9 @@ app.post("/api/messages", auth, (req, res) => {
   if (!prepared) return;
   if (!prepared.message.text && fileId === null) throw invalid("Escreva uma mensagem ou escolha um arquivo.");
   if (!chatSendAllowed(req, res, prepared.other)) return;
-  const result = sendChatOnce.immediate(prepared.message, prepared.replyTo?.id ?? null, fileId, key);
+  const ttl = req.body.ttl ?? 0;
+  if (![0,60,3600,86400].includes(ttl) || (ttl && (fileId || prepared.replyTo))) throw invalid("Envie texto simples para usar o temporizador.");
+  const result = sendChatOnce.immediate(prepared.message, prepared.replyTo?.id ?? null, fileId, key, ttl);
   if (result.conflict)
     return res.status(409).json({ error: "Esse envio já foi concluído com outra mensagem. Confira a conversa." });
   if (result.missingFile)
@@ -1463,11 +1495,12 @@ const chatUploadReceipt = db.prepare(`SELECT m.* FROM chat_upload_receipts r
   JOIN messages m ON m.id=r.message_id AND m.sender_id=r.owner_id
   WHERE r.owner_id=? AND r.upload_key=?`);
 const addChatUploadReceipt = db.prepare("INSERT INTO chat_upload_receipts(owner_id,upload_key,message_id) VALUES (?,?,?)");
-const sendNewChatFile = db.transaction((prepared, file, key) => {
+const sendNewChatFile = db.transaction((prepared, file, key, temporary, savedPath) => {
   const prior = chatUploadReceipt.get(file.owner_id, key);
   if (prior) return prior;
-  insertFile(file);
-  if (!sendChatMessage(prepared.message, prepared.replyTo?.id ?? null, file.id)) throw new Error("Anexo não foi gravado.");
+  if (!temporary) insertFile(file);
+  if (!sendChatMessage(prepared.message, prepared.replyTo?.id ?? null, temporary ? null : file.id)) throw new Error("Anexo não foi gravado.");
+  if (temporary) savedPath.value = chatActions.once.store(prepared.message,file,savedPath.value);
   addChatUploadReceipt.run(file.owner_id, key, prepared.message.id);
   return null;
 });
@@ -1475,21 +1508,25 @@ app.post("/api/messages/upload", auth, (req, res, next) => {
   res.set("Cache-Control", "private, no-store");
   if (!/^[a-f0-9]{32}$/.test(req.get("X-Upload-Key") || "")) return next(invalid("Identificador de envio inválido."));
   next();
-}, upload.single("file"), (req, res) => {
+}, upload.single("file"), async (req, res) => {
   if (!req.file) return res.status(400).json({ error: "Selecione um arquivo do aparelho." });
   let committed = false;
+  const savedPath = { value: req.file.path };
   try {
+    const temporary = req.body.once === "1";
+    if (req.body.once !== undefined && !temporary) throw invalid("Modo de envio inválido.");
+    const verified = await verifyUpload(req.file);
     const prepared = prepareChatMessage(req, res);
     if (!prepared || !chatSendAllowed(req, res, prepared.other)) return;
     const file = {
       id: id(), owner_id: req.user.id,
       original_name: text(req.file.originalname, "Nome do arquivo", 255, { required: true }),
-      stored_name: req.file.filename, mime_type: req.file.mimetype, size_bytes: req.file.size,
+      stored_name: req.file.filename, mime_type: verified.mimetype, size_bytes: verified.size, sha256: verified.sha256,
       visibility: "private", folder: "", description: "", tags: "", created_at: now(),
     };
-    const prior = sendNewChatFile(prepared, file, req.get("X-Upload-Key"));
+    const prior = sendNewChatFile.immediate(prepared, file, req.get("X-Upload-Key"), temporary, savedPath);
     if (prior) {
-      if (prior.receiver_id !== prepared.other.id || prior.text !== prepared.message.text ||
+      if (temporary !== chatActions.once.exists(prior.id) || prior.receiver_id !== prepared.other.id || prior.text !== prepared.message.text ||
           prior.reply_to_id !== (prepared.replyTo?.id ?? null))
         return res.status(409).json({ error: "Esse envio já foi concluído com outra mensagem. Confira a conversa." });
       return res.json(serializeMessage(prior));
@@ -1497,12 +1534,14 @@ app.post("/api/messages/upload", auth, (req, res, next) => {
     committed = true;
     chatMessageSent(prepared, res);
   } finally {
-    if (!committed) fs.rmSync(req.file.path, { force: true });
+    if (!committed) fs.rmSync(savedPath.value, { force: true });
   }
 });
 
 // ---------- Notifications / map ----------
 function notificationTarget(row) {
+  const space = /^space:([a-zA-Z0-9_-]{1,100})$/.exec(row.link || "");
+  if (space && row.type === "message") return {kind:"space", id:space[1]};
   if (["like", "comment", "repost"].includes(row.type)) {
     const pattern = row.type === "comment"
       ? /^post:([a-zA-Z0-9_-]{1,100})(?::comment:([a-zA-Z0-9_-]{1,100}))?$/
@@ -1573,6 +1612,8 @@ app.post("/api/notifications/read", auth, (req, res) => {
   liveEvents.signal(req.user.id, "notifications");
   res.json({ ok: true });
 });
+installAssistant(app,{db,auth,vault:fields,invalid,text,uploadDir:UPLOAD_DIR,identity,accounts});
+installSpaces(app, {db,auth,canAccessFile,canSendMessage,notify:createNotification,invalid,text,uploadDir:UPLOAD_DIR});
 installNearby(app, { db, auth, invalid, restriction });
 installAccountExport(app, { db, auth, now, readNotificationPreferences: notificationPreferences.read, readProfilePin });
 
@@ -1594,17 +1635,19 @@ app.use((err, req, res, next) => {
           ? "Arquivo muito grande. Limite: 50 MB."
           : err.message,
     });
-  console.error(err);
+  if (err.status === 416) return res.status(416).end();
+  console.error(JSON.stringify({event:"internal_error",code:err.code || err.name}));
   res.status(500).json({ error: "Erro interno do servidor." });
 });
 const closeEvents = liveEvents.closeAll;
-export { app, db, closeEvents };
+export { app, db, bindLive, closeEvents };
 if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
   const server = app.listen(PORT, () =>
     console.log(
       `DataTree API 2.0 rodando em http://localhost:${server.address().port}`,
     ),
   );
+  bindLive(server);
   const shutdown = () => {
     closeEvents();
     server.close(() => {

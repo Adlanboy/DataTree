@@ -43,11 +43,22 @@ import PostEdit from "./PostEdit.jsx";
 import CommentThreads from "./CommentThreads.jsx";
 import { sharedCommentId } from "./CommentShare.jsx";
 import ImageAltField from "./ImageAltField.jsx";
+import { ComposerOptions, FeedControls, Caption, useVisit } from "./FeedOptions.jsx";
+import { Poll, Gallery, Byline, PostTools, CommentAttachment } from "./PostExtras.jsx";
 import { DraftControls, useFeedComposer } from "./PostDraft.jsx";
+import { Cover, Resume, ResumeFields, VisibilityFields, FollowRequests, Proof, prepareProfilePhoto } from "./ProfileIdentity.jsx";
 import MapView, { browserArea } from "./Nearby.jsx";
 import { UploadBatch, allFolders, unfiled, defaultLibraryFilters, filterFiles, fileAccessLabels, fileKindLabels, folderName } from "./LibraryTools.jsx";
 import { startLiveEvents, refreshOnEvents } from "./live.js";
 import InstallApp, { useInstallApp } from "./InstallApp.jsx";
+import { Security, LoginHelp } from "./Security.jsx";
+import { NativeSettings } from "./native.jsx";
+import { useAppearance, AccountList, Preferences, Glyph, RecentSearches } from "./Preferences.jsx";
+const Spaces = React.lazy(() => import("./Spaces.jsx"));
+const Assistant = React.lazy(() => import("./Assistant.jsx"));
+function Loading() {
+  return <div className="dt-skeleton" role="status" aria-label="Carregando"><i/><i/><i/></div>;
+}
 const fmtSize = (b) =>
   b < 1024
     ? `${b} B`
@@ -72,6 +83,7 @@ function Auth({ onLogin, initialError = "", profileLink = false }) {
     }),
     [error, setError] = useState(initialError),
     [busy, setBusy] = useState(false);
+  const [otp,setOtp]=useState(""), [penalty,setPenalty]=useState(false), [challenge,setChallenge]=useState(false);
   const [inviteOnly, setInviteOnly] = useState(null);
   useEffect(() => {
     if (mode !== "register") return;
@@ -92,12 +104,14 @@ function Auth({ onLogin, initialError = "", profileLink = false }) {
         mode === "register" ? "/auth/register" : "/auth/login",
         {
           method: "POST",
-          body: JSON.stringify(mode === "register" ? form : { email: form.email, password: form.password }),
+          body: JSON.stringify(mode === "register" ? form : { email: form.email, password: form.password, ...(otp ? {otp} : {}) }),
         },
       );
       localStorage.setItem("datatree_token", d.token);
       onLogin(d.user);
     } catch (err) {
+      setPenalty(["ACCOUNT_BANNED","ACCOUNT_SUSPENDED"].includes(err.code));
+      if (err.code==="OTP_REQUIRED") setChallenge(true);
       if (err.code === "INVITE_REQUIRED") setInviteOnly(true);
       setError(err.message);
     } finally {
@@ -180,9 +194,11 @@ function Auth({ onLogin, initialError = "", profileLink = false }) {
               {inviteOnly && <small>Este piloto aceita cadastro só por convite.</small>}
             </label>
           )}
+          {challenge && mode==="login" && <label>Código do autenticador<input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={otp} onChange={e=>setOtp(e.target.value)}/></label>}
           {error && <div className="error" role="alert">{error}</div>}
           <button disabled={busy}>{busy ? "Aguarde…" : "Continuar"}</button>
         </form>
+        {mode==="login" && <><LoginHelp form={form} otp={otp} setOtp={setOtp} onLogin={onLogin} penalty={penalty}/><AccountList/></>}
         <button
           className="link"
           onClick={() => {
@@ -210,12 +226,14 @@ function subscribeToNetwork(notify) {
 const CommentDraftContext = React.createContext(null);
 
 function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
+  const appearanceState=useAppearance(user.id);
+  const [contactForAI,setContactForAI]=useState(null);
   const linkParams = new URLSearchParams(window.location.search);
   const sharedPostId = linkParams.get("post");
   const commentFromLink = sharedCommentId(linkParams);
   const profileFromLink = sharedProfileUsername();
   const isProfileLink = linkParams.has("profile");
-  const [tab, setTab] = useState(sharedPostId ? "shared-post" : isProfileLink ? "shared-profile" : "feed"),
+  const [tab, setTab] = useState(linkParams.has("space") ? "spaces" : sharedPostId ? "shared-post" : isProfileLink ? "shared-profile" : "feed"),
     [query, setQuery] = useState(""),
     [searchCategory, setSearchCategory] = useState("all"),
     [searchPost, setSearchPost] = useState(null),
@@ -393,14 +411,17 @@ function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
     };
   }, [live]);
   const logout = () => {
+    void api("/me/security/sessions/current",{method:"DELETE",keepalive:true}).catch(()=>{});
+    window.sessionStorage.removeItem("datatree_recent_"+user.id);
     localStorage.removeItem("datatree_token");
     onLogout();
   };
   const go = (t) => {
     setMoreOpen(false);
     setTab(t);
-    if (linkParams.has("post") || linkParams.has("profile")) {
+    if (linkParams.has("post") || linkParams.has("profile") || (t!=="spaces" && linkParams.has("space"))) {
       const url = new URL(window.location.href);
+      url.searchParams.delete("space");
       url.searchParams.delete("post");
       url.searchParams.delete("comment");
       url.searchParams.delete("profile");
@@ -423,7 +444,8 @@ function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
     if (!target) return;
     void markNotification(item);
     setNotificationDestination(target);
-    if (target.kind === "post") go("notification-post");
+    if (target.kind === "space") go("spaces");
+    else if (target.kind === "post") go("notification-post");
     else if (target.kind === "chat") {
       setMessageTarget(target.person);
       go("notification-chat");
@@ -446,19 +468,39 @@ function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
       ...current,
       following: Math.max(0, (current.following || 0) + (following ? 1 : -1)),
     }));
+  useEffect(()=>{
+    const back=e=>{
+      if (moreOpen || tab!=="feed") { e.preventDefault(); if(moreOpen) setMoreOpen(false); else go("feed"); }
+    };
+    const notifications=()=>{window.sessionStorage.removeItem("datatree-notice");go("notifications");};
+    const assistant=e=>{setContactForAI(e.detail?.contactId);go("assistant");};
+    const keys=e=>{
+      if (e.defaultPrevented || document.querySelector('[role="dialog"]')) return;
+      if ((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k") {e.preventDefault();document.querySelector(".search input")?.focus();}
+      else if(e.altKey && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && ["m","f"].includes(e.key)) {
+        e.preventDefault();go(e.key==="m"?"messages":"feed");setFocusTarget("heading");
+      }
+    };
+    if (window.sessionStorage.getItem("datatree-notice")) notifications();
+    const listeners={"datatree-back":back,"datatree-notifications":notifications,"root-ai":assistant,keydown:keys};
+    for(const [name,handler] of Object.entries(listeners)) window.addEventListener(name,handler);
+    return ()=>{for(const [name,handler] of Object.entries(listeners)) window.removeEventListener(name,handler);};
+  },[tab,moreOpen]);
   const nav = [
     ["feed", "⌂", "Feed"],
     ["videos", "▷", "Vídeos"],
     ["explore", "⌕", "Explorar"],
     ["files", "□", "Arquivos"],
     ["messages", "✉", "Mensagens"],
+    ["spaces","","Espaços"],
+    ["assistant","","ROOT AI"],
     ["map", "⌖", "Mapa"],
     ["profile", "◯", "Meu perfil"],
     ["card", "↗", "Meu cartão"],
     ["saved", "◇", "Salvos"],
     ...(["dev", "staff"].includes(user.title) ? [["moderation", "⚑", "Moderação"]] : []),
   ];
-  const mobilePrimary = new Set(["feed", "videos", "explore", "messages"]);
+  const mobilePrimary = new Set(["feed", "videos", appearanceState[0].shortcut || "explore", "messages"]);
   const extraNav = [...nav.filter(([id]) => !mobilePrimary.has(id)), ["settings", "⚙", "Configurações"]];
   function navigateFromControl(event, destination, backToMenu = false) {
     go(destination);
@@ -487,7 +529,7 @@ function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
               className={`${tab === id ? "active" : ""}${mobilePrimary.has(id) ? "" : " desktop-nav-item"}`}
               onClick={(event) => navigateFromControl(event, id)}
             >
-              <i aria-hidden="true">{ic}
+              <i aria-hidden="true"><Glyph name={id}/>
                 {id === "messages" && unreadConversations > 0 &&
                   <span className="nav-unread-badge">{unreadConversations > 99 ? "99+" : unreadConversations}</span>}
               </i>
@@ -496,7 +538,7 @@ function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
           ))}
           <button ref={moreButton} className="mobile-more-toggle" aria-expanded={moreOpen}
             aria-controls="mobile-more-panel" onClick={() => setMoreOpen((open) => !open)}>
-            <i aria-hidden="true">•••</i>Mais
+            <i aria-hidden="true"><Glyph name="more"/></i>Mais
           </button>
         </nav>
         {unreadConversations > 0 && <span id="nav-messages-description" className="conversation-badge-description">
@@ -507,17 +549,17 @@ function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
           {extraNav.map(([id, icon, label]) => (
             <button key={id} aria-current={tab === id ? "page" : undefined}
               onClick={(event) => navigateFromControl(event, id, true)}>
-              <i aria-hidden="true">{icon}</i>{label}
+              <i aria-hidden="true"><Glyph name={id}/></i>{label}
             </button>
           ))}
         </div>
         <div className="side-bottom">
           <button aria-label="Configurações" className={tab === "settings" ? "active" : ""}
             aria-current={tab === "settings" ? "page" : undefined} onClick={(event) => navigateFromControl(event, "settings")}>
-            <i aria-hidden="true">⚙</i>Configurações
+            <i aria-hidden="true"><Glyph name="settings"/></i>Configurações
           </button>
           <button onClick={logout}>
-            <i>↪</i>Sair
+            <i><Glyph name="logout"/></i>Sair
           </button>
         </div>
       </aside>
@@ -528,7 +570,7 @@ function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
             <b>data.tree</b>
           </div>
           <form className="search" role="search" onSubmit={(e) => { e.preventDefault(); go("search"); }}>
-            <span aria-hidden="true">⌕</span>
+            <span aria-hidden="true"><Glyph name="search"/></span>
             <input
               type="search"
               value={query}
@@ -544,7 +586,7 @@ function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
           <div className="top-actions">
             <button className="icon-btn" aria-label="Notificações" onClick={(event) => navigateFromControl(event, "notifications")}
               aria-describedby={unreadNoticeCount ? "notification-count-description" : undefined}>
-              ♡<em aria-hidden="true">{unreadNoticeCount > 99 ? "99+" : unreadNoticeCount || ""}</em>
+              <Glyph name="notifications"/><em aria-hidden="true">{unreadNoticeCount > 99 ? "99+" : unreadNoticeCount || ""}</em>
             </button>
             {unreadNoticeCount > 0 && <span id="notification-count-description" className="conversation-badge-description">
               {unreadNoticeCount === 1 ? "1 notificação não lida" : `${unreadNoticeCount} notificações não lidas`}
@@ -560,6 +602,11 @@ function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
             {!online && <>Sem conexão. Continue escrevendo e envie quando a internet voltar.</>}
           </div>
           {notice && <div className="notice" role="status">{notice}</div>}
+          <React.Suspense fallback={<Loading/>}>
+            {tab==="spaces" && <Spaces user={user} onOpenProfile={openProfile} onMessage={startMessage} onFlash={flash} live={live}
+              initialSpace={notificationDestination?.kind==="space" ? notificationDestination.id : linkParams.get("space")}/>}
+            {tab==="assistant" && <Assistant user={user} contactId={contactForAI}/>}
+          </React.Suspense>
           {tab === "shared-post" && sharedPostId && (
             <SharedPost
               postId={sharedPostId}
@@ -635,7 +682,7 @@ function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
               live={live}
             />
           )}{" "}
-          {tab === "map" && <MapView user={user} onOpenProfile={openProfile} onOpenSettings={() => go("settings")} />}{" "}
+          {tab === "map" && <MapView user={user} onMessage={startMessage} onOpenProfile={openProfile} onOpenSettings={() => go("settings")} />}{" "}
           {tab === "profile" && (
             <Profile
               user={user}
@@ -646,6 +693,7 @@ function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
             />
           )}{" "}
           {tab === "card" && <CardEditor user={user} onBack={() => go("profile")} />}
+          {tab==="search" && <RecentSearches user={user} query={query} choose={setQuery}/>}
           {tab === "search" && (
             <Search query={query} category={searchCategory} onCategory={setSearchCategory}
               onProfile={(person) => { setSelectedProfile(person); go("search-profile"); }}
@@ -672,7 +720,7 @@ function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
             />
           )}{" "}
           {tab === "settings" && (
-            <Settings
+            <Settings appearanceState={appearanceState}
               theme={theme}
               onThemeChange={onThemeChange}
               installApp={installApp}
@@ -840,7 +888,7 @@ function PageTitle({ kicker, title, children }) {
 }
 async function fetchFeed(scope, signal, cursor) {
   const params = new URLSearchParams();
-  if (scope === "following") params.set("scope", scope);
+  if (scope !== "community") params.set("scope", scope);
   if (cursor) params.set("before", cursor);
   const response = await request(`/api/feed${params.size ? `?${params}` : ""}`, { signal });
   return { posts: await response.json(), next: response.headers.get("X-Next-Cursor"), head: response.headers.get("X-Feed-Head") };
@@ -894,7 +942,7 @@ function Feed({ user, onFlash, refresh, bump, onOpenProfile, scope, onScope, onE
       if (checking || !browserIsOnline() || document.visibilityState === "hidden" || controller.signal.aborted) return;
       checking = true;
       try {
-        const suffix = scope === "following" ? "?scope=following" : "";
+        const suffix = scope === "community" ? "" : `?scope=${encodeURIComponent(scope)}`;
         const result = await api(`/feed/head${suffix}`, { signal: controller.signal });
         if (!controller.signal.aborted && typeof result.head === "string")
           setChanged(result.head !== head);
@@ -955,7 +1003,7 @@ function Feed({ user, onFlash, refresh, bump, onOpenProfile, scope, onScope, onE
           disabled={!online || publishing || draft.working || draft.stale || (!text.trim() && !fileId)}
           onClick={() => { if (browserIsOnline()) publish(bump); }}
         >
-          {publishing ? "Publicando…" : "Publicar"}
+          {publishing ? "Publicando…" : compose.options.schedule ? "Agendar" : compose.options.story ? "Publicar story" : "Publicar"}
         </button>
       </PageTitle>
       {guide}
@@ -990,14 +1038,10 @@ function Feed({ user, onFlash, refresh, bump, onOpenProfile, scope, onScope, onE
               <span>{text.length}/5000</span>
             </div>
             {hasImage && <ImageAltField value={imageAlt} onChange={setImageAlt} disabled={publishing || draft.working} />}
+            <ComposerOptions compose={compose} files={myFiles} hasImage={hasImage} />
             <DraftControls state={draft} canSave={!!(text.trim() || fileId)} publishing={publishing} online={online} />
           </div>
-          <nav className="tabs feed-scopes" aria-label="Tipo de feed">
-            {[["community", "Comunidade"], ["following", "Seguindo"]].map(([id, label]) => (
-              <button key={id} className={scope === id ? "active" : ""} aria-pressed={scope === id}
-                onClick={() => onScope(id)}>{label}</button>
-            ))}
-          </nav>
+          <FeedControls scope={scope} onScope={onScope} bump={bump} online={online} onFlash={onFlash} />
           <div className="feed-refresh">
             <p role="status">{loading && hasCurrentPage ? "Atualizando feed…"
               : changed && hasCurrentPage && !error ? "Há mudanças no topo do Feed." : ""}</p>
@@ -1014,7 +1058,8 @@ function Feed({ user, onFlash, refresh, bump, onOpenProfile, scope, onScope, onE
           ) : posts.length ? (
             <>
               {posts.map((p) => (
-                <Post key={p.id} post={p} currentUserId={user.id}
+                <Post key={p.id} post={p} currentUserId={user.id} onScope={onScope} scope={scope} refreshFeed={bump}
+                  onHide={() => setPosts((rows) => rows.filter((row) => row.id !== p.id))}
                   onDelete={() => setPosts((rows) => rows.filter((row) => row.id !== p.id))}
                   onUpdate={(patch) => setPosts((rows) => rows.map((row) => row.id === p.id ? { ...row, ...patch } : row))}
                   onFlash={onFlash} onOpenProfile={onOpenProfile} />
@@ -1028,7 +1073,7 @@ function Feed({ user, onFlash, refresh, bump, onOpenProfile, scope, onScope, onE
             <div className="empty feed-empty">
               <p>{scope === "following"
                 ? "As suas publicações e as das contas que você segue aparecem aqui."
-                : "Seu feed está vazio. Publique algo ou explore pessoas."}</p>
+                : scope === "community" ? "Seu feed está vazio. Publique algo ou explore pessoas." : "Nenhuma publicação nesta seleção."}</p>
               {scope === "following" && <button className="secondary" onClick={onExplore}>Encontrar pessoas</button>}
             </div>
           )}
@@ -1064,7 +1109,15 @@ function Feed({ user, onFlash, refresh, bump, onOpenProfile, scope, onScope, onE
     </>
   );
 }
-function Post({ post, onFlash, onOpenProfile, currentUserId, onDelete, onUpdate, videoMode = false, savedView = false, openComments = false, targetCommentId, targetCommentLabel, onTogglePin, pinBusy = false }) {
+function Post({ post, onFlash, onScope, scope, onHide, refreshFeed, onOpenProfile, currentUserId, onDelete, onUpdate, videoMode = false, savedView = false, openComments = false, targetCommentId, targetCommentLabel, onTogglePin, pinBusy = false }) {
+  const article = useRef(null);
+  const [revealed, setRevealed] = useState(false);
+  const [patch, setPatch] = useState({});
+  const [commentFile, setCommentFile] = useState("");
+  const concealed = post.sensitive && !revealed;
+  useVisit(post.id, article, !concealed && !["history","scheduled","archive","hidden"].includes(scope));
+  useEffect(() => setPatch({}), [post.collaborator, post.hidden, post.highlight]);
+  const state = { ...post, ...patch };
   const [liked, setLiked] = useState(post.liked),
     [likes, setLikes] = useState(post.likes),
     [comments, setComments] = useState([]);
@@ -1178,6 +1231,7 @@ function Post({ post, onFlash, onOpenProfile, currentUserId, onDelete, onUpdate,
         method: "POST",
         body: JSON.stringify({
           text: attempt.text,
+          ...(commentFile ? { fileId: commentFile } : {}),
           ...(attempt.reply ? { parentId: attempt.reply.id } : {}),
         }),
       });
@@ -1185,6 +1239,7 @@ function Post({ post, onFlash, onOpenProfile, currentUserId, onDelete, onUpdate,
     } catch (e) {
       onFlash(e.message);
     } finally {
+      if (success) setCommentFile("");
       commentSession.finish(post.id, attempt, success);
     }
   };
@@ -1275,7 +1330,7 @@ function Post({ post, onFlash, onOpenProfile, currentUserId, onDelete, onUpdate,
     finally { setDeleting(false); }
   };
   return (
-    <article className={`post${videoMode ? " video-post" : ""}`}>
+    <article ref={article} className={`post${videoMode ? " video-post" : ""}`}>
       {(post.pinned || onTogglePin) && <div className="post-pin-controls">
         {post.pinned && <span className="profile-pin-badge"><span aria-hidden="true">◆ </span>Fixada no perfil</span>}
         {onTogglePin && <button type="button" className="secondary" disabled={pinBusy} onClick={onTogglePin}>
@@ -1298,7 +1353,7 @@ function Post({ post, onFlash, onOpenProfile, currentUserId, onDelete, onUpdate,
         {videoMode && bookmarkButton}
         {videoMode && reportButton}
         {post.canRemove && <button className="more" onClick={() => setRemoving(!removing)}>Derrubar</button>}
-        {currentUserId === post.author.id && (
+        {(currentUserId === post.author.id || (state.collaborator?.accepted && currentUserId === state.collaborator.id)) && (
           <button className="more post-edit-button" onClick={() => setEditingPost(true)}
             aria-label={isVideo ? "Editar legenda" : "Editar publicação"}>Editar</button>
         )}
@@ -1326,7 +1381,14 @@ function Post({ post, onFlash, onOpenProfile, currentUserId, onDelete, onUpdate,
         onFlash("Denúncia recebida pela moderação.");
       }} />}
       {removing && <form className="post-removal" onSubmit={moderate}><label>Motivo da remoção<input required maxLength={1000} value={removalReason} onChange={(e) => setRemovalReason(e.target.value)} /></label><button className="danger" disabled={deleting || !removalReason.trim()}>Confirmar remoção</button><button type="button" className="secondary" onClick={() => setRemoving(false)}>Cancelar</button></form>}
-      {revision.content && <p className="post-text">{revision.content}</p>}
+      {concealed ? <div className="feed-warning">
+        <b>Conteúdo sensível</b>
+        <button type="button" className="secondary" onClick={() => setRevealed(true)}>Ver conteúdo</button>
+      </div> : <>
+      <Byline post={state} />
+      {revision.content && <Caption text={revision.content} onScope={onScope} onOpenProfile={onOpenProfile} />}
+      <Poll post={post} onFlash={onFlash} />
+      <Gallery post={post} imageAlt={revision.imageAlt} Image={ProtectedImage} />
       {post.fileUnavailable && (
         <p className="privacy-note">
           Você não tem acesso ao anexo desta publicação.
@@ -1334,9 +1396,6 @@ function Post({ post, onFlash, onOpenProfile, currentUserId, onDelete, onUpdate,
       )}
       {post.file && (
         <>
-          {post.file.type?.startsWith("image/") && post.file.previewUrl && (
-            <ProtectedImage file={post.file} imageAlt={revision.imageAlt} />
-          )}
           {post.file.type?.startsWith("video/") && post.file.previewUrl && <ProtectedVideo file={post.file} autoPlay={videoMode} />}
           {!videoMode && (
           <button
@@ -1357,6 +1416,9 @@ function Post({ post, onFlash, onOpenProfile, currentUserId, onDelete, onUpdate,
           )}
         </>
       )}
+      </>}
+      {!videoMode && <PostTools post={state} viewer={currentUserId} onFlash={onFlash} onHide={onHide} refresh={refreshFeed}
+        onUpdate={(data) => { setPatch((current) => ({ ...current, ...data })); onUpdate?.(data); }} />}
       <div className="post-actions">
         <button
           aria-label={`Curtir${liked ? " (curtido)" : ""}`}
@@ -1373,13 +1435,13 @@ function Post({ post, onFlash, onOpenProfile, currentUserId, onDelete, onUpdate,
         {!videoMode && reportButton}
         <button aria-pressed={reposted} disabled={reposting} className={reposted ? "liked" : ""} onClick={repost}>⇄ {reposted ? "Repostado" : "Repostar"} {reposts}</button>
       </div>
-      {show && (
+      {show && !concealed && (
         <div className="comments">
           {targetCommentId && commentsReady && !comments.some((row) => row.id === targetCommentId && !row.deleted) &&
             <p className="comment-target-note" role="status">
               {targetCommentLabel ? "O comentário deste link" : "O comentário desta notificação"} não está mais disponível.
             </p>}
-          <CommentThreads comments={comments} busy={sending} currentUserId={currentUserId} postId={post.id}
+          <CommentThreads canPin={currentUserId === post.author.id} onRefresh={refreshComments} Image={ProtectedImage} comments={comments} busy={sending} currentUserId={currentUserId} postId={post.id}
             Modal={Modal} onFlash={onFlash} targetCommentId={targetCommentId} targetCommentLabel={targetCommentLabel}
             onSaved={(patch) => {
               setComments((rows) => rows.map((row) => row.id === patch.id ? { ...row, ...patch } : row));
@@ -1405,6 +1467,7 @@ function Post({ post, onFlash, onOpenProfile, currentUserId, onDelete, onUpdate,
               commentInput.current?.focus();
             }}>Cancelar resposta</button>
           </div>}
+          <CommentAttachment fileId={commentFile} onChange={setCommentFile} disabled={sending} />
           <div className="comment-compose">
             <input ref={commentInput}
               maxLength={2000}
@@ -1545,8 +1608,12 @@ function PersonCard({
 }
 const fileSelectionLimit = 50;
 
+import LibraryPanel, { FileIcon } from "./LibraryPanel.jsx";
+
 function Files({ onFlash, refresh, online = true, filters, onFilters }) {
   const [files, setFiles] = useState([]),
+    [organizing, setOrganizing] = useState(null),
+    [emptyFolders, setEmptyFolders] = useState([]),
     [open, setOpen] = useState(false),
     [editing, setEditing] = useState(null),
     [sharing, setSharing] = useState(null),
@@ -1561,7 +1628,7 @@ function Files({ onFlash, refresh, online = true, filters, onFilters }) {
   const { query: fileSearch, folder, access: accessFilter, order: fileOrder, kind: kindFilter = "all" } = filters ?? localFilters;
   const setFilters = onFilters ?? setLocalFilters;
   const changeFilter = (key, value) => setFilters((previous) => ({ ...previous, [key]: value }));
-  const folders = [...new Set(files.map(folderName).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR"));
+  const folders = [...new Set([...emptyFolders, ...files.map(folderName).filter(Boolean)])].sort((a, b) => a.localeCompare(b, "pt-BR"));
   const effectiveFolder = folder === unfiled || folders.includes(folder.slice("folder:".length)) ? folder : allFolders;
   const visible = filterFiles(files, fileSearch, effectiveFolder, accessFilter, fileOrder, kindFilter);
   const activeFolderName = effectiveFolder !== allFolders && effectiveFolder !== unfiled
@@ -1606,11 +1673,11 @@ function Files({ onFlash, refresh, online = true, filters, onFilters }) {
     };
   }, [refresh]);
   const remove = async (file) => {
-    if (!confirm(`Excluir ${file.name}?`)) return;
+    if (!confirm(`Mover ${file.name} para a lixeira? Os vínculos com publicações e mensagens serão removidos.`)) return;
     try {
       await api(`/files/${file.id}`, { method: "DELETE" });
       await load();
-      onFlash("Arquivo excluído.");
+      onFlash("Arquivo na lixeira.");
     } catch (e) {
       onFlash(e.message);
     }
@@ -1623,6 +1690,7 @@ function Files({ onFlash, refresh, online = true, filters, onFilters }) {
             setSelecting((active) => !active);
             setSelectedFiles([]);
           }}>{selecting ? "Cancelar seleção" : "Selecionar arquivos"}</button>}
+          {!selecting && <button className="secondary" onClick={() => setOrganizing({})}>Organizar</button>}
           {!selecting && <button className="primary" onClick={() => setOpen(true)}>＋ Enviar arquivos</button>}
         </div>
       </PageTitle>
@@ -1703,9 +1771,7 @@ function Files({ onFlash, refresh, online = true, filters, onFilters }) {
                   });
                 }} />
             </label>}
-            <div className="file-icon">
-              {file.name.split(".").pop()?.slice(0, 4).toUpperCase()}
-            </div>
+            <FileIcon file={file} />
             <div className="file-info">
               <b title={file.name}>{file.name}</b>
               <span>
@@ -1717,6 +1783,7 @@ function Files({ onFlash, refresh, online = true, filters, onFilters }) {
               </small>
             </div>
             {!selecting && <div className="file-actions">
+              <button type="button" aria-label={`Mais opções de ${file.name}`} onClick={() => setOrganizing(file)}>···</button>
               {(file.type === "text/plain" || /^(image|video|audio)\//.test(file.type || "")) && file.previewUrl &&
                 <button type="button" className="file-preview-button" aria-label={`Visualizar ${file.name}`}
                   onClick={() => setPreviewing(file)}>◉</button>}
@@ -1751,6 +1818,12 @@ function Files({ onFlash, refresh, online = true, filters, onFilters }) {
             : "Nenhum arquivo ainda. Envie o primeiro."}</div>
         )}
       </div>
+      {organizing && <LibraryPanel files={files} selected={organizing} fmtSize={fmtSize} load={load}
+        Modal={Modal} onClose={() => setOrganizing(null)} onFolder={(name, names) => {
+          setEmptyFolders(names);
+          changeFilter("folder", "folder:" + name);
+          setOrganizing(null);
+        }} />}
       {open && (
         <UploadBatch Modal={Modal} fmtSize={fmtSize} online={online}
           initialFolder={effectiveFolder === allFolders ? "" : effectiveFolder.slice("folder:".length)}
@@ -1768,6 +1841,7 @@ function Files({ onFlash, refresh, online = true, filters, onFilters }) {
         filesCount={renamingFolder.count} online={online} onClose={() => setRenamingFolder(null)}
         onRenamed={(destination) => {
           const source = renamingFolder.name;
+          setEmptyFolders((rows) => rows.map((name) => name === source || name.startsWith(source + "/") ? destination + name.slice(source.length) : name));
           setFiles((rows) => rows.map((file) => folderName(file) === source ? { ...file, folder: destination } : file));
           changeFilter("folder", `folder:${destination}`);
           setRenamingFolder(null);
@@ -1941,6 +2015,10 @@ function Modal({ title, onClose, children, className = "", busy = false }) {
 const mergeMessages = (rows) => [...new Map(rows.map((row) => [row.id, row])).values()];
 const chatDayFormat = new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "long", year: "numeric" });
 const chatClockFormat = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" });
+import ChatCall from "./ChatCall.jsx";
+import ChatSealed from "./ChatSealed.jsx";
+import { CaptureButton, ChatStudio, ChatPlayer, SingleView } from "./ChatMedia.jsx";
+import { ChatMore, ChatText, Activity, MessageMenu, useChatStatus } from "./ChatTools.jsx";
 function chatTimeline(rows) {
   let previousDay = "";
   return rows.map((message) => {
@@ -1962,6 +2040,7 @@ async function fetchMessagePage(contact, signal, mode, cursor) {
     rows: await response.json(),
     latest: response.headers.get("X-Latest-Cursor"),
     next: response.headers.get("X-Next-Cursor"),
+    revision: response.headers.get("X-Chat-Revision"),
     didRead: response.headers.get("X-Messages-Read") === "1",
   };
 }
@@ -1982,8 +2061,8 @@ const foldConversationQuery = (value = "") => value
   .normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim().replace(/\s+/g, " ");
 
 function ChatMediaPreview({ file, onClose }) {
-  return file.previewKind === "audio"
-    ? <FileAudioPreview file={file} Modal={Modal} onClose={onClose} closeLabel="Fechar prévia" />
+  return ["audio","video"].includes(file.previewKind)
+    ? <ChatPlayer file={file} Modal={Modal} onClose={onClose} />
     : <ProtectedImage file={file} onClose={onClose} />;
 }
 
@@ -1991,6 +2070,16 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
   const [convs, setConvs] = useState([]),
     [selected, setSelected] = useState(null),
     [msgs, setMsgs] = useState([]);
+  const [archived, setArchived] = useState(false);
+  const [invite,setInvite] = useState(null);
+  const [sealed,setSealed] = useState(null);
+  const [studio,setStudio] = useState(null), [recording,setRecording] = useState(false);
+  const [selectedMessage,setSelectedMessage] = useState(null), [viewOnce,setViewOnce] = useState(null);
+  const [ttl,setTtl] = useState(0);
+  const revision = useRef(null);
+  const rendered = useRef([]);
+  rendered.current = msgs;
+  const updateMessage = (message) => setMsgs((rows) => rows.map((row) => row.id === message.id ? message : row));
   const selectedConversation = convs.find((row) => row.id === selected?.id);
   const [chatOptionBusy, setChatOptionBusy] = useState(false);
   const chatOptionRequest = useRef(null);
@@ -2002,10 +2091,10 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
   const visibleConversations = useMemo(() => {
     const byHandle = query.startsWith("@");
     const handle = byHandle ? query.slice(1).trim() : query;
-    return convs.filter((contact) => (!unreadOnly || contact.unreadCount > 0) &&
+    return convs.filter((contact) => (!!contact.archived === archived) && (!unreadOnly || contact.unreadCount > 0) &&
       (!query || foldConversationQuery(contact.username).includes(handle)
         || (!byHandle && foldConversationQuery(contact.name).includes(query))));
-  }, [convs, query, unreadOnly]);
+  }, [convs, query, unreadOnly, archived]);
   function clearConversationQuery() {
     setConversationQuery("");
     conversationSearch.current?.focus();
@@ -2116,6 +2205,7 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
   const threadShowing = useRef(threadVisible);
   useLayoutEffect(() => { threadShowing.current = threadVisible; }, [threadVisible]);
   const [access, setAccess] = useState({ canSend: true, blockedByMe: false });
+  const typing = useChatStatus(selected?.id,threadVisible && online,recording,access);
   const [blockBusy, setBlockBusy] = useState(false);
   const permissionRequest = useRef(0);
   const messagesRequest = useRef(0),
@@ -2138,7 +2228,13 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
     selectedId.current = contact.id;
     oldestRequest.current?.abort();
     oldestRequest.current = null;
+    revision.current = null;
     latestCursor.current = null;
+    setStudio(null);
+    setSelectedMessage(null);
+    setSealed(null);
+    setViewOnce(null);
+    setTtl(0);
     viewAnchor.current = null;
     followLatest.current = false;
     setAwayFromLatest(false);
@@ -2217,6 +2313,19 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
         const page = await fetchMessagePage(contact, signal, "after", cursor);
         if (!matches()) return;
         if (page.didRead) void loadConversations();
+        if (page.revision && revision.current !== null && page.revision !== revision.current) {
+          const ids = rendered.current.map((row) => row.id);
+          const updates = new Map();
+          for (let from = 0; from < ids.length; from += 100) {
+            const fresh = await api("/messages/" + encodeURIComponent(contact) + "/refresh", {
+              method:"POST",signal,body:JSON.stringify({ids:ids.slice(from,from+100)}),
+            });
+            if (!matches()) return;
+            for (const row of fresh) updates.set(row.id,row);
+          }
+          setMsgs((rows) => rows.map((row) => updates.get(row.id) || row));
+        }
+        revision.current = page.revision;
         if (!cursor) setOlderCursor(page.next);
         const box = chatScroll.current;
         if (page.rows.length) {
@@ -2334,14 +2443,16 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
       if (originalFile?.deviceFile) {
         const form = new FormData();
         for (const [key, value] of Object.entries(payload)) form.set(key, value);
+        if (originalFile.once) form.set("once","1");
         form.set("file", originalFile.deviceFile);
         await api("/messages/upload", { method: "POST", headers: { "X-Upload-Key": originalFile.key }, body: form });
       } else await api("/messages", {
         method: "POST",
         headers: { "X-Message-Key": session.keyFor(original) },
-        body: JSON.stringify({ ...payload, ...(originalFile ? { attachmentFileId: originalFile.id } : {}) }),
+        body: JSON.stringify({ ...payload, ...(ttl ? {ttl} : {}), ...(originalFile ? { attachmentFileId: originalFile.id } : {}) }),
       });
       session.confirm(recipientId, original);
+      if (recipientId === selectedId.current) setTtl(0);
       if (!alive.current) return;
       if (threadShowing.current && selectedId.current === recipientId) await loadMessages(recipientId, undefined, true);
       await loadConversations();
@@ -2362,6 +2473,13 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
   return (
     <>
       <PageTitle kicker="CONEXÕES" title="Mensagens" />
+      <ChatCall Modal={Modal} live={live} invite={invite} onFlash={onFlash} onClose={() => setInvite(null)}/>
+      <div className="chat-shortcuts">
+        <button className="secondary" type="button" onClick={() => selectContact(user)}>Minhas notas</button>
+        <a className="secondary" href="/?space=new">Criar grupo</a>
+        {(archived || convs.some((row) => row.archived)) && <button className="secondary" type="button"
+          onClick={() => { setArchived(!archived); setMobileThread(false); }}>{archived ? "Voltar à entrada" : "Arquivadas"}</button>}
+      </div>
       <div className="messages" data-mobile-pane={selected && mobileThread ? "thread" : "list"}>
         <section className="conversation-list" aria-label="Conversas">
           {convs.length > 0 && (
@@ -2441,7 +2559,7 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
                 <Avatar user={selected} />
                 <div className="chat-contact-heading">
                   <b title={selected.name}>{selected.name}</b>
-                  <span>@{selected.username}</span>
+                  <Activity username={selected.username} status={access.activity} />
                 </div>
                 <button type="button" className="secondary chat-gallery-open" onClick={() => setGalleryOpen(true)}>Anexos</button>
                 <button type="button" className="secondary chat-search-open" aria-label="Buscar na conversa"
@@ -2452,7 +2570,39 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
               {optionsOpen && <ChatOptions Modal={Modal} name={selected.name} conversation={selectedConversation}
                 self={selected.id === user.id} blocked={access.blockedByMe} optionsBusy={chatOptionBusy}
                 blockBusy={blockBusy || busy} online={online} onOption={toggleConversationOption}
-                onBlock={toggleChatBlock} onClose={() => setOptionsOpen(false)} />}
+                onBlock={toggleChatBlock} onClose={() => setOptionsOpen(false)}>
+                {access.canSend && <button className="secondary" type="button" onClick={() => {
+                  setOptionsOpen(false);setSealed({message:null});
+                }}>Escrever texto protegido</button>}
+                <ChatMore conversation={selectedConversation} contact={selected}
+                  onCall={selectedConversation && access.canSend && selected.id !== user.id ? (kind) => {
+                    setOptionsOpen(false);
+                    setInvite({peer:selected,kind});
+                  } : null}
+                  onClose={() => setOptionsOpen(false)}
+                  onFlash={onFlash} onRefresh={loadConversations} ttl={ttl} setTtl={setTtl}
+                  onOpen={(id) => { setOptionsOpen(false); setQuotedMessageId(id); }}
+                  onLocation={(link) => {
+                    if (selectedId.current === selected.id) session.update(selected.id,{text:[session.read(selected.id).text,link].filter(Boolean).join(" ")});
+                  }}/>
+              </ChatOptions>}
+              {sealed && <ChatSealed Modal={Modal} user={user} peer={selected} message={sealed.message}
+                onClose={() => setSealed(null)} onSent={() => {
+                  setSealed(null);
+                  void loadMessages(selected.id,undefined,true);
+                  void loadConversations();
+                }}/>}
+              {studio && <ChatStudio ModeModal={Modal} mode={studio} text={draft} onClose={() => setStudio(null)}
+                onRecord={setRecording} onSend={(file,text) => {
+                  session.update(selected.id,{file,text});
+                  setStudio(null);
+                  send();
+                }}/>}
+              {viewOnce && <SingleView Modal={Modal} message={viewOnce} onClose={() => setViewOnce(null)}
+                onConsumed={(row) => updateMessage({...row,once:{...row.once,consumed:true}})}/>}
+              {selectedMessage && <MessageMenu Modal={Modal} message={selectedMessage} contacts={convs}
+                canSend={access.canSend} own={selectedMessage.sender_id === user.id} onFlash={onFlash}
+                onUpdate={updateMessage} onClose={() => setSelectedMessage(null)}/>}}
               {galleryOpen && <ChatAttachments Modal={Modal} Preview={ChatMediaPreview} key={selected.id} contact={selected}
                 onClose={() => setGalleryOpen(false)} formatDate={fmtDate} formatSize={fmtSize} />}
               {previewAttachment?.previewUrl && <ChatMediaPreview key={previewMessageId} file={previewAttachment}
@@ -2485,7 +2635,7 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
                 }}>Selecionar texto</button>
               </Modal>}
               <div className="chat-history">
-                <div className="chat-messages" ref={chatScroll} onScroll={syncHistoryPosition}
+                <div className="chat-messages" data-wallpaper={selectedConversation?.wallpaper} ref={chatScroll} onScroll={syncHistoryPosition}
                   role="region" aria-label="Histórico da conversa" tabIndex={0}>
                   {olderCursor && <div className="chat-history-controls">
                     <button type="button" className="secondary" disabled={olderBusy} aria-busy={olderBusy} onClick={loadOlder}>
@@ -2508,7 +2658,17 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
                             <b>{replyAuthor(m.replyTo.senderId)}</b>
                             <span>{m.replyTo.excerpt}</span>
                           </button>}
-                          {m.text && <div className="chat-message-text">{m.text}</div>}
+                          {m.removed && <small>Mensagem removida</small>}
+                          {m.text && <ChatText text={m.text}/>}
+                          {m.sealed && <button className="chat-attachment-download" type="button"
+                            onClick={() => setSealed({message:m})}>Abrir texto protegido</button>}
+                          {m.once && <div className="chat-attachment">
+                            {m.once.consumed ? <small>Mídia aberta</small> : m.once.expires<=Date.now() ? <small>Mídia expirada</small>
+                              : m.receiver_id === user.id ? <button type="button" className="chat-attachment-download"
+                                onClick={() => setViewOnce(m)}>① Abrir {({image:"foto",audio:"áudio",video:"vídeo"})[m.once.kind]} uma vez</button>
+                                : <small>① Visualização única</small>}
+                          </div>}
+                          {m.reactions && <span>{m.reactions.join(" ")}</span>}
                           {m.attachment && <div className="chat-attachment">
                             {m.attachment.unavailable ? <span>Anexo indisponível</span> : <>
                               <button type="button" className="chat-attachment-download" onClick={() => getAttachment(m)}>
@@ -2517,7 +2677,7 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
                               {m.attachment.previewUrl && <button type="button" className="chat-attachment-download"
                                 aria-label={`${m.attachment.previewKind === "audio" ? "Ouvir" : "Visualizar"} ${m.attachment.name}`}
                                 onClick={() => setPreviewMessageId(m.id)}>
-                                {m.attachment.previewKind === "audio" ? "Ouvir áudio" : "Visualizar foto"}
+                                {m.attachment.previewKind === "audio" ? "Ouvir áudio" : m.attachment.previewKind === "video" ? "Assistir vídeo" : "Visualizar foto"}
                               </button>}
                               {m.sender_id === user.id && <button type="button" className="chat-reply-button"
                                 disabled={attachmentWorking !== null} onClick={() => revokeAttachment(m)}>Retirar acesso ao anexo</button>}
@@ -2525,7 +2685,14 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
                           </div>}
                           <div className="chat-bubble-footer">
                             {clock && <small><time dateTime={m.created_at} aria-label={fmtDate(m.created_at)}>{clock}</time></small>}
-                            {(m.text?.trim() || access.canSend) && <div className="chat-message-actions">
+                            {!m.removed && <small>
+                              {m.edited_at && "Editada · "}{m.pinned && "Fixada · "}{m.favorite && "★ "}
+                              {m.expires_at && "Expira " + fmtDate(m.expires_at)}
+                              {m.sender_id===user.id && (m.read_at ? " Lida" : m.delivered_at ? " Entregue" : " Enviada")}
+                            </small>}
+                            {!m.removed && <div className="chat-message-actions">
+                              <button type="button" className="chat-reply-button" aria-label="Opções da mensagem"
+                                onClick={() => setSelectedMessage(m)}>•••</button>
                               {m.text?.trim() && <button type="button" className="chat-reply-button"
                                 aria-label={`Copiar texto da mensagem de ${replyAuthor(m.sender_id)}`}
                                 onClick={() => copyMessage(m)}>Copiar</button>}
@@ -2561,17 +2728,23 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
               </div>}
               {attachedFile && <div className="chat-reply-preview" role="group" aria-label="Anexo selecionado">
                 <div className="chat-quote">
-                  <b>Arquivo para enviar</b><span>{attachedFile.name}</span>
+                  <b>{attachedFile.once ? "Visualização única" : "Arquivo para enviar"}</b><span>{attachedFile.name}</span>
                 </div>
                 <button type="button" className="secondary" onClick={() => chooseFile(null)}>Remover da mensagem</button>
               </div>}
+              {ttl>0 && <div className="chat-reply-preview">Texto temporário · {ttl/60} min
+                <button type="button" className="secondary" onClick={() => setTtl(0)}>Cancelar temporizador</button></div>}
               <div className="chat-compose">
                 {access.canSend && <button type="button" className="chat-attach-button" aria-label="Anexar arquivo"
                   onClick={() => setPickerOpen(true)} disabled={blockBusy}><span aria-hidden="true">＋</span></button>}
+                {access.canSend && !attachedFile && !ttl && <>
+                  <CaptureButton camera disabled={busy || blockBusy || !online} onClick={() => setStudio("camera")}/>
+                  <CaptureButton disabled={busy || blockBusy || !online} onClick={() => setStudio("voice")}/>
+                </>}
                 <input ref={composerInput} disabled={!access.canSend || blockBusy}
                   maxLength={5000}
                   value={draft}
-                  onChange={(e) => session.update(selectedId.current, { text: e.target.value })}
+                  onChange={(e) => { typing(); session.update(selectedId.current, { text: e.target.value }); }}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" && !e.nativeEvent.isComposing) send();
                   }}
@@ -2675,6 +2848,11 @@ function PublicProfile({
       const d = await api(`/users/${profile.id}/follow`, {
         method: "POST",
       });
+      if (!d.user) {
+        setError("Você deixou de seguir o perfil privado.");
+        onFollowChange?.(false);
+        return;
+      }
       setFollowing(d.following);
       setProfile((value) => ({ ...d.user, feedMuted: value.feedMuted }));
       onFollowChange?.(d.following);
@@ -2713,6 +2891,7 @@ function PublicProfile({
         )}
       </PageTitle>
       {sharing && profile.publicProfile && <ProfileShare username={profile.username} Modal={Modal} onClose={() => setSharing(false)} />}
+      {!loading && <Cover identity={profile.identity} />}
       <div className="profile-head public-profile-head">
         <Avatar user={profile} large />
         <div className="profile-main">
@@ -2727,6 +2906,7 @@ function PublicProfile({
           </div>
         </div>
       </div>
+      {!loading && <Resume profile={profile} />}
       <NetworkStats Modal={Modal} Avatar={Avatar} profile={profile} postCount={profile.posts ?? posts.length} enabled={!loading} onOpenProfile={onOpenProfile} />
       {!loading && profile.id && profile.id !== currentUser.id && (
         <button className="secondary feed-mute-profile" disabled={muteBusy} onClick={changeMute}>
@@ -2801,6 +2981,7 @@ function Profile({ user, onUser, onFlash, onOpenProfile, onOpenCard }) {
     [editing, setEditing] = useState(false),
     [form, setForm] = useState(user),
     [photo, setPhoto] = useState(""),
+    [cover, setCover] = useState(undefined),
     [converting, setConverting] = useState(false),
     [locating, setLocating] = useState(false),
     [posts, setPosts] = useState([]);
@@ -2843,14 +3024,15 @@ function Profile({ user, onUser, onFlash, onOpenProfile, onOpenCard }) {
       active = false;
     };
   }, [user.id]);
-  const pickPhoto = async (event) => {
+  const pickPhoto = async (event, isCover = false) => {
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
     setSaveError("");
     setConverting(true);
     try {
-      setPhoto(await croppedAvatar(file));
+      if (isCover) setCover(await prepareProfilePhoto(file,true));
+      else setPhoto(file.type === "image/gif" ? await prepareProfilePhoto(file) : await croppedAvatar(file));
     } catch (error) {
       setSaveError(error.message || "Não foi possível ler a foto.");
     } finally {
@@ -2883,6 +3065,8 @@ function Profile({ user, onUser, onFlash, onOpenProfile, onOpenCard }) {
         method: "PATCH",
         body: JSON.stringify({
           name: form.name,
+          identity: form.identity,
+          ...(cover !== undefined && { coverImage: cover ? cover.split(",")[1] : null }),
           bio: form.bio,
           role: form.role,
           city: form.city,
@@ -2907,7 +3091,7 @@ function Profile({ user, onUser, onFlash, onOpenProfile, onOpenCard }) {
   };
   return (
     <>
-      <div className="profile-cover"></div>
+      <Cover owner identity={user.identity} />
       <div className="profile-head">
         <Avatar user={user} large />
         <div className="profile-main">
@@ -2925,6 +3109,7 @@ function Profile({ user, onUser, onFlash, onOpenProfile, onOpenCard }) {
           className="secondary"
           onClick={() => {
             setForm(user);
+            setCover(undefined);
             setPhoto("");
             setSaveError("");
             setEditing(true);
@@ -2933,12 +3118,15 @@ function Profile({ user, onUser, onFlash, onOpenProfile, onOpenCard }) {
           Editar perfil
         </button>
       </div>
+      <Resume profile={user} />
       <NetworkStats Modal={Modal} Avatar={Avatar} profile={user} postCount={posts.length} onOpenProfile={onOpenProfile} />
       <div className="profile-link-actions">
         {user.publicProfile && <button className="secondary profile-link-share" onClick={() => setSharing(true)}>Compartilhar perfil</button>}
         <button className="secondary profile-card-shortcut" onClick={onOpenCard}>Editar meu cartão de links</button>
       </div>
       {sharing && user.publicProfile && <ProfileShare username={user.username} Modal={Modal} onClose={() => setSharing(false)} />}
+      <FollowRequests user={user} onUser={onUser} />
+      <Proof user={user} onUser={onUser} />
       {editing && (
         <Modal title="Personalizar perfil" className="profile-editor" busy={saving || converting || locating} onClose={() => setEditing(false)}>
           <form onSubmit={(e) => { e.preventDefault(); save(); }}>
@@ -2954,7 +3142,7 @@ function Profile({ user, onUser, onFlash, onOpenProfile, onOpenCard }) {
               <div className="profile-editor-fields">
                 <label className="profile-editor-wide">
                   Escolher foto do dispositivo
-                  <input type="file" accept="image/jpeg,image/png,image/webp" onChange={pickPhoto} />
+                  <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={pickPhoto} />
                 </label>
                 <label className="profile-editor-wide">
                   Ou usar um link
@@ -2964,7 +3152,13 @@ function Profile({ user, onUser, onFlash, onOpenProfile, onOpenCard }) {
                 </label>
                 {(photo || form.avatarUrl) && <button className="secondary" type="button"
                   onClick={() => { setPhoto(""); setForm({ ...form, avatarUrl: "" }); }}>Remover foto</button>}
-                <small className="profile-editor-wide">A foto pode aparecer junto às suas interações. A imagem escolhida é recortada ao centro.</small>
+                <small className="profile-editor-wide">A foto pode aparecer junto às suas interações. A imagem escolhida é recortada ao centro. GIF animado de até 256 KB, 600 × 600 e 60 quadros.</small>
+                <label className="profile-editor-wide">Foto de capa
+                  <input type="file" accept="image/jpeg,image/png,image/webp" onChange={e => pickPhoto(e,true)} />
+                </label>
+                {cover && <img className="identity-cover-preview profile-editor-wide" src={cover} alt="Prévia da capa" />}
+                {(cover || (cover === undefined && user.identity?.cover)) &&
+                  <button className="secondary" type="button" onClick={() => setCover(null)}>Remover capa</button>}
               </div>
             </fieldset>
             <fieldset disabled={saving}>
@@ -2991,6 +3185,7 @@ function Profile({ user, onUser, onFlash, onOpenProfile, onOpenCard }) {
                 </label>
               </div>
             </fieldset>
+            <ResumeFields form={form} setForm={setForm} disabled={saving} />
             <fieldset disabled={saving || locating}>
               <legend>Privacidade e localização</legend>
               <div className="profile-editor-fields">
@@ -3002,7 +3197,7 @@ function Profile({ user, onUser, onFlash, onOpenProfile, onOpenCard }) {
                     <input
                       type="checkbox"
                       checked={Boolean(form[key])}
-                      disabled={key === "showOnMap" && !form.publicProfile}
+                      disabled={key === "showOnMap" && (!form.publicProfile || form.identity?.location?.age === "minor")}
                       onChange={(e) => {
                         const checked = e.target.checked;
                         setForm((prev) => ({ ...prev, [key]: checked, ...(key === "publicProfile" && !checked ? { showOnMap: false } : {}) }));
@@ -3011,6 +3206,8 @@ function Profile({ user, onUser, onFlash, onOpenProfile, onOpenCard }) {
                     {label}
                   </label>
                 ))}
+                <VisibilityFields user={user} form={form} setForm={setForm} />
+                {form.identity?.location?.age !== "minor" && <>
                 {[
                   ["latitude", "Latitude", 90],
                   ["longitude", "Longitude", 180],
@@ -3027,10 +3224,11 @@ function Profile({ user, onUser, onFlash, onOpenProfile, onOpenCard }) {
                     />
                   </label>
                 ))}
-                <p className="profile-editor-wide privacy-note">A descoberta mostra apenas faixas aproximadas. Usar uma região do aparelho não ativa a visibilidade sozinho.</p>
+                <p className="profile-editor-wide privacy-note">Salvamos a região arredondada a 0,05°. A descoberta usa faixas de distância por padrão. Desmarque “Mostrar no mapa” para sair ou limpe a localização para apagá-la.</p>
                 <button type="button" className="secondary" onClick={pickArea}>{locating ? "Obtendo região…" : "Preencher região do aparelho"}</button>
                 {(form.latitude != null || form.longitude != null) && <button type="button" className="secondary"
                   onClick={() => setForm((prev) => ({ ...prev, latitude: null, longitude: null, showOnMap: false }))}>Limpar localização</button>}
+                </>}
               </div>
             </fieldset>
             {saveError && <div className="error" role="alert">{saveError}</div>}
@@ -3063,7 +3261,7 @@ function Profile({ user, onUser, onFlash, onOpenProfile, onOpenCard }) {
     </>
   );
 }
-function Settings({ user, onUser, onFlash, onLogout, theme, onThemeChange, onOpenProfile, onOpenGuide, installApp, online }) {
+function Settings({ appearanceState, user, onUser, onFlash, onLogout, theme, onThemeChange, onOpenProfile, onOpenGuide, installApp, online }) {
   const needsCoordinates = !user.showOnMap && (user.latitude == null || user.longitude == null);
   return (
     <>
@@ -3073,7 +3271,7 @@ function Settings({ user, onUser, onFlash, onLogout, theme, onThemeChange, onOpe
         <p>Escolha o tema do DataTree neste navegador.</p>
         <div className="theme-options" role="group" aria-label="Tema">
           {[["light", "Modo claro", "☀"], ["dark", "Modo escuro", "☾"],
-            ["system", "Seguir o dispositivo", "◐"]].map(([value, label, icon]) => (
+            ["amoled","AMOLED","●"], ["system", "Seguir o dispositivo", "◐"]].map(([value, label, icon]) => (
             <button
               key={value}
               type="button"
@@ -3086,8 +3284,10 @@ function Settings({ user, onUser, onFlash, onLogout, theme, onThemeChange, onOpe
             </button>
           ))}
         </div>
+        <Preferences state={appearanceState} user={user}/>
       </section>
-      <InstallApp state={installApp} />
+      <Security user={user} onLogout={onLogout}/>
+      {window.Capacitor?.isNativePlatform?.() ? <NativeSettings user={user}/> : <InstallApp state={installApp} />}
       <NotificationPreferences onFlash={onFlash} />
       <FeedMutes onFlash={onFlash} />
       <ChatSettings onFlash={onFlash} />
@@ -3205,7 +3405,7 @@ function Notifications({ items, unreadCount, filter, onFilter, onMarkAll, older,
       <div className="notification-list">
         {visible.map((n) => {
           const label = n.target?.kind === "post" ? (n.target.commentId ? "Ver comentário" : n.target.comments ? "Ver comentários" : "Ver publicação")
-            : n.target?.kind === "chat" ? "Abrir conversa"
+            : n.target?.kind === "space" ? "Abrir espaço" : n.target?.kind === "chat" ? "Abrir conversa"
             : n.target?.kind === "profile" ? "Ver perfil" : null;
           return (
             <article className={`notification ${n.read ? "" : "unread"}`} key={n.id}>
@@ -3248,12 +3448,13 @@ function subscribeToDeviceTheme(notify) {
 function Root() {
   const [theme, setTheme] = useState(() => {
     const saved = localStorage.getItem("datatree_theme");
-    return saved === "dark" || saved === "system" ? saved : "light";
+    return saved === "amoled" || saved === "dark" || saved === "system" ? saved : "light";
   });
   const deviceDark = useSyncExternalStore(subscribeToDeviceTheme, devicePrefersDark);
   const appearance = theme === "system" ? (deviceDark ? "dark" : "light") : theme;
   useLayoutEffect(() => {
-    document.documentElement.dataset.theme = appearance;
+    document.documentElement.dataset.amoled = String(appearance === "amoled");
+    document.documentElement.dataset.theme = appearance === "amoled" ? "dark" : appearance;
   }, [appearance]);
   useEffect(() => {
     localStorage.setItem("datatree_theme", theme);
@@ -3263,6 +3464,11 @@ function Root() {
 }
 function SessionRoot({ theme, onThemeChange }) {
   const installApp = useInstallApp();
+  useEffect(()=>{
+    const update=e=>{ if(e.key==="datatree_token" || e.key===null) window.location.reload(); };
+    window.addEventListener("storage",update);
+    return ()=>window.removeEventListener("storage",update);
+  },[]);
   const [user, setUser] = useState(null),
     [loading, setLoading] = useState(true),
     [error, setError] = useState(""),
@@ -3387,7 +3593,7 @@ export { Root, Messages, Post, EditFile, ProtectedImage, MapView, Files, Videos,
 const root = document.getElementById("root");
 if (root) createRoot(root).render(<Root />);
 
-if (import.meta.env?.PROD && window.isSecureContext && "serviceWorker" in navigator) {
+if (import.meta.env?.PROD && !window.Capacitor?.isNativePlatform?.() && window.isSecureContext && "serviceWorker" in navigator) {
   navigator.serviceWorker.register("/sw.js").catch((error) => {
     console.warn("O modo offline não pôde ser ativado:", error.message);
   });
