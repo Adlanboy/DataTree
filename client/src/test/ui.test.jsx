@@ -1329,6 +1329,37 @@ it("finds files shared in the open chat and filters sent vs. received without ch
   expect(document.activeElement).toBe(screen.getByRole("button", { name: "Anexos", exact: true }));
 });
 
+it("previews a chat photo only on demand, then rechecks access when reopened", async () => {
+  const file = { name: "Foto no chat.png", size: 20,
+    previewUrl: "/api/messages/attachments/foto/preview", downloadUrl: "/api/messages/attachments/foto/download" };
+  api.mockImplementation(async (route) => route === "/messages/alice" ? [
+    { ...message("foto", ""), attachment: file },
+    { ...message("texto", ""), attachment: { name: "Notas.txt", size: 4 } },
+  ] : []);
+  request.mockResolvedValueOnce(new Response(new Blob(["image"], { type: "image/png" })))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ error: "Anexo indisponível nesta conversa." }), { status: 404 }));
+  render(<Messages user={currentUser} initialContact={alice} onFlash={vi.fn()} />);
+  const launch = await screen.findByRole("button", { name: "Visualizar Foto no chat.png" });
+  expect(screen.queryByRole("button", { name: "Visualizar Notas.txt" })).toBeNull();
+  expect(request.mock.calls).toHaveLength(0);
+  const composer = screen.getByRole("textbox", { name: "Escreva uma mensagem" });
+  fireEvent.change(composer, { target: { value: "Rascunho que fica no chat" } });
+  launch.focus();
+  fireEvent.click(launch);
+  let viewer = screen.getByRole("dialog", { name: "Prévia da imagem" });
+  expect(await within(viewer).findByRole("img", { name: file.name })).toBeTruthy();
+  fireEvent.keyDown(viewer, { key: "Escape" });
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(document.activeElement).toBe(launch);
+  expect(composer.value).toBe("Rascunho que fica no chat");
+  fireEvent.click(launch);
+  viewer = screen.getByRole("dialog", { name: "Prévia da imagem" });
+  expect((await within(viewer).findByRole("alert")).textContent).toContain("Anexo indisponível");
+  expect(within(viewer).queryByRole("img")).toBeNull();
+  expect(request.mock.calls.map(([url, options]) => [url, options.cache]))
+    .toEqual([[file.previewUrl, "no-store"], [file.previewUrl, "no-store"]]);
+});
+
 it("shares a clean profile link and opens the intended profile after login", async () => {
   window.history.replaceState(null, "", "/?profile=Alice&from=invite");
   api.mockImplementation(async (route) => {

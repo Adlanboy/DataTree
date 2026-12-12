@@ -3,6 +3,9 @@ import path from "node:path";
 const pageSize = 20;
 const normalize = (value) => value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 const downloadPath = (id) => `/api/messages/attachments/${encodeURIComponent(id)}/download`;
+const previewPath = (id) => `/api/messages/attachments/${encodeURIComponent(id)}/preview`;
+const rasterTypes = new Set(["image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"]);
+const canPreview = (file) => rasterTypes.has(file.mime_type) && file.size_bytes <= 10 * 1024 * 1024;
 
 export function installMessageAttachments(app, { db, auth, uploadDir, liveEvents, getUser, text, invalid }) {
   db.exec(`CREATE TABLE IF NOT EXISTS message_attachments (
@@ -13,17 +16,17 @@ export function installMessageAttachments(app, { db, auth, uploadDir, liveEvents
     WHERE file_id IS NOT NULL;`);
   const ownFile = db.prepare("SELECT id FROM files WHERE id=? AND owner_id=?");
   const attach = db.prepare("INSERT INTO message_attachments(message_id,file_id) VALUES (?,?)");
-  const metadata = db.prepare(`SELECT f.original_name,f.size_bytes
+  const metadata = db.prepare(`SELECT f.original_name,f.size_bytes,f.mime_type
     FROM message_attachments a JOIN messages m ON m.id=a.message_id
     LEFT JOIN files f ON f.id=a.file_id AND f.owner_id=m.sender_id WHERE a.message_id=?`);
-  const privateFile = db.prepare(`SELECT f.original_name,f.stored_name
+  const privateFile = db.prepare(`SELECT f.original_name,f.stored_name,f.mime_type,f.size_bytes
     FROM message_attachments a JOIN messages m ON m.id=a.message_id
     JOIN files f ON f.id=a.file_id AND f.owner_id=m.sender_id
     WHERE m.id=? AND (m.sender_id=? OR m.receiver_id=?)`);
   const sent = db.prepare(`SELECT m.receiver_id FROM message_attachments a JOIN messages m ON m.id=a.message_id
     WHERE a.message_id=? AND m.sender_id=?`);
   const revoke = db.prepare("UPDATE message_attachments SET file_id=NULL WHERE message_id=? AND file_id IS NOT NULL");
-  const missing = (res) => res.status(404).json({ error: "Anexo indisponível nesta conversa." });
+  const missing = (res) => res.status(404).type("json").json({ error: "Anexo indisponível nesta conversa." });
   const noStore = (_req, res, next) => {
     res.set({
       "Cache-Control": "private, no-store",
@@ -72,16 +75,24 @@ export function installMessageAttachments(app, { db, auth, uploadDir, liveEvents
     });
   });
 
-  app.get("/api/messages/attachments/:id/download", noStore, auth, (req, res, next) => {
+  function serveFile(req, res, next, preview) {
     const file = privateFile.get(req.params.id, req.user.id, req.user.id);
     if (!file || path.basename(file.stored_name) !== file.stored_name ||
         path.win32.basename(file.stored_name) !== file.stored_name) return missing(res);
-    res.type("application/octet-stream").download(file.stored_name, file.original_name, { root: uploadDir, cacheControl: false }, (error) => {
+    const options = { root: uploadDir, cacheControl: false };
+    const done = (error) => {
       if (!error) return;
       if (!res.headersSent && (error.code === "ENOENT" || error.status === 404)) return missing(res);
       next(error);
-    });
-  });
+    };
+    if (preview) {
+      if (!canPreview(file)) return res.status(415).json({ error: "Este arquivo não tem prévia. Use a opção de baixar." });
+      return res.type(file.mime_type).sendFile(file.stored_name, options, done);
+    }
+    return res.type("application/octet-stream").download(file.stored_name, file.original_name, options, done);
+  }
+  app.get("/api/messages/attachments/:id/download", noStore, auth, (req, res, next) => serveFile(req, res, next, false));
+  app.get("/api/messages/attachments/:id/preview", noStore, auth, (req, res, next) => serveFile(req, res, next, true));
 
   app.delete("/api/messages/attachments/:id", noStore, auth, (req, res) => {
     const message = sent.get(req.params.id, req.user.id);
@@ -97,6 +108,7 @@ export function installMessageAttachments(app, { db, auth, uploadDir, liveEvents
       name: file.original_name,
       size: file.size_bytes,
       downloadUrl: downloadPath(message.id),
+      ...(canPreview(file) ? { previewUrl: previewPath(message.id) } : {}),
     } : { unavailable: true } };
   }
 

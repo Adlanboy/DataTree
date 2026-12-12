@@ -1670,6 +1670,40 @@ test("anexo do chat só abre para a dupla, preserva o arquivo original e pode se
   assert.equal((await send(owner, recipient, file.id, "bloqueado")).status, 403);
 });
 
+test("prévia de foto no chat é privada, sem cache e revogável por mensagem", async () => {
+  const send = (fileId) => call("/messages", { session: owner, method: "POST",
+    body: { to: viewer.user.id, attachmentFileId: fileId, text: "" } });
+  const photo = (await upload(owner, "private", "image/png", "foto do chat.png")).data;
+  const first = await send(photo.id);
+  assert.equal(first.status, 201);
+  const url = first.data.attachment.previewUrl;
+  assert.equal(url, `/api/messages/attachments/${first.data.id}/preview`);
+  const get = (session, target = url, headers = {}) => fetch(base + target, {
+    headers: { ...headers, ...(session ? { Authorization: `Bearer ${session.token}` } : {}) },
+  });
+  const preview = await get(viewer);
+  assert.equal(preview.status, 200);
+  assert.equal(preview.headers.get("content-type"), "image/png");
+  assert.equal(preview.headers.get("cache-control"), "private, no-store");
+  assert.equal(preview.headers.get("x-content-type-options"), "nosniff");
+  assert.match(preview.headers.get("content-security-policy"), /sandbox/);
+  assert.equal(await preview.text(), "file contents");
+  assert.equal((await get(owner)).status, 200);
+  assert.equal((await get()).status, 401);
+  assert.equal((await get(stranger)).status, 404);
+  assert.equal((await get(viewer, photo.previewUrl)).status, 403);
+  const second = await send(photo.id);
+  await call(`/messages/attachments/${first.data.id}`, { session: owner, method: "DELETE" });
+  assert.equal((await get(viewer, url, { "If-None-Match": preview.headers.get("etag") })).status, 404);
+  assert.equal((await get(viewer, second.data.attachment.previewUrl)).status, 200);
+  const svg = (await upload(owner, "private", "image/svg+xml", "ilustracao.svg")).data;
+  const unsupported = await send(svg.id);
+  assert.equal(unsupported.status, 201);
+  assert.equal(unsupported.data.attachment.previewUrl, undefined);
+  assert.equal((await get(viewer, `/api/messages/attachments/${unsupported.data.id}/preview`)).status, 415);
+  assert.equal((await get(viewer, unsupported.data.attachment.downloadUrl)).status, 200);
+});
+
 test("envio direto do chat grava arquivo privado e mensagem uma vez, ou descarta o arquivo inteiro", async () => {
   const sender = await register("direto-chat-remetente");
   const receiver = await register("direto-chat-destino");

@@ -1986,6 +1986,8 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
   const busy = useSyncExternalStore(session.subscribe, session.isSending);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [galleryOpen, setGalleryOpen] = useState(false);
+  const [previewMessageId, setPreviewMessageId] = useState(null);
+  const previewAttachment = previewMessageId && msgs.find((row) => row.id === previewMessageId)?.attachment;
   const [attachmentWorking, setAttachmentWorking] = useState(null);
   const [copyFallback, setCopyFallback] = useState(null);
   const copyRequest = useRef(0);
@@ -2094,6 +2096,7 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
     setSearchOpen(false);
     setPickerOpen(false);
     setGalleryOpen(false);
+    setPreviewMessageId(null);
     copyRequest.current++;
     setCopyFallback(null);
     searchReplyFocus.current = false;
@@ -2351,6 +2354,7 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
                   onClick={() => {
                     copyRequest.current++;
                     setCopyFallback(null);
+                    setPreviewMessageId(null);
                     setMobileThread(false);
                   }}><span aria-hidden="true">‹</span></button>
                 <Avatar user={selected} />
@@ -2368,6 +2372,8 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
               </div>
               {galleryOpen && <ChatAttachments Modal={Modal} key={selected.id} contact={selected}
                 onClose={() => setGalleryOpen(false)} formatDate={fmtDate} formatSize={fmtSize} />}
+              {previewAttachment?.previewUrl && <ProtectedImage key={previewMessageId} file={previewAttachment}
+                onClose={() => setPreviewMessageId(null)} />}
               {pickerOpen && <ChatFilePicker Modal={Modal} formatSize={fmtSize} onClose={() => setPickerOpen(false)}
                 onPick={(file) => { chooseFile(file); setPickerOpen(false); }}
                 onDeviceFile={(file) => {
@@ -2420,6 +2426,10 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
                               <button type="button" className="chat-attachment-download" onClick={() => getAttachment(m)}>
                                 Baixar {m.attachment.name} <span>({fmtSize(m.attachment.size)})</span>
                               </button>
+                              {m.attachment.previewUrl && <button type="button" className="chat-attachment-download"
+                                aria-label={`Visualizar ${m.attachment.name}`} onClick={() => setPreviewMessageId(m.id)}>
+                                Visualizar foto
+                              </button>}
                               {m.sender_id === user.id && <button type="button" className="chat-reply-button"
                                 disabled={attachmentWorking !== null} onClick={() => revokeAttachment(m)}>Retirar acesso ao anexo</button>}
                             </>}
