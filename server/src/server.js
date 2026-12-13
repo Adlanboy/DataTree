@@ -8,6 +8,7 @@ import cors from "cors";
 import bcrypt from "bcryptjs";
 import { migrate } from "./migrations.js";
 import { installAccounts } from "./security/accounts.js";
+import { createRepetitionFilter, rejectRepeated } from "./security/spam.js";
 import { installTransport, limiter } from "./security/transport.js";
 import { vault } from "./security/vault.js";
 import { attachSockets } from "./sockets.js";
@@ -336,6 +337,7 @@ if (
   );
 }
 
+const repetitionDelay = createRepetitionFilter();
 const limitPosts = limiter(40,60000,req=>req.user.id);
 const limitMessages = limiter(90,60000,req=>req.user.id);
 function auth(req, res, next) {
@@ -855,6 +857,8 @@ app.post("/api/posts", auth, (req, res) => {
     return res.status(403).json({ error: "Arquivo inválido." });
   const imageAlt = bodyText(body, "imageAlt", "", "Descrição da imagem", 300);
   if (imageAlt && !file?.mime_type?.startsWith("image/")) throw invalid("A descrição precisa de uma imagem anexada.");
+  const wait = repetitionDelay(req.user.id, content);
+  if (wait) return rejectRepeated(res, wait);
   const post = {
     id: id(),
     author_id: req.user.id,
@@ -1009,6 +1013,8 @@ app.post("/api/posts/:id/comments", auth, (req, res) => {
       AND ${commentVisibility("comments")}`).get({ id: requestedParent, post: p.id, viewer: req.user.id });
     if (!parent) return res.status(404).json({ error: "Comentário original não encontrado nesta publicação." });
   }
+  const wait = repetitionDelay(req.user.id, commentText);
+  if (wait) return rejectRepeated(res, wait);
   const c = {
     id: id(),
     post_id: p.id,
@@ -1489,6 +1495,8 @@ const sendChatOnce = db.transaction((message, replyId, fileId, key, ttl) => {
     const { payload_hash, ...row } = prior;
     return payload_hash === fingerprint ? { prior: row } : { conflict: true };
   }
+  const wait = message.receiver_id !== message.sender_id && repetitionDelay(message.sender_id, message.text);
+  if (wait) return { wait };
   if (!sendChatMessage(message, replyId, fileId)) return { missingFile: true };
   if (ttl) {
     message.expires_at = new Date(Date.now() + ttl*1000).toISOString();
@@ -1514,6 +1522,7 @@ app.post("/api/messages", auth, (req, res) => {
   const result = sendChatOnce.immediate(prepared.message, prepared.replyTo?.id ?? null, fileId, key, ttl);
   if (result.conflict)
     return res.status(409).json({ error: "Esse envio já foi concluído com outra mensagem. Confira a conversa." });
+  if (result.wait) return rejectRepeated(res, result.wait);
   if (result.missingFile)
     return res.status(404).json({ error: "Arquivo não encontrado entre os teus arquivos." });
   if (result.prior) return res.json(serializeMessage(result.prior));
@@ -1649,7 +1658,7 @@ app.post("/api/notifications/read", auth, (req, res) => {
   res.json({ ok: true });
 });
 installAssistant(app,{db,auth,vault:fields,invalid,text,uploadDir:UPLOAD_DIR,identity,accounts});
-installSpaces(app, {db,auth,accounts,canAccessFile,canSendMessage,notify:createNotification,invalid,text,uploadDir:UPLOAD_DIR});
+installSpaces(app, {db,auth,accounts,repetitionDelay,canAccessFile,canSendMessage,notify:createNotification,invalid,text,uploadDir:UPLOAD_DIR});
 installErasure(app,{db,auth,accounts,uploadDir:UPLOAD_DIR});
 installNearby(app, { db, auth, invalid, restriction });
 installAccountExport(app, { db, auth, now, readNotificationPreferences: notificationPreferences.read, readProfilePin });

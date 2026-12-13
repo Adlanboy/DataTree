@@ -162,3 +162,33 @@ test("TURN opcional entrega credenciais temporárias e não inclui o segredo",as
   assert.notEqual(entry.credential,iceServers(true,env)[0].credential);
   assert.equal(JSON.stringify(entry).includes(env.DATATREE_TURN_SECRET),false);
 });
+
+test("antispam por autor preserva reenvio idempotente e recusa repetição entre canais",async()=>{
+  const a=await register("repeat"),b=await register("recipient");
+  const text="https://example.org/test";
+  const send=()=>fetch(url+"/api/messages",{method:"POST",
+    headers:{authorization:"Bearer "+a.token,"Content-Type":"application/json","X-Message-Key":"a".repeat(32)},
+    body:JSON.stringify({to:b.user.id,text})});
+  assert.equal((await send()).status,201);
+  for (let i=0;i<4;i++) assert.equal((await call("/posts",a.token,{content:text})).status,201);
+  assert.equal((await send()).status,200);
+  const refused=await call("/messages",a.token,{to:b.user.id,text:"  HTTPS://example.org/\u200btest "});
+  assert.equal(refused.status,429);
+  assert.equal(refused.data.code,"REPEATED_TEXT");
+  assert.equal(db.prepare("SELECT count(*) n FROM messages WHERE sender_id=?").get(a.user.id).n,1);
+  assert.equal((await call("/posts",b.token,{content:text})).status,201);
+  assert.equal((await call("/messages",a.token,{to:a.user.id,text})).status,201);
+  assert.equal((await call("/posts",a.token,{content:"Outro assunto"})).status,201);
+});
+
+test("expiração do filtro não depende de novas mensagens nem prolonga a restrição",async()=>{
+  const {createRepetitionFilter}=await import("../src/security/spam.js");
+  let time=0;
+  const check=createRepetitionFilter({clock:()=>time});
+  for(let i=0;i<5;i++) assert.equal(check("alpha","texto longo ".repeat(6)),0);
+  assert.equal(check("alpha","texto longo ".repeat(6)),120);
+  time=119999;
+  assert.equal(check("alpha","texto longo ".repeat(6)),1);
+  time=120000;
+  assert.equal(check("alpha","texto longo ".repeat(6)),0);
+});

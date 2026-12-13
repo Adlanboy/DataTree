@@ -1,3 +1,4 @@
+import { createRepetitionFilter, rejectRepeated } from "./security/spam.js";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import fs from "node:fs";
@@ -21,7 +22,7 @@ const forbidden = (res) => res.status(403).json({ error: "Ação não permitida 
 const noStore = (_req, res, next) => { res.set("Cache-Control", "private, no-store"); next(); };
 
 export function installSpaces(app, {
-  db, auth, accounts, canAccessFile, canSendMessage, notify, invalid, text, uploadDir,
+  db, auth, accounts, repetitionDelay = createRepetitionFilter(), canAccessFile, canSendMessage, notify, invalid, text, uploadDir,
 }) {
   db.transaction(() => migrateSpaces(db)).immediate();
   const space = db.prepare("SELECT * FROM spaces WHERE id=?");
@@ -355,6 +356,8 @@ export function installSpaces(app, {
       if (!same) return res.status(409).json({ error: "Esse envio já foi utilizado para outro conteúdo." });
       return res.json({ id: previous.id });
     }
+    const wait = kind === "message" && repetitionDelay(me, message);
+    if (wait) return rejectRepeated(res, wait);
     const id = randomUUID();
     db.transaction(() => {
       db.prepare(`INSERT INTO space_entries
