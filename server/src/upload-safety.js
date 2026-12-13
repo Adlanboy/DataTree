@@ -75,14 +75,23 @@ export async function sha256File(path) {
   return sha256.digest("hex");
 }
 
+let scans = 0;
 export async function verifyUpload(file) {
   checkName(file.originalname);
   if (process.env.DATATREE_CLAMSCAN === "1") {
+    // A signature database can be large. Limit memory pressure per API process.
+    if (scans >= 2) throw invalid("Verificação de segurança ocupada. Tente novamente mais tarde.");
+    scans++;
     try {
-      await run("clamscan", ["--no-summary", "--", file.path], { timeout: 30_000, maxBuffer: 4096 });
+      const args = ["--no-summary", "--alert-exceeds-max=yes", "--max-filesize=50M", "--max-scansize=128M"];
+      const database = process.env.DATATREE_CLAM_DATABASE;
+      if (database) args.push("--database=" + database);
+      await run("clamscan", [...args, "--", file.path], { timeout: 30_000, maxBuffer: 4096 });
     } catch (error) {
       throw invalid(error.code === 1 ? "O antivírus bloqueou o arquivo." :
         "Verificação de segurança indisponível. Tente novamente mais tarde.");
+    } finally {
+      scans--;
     }
   }
   const handle = await fs.open(file.path, "r");
