@@ -5,6 +5,7 @@ import { createGzip } from "node:zlib";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import path from "node:path";
+import { installVideoEditor } from "./video-editor.js";
 import { createReplicas } from "./file-replicas.js";
 import { storageLimit } from "./plans.js";
 import { sha256File } from "./upload-safety.js";
@@ -13,7 +14,7 @@ const run = promisify(execFile);
 const missing = (res) => res.status(404).json({ error: "Arquivo não encontrado." });
 const inside = (name, parent) => name === parent || name.startsWith(parent + "/");
 
-export function installLibrary(app, { db, auth, invalid, text, now, id, uploadDir, insertFile, serializeFile, getUser, restriction }) {
+export function installLibrary(app, { db, auth, invalid, text, now, id, uploadDir, insertFile, serializeFile, getUser, restriction, mediaWorker }) {
   db.exec(`CREATE TABLE IF NOT EXISTS file_details (
     file_id TEXT PRIMARY KEY REFERENCES files(id) ON DELETE CASCADE,
     sha256 TEXT, favorite INTEGER NOT NULL DEFAULT 0, indexed_text TEXT NOT NULL DEFAULT ''
@@ -100,6 +101,7 @@ export function installLibrary(app, { db, auth, invalid, text, now, id, uploadDi
     return { renamed };
   });
   app.use("/api/library", auth, (_req, res, next) => { res.set("Cache-Control", "private, no-store"); next(); });
+  installVideoEditor(app,{ db, uploadDir, mediaWorker, invalid, insertFile, serializeFile, now, id });
   const canReceive = (from, to) => {
     const owner = getUser(from), recipient = getUser(to);
     return owner && recipient && !restriction(owner) && !restriction(recipient)
@@ -124,7 +126,7 @@ export function installLibrary(app, { db, auth, invalid, text, now, id, uploadDi
         mode: row.mode, downloadUrl: "/api/library/received/" + row.id + "/download" });
     }
     res.json({
-      replicas: replicas.status(user),
+      replicas: replicas.status(user), videoEditing: mediaWorker.editing,
       limit: storageLimit(db, user), used: used.get(user, user).bytes,
       favorites: rows.filter((f) => f.favorite).map((f) => f.id),
       duplicates: rows.filter((f) => hashes.get(f.sha256) > 1).map((f) => f.id),

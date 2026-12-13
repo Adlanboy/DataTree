@@ -36,10 +36,102 @@ function DocumentPreview({ file, Modal, onClose }) {
   </Modal>;
 }
 
+function AutomaticCaptions({file,run}) {
+  const [config,setConfig] = useState(null);
+  const [consent,setConsent] = useState(false);
+  const [draft,setDraft] = useState("");
+  const route = "/assistant/video-captions";
+  useEffect(() => {
+    const controller = new AbortController();
+    api(route,{signal:controller.signal}).then(setConfig).catch(() => {});
+    return () => controller.abort();
+  },[]);
+  if (!config?.enabled) return null;
+  return <details>
+    <summary>Gerar legendas com ROOT AI</summary>
+    <label className="check"><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
+      Autorizo o envio do áudio dos primeiros 10 minutos de {file.name} para {config.provider}.
+    </label>
+    <small>Consome uma solicitação da cota de IA. Revise a transcrição antes de aplicá-la.</small>
+    <button type="button" className="secondary" disabled={!consent} onClick={() => run(async () => {
+      setConsent(false);
+      const result = await send(route,{fileId:file.id,provider:config.provider,consent:true});
+      setDraft(result.captions);
+    })}>Gerar transcrição com tempos</button>
+    {draft && <>
+      <label>Revisar WebVTT<textarea value={draft} maxLength={100000} rows={8} onChange={(e) => setDraft(e.target.value)} /></label>
+      <button type="button" className="secondary" onClick={() => run(async () => {
+        await send("/files/" + file.id + "/captions", { captions: draft }, "PUT");
+        setDraft("");
+      },"Legendas atualizadas.")}>Aplicar e substituir legendas</button>
+    </>}
+  </details>;
+}
+
+function OfflineCopy({file,username,run}) {
+  const [phrase,setPhrase] = useState("");
+  const [repeat,setRepeat] = useState("");
+  const ready = phrase.length >= 12 && phrase === repeat;
+  function save() {
+    const pass = phrase;
+    setPhrase(""); setRepeat("");
+    run(async () => {
+      if (!navigator.serviceWorker?.controller) throw new Error("Reabra o DataTree após instalar o modo offline.");
+      const store = await import(/* @vite-ignore */ new URL("/offline-store.js",window.location.origin).href);
+      const response = await request(file.downloadUrl, {cache:"no-store"});
+      await store.saveOffline(username,pass,file,await response.arrayBuffer());
+    },"Cópia salva neste dispositivo. Abra Arquivos offline para conferir.");
+  }
+  return <details>
+    <summary>Salvar neste dispositivo</summary>
+    <p>Até 10 MB. A cópia fica criptografada neste navegador após sair ou apagar a conta. Apague-a em Arquivos offline quando desejar. O navegador pode remover dados locais para liberar espaço.</p>
+    <p>Use uma frase exclusiva para @{username}. Sem ela não há recuperação.</p>
+    <label>Frase offline
+      <input type="password" autoComplete="new-password" value={phrase} minLength={12} placeholder="Pelo menos 12 caracteres" onChange={(e) => setPhrase(e.target.value)} />
+    </label>
+    <label>Repetir frase offline
+      <input type="password" autoComplete="new-password" value={repeat} onChange={(e) => setRepeat(e.target.value)} />
+    </label>
+    <button className="secondary" type="button" disabled={!ready} onClick={save}>Salvar cópia criptografada</button>
+  </details>;
+}
+
+const editable = (file) => /^video\/(mp4|webm|quicktime)$/.test(file.type || "");
+function VideoEditor({file,files,run}) {
+  const [second,setSecond] = useState("");
+  const [ranges,setRanges] = useState([{ start:0,seconds:5 },{ start:0,seconds:5 }]);
+  const sources = [file.id,second].filter(Boolean);
+  function change(index,key,value) {
+    setRanges((rows) => rows.map((row,i) => i === index ? { ...row,[key]:value } : row));
+  }
+  return <details>
+    <summary>Recortar e juntar vídeos</summary>
+    <p>Escolha até 180 segundos por trecho. O resultado será um MP4 privado em 720p.</p>
+    <label>Segundo trecho
+      <select value={second} onChange={(e) => setSecond(e.target.value)}>
+        <option value="">Apenas recortar</option>
+        {files.filter(editable).map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+      </select>
+    </label>
+    {sources.map((fileId,i) => <div key={i}>
+      <strong>Trecho {i+1}</strong>
+      <label>Início em segundos
+        <input type="number" min="0" step="0.1" value={ranges[i].start} onChange={(e) => change(i,"start",e.target.value)} />
+      </label>
+      <label>Duração em segundos
+        <input type="number" min="0.1" max="180" step="0.1" value={ranges[i].seconds} onChange={(e) => change(i,"seconds",e.target.value)} />
+      </label>
+    </div>)}
+    <button type="button" className="secondary" onClick={() => run(() => send("/library/video-edit", {
+      clips:sources.map((fileId,i) => ({fileId,start:Number(ranges[i].start),seconds:Number(ranges[i].seconds)})),
+    }),"Vídeo salvo na biblioteca.")}>Gerar vídeo</button>
+  </details>;
+}
+
 const send = (route, body, method = "POST") => api(route, { method, body: JSON.stringify(body) });
 const extractable = /^(image\/(jpeg|png|webp)|text\/plain|application\/(pdf|vnd.openxmlformats-officedocument\.))/;
 
-export default function LibraryPanel({ files, fmtSize, load, Modal, onClose, selected, onFolder }) {
+export default function LibraryPanel({ username: ownerUsername, files, fmtSize, load, Modal, onClose, selected, onFolder }) {
   const [data, setData] = useState(null);
   const [folder, setFolder] = useState("");
   const [username, setUsername] = useState("");
@@ -111,7 +203,10 @@ export default function LibraryPanel({ files, fmtSize, load, Modal, onClose, sel
           {files.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
         </select>
       </label>
+      {ownerUsername && navigator.serviceWorker && <a href="/offline.html" className="secondary">Arquivos offline</a>}
       {file && <>
+        {ownerUsername && navigator.serviceWorker && file.size <= 10 * 1024 ** 2 &&
+          <OfflineCopy file={file} username={ownerUsername} run={run} key={file.id} />}
         <div className="library-row">
           <button className="secondary" aria-pressed={favorite} onClick={() => run(() =>
             send(current + "/favorite", { favorite: !favorite }, "PUT"), "Favoritos atualizados.")}>
@@ -131,6 +226,8 @@ export default function LibraryPanel({ files, fmtSize, load, Modal, onClose, sel
             setRevisions(null);
           }, "Metadados restaurados.")}>Restaurar</button>
         </div>) : <small>Sem edições anteriores.</small>)}
+        {data.videoEditing && editable(file) && <AutomaticCaptions key={"captions:" + file.id} file={file} run={run} />}
+        {data.videoEditing && editable(file) && <VideoEditor key={file.id} file={file} files={files} run={run} />}
         {file.type?.startsWith("video/") && <label>Legendas WebVTT
           <input type="file" accept=".vtt,text/vtt" onChange={(e) => {
             const selected = e.target.files?.[0];

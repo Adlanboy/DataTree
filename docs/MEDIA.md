@@ -1,0 +1,55 @@
+# Vídeos e biblioteca do DataTree
+
+## Reprodução e privacidade
+
+A aplicação utiliza o mesmo domínio para a interface e a API. A abertura de um vídeo ou áudio da biblioteca chama `POST /api/files/:id/stream` com o Bearer da sessão. Um cookie HttpOnly de referência opaca, limitado ao caminho do arquivo, autoriza o elemento nativo a solicitar intervalos de bytes. Cada GET verifica a sessão, as restrições da conta e a permissão atual do arquivo. A resposta usa `private, no-store`. O JWT permanece fora do endereço e do cookie. Em produção o cookie exige HTTPS. Cada instância mantém até 2.048 referências temporárias, com vida de dez minutos e renovação a cada cinco na página ativa. Use afinidade de sessão no balanceador. Reiniciar o processo invalida referências e pode exigir reabrir o vídeo.
+
+No menu **Reprodução**, altere a velocidade, adicione a uma playlist e, quando o navegador suportar, use a janela flutuante. O modo de economia reduz o carregamento prévio, evita reprodução automática e usa a variante reduzida quando disponível. A área **Vídeos** permite recuperar o histórico recente, limpar posições salvas, abrir playlists pessoais e ver recomendações por interesse e perfis seguidos. A contagem representa contas distintas no histórico atual. Limpar o histórico altera a contagem. Este indicador não comprova audiência comercial.
+
+**Arquivos → Mais opções → Legendas WebVTT** aceita legendas sem marcação até 100 mil caracteres. O servidor verifica o proprietário. Apenas quem puder reproduzir o vídeo consegue abrir a faixa. Não há geração automática de legendas neste fluxo.
+
+Com o processamento FFmpeg ativo, escolha um vídeo na biblioteca e abra **Mais opções → Recortar e juntar vídeos**. Selecione o início e a duração de um ou dois trechos, até 180 segundos por trecho. O resultado é uma cópia MP4 privada em 720p. Mantenha a janela aberta durante a renderização.
+
+## Biblioteca
+
+- **Enviar arquivos** permite arrastar arquivos, usar o seletor, capturar um documento pela câmera do dispositivo ou selecionar até dez itens. O paralelismo opcional envia até três de cada vez. Progresso e retomada funcionam por arquivo concluído dentro da janela aberta. Cada tentativa usa a mesma chave do item, evitando duplicação após perda de resposta.
+- **Organizar** exibe cota e lixeira, favoritos, duplicatas, pastas e compartilhamentos. Use `Projeto/Design` para criar uma subpasta. Uma concessão de pasta vale para arquivos atuais e futuros no nível escolhido. Não se estende às subpastas. Colocar um arquivo em uma pasta compartilhada pode dar acesso à pessoa autorizada mesmo se a visibilidade no perfil for privada.
+- **Mais opções** permite copiar, compactar em gzip, editar metadados e recuperar as últimas 20 edições de nome, descrição e tags. O histórico não contém versões do conteúdo binário. A detecção de duplicatas utiliza SHA-256 dos novos envios e cópias, com escopo por titular.
+- A lixeira conta na cota. A restauração cria um arquivo privado sem pasta, links ou vínculos anteriores. A remoção pelo proprietário exige confirmação na interface. Cópias já baixadas ficam fora do controle do aplicativo.
+- O compartilhamento individual permite baixar ou baixar e editar a descrição. O proprietário pode revogar. A senha opcional do link temporário protege o download externo. A visibilidade pública para usuários autenticados continua em vigor. Proteja o proxy para não registrar caminhos de `/api/shared-files/`.
+- **Ler e indexar texto** indexa até 64 Ki caracteres sob demanda, somente para o proprietário. O resultado admite pesquisa literal sem distinção entre maiúsculas e minúsculas. Arquivos Office Open XML têm extração textual parcial e podem perder tabelas, fórmulas, ordem e diagramação. A prévia de PDF renderiza uma página por vez, até a página 1.000.
+
+## Configuração de processamento
+
+O serviço continua local sem provedores de armazenamento. Recursos opcionais dependem das ferramentas no PATH do processo do servidor.
+
+| Configuração | Finalidade |
+| --- | --- |
+| `DATATREE_FFMPEG=1` | Habilita FFmpeg e FFprobe para MP4, WebM e QuickTime. A fila em memória prioriza processamento limitado a um trabalho de cada vez, até 32 pendentes. O original permanece disponível enquanto a capa JPEG e a variante MP4 de até 360p são produzidas. A variante só fica disponível quando menor que o original. |
+| `DATATREE_CLAMSCAN=1` | Requer clamscan com assinaturas atualizadas. Falha, ausência ou timeout interrompem o envio. Sem essa configuração, somente as verificações locais de nome, assinatura e formato se aplicam. |
+| `DATATREE_OCR_LANGUAGE=por` | OCR via Tesseract com dados de idioma instalados. O padrão é eng. |
+| Poppler | Os comandos pdftoppm e pdftotext renderizam PDF e extraem texto das primeiras 20 páginas. |
+| unzip | Extrai texto de DOCX, PPTX e XLSX sem gravar as entradas no disco. |
+
+Sharp recodifica imagens JPEG, PNG, WebP, TIFF, AVIF e GIF aceitas para descartar metadados como EXIF. Animações e formatos especiais podem sofrer alteração na recodificação. A limpeza não cobre todos os contêineres de vídeo e documentos. SVG não recebe prévia direta pela biblioteca. O limite por arquivo é 50 MiB. Para serviços públicos, mantenha os conversores e as assinaturas de antivírus atualizados e execute o servidor sem privilégios, em contêiner com limites de memória, disco e CPU. A fila de conversão não sobrevive a reinícios.
+
+## Cópias privadas opcionais em S3
+
+Use um bucket privado, sem acesso anônimo e com criptografia em repouso. Restrinja as credenciais ao prefixo `datatree/` e operações PutObject, GetObject e DeleteObject. O padrão mantém cópias remotas desativadas. A configuração exige todas as variáveis abaixo, exceto as indicadas como opcionais.
+
+- `DATATREE_S3_ENABLED=1`
+- `DATATREE_S3_PROVIDER` com o nome do operador exibido ao titular
+- `DATATREE_S3_BUCKET` e `DATATREE_S3_REGION`
+- `DATATREE_S3_ACCESS_KEY_ID` e `DATATREE_S3_SECRET_ACCESS_KEY` no gerenciador de segredos do servidor
+- `DATATREE_S3_SESSION_TOKEN` opcional para credenciais temporárias
+- `DATATREE_S3_ENDPOINT` opcional para serviço compatível. Use HTTPS. HTTP só é aceito em loopback fora de produção.
+
+Depois de configurar, cada titular deve autorizar **Organizar → Cópias automáticas privadas**. Isso inclui os arquivos existentes e futuros da biblioteca, inclusive anexos comuns. As mídias de consumo único seguem outro armazenamento. O banco local conserva a fila de envio e remoção com novas tentativas. A revogação e a retirada de arquivos da biblioteca enfileiram exclusão no destino. A política de retenção e o versionamento do bucket podem preservar cópias. A recuperação a pedido só restaura um original local ausente, após conferir tamanho e SHA-256. As réplicas não substituem backup de banco, metadados e chave de sessão.
+
+Mantenha o destino e as credenciais válidos até a fila de remoção terminar. Mudanças de endpoint, bucket, região ou operador requerem revogação prévia, esvaziamento da fila e novo consentimento. Monitore as tentativas na biblioteca. Operações e armazenamento do provedor podem gerar custo. Os testes locais usam um servidor HTTP temporário de loopback, sem acessar serviços pagos.
+
+## Testes
+
+Execute na pasta server `node --test test/media.test.js test/file-replicas.test.js`. Na pasta client execute `node --loader ./src/test/jsx-loader.js --test src/test/media.test.jsx`. Os testes cobrem intervalos e revogação, propriedade de legendas, histórico, cota, metadados, verificação de tipos, pastas, cópia, lixeira, concessões e links com senha, réplicas em loopback e controles em DOM simulado. A validação em dispositivos físicos, serviços reais e navegadores com codecs diferentes permanece necessária.
+
+Para incluir o teste com processamento real, rode na pasta server `DATATREE_FFMPEG=1 node --test test/media.test.js` com FFmpeg, FFprobe, libx264 e codec AAC disponíveis.

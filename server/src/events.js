@@ -1,6 +1,6 @@
 const heartbeats = 15_000;
 const maxConnectionsPerUser = 6;
-const signals = new Set(["messages", "notifications", "inbox"]);
+const signals = new Set(["messages", "notifications", "inbox", "files"]);
 
 export function createLiveEvents() {
   const channels = new Map();

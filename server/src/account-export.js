@@ -15,6 +15,15 @@ export function installAccountExport(app, { db, auth, now, readNotificationPrefe
       FROM posts WHERE author_id=? ORDER BY created_at,id`,
     files: `SELECT id,original_name AS name,mime_type AS mimeType,size_bytes AS sizeBytes,
       visibility,folder,description,tags,created_at AS createdAt FROM files WHERE owner_id=? ORDER BY created_at,id`,
+    folders: `SELECT name FROM library_folders WHERE owner_id=? ORDER BY name`,
+    favoriteFiles: `SELECT d.file_id AS fileId FROM file_details d JOIN files f ON f.id=d.file_id
+      WHERE d.favorite=1 AND f.owner_id=?`,
+    fileGrants: `SELECT recipient_id AS recipientId,file_id AS fileId,folder,mode FROM file_grants WHERE owner_id=?`,
+    trashedFiles: `SELECT json_extract(entry,'$.original_name') AS name, size_bytes AS sizeBytes, deleted_at AS deletedAt
+      FROM library_trash WHERE owner_id=?`,
+    backupConsent: `SELECT accepted_at AS acceptedAt FROM replica_preferences WHERE owner_id=?`,
+    videoCollections: `SELECT title,file_id AS fileId FROM video_collections WHERE viewer_id=? ORDER BY title,rowid`,
+    videoHistory: `SELECT file_id AS fileId,position,watched_at AS watchedAt FROM video_history WHERE viewer_id=? ORDER BY watched_at DESC`,
     sentMessages: `SELECT id,receiver_id AS receiverId,text,reply_to_id AS replyToId,created_at AS createdAt,
       (SELECT file_id FROM message_attachments WHERE message_id=messages.id) AS attachmentFileId
       FROM messages WHERE sender_id=? ORDER BY created_at,id`,

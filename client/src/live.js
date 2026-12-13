@@ -1,6 +1,6 @@
 import { request, token } from "./api.js";
 
-const signals = new Set(["messages", "notifications", "inbox"]);
+const signals = new Set(["messages", "notifications", "inbox", "files"]);
 
 // Only the foreground app needs the live stream or periodic reads.
 function whileActive(start) {

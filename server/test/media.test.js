@@ -149,3 +149,38 @@ test("pastas, cópias, favoritos, índice e recuperação conservam o isolamento
   assert.equal(await (await request(restored.downloadUrl,owner)).text(),"nuvem de notas");
   assert.equal((await request(restored.downloadUrl,visitor)).status,403);
 });
+
+test("listas são pessoais e sugestões respeitam o histórico e o acesso atual", async () => {
+  const file = await (await upload("video/webm",mediaBytes["video/webm"],"curto.webm","public")).json();
+  await json("/api/posts",owner,"POST",{fileId:file.id,content:"Aula de teste"});
+  const endpoint = "/api/video-collections";
+  await json(endpoint + "/" + file.id,visitor,"PUT",{title:"Ver depois",add:true});
+  assert.equal((await json(endpoint,visitor))[0].id,file.id);
+  assert.deepEqual(await json(endpoint,owner),[]);
+  assert((await json("/api/video-suggestions",visitor)).some((f) => f.id === file.id));
+  await json("/api/files/" + file.id + "/progress",visitor,"PUT",{position:1});
+  assert(!(await json("/api/video-suggestions",visitor)).some((f) => f.id === file.id));
+  await json("/api/files/" + file.id,owner,"PATCH",{visibility:"private"});
+  assert.deepEqual(await json(endpoint,visitor),[]);
+  assert.equal((await request(endpoint + "/" + file.id,visitor,{method:"PUT",body:{title:"Ver depois",add:true}})).status,404);
+});
+
+if (process.env.DATATREE_FFMPEG === "1") {
+  test("FFmpeg produz capa e recorta e junta dois arquivos próprios sem publicar o resultado", async () => {
+    const f = await (await upload("video/webm",mediaBytes["video/webm"],"original.webm","public")).json();
+    const g = await (await upload("video/mp4",mediaBytes["video/mp4"],"original.mp4")).json();
+    const clips = [f,g].map((file) => ({fileId:file.id,start:0,seconds:0.1}));
+    const endpoint = "/api/library/video-edit";
+    assert.equal((await request(endpoint,visitor,{method:"POST",body:{clips}})).status,400);
+    assert.equal((await request(endpoint,owner,{method:"POST",body:{clips:[{...clips[0],seconds:999}]}})).status,400);
+    const thumbnail = await request("/api/files/" + f.id + "/thumbnail",owner);
+    assert.equal(thumbnail.headers.get("content-type"),"image/jpeg");
+    const output = await json(endpoint,owner,"POST",{clips});
+    assert.equal(output.type,"video/mp4");
+    assert.equal(output.visibility,"private");
+    assert.equal((await request(output.downloadUrl,visitor)).status,403);
+    assert(output.size > 500);
+    // Flush queued work before the fixture folder is released.
+    await request("/api/files/" + output.id + "/thumbnail",owner);
+  });
+}

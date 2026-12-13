@@ -69,7 +69,8 @@ export function createMediaWorker(db, uploadDir) {
     }).catch(() => {});
   };
   return {
-    thumbnail, prepare, canRender, variant,
+    thumbnail, prepare, canRender, variant, editing: ffmpeg,
+    edit: (id,task) => enqueue("edit:" + id,task),
     hasVariant: (id) => ffmpeg && existsSync(path.join(uploadDir, variant(id))),
     resetCover(file) {
       db.prepare("DELETE FROM media_thumbnails WHERE file_id=?").run(file.id);
