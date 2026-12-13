@@ -1,3 +1,4 @@
+import FileVersions from "./FileVersions.jsx";
 import React, { useEffect, useState } from "react";
 import { api, downloadFile, request } from "./api.js";
 import DocumentPreview, { supportsOffice } from "./DocumentPreview.jsx";
@@ -151,7 +152,7 @@ export default function LibraryPanel({ username: ownerUsername, files, fmtSize, 
       <div>
         <strong>{fmtSize(data.used)} de {fmtSize(data.limit)} em uso</strong>
         <progress value={data.used} max={data.limit} aria-label="Armazenamento utilizado" />
-        <small>O espaço utilizado inclui a lixeira.</small>
+        <small>O espaço utilizado inclui as versões e a lixeira.</small>
       </div>
       {data.replicas && <details>
         <summary>Cópias automáticas privadas</summary>
@@ -194,6 +195,7 @@ export default function LibraryPanel({ username: ownerUsername, files, fmtSize, 
             setRevisions(null);
           }, "Metadados restaurados.")}>Restaurar</button>
         </div>) : <small>Sem edições anteriores.</small>)}
+        <FileVersions key={"versions:" + file.id} file={file} files={files} fmtSize={fmtSize} run={run} />
         {data.videoEditing && editable(file) && <AutomaticCaptions key={"captions:" + file.id} file={file} run={run} />}
         {data.videoEditing && editable(file) && <VideoEditor key={file.id} file={file} files={files} run={run} />}
         {file.type?.startsWith("video/") && <label>Legendas WebVTT
@@ -274,7 +276,7 @@ export default function LibraryPanel({ username: ownerUsername, files, fmtSize, 
           <button className="secondary" onClick={() => run(() =>
             send("/library/trash/" + row.id + "/restore", {}), "Arquivo restaurado.")}>Restaurar</button>
           <button className="secondary" onClick={() => {
-            if (window.confirm("Apagar " + row.name + " definitivamente?")) run(() =>
+            if (window.confirm("Apagar " + row.name + " e todas as suas versões definitivamente?")) run(() =>
               api("/library/trash/" + row.id, { method: "DELETE" }), "Arquivo removido da lixeira.");
           }}>Apagar definitivamente</button>
         </div>)}
