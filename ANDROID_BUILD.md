@@ -54,3 +54,7 @@ Antes de lançar, revise a assinatura, os termos de uso, o formulário de segura
 ## Estado verificado
 
 A sincronização do Capacitor, cinco testes do módulo móvel, quatro testes de interface da ponte e três testes de servidor com provedor substituído passaram localmente. O build chegou ao Gradle com JDK 21 e parou pela ausência do SDK Android. APK, AAB, lint do Android, assinatura, teste em dispositivo, App Links verificados pelo sistema e entrega FCM real ainda exigem validação. A configuração reproduzível e o fluxo de CI foram preparados sem publicação.
+
+## Evidência de integração
+
+A [execução 49113570500](https://github.com/Adlanboy/DataTree/actions/runs/49113570500) do PR 2 passou no lint, na montagem e na inspeção dos dois pacotes de teste da revisão 99886c8. O [artefato temporário](https://github.com/Adlanboy/DataTree/actions/runs/49113570500/artifacts/16675843478) tem 10.873.597 bytes e retenção de sete dias. Após a expiração, gere novos pacotes pelo workflow. A confirmação do build não cobre instalação, acesso ao servidor, consumo de bateria ou distribuição.

@@ -1,3 +1,18 @@
-# Dependências pendentes
+# Dependências de validação
 
-A máquina não trouxe SDK Android, javac, emulador, credenciais de assinatura, serviços de email, identidade, IA, pagamentos ou notificações de produção. Não há dispositivo físico conectado para validação. Nenhum dado de cliente foi solicitado.
+Cada linha descreve o que falta para operar o recurso fora do ambiente de teste. A classificação individual fica em [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).
+
+| Área | Evidência disponível | Dependência para operação ou validação |
+|---|---|---|
+| 109, 221 | Desafio de uso único e assinatura de teste, proteção de menores no servidor | Autoridade de identidade e política de comprovação de idade, revogação e supervisão. O modo de menor é declaratório. |
+| 192, 193, 196, 199 | Teste de integração com substitutos de SMTP e verificador Google | Remetente e serviço SMTPS, cliente OAuth com origens verificadas e teste real de entrega e vínculo. |
+| 214 | Identificação de tipos e opção de recusa quando o verificador falha | Binário ClamAV e base de assinaturas atualizada pelo operador. O piloto básico não garante varredura. |
+| 39–41, 89, 90 | Sinalização, WebRTC e emissão de credenciais temporárias | Validar áudio, tela, NAT e interrupções entre redes físicas com TURN autorizado. |
+| 43, 44, 76, 225–241 | Adaptadores HTTP, consentimento, isolamento e cotas | Provedor local ou serviço contratado pelo operador, modelos, avaliação de qualidade e privacidade. Sem credenciais de produção. |
+| 118–137 | Leaflet, posição aproximada e controles locais | Testes em GPS físico e provedor de blocos cartográficos adequado ao volume e à atribuição. |
+| 161, 255–259 | SQLite, exportação PostgreSQL, Redis local, réplica S3 e cache de borda testáveis isoladamente | Validar recuperação externa, infraestrutura de produção e revogação. O servidor ainda requer SQLite e uma réplica de aplicação por volume. |
+| 270, 272–274 | CI Android gerou APK e AAB debug | Configuração FCM, domínio HTTPS, App Links, assinatura de distribuição e dispositivo físico de baixa memória. Não há SDK 36 local. |
+| 276–278, 287, 297–299 | Regras de negócio e simulação de planos em teste | Governança comercial, faturamento e provedor de pagamentos em sandbox. Sem transações reais. |
+| Lançamento | PR em revisão | Revisões independente de segurança, acessibilidade, retenção e LGPD, autorização e infraestrutura operacional. Não foi feita publicação. |
+
+Os bloqueios externos não impedem o piloto local. As limitações técnicas internas estão em [KNOWN_ISSUES.md](KNOWN_ISSUES.md). Não há base de tráfego, região de implantação, preço de provedores ou volume de mídia suficiente para calcular custo operacional.

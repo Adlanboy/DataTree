@@ -2,7 +2,7 @@
 
 Base 86538dc com atualização do piloto bd4dce1 · branch codex/datatree-integracao. Inclui os recursos herdados do piloto. Em desenvolvimento inclui entregas parciais. Implementada indica código disponível com validação incompleta. Validada exige evidência de teste no escopo indicado no relatório. Dependências externas em BLOCKERS.md.
 
-pendente 0 · em desenvolvimento 42 · implementada 117 · validada 134 · bloqueada 7
+pendente 0 · em desenvolvimento 41 · implementada 119 · validada 136 · bloqueada 4
 
 |ID|Módulo|Requisito|Estado|
 |---:|:---:|---|---|
@@ -197,14 +197,14 @@ pendente 0 · em desenvolvimento 42 · implementada 117 · validada 134 · bloqu
 |189|G|Buscas recentes|implementada|
 |190|G|Internacionalização|em desenvolvimento|
 |191|G|Personalizar navegação|implementada|
-|192|H|Verificar email|bloqueada|
-|193|H|Recuperar senha|bloqueada|
+|192|H|Verificar email|implementada|
+|193|H|Recuperar senha|implementada|
 |194|H|Dois fatores|validada|
 |195|H|Passkeys|validada|
-|196|H|Google|bloqueada|
+|196|H|Google|implementada|
 |197|H|Dispositivos|validada|
 |198|H|Encerrar sessões|validada|
-|199|H|Alertas de acesso|em desenvolvimento|
+|199|H|Alertas de acesso|implementada|
 |200|H|Bloquear|implementada|
 |201|H|Restringir|validada|
 |202|H|Permissão de mensagens|validada|
@@ -253,7 +253,7 @@ pendente 0 · em desenvolvimento 42 · implementada 117 · validada 134 · bloqu
 |245|J|Paginação de mensagens|validada|
 |246|J|Migrações|validada|
 |247|J|HTTPS|validada|
-|248|J|GitHub Actions|implementada|
+|248|J|GitHub Actions|validada|
 |249|J|Desenvolvimento e produção|validada|
 |250|J|Homologação|validada|
 |251|J|Logs|implementada|
@@ -278,7 +278,7 @@ pendente 0 · em desenvolvimento 42 · implementada 117 · validada 134 · bloqu
 |270|J|Push|bloqueada|
 |271|J|PWA|implementada|
 |272|J|Android|implementada|
-|273|J|Pipeline Android|implementada|
+|273|J|Pipeline Android|validada|
 |274|J|Baixo desempenho|bloqueada|
 |275|K|Gratuito|implementada|
 |276|K|Plus|em desenvolvimento|
