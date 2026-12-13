@@ -1,30 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { api, downloadFile, request } from "./api.js";
-function DocumentPreview({ file, Modal, onClose }) {
-  const [page, setPage] = useState(1);
-  const [image, setImage] = useState("");
-  const [error, setError] = useState("");
-  useEffect(() => {
-    const controller = new AbortController();
-    let url;
-    setError(""); setImage("");
-    request("/api/library/" + encodeURIComponent(file.id) + "/page/" + page, { signal: controller.signal })
-      .then((response) => response.blob()).then((blob) => {
-        if (controller.signal.aborted) return;
-        url = URL.createObjectURL(blob);
-        setImage(url);
-      }).catch((e) => { if (!controller.signal.aborted) setError(e.message); });
-    return () => { controller.abort(); if (url) URL.revokeObjectURL(url); };
-  }, [file.id, page]);
-  return <Modal title="Prévia do PDF" className="library-pdf" onClose={onClose}>
-    {error ? <p role="alert">{error}</p> : image ? <img src={image} alt={file.name + " · " + page} /> : <p role="status">Carregando…</p>}
-    <div className="library-row">
-      <button type="button" className="secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>Anterior</button>
-      <span>Página {page}</span>
-      <button type="button" className="secondary" disabled={!image || page >= 1000} onClick={() => setPage(page + 1)}>Próxima</button>
-    </div>
-  </Modal>;
-}
+import DocumentPreview, { supportsOffice } from "./DocumentPreview.jsx";
 
 function AutomaticCaptions({file,run}) {
   const [config,setConfig] = useState(null);
@@ -165,7 +141,7 @@ export default function LibraryPanel({ username: ownerUsername, files, fmtSize, 
   }
   const favorite = data?.favorites.includes(selectedId);
   const supportsOffline = ownerUsername && navigator.serviceWorker && !window.Capacitor?.isNativePlatform?.() && window.isSecureContext;
-  if (document && file) return <DocumentPreview file={file} Modal={Modal} onClose={() => setDocument(false)} />;
+  if (document && file) return <DocumentPreview key={file.id} file={file} Modal={Modal} onClose={() => setDocument(false)} />;
   return <Modal title="Organizar biblioteca" onClose={onClose} busy={busy}>
     {error && <p role="alert" className="error">{error}</p>}
     {notice && <p role="status">{notice}</p>}
@@ -205,7 +181,8 @@ export default function LibraryPanel({ username: ownerUsername, files, fmtSize, 
           </button>
           <button className="secondary" onClick={() => run(async () =>
             setRevisions(await api(current + "/revisions")))}>Histórico de metadados</button>
-          {file.type === "application/pdf" && <button className="secondary" onClick={() => setDocument(true)}>Ver PDF</button>}
+          {(file.type === "application/pdf" || supportsOffice(file)) &&
+            <button className="secondary" onClick={() => setDocument(true)}>{supportsOffice(file) ? "Ver documento" : "Ver PDF"}</button>}
           {extractable.test(file.type) && <button className="secondary" onClick={() => run(async () =>
             setPreview((await send(current + "/extract", {})).text))}>Ler e indexar texto</button>}
         </div>

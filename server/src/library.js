@@ -8,6 +8,7 @@ import { promisify } from "node:util";
 import path from "node:path";
 import { installVideoEditor } from "./video-editor.js";
 import { createReplicas } from "./file-replicas.js";
+import { officeText, renderDocument } from "./document-preview.js";
 import { storageLimit } from "./plans.js";
 import { sha256File } from "./upload-safety.js";
 
@@ -269,23 +270,27 @@ export function installLibrary(app, { db, auth, invalid, text, now, id, uploadDi
   });
 
   let running = 0;
-  app.get("/api/library/:id/page/:page", async (req,res) => {
+  app.get("/api/library/:id/page/:page", showPreview);
+  app.get("/api/library/:id/document", showPreview);
+  async function showPreview(req,res) {
     const file = owned.get(req.params.id, req.user.id);
-    const page = Number(req.params.page);
-    if (!file || file.mime_type !== "application/pdf" || !Number.isInteger(page) || page < 1 || page > 1000)
+    const page = req.params.page === undefined ? null : Number(req.params.page);
+    if (!file || path.basename(file.stored_name) !== file.stored_name ||
+        (page !== null && (file.mime_type !== "application/pdf" || !Number.isInteger(page) || page < 1 || page > 1000)))
       return missing(res);
     if (running >= 2) return res.status(429).json({ error: "Conversões ocupadas." });
     running++;
     try {
-      const { stdout } = await run("pdftoppm", ["-f", String(page), "-l", String(page), "-singlefile",
-        "-scale-to", "1280", "-jpeg", path.join(uploadDir,file.stored_name)],
-        { timeout: 10000, maxBuffer: 4 * 1024 ** 2, encoding: "buffer" });
-      if (!stdout.length || !owned.get(file.id,req.user.id)) return missing(res);
-      res.type("image/jpeg").send(stdout);
-    } catch {
-      res.status(422).json({ error: "Fim do documento ou página indisponível." });
+      const {body,count} = await renderDocument(file, uploadDir, page, req.query.text === "1");
+      if (owned.get(file.id,req.user.id)?.stored_name !== file.stored_name) return missing(res);
+      if (count) res.set("X-Page-Count",String(count));
+      if (Buffer.isBuffer(body)) res.type("image/jpeg").send(body);
+      else res.json(body);
+    } catch (error) {
+      if (error.code === "ENOENT") return res.status(503).json({error:"Conversor indisponível."});
+      res.status(422).json({ error: "Página ou documento indisponível. Confira o formato e os limites da prévia." });
     } finally { running--; }
-  });
+  }
   app.post("/api/library/:id/extract", async (req,res) => {
     const file = owned.get(req.params.id,req.user.id);
     if (!file) return missing(res);
@@ -293,7 +298,7 @@ export function installLibrary(app, { db, auth, invalid, text, now, id, uploadDi
     running++;
     try {
       const result = (await extractText(file,uploadDir)).slice(0,64 * 1024);
-      if (!owned.get(file.id,req.user.id)) return missing(res);
+      if (owned.get(file.id,req.user.id)?.stored_name !== file.stored_name) return missing(res);
       db.prepare("UPDATE file_details SET indexed_text=? WHERE file_id=?").run(result.toLowerCase(),file.id);
       res.json({ text: result });
     } catch {
@@ -317,14 +322,5 @@ async function extractText(file,uploadDir) {
     return (await run("tesseract", [input, "stdout", "-l", process.env.DATATREE_OCR_LANGUAGE || "eng"], opts)).stdout;
   }
   if (file.mime_type === "application/pdf") return (await run("pdftotext", ["-l","20",input,"-"],opts)).stdout;
-  if (file.mime_type.startsWith("application/vnd.openxmlformats-officedocument.")) {
-    const patterns = ["word/document.xml","ppt/slides/slide*.xml","xl/sharedStrings.xml","xl/worksheets/sheet*.xml"];
-    const parts = [];
-    for (const pattern of patterns) {
-      try { parts.push((await run("unzip", ["-p",input,pattern],opts)).stdout); }
-      catch (error) { if (error.code !== 11) throw error; }
-    }
-    if (parts.length) return parts.join("\n").replace(/<[^<>]{0,4096}>/g," ").replace(/[ \t]+/g," ").trim();
-  }
-  throw new Error("Formato não suportado.");
+  return officeText(file,uploadDir);
 }

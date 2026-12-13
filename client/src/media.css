@@ -36,3 +36,8 @@
 .file-card .file-actions { flex-wrap: wrap; flex-shrink: 0; }
 @media (max-width: 1050px) { .file-card .file-actions { max-width: 115px; } }
 @media (max-width: 500px) { .file-card .file-actions { max-width: 82px; } }
+.document-text { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; }
+.document-grid { max-width: 100%; max-height: 50vh; overflow: auto; }
+.document-grid table { border-collapse: collapse; min-width: 100%; }
+.document-grid td, .document-grid th { padding: .4rem .6rem; border: 1px solid #8887; text-align: start; min-width: 5rem; }
+.document-grid th { background: #8882; }
