@@ -1,3 +1,4 @@
+import { installTextEdits, editableText } from "./text-edits.js";
 import { installSnapshots } from "./file-snapshots.js";
 import { promises as fs } from "node:fs";
 import { createReadStream, createWriteStream } from "node:fs";
@@ -74,12 +75,14 @@ export function installLibrary(app, { db, auth, invalid, text, now, id, uploadDi
   })();
   app.use("/api/library", auth, (_req, res, next) => { res.set("Cache-Control", "private, no-store"); next(); });
   installSnapshots(app,{db,owned,uploadDir,id,now,checkCapacity,insertFile,serializeFile,mediaWorker});
+  const edits = installTextEdits(app,{db,uploadDir,owned,id,now,invalid,canReceive:(a,b)=>canReceive(a,b),checkCapacity});
   const used = db.prepare(`SELECT
     COALESCE((SELECT SUM(size_bytes) FROM files WHERE owner_id=?),0)
+    + COALESCE((SELECT SUM(size_bytes) FROM text_edits WHERE author_id=?),0)
     + COALESCE((SELECT SUM(size_bytes) FROM file_snapshots WHERE owner_id=?),0)
     + COALESCE((SELECT SUM(size_bytes) FROM library_trash WHERE owner_id=?),0) AS bytes`);
   function checkCapacity(user, bytes) {
-    if (used.get(user, user, user).bytes + bytes > storageLimit(db, user))
+    if (used.get(user, user, user, user).bytes + bytes > storageLimit(db, user))
       throw invalid("Espaço insuficiente. Esvazie a lixeira ou libere espaço antes de enviar.");
   }
   const record = (file) => {
@@ -127,11 +130,11 @@ export function installLibrary(app, { db, auth, invalid, text, now, id, uploadDi
     for (const row of shared.all(user, null, null)) {
       if (received.has(row.id) || !canReceive(row.owner_id, user)) continue;
       received.set(row.id, { id: row.id, name: row.original_name, username: row.username, description: row.description,
-        mode: row.mode, downloadUrl: "/api/library/received/" + row.id + "/download" });
+        textEditable: row.mode==="edit" && editableText(row), mode: row.mode, downloadUrl: "/api/library/received/" + row.id + "/download" });
     }
     res.json({
       replicas: replicas.status(user), videoEditing: mediaWorker.editing,
-      limit: storageLimit(db, user), used: used.get(user, user, user).bytes,
+      limit: storageLimit(db, user), used: used.get(user, user, user, user).bytes,
       favorites: rows.filter((f) => f.favorite).map((f) => f.id),
       duplicates: rows.filter((f) => hashes.get(f.sha256) > 1).map((f) => f.id),
       folders: foldersFor.all(user).map((row) => row.name),
@@ -139,7 +142,7 @@ export function installLibrary(app, { db, auth, invalid, text, now, id, uploadDi
         FROM library_trash WHERE owner_id=? ORDER BY deleted_at DESC`).all(user),
       grants: db.prepare(`SELECT g.id,g.folder,g.mode,f.original_name AS name,u.username FROM file_grants g
         JOIN users u ON u.id=g.recipient_id LEFT JOIN files f ON f.id=g.file_id WHERE g.owner_id=?`).all(user),
-      received: [...received.values()],
+      edits: edits(user), received: [...received.values()],
     });
   });
   app.put("/api/library/replicas", (req,res) => {
