@@ -1,7 +1,8 @@
-import {cp,mkdir,realpath,stat} from "node:fs/promises";
+import {cp,mkdir,realpath,stat,rename,writeFile} from "node:fs/promises";
 import path from "node:path";
 import Database from "better-sqlite3";
-import {verifyBackup} from "./pilot-backup-integrity.js";
+import {migrate} from "./migrations.js";
+import {verifyBackup,backupFormat,backupInventory} from "./pilot-backup-integrity.js";
 import {resolveBackup} from "./pilot-config.js";
 
 try {
@@ -14,16 +15,22 @@ try {
   for(const entry of ["data","uploads","backup.json"])
     await cp(path.join(root,entry),path.join(destination,entry),{recursive:true,force:false,errorOnExist:true});
   await verifyBackup(destination);
+  await rename(path.join(destination,"backup.json"),path.join(destination,"source-manifest.json"));
   const db=new Database(path.join(destination,"data","datatree.sqlite"),{fileMustExist:true});
   try {
     if (db.pragma("integrity_check",{simple:true})!=="ok"||db.pragma("foreign_key_check").length)
       throw Error("Banco restaurado inconsistente.");
-    for (const {stored_name} of db.prepare("SELECT stored_name FROM files").iterate()) {
+    const has=name=>db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(name);
+    const inventory=has("file_snapshots")
+      ? "SELECT stored_name FROM files UNION ALL SELECT stored_name FROM file_snapshots"
+      : "SELECT stored_name FROM files";
+    for (const {stored_name} of db.prepare(inventory).iterate()) {
       if (path.basename(stored_name)!==stored_name || !(await stat(path.join(destination,"uploads",stored_name))).isFile())
         throw Error("Biblioteca incompleta.");
     }
-    const has=name=>db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(name);
+    if(has("users")) migrate(db);
     db.transaction(()=>{
+      if(has("users")) db.exec("INSERT OR IGNORE INTO account_security(user_id) SELECT id FROM users");
       if(has("sessions")) db.prepare("UPDATE sessions SET revoked_at=? WHERE revoked_at IS NULL").run(Date.now());
       if(has("account_security")) db.exec("UPDATE account_security SET pending=NULL,reject_legacy=1");
       if(has("email_codes")) db.exec("DELETE FROM email_codes");
@@ -31,6 +38,11 @@ try {
       if(has("chat_once")) db.exec("UPDATE chat_once SET stored_name=NULL, expires=0");
     })();
   } finally {db.close();}
+  const files=await backupInventory(destination);
+  const marker=path.join(destination,"backup.json");
+  await writeFile(marker+".tmp",JSON.stringify({format:backupFormat,createdAt:new Date().toISOString(),files},null,2)+"\n",{flag:"wx",mode:0o600});
+  await rename(marker+".tmp",marker);
+  await verifyBackup(destination);
   console.log("Restauração em pasta nova verificada. Revise a retenção e os consentimentos antes de colocar online.");
 } catch(error) {
   console.error("Restauração não concluída. Não utilize uma cópia incompleta.",error.message);

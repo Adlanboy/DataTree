@@ -22,6 +22,22 @@ test('restauração confere cópia, recusa destino usado e backup adulterado',()
     assert.ok(restored.prepare('SELECT revoked_at FROM sessions').get().revoked_at);
     restored.close();
     assert.equal(run('restore',backup,dest).status,1);
+    const legacy=new Database(path.join(data,'datatree.sqlite'));
+    legacy.exec("DROP TABLE sessions;CREATE TABLE users(id TEXT PRIMARY KEY);INSERT INTO users VALUES('legacy')");
+    legacy.close();
+    assert.equal(run('backup',backup+'-old').status,0);
+    const migrated=run('restore',backup+'-old',dest+'-old');
+    assert.equal(migrated.status,0,migrated.stderr);
+    const checked=new Database(path.join(dest+'-old','data','datatree.sqlite'),{readonly:true});
+    assert.equal(checked.prepare("SELECT reject_legacy FROM account_security WHERE user_id='legacy'").get().reject_legacy,1);
+    checked.close();
+    const snapshots=new Database(path.join(data,'datatree.sqlite'));
+    snapshots.exec("CREATE TABLE file_snapshots(stored_name TEXT);INSERT INTO file_snapshots VALUES('missing-snapshot')");
+    snapshots.close();
+    assert.equal(run('backup',backup+'-incomplete').status,0);
+    const incomplete=run('restore',backup+'-incomplete',dest+'-incomplete');
+    assert.equal(incomplete.status,1);
+    assert.match(incomplete.stderr,/missing-snapshot/);
     writeFileSync(path.join(backup,'uploads','single'),'changed');
     assert.equal(run('restore',backup,dest+'2').status,1);
   } finally {rmSync(root,{recursive:true,force:true});}

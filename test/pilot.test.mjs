@@ -139,7 +139,13 @@ test("piloto serve a aplicação, protege arquivos privados e restaura um backup
     assert.equal(JSON.parse(await fs.readFile(path.join(backupDir, "backup.json"), "utf8")).format, "datatree-pilot-v2");
     assert.equal(backup().status, 1, "não sobrescreve o backup existente");
     const restored = path.join(directory, "restored");
-    await fs.cp(backupDir, restored, { recursive: true, errorOnExist: true, force: false });
+    const recovery = spawnSync(process.execPath, [
+      fileURLToPath(new URL("../server/src/restore-pilot.js", import.meta.url)), backupDir, restored,
+    ], {encoding:"utf8"});
+    assert.equal(recovery.status, 0, recovery.stderr);
+    assert.equal(verifyPilotBackup(backupDir).status, 0);
+    assert.equal(await fs.readFile(path.join(restored, "source-manifest.json"), "utf8"),
+      await fs.readFile(path.join(backupDir, "backup.json"), "utf8"));
 
     const verified = verifyPilotBackup(restored);
     assert.equal(verified.status, 0, verified.stderr);
@@ -148,8 +154,9 @@ test("piloto serve a aplicação, protege arquivos privados e restaura um backup
     pilot = await launch(t, restored);
     const loggedIn = await json(pilot.base, "/api/auth/login", credentials);
     assert.equal(loggedIn.status, 200);
-    const feed = await fetch(pilot.base + "/api/feed", { headers: { Authorization: `Bearer ${token}` } });
-    assert.equal(feed.status, 200);
+    const feedWith = bearer => fetch(pilot.base + "/api/feed", { headers: { Authorization: `Bearer ${bearer}` } });
+    assert.equal((await feedWith(token)).status, 401);
+    assert.equal((await feedWith((await loggedIn.json()).token)).status, 200);
     const second = await json(pilot.base, "/api/auth/register", {
       email: "visitante@example.com", password: "pilot-visit-123", name: "Visitante", username: "visitante",
     });
