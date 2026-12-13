@@ -1,7 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import Database from "better-sqlite3";
 import { once } from "node:events";
-import { mkdtempSync, rmSync, writeFileSync, existsSync } from "node:fs";
+import { mkdirSync, readFileSync, mkdtempSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
@@ -42,7 +45,10 @@ test("versões binárias privadas, exclusão, restauração e cota",async t => {
   assert.equal((await call(route,bob)).status,404);
   assert.equal((await call(route,bob,"POST",{})).status,404);
   assert.equal((await call(route,alice,"POST",{sourceId:outside.id})).status,404);
-  const [first]=await (await call(route,alice,"POST",{})).json();
+  const attempts=await Promise.all([call(route,alice,"POST",{}),call(route,alice,"POST",{})]);
+  assert.equal(attempts.filter(r=>r.status===201).length,1);
+  assert.ok(attempts.every(r=>[201,409,429].includes(r.status)));
+  const [first]=await attempts.find(r=>r.status===201).json();
   assert.deepEqual(Object.keys(first).sort(),["at","id","name","size"]);
   assert.equal((await call(route,alice,"POST",{})).status,409);
   const [second]=await (await call(route,alice,"POST",{sourceId:b.id})).json();
@@ -87,4 +93,27 @@ test("versões binárias privadas, exclusão, restauração e cota",async t => {
   assert.equal((await call("/api/me/security/account",alice,"DELETE",{password,confirmation:"EXCLUIR @alicesnap"})).status,204);
   assert.ok(!existsSync(location));
   assert.equal(await (await call(outside.downloadUrl,bob)).text(),"version3");
+});
+
+test("a restauração de piloto conserva o conteúdo binário das versões",t=>{
+  const root=mkdtempSync(path.join(os.tmpdir(),"dt-restore-versions-"));
+  t.after(()=>rmSync(root,{recursive:true,force:true}));
+  const data=path.join(root,"data"),uploads=path.join(root,"uploads");
+  mkdirSync(data); mkdirSync(uploads);
+  const db=new Database(path.join(data,"datatree.sqlite"));
+  db.exec(`CREATE TABLE files(stored_name TEXT);
+    CREATE TABLE file_snapshots(stored_name TEXT);
+    INSERT INTO file_snapshots VALUES('historical');`);
+  db.close();
+  const run=(command,...args)=>spawnSync(process.execPath,[
+    fileURLToPath(new URL("../src/"+command+"-pilot.js",import.meta.url)),...args],{
+    encoding:"utf8",env:{...process.env,PILOT_DATA_DIR:data,PILOT_UPLOAD_DIR:uploads},
+  });
+
+  writeFileSync(path.join(uploads,"historical"),"binary");
+  const backup=path.join(root,"backup"),restored=path.join(root,"restored");
+  assert.equal(run("backup",backup).status,0);
+  const restoredResult=run("restore",backup,restored);
+  assert.equal(restoredResult.status,0,restoredResult.stderr);
+  assert.equal(readFileSync(path.join(restored,"uploads","historical"),"utf8"),"binary");
 });
