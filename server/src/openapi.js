@@ -4,7 +4,7 @@ const login = {email:{type:'string',format:'email'},password:{type:'string',form
 const schemas={
   '/api/auth/login':[login,{otp:{type:'string',pattern:'^[0-9]{6}$'}}],
   '/api/auth/register':[{...login,name:id,username:id},{inviteCode:id}],
-  '/api/messages':[{to:id},{text:{type:'string'},replyToId:id,fileId:id}],
+  '/api/messages':[{to:id},{text:{type:'string'},replyToId:id,attachmentFileId:id,ttl:{type:'integer'}}],
   '/api/files/upload':[{file:{type:'string',format:'binary'}},{visibility:{enum:['private','public','followers']}}],
   '/api/assistant':[{operation:id,provider:{type:'string',format:'uri'},consent:{type:'boolean'}},{contactId:id,fileId:id,question:{type:'string',maxLength:3000},save:{type:'boolean'}}],
 };

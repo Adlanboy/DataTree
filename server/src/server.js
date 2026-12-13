@@ -80,10 +80,8 @@ db.pragma("journal_mode = WAL");
 db.pragma("foreign_keys = ON");
 
 app.use(cors({ origin: process.env.CLIENT_ORIGIN || "http://localhost:5173", exposedHeaders: ["X-Chat-Revision", "X-Next-Cursor", "X-Latest-Cursor", "X-Feed-Head", "X-Messages-Read", "X-Notifications-Unread"] }));
-app.use(express.json({ limit: "2mb" }));
 installTransport(app);
 installOperations(app,db,auth);
-if (process.env.NODE_ENV === "production") app.use("/api/auth/register", limiter(30,60000));
 app.use((req, res, next) => {
   if (
     req.is("application/json") &&

@@ -1,3 +1,4 @@
+import express from 'express';
 import { randomUUID } from 'node:crypto';
 import compression from 'compression';
 
@@ -48,7 +49,10 @@ export function installTransport(app) {
   app.use('/api/shared-files',limiter(50,60000));
   app.use('/api',limiter(1800,60000));
   app.use(['/api/auth/login','/api/auth/recover','/api/auth/google','/api/auth/appeal','/api/auth/reset','/api/auth/passkey'],limiter(30,60000));
-  app.use('/api/auth/login',limiter(10,300000,req=>String(req.body?.email||'').trim().toLowerCase().slice(0,254)));
+  if (process.env.NODE_ENV === 'production') app.use('/api/auth/register',limiter(30,60000));
   app.use('/api/me/security',limiter(60,60000));
+  // Enforce IP limits even for malformed or oversized requests.
+  app.use(express.json({limit:'2mb'}));
+  app.use('/api/auth/login',limiter(10,300000,req=>String(req.body?.email||'').trim().toLowerCase().slice(0,254)));
   app.use(compression({filter:(req,res) => !req.path.startsWith('/api/auth/') && !req.path.includes('/security') && compression.filter(req,res)}));
 }
