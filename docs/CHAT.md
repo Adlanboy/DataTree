@@ -19,7 +19,20 @@ A janela assina e cifra somente o texto digitado nela, incluindo remetente, dest
 
 ## Chamadas
 
-As chamadas WebRTC são diretas, com ambas as pessoas na aba **Mensagens**, e requerem uma conversa existente. Ambas aceitam compartilhar seus endereços de rede na chamada. O servidor troca oferta e resposta só após o aceite e preserva a sinalização em memória por até uma hora. Configure `DATATREE_STUN_URL` para um endereço STUN confiável, se necessário. Para redes com NAT restritivo, configure DATATREE_TURN_URL e DATATREE_TURN_SECRET (mínimo de 32 bytes) em um coturn com autenticação TURN REST e cotas. Credenciais efêmeras são emitidas no aceite e valem por 65 minutos. Se o serviço ficar sem configuração, o navegador tenta uma conexão direta. Redes restritas podem impedir a conexão. Compartilhar tela depende de `getDisplayMedia` durante a videochamada. Navegadores móveis podem não oferecer essa API.
+As chamadas WebRTC tentam estabelecer uma conexão direta, com ambas as pessoas na aba **Mensagens**, e requerem uma conversa existente. Ambas aceitam compartilhar seus endereços de rede na chamada. O servidor troca oferta e resposta só após o aceite e preserva a sinalização em memória por até uma hora. Configure `DATATREE_STUN_URL` para um endereço STUN confiável, se necessário. Para redes com NAT restritivo, configure `DATATREE_TURN_URL` e `DATATREE_TURN_SECRET` (mínimo de 32 bytes) em um coturn com autenticação TURN REST e cotas. Credenciais efêmeras são emitidas no aceite e valem por 65 minutos. Se o serviço ficar sem configuração, o navegador tenta uma conexão direta. Redes restritas podem impedir a conexão. Compartilhar tela depende de `getDisplayMedia` durante a videochamada. Navegadores móveis podem não oferecer essa API.
+
+### TURN e testes em rede local
+
+As transmissões de espaços e as chamadas usam as mesmas configurações ICE. Uma URL de produção possível é `turns:relay.example.org:5349?transport=tcp`. Use um nome com certificado válido, segredo aleatório compartilhado exclusivamente pelo backend e pelo relay, e restrições de endereços de destino, largura de banda e alocações no relay. Sincronize os relógios. O servidor emite uma identidade aleatória por participante. A consulta de estado da chamada preserva a expiração. A credencial emitida pode continuar válida no TURN até expirar mesmo após o encerramento da sessão na aplicação. A configuração de TURN mantém a possibilidade de conexão direta e não oferece anonimato.
+
+O teste opcional abaixo usa Chromium, dispositivos virtuais, dois contextos isolados e o piloto temporário na porta 3197. Requer Go 1.23 ou superior apenas para o teste e acesso às dependências do módulo na primeira compilação. Execute na raiz após instalar as dependências do aplicativo.
+
+```sh
+npm run build
+go -C test/turn run -mod=readonly . chat-capture.spec.js space-live.spec.js
+```
+
+Para a suíte completa, omita os dois nomes de arquivo. O processo cria um segredo descartável e um relay Pion TURN REST em porta TCP aleatória restrita a 127.0.0.1. Os pares também ficam limitados ao loopback. O processo encerra o relay ao sair do Playwright. Esta configuração não deve ser exposta em rede. O piloto de teste descarta as variáveis reais de TURN. O uso de câmera e microfone físicos, a captura de tela e a comunicação entre redes móveis precisam de validação separada.
 
 ## API e armazenamento
 
