@@ -35,7 +35,8 @@ export function installCalls(app, { db, auth, getUser, canSendMessage, liveEvent
     const incoming = call.to === me;
     const peer = getUser(incoming ? call.from : call.to);
     return {
-      id:call.id, kind:call.kind, accepted:call.accepted, incoming, iceServers:iceServers(call.accepted),
+      id:call.id, kind:call.kind, accepted:call.accepted, incoming,
+      iceServers:call.accepted ? (incoming ? call.calleeIce : call.callerIce) : iceServers(false),
       peer:{id:peer.id,username:peer.username,name:peer.name},
       description:incoming ? call.offer : call.answer,
     };
@@ -71,6 +72,9 @@ export function installCalls(app, { db, auth, getUser, canSendMessage, liveEvent
       return res.sendStatus(204);
     }
     if (action === "accept" && incoming && !call.accepted) {
+      // Polls must not keep minting new identities or extending the TURN lease.
+      call.calleeIce = iceServers();
+      call.callerIce = iceServers();
       call.accepted = true;
     } else if (call.accepted && ((action === "offer" && !incoming && !call.offer)
         || (action === "answer" && incoming && call.offer && !call.answer))) {

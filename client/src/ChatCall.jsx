@@ -1,25 +1,9 @@
+import { gatherDescription } from "./rtc.js";
 import React, { useEffect, useRef, useState } from "react";
 import { api } from "./api.js";
 import { refreshOnEvents } from "./live.js";
 
 const stop = (stream) => stream?.getTracks().forEach((track) => track.stop());
-async function gather(peer, description) {
-  await peer.setLocalDescription(description);
-  if (peer.iceGatheringState !== "complete") {
-    await new Promise((resolve) => {
-      const done = () => {
-        clearTimeout(timeout);
-        peer.removeEventListener("icegatheringstatechange",check);
-        resolve();
-      };
-      const check = () => { if (peer.iceGatheringState === "complete") done(); };
-      const timeout = setTimeout(done,6000);
-      peer.addEventListener("icegatheringstatechange",check);
-    });
-  }
-  return peer.localDescription?.sdp;
-}
-
 export default function ChatCall({ live, invite, onClose, onFlash, Modal }) {
   const [call,setCall] = useState(null);
   const [busy,setBusy] = useState(false), [connected,setConnected] = useState(false);
@@ -110,7 +94,7 @@ export default function ChatCall({ live, invite, onClose, onFlash, Modal }) {
           if (peer.connectionState === "failed") fail("Não foi possível conectar os dispositivos. Verifique a rede.");
         };
         if (!call.incoming) {
-          const sdp = await gather(peer, await peer.createOffer());
+          const sdp = await gatherDescription(peer, await peer.createOffer());
           if (peer === connection.current) await send(call.id,"offer",{sdp});
         }
       }
@@ -118,7 +102,7 @@ export default function ChatCall({ live, invite, onClose, onFlash, Modal }) {
       if (peer && call.description && !peer.remoteDescription) {
         await peer.setRemoteDescription(call.description);
         if (call.incoming) {
-          const sdp = await gather(peer, await peer.createAnswer());
+          const sdp = await gatherDescription(peer, await peer.createAnswer());
           if (peer === connection.current) await send(call.id,"answer",{sdp});
         }
       }

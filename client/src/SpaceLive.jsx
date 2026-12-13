@@ -1,21 +1,8 @@
+import { gatherDescription } from "./rtc.js";
 import React, { useEffect, useRef, useState } from "react";
 import { api } from "./api.js";
 
 const stopMedia = (stream) => stream?.getTracks().forEach((track) => track.stop());
-async function description(peer, data) {
-  await peer.setLocalDescription(data);
-  if (peer.iceGatheringState !== "complete") await new Promise((resolve) => {
-    const finish = () => {
-      clearTimeout(timer);
-      peer.removeEventListener("icegatheringstatechange", check);
-      resolve();
-    };
-    function check() { if (peer.iceGatheringState === "complete") finish(); }
-    const timer = setTimeout(finish, 4500);
-    peer.addEventListener("icegatheringstatechange", check);
-  });
-  return peer.localDescription?.sdp;
-}
 const post = (url, data) => api(url, { method: "POST", body: JSON.stringify(data) });
 
 export default function SpaceLive({ detail, onFlash, refresh }) {
@@ -30,6 +17,7 @@ export default function SpaceLive({ detail, onFlash, refresh }) {
     if (!s || current.current !== s) return;
     current.current = null;
     clearTimeout(s.timer);
+    clearTimeout(s.connectTimeout);
     for (const peer of s.peers.values()) peer.close();
     stopMedia(s.stream);
     if (s.lease) void s.sync({ leave: true }).catch(() => {});
@@ -61,6 +49,7 @@ export default function SpaceLive({ detail, onFlash, refresh }) {
     const peer = new RTCPeerConnection({ iceServers: s.iceServers });
     s.peers.set(id, peer);
     peer.onconnectionstatechange = () => {
+      if (!host && peer.connectionState === "connected") clearTimeout(s.connectTimeout);
       if (peer.connectionState === "failed") {
         if (!host) fail(s, Error("Não foi possível estabelecer a conexão direta."));
         else peer.close();
@@ -72,7 +61,7 @@ export default function SpaceLive({ detail, onFlash, refresh }) {
     const peer = connection(s, row.id);
     await peer.setRemoteDescription({ type: "offer", sdp: row.offer });
     for (const track of s.stream.getTracks()) peer.addTrack(track, s.stream);
-    const reply = await description(peer, await peer.createAnswer());
+    const reply = await gatherDescription(peer, await peer.createAnswer());
     if (current.current === s && s.peers.has(row.id)) await s.sync({ peer: row.id, answer: reply });
   }
   async function poll(s) {
@@ -119,9 +108,13 @@ export default function SpaceLive({ detail, onFlash, refresh }) {
         peer.ontrack = (event) => attach(s, event.streams[0]);
         peer.addTransceiver("video", { direction: "recvonly" });
         peer.addTransceiver("audio", { direction: "recvonly" });
-        const offer = await description(peer, await peer.createOffer());
+        const offer = await gatherDescription(peer, await peer.createOffer());
         if (current.current !== s) return;
         await s.sync({ offer });
+        if (current.current !== s) return;
+        s.connectTimeout = setTimeout(() => {
+          fail(s, Error("A transmissão não conectou. Verifique a rede e tente entrar novamente."));
+        }, 30000);
       }
       void poll(s);
     } catch (error) { fail(s, error); }

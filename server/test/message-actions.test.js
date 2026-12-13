@@ -11,6 +11,9 @@ process.env.DATA_DIR = path.join(folder,"data");
 process.env.UPLOAD_DIR = path.join(folder,"files");
 process.env.DATATREE_USE_LOCAL_ENV = "false";
 process.env.SEED_DEMO = "false";
+process.env.DATATREE_TURN_URL = "turn:relay.example.org:3478?transport=tcp";
+process.env.DATATREE_TURN_SECRET = randomBytes(32).toString("hex");
+delete process.env.DATATREE_STUN_URL;
 let url, server, db, a, b, c;
 async function call(person,route,method="GET",body,headers={}) {
   if (person) headers.Authorization = "Bearer "+person.token;
@@ -144,14 +147,20 @@ test("arquivamento, papel de parede, presença opcional, entrega e leitura",asyn
 test("autorização, consentimento bilateral e encerramento da sinalização WebRTC",async () => {
   const invite=(to) => call(a,"/calls","POST",{to,kind:"video"});
   assert.equal((await invite(c.id)).status,403);
-  const {data:{id},status}=await invite(b.id);
+  const {data:{id,iceServers},status}=await invite(b.id);
+  assert.deepEqual(iceServers,[]);
   assert.equal(status,201);
   const path="/calls/"+id+"/";
   assert.equal((await call(c,"/calls")).data,null);
   assert.equal((await call(c,path+"accept","POST")).status,404);
   assert.equal((await call(a,path+"accept","POST")).status,409);
   assert.equal((await call(a,path+"offer","POST",{sdp:"v=0"})).status,409);
-  assert.equal((await call(b,path+"accept","POST")).status,200);
+  const accepted=await call(b,path+"accept","POST");
+  assert.equal(accepted.status,200);
+  const callee=accepted.data.iceServers[0];
+  assert.equal(callee.urls,process.env.DATATREE_TURN_URL);
+  assert.deepEqual((await call(b,"/calls")).data.iceServers,[callee]);
+  assert.notEqual((await call(a,"/calls")).data.iceServers[0].username,callee.username);
   assert.equal((await call(a,path+"offer","POST",{sdp:"v=0"})).status,200);
   assert.equal((await call(b,"/calls")).data.description.type,"offer");
   assert.equal((await call(b,path+"answer","POST",{sdp:"v=0"})).status,200);
