@@ -1,3 +1,4 @@
+import { useLanguage } from "./Locale.jsx";
 import React, { useEffect, useRef, useState } from "react";
 import { api } from "./api.js";
 
@@ -38,7 +39,9 @@ function usePostDraft({ visible, text, fileId, imageAlt, options, setOptions, pu
   }
   function resume() {
     if (!draft) return;
-    if ((text.trim() || fileId) && (text !== draft.content || (fileId || null) !== draft.fileId || (imageAlt || "") !== (draft.imageAlt || "")) &&
+    if ((text.trim() || fileId || Object.keys(options).length) && (text !== draft.content ||
+        (fileId || null) !== draft.fileId || (imageAlt || "") !== (draft.imageAlt || "") ||
+        JSON.stringify(options) !== JSON.stringify(draft.options || {})) &&
         !confirm("Retomar o rascunho salvo no lugar do que está escrito aqui?")) return;
     setOptions(draft.options || {});
     setText(draft.content);
@@ -113,7 +116,7 @@ function usePostDraft({ visible, text, fileId, imageAlt, options, setOptions, pu
     if (!auto || !online || error || working || publishing || stale || draft === undefined ||
       (draft && !revision) || (!text.trim() && !fileId)) return;
     if (draft && text === draft.content && fileId === (draft.fileId || "") &&
-      imageAlt === (draft.imageAlt || "") && JSON.stringify(options) === JSON.stringify(draft.options || {})) return;
+      imageAlt.trim() === (draft.imageAlt || "") && JSON.stringify(options) === JSON.stringify(draft.options || {})) return;
     const timer = setTimeout(() => save(true), 1200);
     return () => clearTimeout(timer);
   }, [auto, online, error, working, publishing, stale, draft, revision, text, fileId, imageAlt, options]);
@@ -174,6 +177,7 @@ export function useFeedComposer(visible, onFlash) {
 }
 
 export function DraftControls({ state, canSave, publishing, online = true }) {
+  const { t } = useLanguage();
   const disabled = publishing || state.working;
   const active = state.revision && !state.stale;
   return (
@@ -183,14 +187,14 @@ export function DraftControls({ state, canSave, publishing, online = true }) {
       {state.draft && <p>{active ? "Editando o rascunho guardado." : "Há um rascunho guardado na sua conta."}</p>}
       {state.stale && <p>O rascunho guardado mudou. Retome a versão salva ou mantenha este texto como uma nova publicação.</p>}
       <label className="feed-choice"><input type="checkbox" checked={state.auto} disabled={disabled}
-        onChange={(event) => state.setAuto(event.target.checked)} />Salvar automaticamente na minha conta</label>
+        onChange={(event) => state.setAuto(event.target.checked)} />{t("Salvar automaticamente na minha conta")}</label>
       {state.auto && state.draft && !active && <p>Retome o rascunho salvo ou substitua manualmente para ativar a gravação.</p>}
       {state.auto && state.working && <p role="status">Guardando…</p>}
       <div className="composer-draft-actions">
         <button type="button" className="secondary" onClick={state.save}
-          disabled={!online || disabled || !canSave || state.draft === undefined || state.stale}>Salvar rascunho</button>
-        {state.draft && !active && <button type="button" className="secondary" disabled={disabled} onClick={state.resume}>Retomar rascunho</button>}
-        {state.draft && <button type="button" className="secondary" disabled={!online || disabled} onClick={state.discard}>Descartar rascunho salvo</button>}
+          disabled={!online || disabled || !canSave || state.draft === undefined || state.stale}>{t("Salvar rascunho")}</button>
+        {state.draft && !active && <button type="button" className="secondary" disabled={disabled} onClick={state.resume}>{t("Retomar rascunho")}</button>}
+        {state.draft && <button type="button" className="secondary" disabled={!online || disabled} onClick={state.discard}>{t("Descartar rascunho salvo")}</button>}
         {state.stale && <button type="button" className="secondary" disabled={disabled} onClick={state.unlink}>Manter meu texto separado</button>}
       </div>
     </div>

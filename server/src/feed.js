@@ -97,13 +97,19 @@ export function installFeed(app, { db, auth, invalid, now, text, canAccessFile, 
   const images = db.prepare("SELECT f.*,i.image_alt FROM post_images i JOIN files f ON f.id=i.file_id WHERE post_id=? ORDER BY position");
   const hidden = db.prepare("SELECT 1 FROM hidden_posts WHERE user_id=? AND post_id=?");
   const collaborator = db.prepare(`SELECT c.user_id AS id,u.username,c.accepted FROM post_collaboration c JOIN users u ON u.id=c.user_id
-    WHERE c.post_id=@post AND ${unblocked("c.user_id")} AND u.banned_at IS NULL
+    WHERE c.post_id=@post AND ${unblocked("c.user_id")}
+    AND (u.id=@viewer OR u.public_profile=1 OR EXISTS (SELECT 1 FROM profile_access pa WHERE pa.user_id=u.id AND pa.viewer_id=@viewer))
+    AND u.banned_at IS NULL
     AND (u.suspended_until IS NULL OR u.suspended_until<=@now)`);
   function coauthor(post, viewer) {
     const user = collaborator.get(args(viewer, { post: post.id }));
-    if (!user || (!user.accepted && viewer !== post.author_id && viewer !== user.id)) return null;
-    if (!find(user.id, post.id)) return null;
-    return user;
+    if (!user || !find(user.id, post.id)) {
+      // Owners must be able to revoke a now-inaccessible collaborator.
+      if (viewer === post.author_id && db.prepare("SELECT 1 FROM post_collaboration WHERE post_id=?").get(post.id))
+        return { unavailable: true };
+      return null;
+    }
+    return user.accepted || viewer === post.author_id || viewer === user.id ? user : null;
   }
 
   function details(post, viewer) {

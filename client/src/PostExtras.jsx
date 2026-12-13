@@ -1,3 +1,4 @@
+import { useLanguage } from "./Locale.jsx";
 import React, { useState } from "react";
 import { api } from "./api.js";
 
@@ -59,6 +60,7 @@ export function Byline({ post }) {
 }
 
 export function PostTools({ post, viewer, onUpdate, onFlash, onHide, refresh }) {
+  const { t } = useLanguage();
   const [open, setOpen] = useState(false);
   const [quote, setQuote] = useState("");
   const [username, setUsername] = useState("");
@@ -82,7 +84,7 @@ export function PostTools({ post, viewer, onUpdate, onFlash, onHide, refresh }) 
   const route = `/posts/${post.id}`;
   return <>
     <button className="feed-link" type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
-      {invited ? "Convite para colaborar" : "Mais opções"}
+      {invited ? "Convite para colaborar" : t("Mais opções")}
     </button>
     {open && <fieldset disabled={busy} className="feed-forms">
       {owner && <small>Alcance · {post.reach} contas além da sua que leram esta publicação</small>}
@@ -105,7 +107,7 @@ export function PostTools({ post, viewer, onUpdate, onFlash, onHide, refresh }) 
       </button>}
       {actor && (owner || actor.id === viewer) && <button type="button" className="secondary" onClick={() =>
         act(route + "/collaboration", null, "Colaboração removida.", () => onUpdate({ collaborator: null }), "DELETE")}>
-        {owner ? "Remover @" + actor.username : invited ? "Recusar convite" : "Sair da colaboração"}
+        {actor.unavailable ? "Remover colaborador indisponível" : owner ? "Remover @" + actor.username : invited ? "Recusar convite" : "Sair da colaboração"}
       </button>}
       <label>Repostar com comentário
         <textarea maxLength={5000} value={quote} onChange={(e) => setQuote(e.target.value)} />

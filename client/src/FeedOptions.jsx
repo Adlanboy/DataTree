@@ -1,3 +1,4 @@
+import { useLanguage } from "./Locale.jsx";
 import React, { useEffect, useState } from "react";
 import { api } from "./api.js";
 import "./feed.css";
@@ -5,30 +6,31 @@ import "./feed.css";
 const audiences = { profile: "Quem vê meu perfil", friends: "Amigos mútuos", close: "Melhores amigos" };
 
 export function ComposerOptions({ compose, files, hasImage }) {
+  const { t } = useLanguage();
   const { options, setOptions, fileId, publishing } = compose;
   const set = (key, value) => setOptions((previous) => ({ ...previous, [key]: value }));
   const images = options.images || [];
   const summary = [options.story ? "Story • 24 h" : "Publicação", audiences[options.audience || "profile"],
     options.schedule && "Agendada", options.sensitive && "Sensível", options.choices && "Enquete", images.length > 0 && "Carrossel"];
   return <details className="feed-extra">
-    <summary>{summary.filter(Boolean).join(" · ")}</summary>
+    <summary>{summary.filter(Boolean).map(t).join(" · ")}</summary>
     <fieldset disabled={publishing} className="feed-forms">
-      <label>Público
+      <label>{t("Público")}
         <select value={options.audience || "profile"} onChange={(event) => set("audience", event.target.value)}>
-          {Object.entries(audiences).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
+          {Object.entries(audiences).map(([key, name]) => <option key={key} value={key}>{t(name)}</option>)}
         </select>
       </label>
       <label className="feed-choice"><input type="checkbox" checked={!!options.story} onChange={(event) => set("story", event.target.checked)} />
-        Story por 24 horas</label>
+        {t("Story por 24 horas")}</label>
       <label className="feed-choice"><input type="checkbox" checked={!!options.sensitive} onChange={(event) => set("sensitive", event.target.checked)} />
-        Avisar sobre conteúdo sensível</label>
-      <label>Agendar no horário local
+        {t("Avisar sobre conteúdo sensível")}</label>
+      <label>{t("Agendar no horário local")}
         <input type="datetime-local" value={options.schedule || ""} onChange={(event) => set("schedule", event.target.value)} />
       </label>
-      <label>Lugar público ou região
+      <label>{t("Lugar público ou região")}
         <input maxLength={100} value={options.place || ""} onChange={(event) => set("place", event.target.value)} />
       </label>
-      <label>Enquete · 2 a 6 opções, uma por linha
+      <label>{t("Enquete · 2 a 6 opções, uma por linha")}
         <textarea rows={3} value={options.choices || ""} maxLength={606} onChange={(event) => set("choices", event.target.value)} />
       </label>
       <small>Use #assunto e @usuario no texto da publicação. Os anexos conservam o acesso definido na biblioteca, mesmo depois que o story expira.</small>
@@ -37,7 +39,7 @@ export function ComposerOptions({ compose, files, hasImage }) {
           <select value="" disabled={images.length >= 9} onChange={(event) => event.target.value &&
             set("images", [...images, { id: event.target.value, alt: "" }])}>
             <option value="">Escolha até mais nove fotos</option>
-            {files.filter((file) => file.type.startsWith("image/") && file.id !== fileId && !images.some((extra) => extra.id === file.id))
+            {files.filter((file) => file.type?.startsWith("image/") && file.id !== fileId && !images.some((extra) => extra.id === file.id))
               .map((file) => <option key={file.id} value={file.id}>{file.name}</option>)}
           </select>
         </label>
@@ -59,6 +61,7 @@ const scopes = {
   archive: "Meus stories", scheduled: "Agendadas", history: "Histórico", hidden: "Ocultas",
 };
 export function FeedControls({ scope, onScope, onFlash, bump, online }) {
+  const { t } = useLanguage();
   const [open, setOpen] = useState(false);
   const [prefs, setPrefs] = useState(null);
   const [tags, setTags] = useState("");
@@ -72,8 +75,8 @@ export function FeedControls({ scope, onScope, onFlash, bump, online }) {
     setError("");
     api("/feed/preferences", { signal: controller.signal }).then((row) => {
       if (controller.signal.aborted) return;
-      setPrefs(row);
       setTags(row.interests.join(" "));
+      setPrefs(row);
     }).catch((reason) => {
       if (!controller.signal.aborted) setError(reason.message);
     });
@@ -93,23 +96,23 @@ export function FeedControls({ scope, onScope, onFlash, bump, online }) {
     finally { setBusy(false); }
   }
   return <>
-    <nav className="tabs feed-scopes" aria-label="Tipo de feed">
+    <nav className="tabs feed-scopes" aria-label={t("Tipo de feed")}>
       {Object.entries(scopes).map(([key, label]) => <button key={key} aria-pressed={scope === key}
-        className={scope === key ? "active" : ""} onClick={() => onScope(key)}>{label}</button>)}
+        className={scope === key ? "active" : ""} onClick={() => onScope(key)}>{t(label)}</button>)}
     </nav>
     {scope.startsWith("#") && <p role="status">Publicações sobre <b>{scope}</b></p>}
     {scope === "history" && <div className="feed-line">
       <small>As leituras ficam na sua conta e entram no alcance agregado dos autores.</small>
       <button type="button" className="secondary" disabled={busy || !online}
-        onClick={() => confirm("Limpar o seu histórico de leituras?") && update("/me/post-history", null, "Histórico apagado.")}>Limpar histórico</button>
+        onClick={() => confirm("Limpar o seu histórico de leituras?") && update("/me/post-history", null, "Histórico apagado.")}>{t("Limpar histórico")}</button>
     </div>}
     {scope === "interests" && <p>Defina os assuntos de interesse abaixo para filtrar por hashtags.</p>}
     <button className="feed-link" type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
-      Em alta, interesses e melhores amigos
+      {t("Em alta, interesses e melhores amigos")}
     </button>
     {error && <div role="alert" className="error">{error}
       {open && <button type="button" className="secondary" onClick={() => setAttempt((i) => i + 1)}>Tentar de novo</button>}</div>}
-    {open && !prefs && !error && <p role="status">Carregando…</p>}
+    {open && !prefs && !error && <p role="status">{t("Carregando…")}</p>}
     {open && prefs && <fieldset disabled={busy || !online} className="feed-forms card">
       <strong>Em alta nos últimos sete dias</strong>
       <div className="feed-line">
