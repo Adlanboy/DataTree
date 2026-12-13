@@ -1,3 +1,5 @@
+import { LanguagePicker, LocaleProvider, useLanguage } from "./Locale.jsx";
+import { PullRefresh, PostActions, usePostActions } from "./Gestures.jsx";
 import React, {
   useCallback,
   useEffect,
@@ -57,7 +59,8 @@ import { useAppearance, AccountList, Preferences, Glyph, RecentSearches } from "
 const Spaces = React.lazy(() => import("./Spaces.jsx"));
 const Assistant = React.lazy(() => import("./Assistant.jsx"));
 function Loading() {
-  return <div className="dt-skeleton" role="status" aria-label="Carregando"><i/><i/><i/></div>;
+  const { t } = useLanguage();
+  return <div className="dt-skeleton" role="status" aria-label={t("Carregando")}><i/><i/><i/></div>;
 }
 const fmtSize = (b) =>
   b < 1024
@@ -66,13 +69,14 @@ const fmtSize = (b) =>
       ? `${(b / 1024).toFixed(1)} KB`
       : `${(b / 1024 ** 2).toFixed(1)} MB`;
 const fmtDate = (d) =>
-  new Date(d).toLocaleString("pt-BR", {
+  new Date(d).toLocaleString(document.documentElement.lang || "pt-BR", {
     day: "2-digit",
     month: "2-digit",
     hour: "2-digit",
     minute: "2-digit",
   });
 function Auth({ onLogin, initialError = "", profileLink = false }) {
+  const { t } = useLanguage();
   const [mode, setMode] = useState("login"),
     [form, setForm] = useState({
       name: "",
@@ -124,19 +128,19 @@ function Auth({ onLogin, initialError = "", profileLink = false }) {
         <img className="auth-logo" src={logo} alt="DataTree" />
         <div className="eyebrow">DATA.TREE · SOCIAL FILE NETWORK</div>
         <h1>
-          {mode === "register" ? "Crie seu espaço." : "Bem-vindo de volta."}
+          {mode === "register" ? t("Crie seu espaço.") : t("Bem-vindo de volta.")}
         </h1>
         <p>
-          {profileLink ? "Entre ou crie uma conta para abrir o perfil compartilhado."
-            : mode === "register" ? "Pessoas, conteúdo e arquivos em um só lugar."
-              : "Entre na sua rede e acesse seus arquivos."}
+          {profileLink ? t("Entre ou crie uma conta para abrir o perfil compartilhado.")
+            : mode === "register" ? t("Pessoas, conteúdo e arquivos em um só lugar.")
+              : t("Entre na sua rede e acesse seus arquivos.")}
         </p>
         <form onSubmit={submit}>
           {mode === "register" && (
             <>
               <input
                 required
-                placeholder="Nome"
+                placeholder={t("Nome")}
                 value={form.name}
                 onChange={(e) =>
                   setForm({
@@ -147,7 +151,7 @@ function Auth({ onLogin, initialError = "", profileLink = false }) {
               />
               <input
                 required
-                placeholder="@usuário"
+                placeholder={t("@usuário")}
                 value={form.username}
                 onChange={(e) =>
                   setForm({
@@ -175,7 +179,7 @@ function Auth({ onLogin, initialError = "", profileLink = false }) {
             minLength="6"
             type="password"
             autoComplete={mode === "register" ? "new-password" : "current-password"}
-            placeholder="Senha"
+            placeholder={t("Senha")}
             value={form.password}
             onChange={(e) =>
               setForm({
@@ -186,17 +190,17 @@ function Auth({ onLogin, initialError = "", profileLink = false }) {
           />
           {mode === "register" && inviteOnly !== false && (
             <label className="auth-invite">
-              Código de convite
-              <input aria-label="Código de convite" value={form.inviteCode} required={inviteOnly === true} maxLength={70}
+              {t("Código de convite")}
+              <input aria-label={t("Código de convite")} value={form.inviteCode} required={inviteOnly === true} maxLength={70}
                 autoComplete="off" autoCapitalize="none" spellCheck={false}
-                placeholder="Cole o código recebido"
+                placeholder={t("Cole o código recebido")}
                 onChange={(e) => setForm((previous) => ({ ...previous, inviteCode: e.target.value }))} />
-              {inviteOnly && <small>Este piloto aceita cadastro só por convite.</small>}
+              {inviteOnly && <small>{t("Este piloto aceita cadastro só por convite.")}</small>}
             </label>
           )}
-          {challenge && mode==="login" && <label>Código do autenticador<input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={otp} onChange={e=>setOtp(e.target.value)}/></label>}
+          {challenge && mode==="login" && <label>{t("Código do autenticador")}<input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={otp} onChange={e=>setOtp(e.target.value)}/></label>}
           {error && <div className="error" role="alert">{error}</div>}
-          <button disabled={busy}>{busy ? "Aguarde…" : "Continuar"}</button>
+          <button disabled={busy}>{busy ? t("Aguarde…") : t("Continuar")}</button>
         </form>
         {mode==="login" && <><LoginHelp form={form} otp={otp} setOtp={setOtp} onLogin={onLogin} penalty={penalty}/><AccountList/></>}
         <button
@@ -207,8 +211,9 @@ function Auth({ onLogin, initialError = "", profileLink = false }) {
             setError("");
           }}
         >
-          {mode === "login" ? "Criar uma conta" : "Já tenho uma conta"}
+          {mode === "login" ? t("Criar uma conta") : t("Já tenho uma conta")}
         </button>
+        <LanguagePicker />
       </div>
     </main>
   );
@@ -226,6 +231,7 @@ function subscribeToNetwork(notify) {
 const CommentDraftContext = React.createContext(null);
 
 function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
+  const { t } = useLanguage();
   const appearanceState=useAppearance(user.id);
   const [contactForAI,setContactForAI]=useState(null);
   const linkParams = new URLSearchParams(window.location.search);
@@ -411,7 +417,7 @@ function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
     };
   }, [live]);
   const logout = () => {
-    void api("/me/security/sessions/current",{method:"DELETE",keepalive:true}).catch(()=>{});
+    if (token()) void api("/me/security/sessions/current",{method:"DELETE",keepalive:true}).catch(()=>{});
     window.sessionStorage.removeItem("datatree_recent_"+user.id);
     localStorage.removeItem("datatree_token");
     onLogout();
@@ -513,17 +519,17 @@ function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
       <a className="skip-page" href="#datatree-content" onClick={(event) => {
         event.preventDefault();
         setFocusTarget("heading");
-      }}>Pular para o conteúdo</a>
+      }}>{t("Pular para o conteúdo")}</a>
       <aside className="sidebar">
         <div className="brand">
           <img src={logo} alt="DataTree" />
           <span>data.tree</span>
         </div>
-        <nav aria-label="Navegação principal">
+        <nav aria-label={t("Navegação principal")}>
           {nav.map(([id, ic, label]) => (
             <button
               key={id}
-              aria-label={label}
+              aria-label={t(label)}
               aria-describedby={id === "messages" && unreadConversations > 0 ? "nav-messages-description" : undefined}
               aria-current={tab === id ? "page" : undefined}
               className={`${tab === id ? "active" : ""}${mobilePrimary.has(id) ? "" : " desktop-nav-item"}`}
@@ -533,7 +539,7 @@ function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
                 {id === "messages" && unreadConversations > 0 &&
                   <span className="nav-unread-badge">{unreadConversations > 99 ? "99+" : unreadConversations}</span>}
               </i>
-              {label}
+              {t(label)}
             </button>
           ))}
           <button ref={moreButton} className="mobile-more-toggle" aria-expanded={moreOpen}
@@ -542,19 +548,19 @@ function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
           </button>
         </nav>
         {unreadConversations > 0 && <span id="nav-messages-description" className="conversation-badge-description">
-          {unreadConversations === 1 ? "1 conversa não lida" : `${unreadConversations} conversas não lidas`}
+          {unreadConversations === 1 ? t("1 conversa não lida") : `${unreadConversations} ${t("conversas não lidas")}`}
         </span>}
         <div id="mobile-more-panel" className="mobile-more-panel" ref={morePanel} hidden={!moreOpen}
-          role="group" aria-label="Mais opções">
+          role="group" aria-label={t("Mais opções")}>
           {extraNav.map(([id, icon, label]) => (
             <button key={id} aria-current={tab === id ? "page" : undefined}
               onClick={(event) => navigateFromControl(event, id, true)}>
-              <i aria-hidden="true"><Glyph name={id}/></i>{label}
+              <i aria-hidden="true"><Glyph name={id}/></i>{t(label)}
             </button>
           ))}
         </div>
         <div className="side-bottom">
-          <button aria-label="Configurações" className={tab === "settings" ? "active" : ""}
+          <button aria-label={t("Configurações")} className={tab === "settings" ? "active" : ""}
             aria-current={tab === "settings" ? "page" : undefined} onClick={(event) => navigateFromControl(event, "settings")}>
             <i aria-hidden="true"><Glyph name="settings"/></i>Configurações
           </button>
@@ -579,27 +585,33 @@ function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
                 setQuery(e.target.value);
                 go("search");
               }}
-              aria-label="Pesquisar no DataTree"
-              placeholder="Pesquisar no DataTree…"
+              aria-label={t("Pesquisar no DataTree")}
+              placeholder={t("Pesquisar no DataTree…")}
             />
           </form>
           <div className="top-actions">
-            <button className="icon-btn" aria-label="Notificações" onClick={(event) => navigateFromControl(event, "notifications")}
+            <button className="icon-btn" aria-label={t("Notificações")} onClick={(event) => navigateFromControl(event, "notifications")}
               aria-describedby={unreadNoticeCount ? "notification-count-description" : undefined}>
               <Glyph name="notifications"/><em aria-hidden="true">{unreadNoticeCount > 99 ? "99+" : unreadNoticeCount || ""}</em>
             </button>
             {unreadNoticeCount > 0 && <span id="notification-count-description" className="conversation-badge-description">
-              {unreadNoticeCount === 1 ? "1 notificação não lida" : `${unreadNoticeCount} notificações não lidas`}
+              {unreadNoticeCount === 1 ? t("1 notificação não lida") : `${unreadNoticeCount} ${t("notificações não lidas")}`}
             </span>}
-            <button className="mini-user" aria-label="Abrir meu perfil" onClick={(event) => navigateFromControl(event, "profile")}>
+            <button className="mini-user" aria-label={user.name.split(" ")[0]+" · "+t("Abrir meu perfil")} onClick={(event) => navigateFromControl(event, "profile")}>
               <Avatar user={user} />
               <span>{user.name.split(" ")[0]}</span>
             </button>
           </div>
         </header>
         <div id="datatree-content" className="page" ref={page} tabIndex={-1}>
+          <PullRefresh target={page} section={tab}
+            enabled={online && !moreOpen && ["feed", "files", "notifications"].includes(tab)}
+            onRefresh={() => {
+              if (tab === "notifications") void loadNotifications().catch((error) => flash(error.message));
+              else setRefresh((value) => value + 1);
+            }} />
           <div className="offline-notice" role="status">
-            {!online && <>Sem conexão. Continue escrevendo e envie quando a internet voltar.</>}
+            {!online && <>{t("Sem conexão. Continue escrevendo e envie quando a internet voltar.")}</>}
           </div>
           {notice && <div className="notice" role="status">{notice}</div>}
           <React.Suspense fallback={<Loading/>}>
@@ -620,7 +632,7 @@ function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
           )}{" "}
           {tab === "shared-profile" && (
             <>
-              <button className="secondary profile-link-back" onClick={() => { go("feed"); setFocusTarget("heading"); }}>Ir para o Feed</button>
+              <button className="secondary profile-link-back" onClick={() => { go("feed"); setFocusTarget("heading"); }}>{t("Ir para o Feed")}</button>
               {profileFromLink ? (
                 <PublicProfile key={profileFromLink} linked person={{ username: profileFromLink, name: "Perfil compartilhado" }}
                   currentUser={user} onOpenProfile={openProfile} onMessage={startMessage}
@@ -658,18 +670,18 @@ function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
               onOpenProfile={openProfile}
             />
           )}{" "}
-          {tab === "files" && <Files onFlash={flash} refresh={refresh} online={online}
+          {tab === "files" && <Files live={live} username={user.username} onFlash={flash} refresh={refresh} online={online}
             filters={libraryFilters} onFilters={setLibraryFilters} />}{" "}
           {tab === "notification-post" && notificationDestination?.kind === "post" && (
             <>
-              <button className="secondary notification-back" onClick={() => { go("notifications"); setFocusTarget("heading"); }}>Voltar às notificações</button>
+              <button className="secondary notification-back" onClick={() => { go("notifications"); setFocusTarget("heading"); }}>{t("Voltar às notificações")}</button>
               <SharedPost key={`${notificationDestination.id}:${notificationDestination.commentId || ""}`} postId={notificationDestination.id} user={user}
                 onFlash={flash} onOpenProfile={openProfile} openComments={notificationDestination.comments}
                 targetCommentId={notificationDestination.commentId} />
             </>
           )}
           {["notification-chat", "notification-profile"].includes(tab) &&
-            <button className="secondary notification-back" onClick={() => { go("notifications"); setFocusTarget("heading"); }}>Voltar às notificações</button>}
+            <button className="secondary notification-back" onClick={() => { go("notifications"); setFocusTarget("heading"); }}>{t("Voltar às notificações")}</button>}
           {["messages", "notification-chat"].includes(tab) && (
             <Messages
               key={tab}
@@ -701,13 +713,13 @@ function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
           )}
           {tab === "search-post" && searchPost && (
             <>
-              <button className="secondary search-back" onClick={() => go("search")}>Voltar aos resultados</button>
+              <button className="secondary search-back" onClick={() => go("search")}>{t("Voltar aos resultados")}</button>
               <SharedPost key={searchPost} postId={searchPost} user={user} onFlash={flash}
                 onOpenProfile={(person) => { setSelectedProfile(person); go("search-profile"); }} />
             </>
           )}
           {tab === "saved" && <SavedPosts Modal={Modal} user={user} onFlash={flash} onOpenProfile={openProfile} PostComponent={Post} />}
-          {tab === "search-profile" && <button className="secondary search-back" onClick={() => go("search")}>Voltar aos resultados</button>}
+          {tab === "search-profile" && <button className="secondary search-back" onClick={() => go("search")}>{t("Voltar aos resultados")}</button>}
           {["user-profile", "search-profile", "notification-profile"].includes(tab) && selectedProfile && (
             <PublicProfile
               onFollowChange={relationshipChanged}
@@ -876,11 +888,12 @@ function Avatar({ user, large = false, previewSource }) {
   );
 }
 function PageTitle({ kicker, title, children }) {
+  const { t } = useLanguage();
   return (
     <div className="page-title">
       <div>
-        <div className="eyebrow">{kicker}</div>
-        <h1>{title}</h1>
+        <div className="eyebrow">{t(kicker)}</div>
+        <h1>{kicker === "PERFIL" ? title : t(title)}</h1>
       </div>
       {children}
     </div>
@@ -894,6 +907,7 @@ async function fetchFeed(scope, signal, cursor) {
   return { posts: await response.json(), next: response.headers.get("X-Next-Cursor"), head: response.headers.get("X-Feed-Head") };
 }
 function Feed({ user, onFlash, refresh, bump, onOpenProfile, scope, onScope, onExplore, composerRef, compose, guide, online }) {
+  const { t } = useLanguage();
   const { text, fileId, imageAlt, publishing, draft, setText, chooseFile, setImageAlt, publish } = compose;
   const [posts, setPosts] = useState([]),
     [myFiles, setMyFiles] = useState([]),
@@ -1003,7 +1017,7 @@ function Feed({ user, onFlash, refresh, bump, onOpenProfile, scope, onScope, onE
           disabled={!online || publishing || draft.working || draft.stale || (!text.trim() && !fileId)}
           onClick={() => { if (browserIsOnline()) publish(bump); }}
         >
-          {publishing ? "Publicando…" : compose.options.schedule ? "Agendar" : compose.options.story ? "Publicar story" : "Publicar"}
+          {publishing ? t("Publicando…") : compose.options.schedule ? t("Agendar") : compose.options.story ? t("Publicar story") : t("Publicar")}
         </button>
       </PageTitle>
       {guide}
@@ -1017,17 +1031,17 @@ function Feed({ user, onFlash, refresh, bump, onOpenProfile, scope, onScope, onE
               disabled={publishing}
               value={text}
               onChange={(e) => setText(e.target.value)}
-              placeholder="Compartilhe algo com sua rede…"
+              placeholder={t("Compartilhe algo com sua rede…")}
             />
             <div className="composer-bottom">
               <label className="select-file">
-                ＋ Anexar arquivo
+                ＋ {t("Anexar arquivo")}
                 <select
                   disabled={publishing}
                   value={fileId}
                   onChange={(e) => chooseFile(e.target.value)}
                 >
-                  <option value="">Sem arquivo</option>
+                  <option value="">{t("Sem arquivo")}</option>
                   {myFiles.map((f) => (
                     <option value={f.id} key={f.id}>
                       {f.name}
@@ -1043,18 +1057,18 @@ function Feed({ user, onFlash, refresh, bump, onOpenProfile, scope, onScope, onE
           </div>
           <FeedControls scope={scope} onScope={onScope} bump={bump} online={online} onFlash={onFlash} />
           <div className="feed-refresh">
-            <p role="status">{loading && hasCurrentPage ? "Atualizando feed…"
-              : changed && hasCurrentPage && !error ? "Há mudanças no topo do Feed." : ""}</p>
+            <p role="status">{loading && hasCurrentPage ? t("Atualizando feed…")
+              : changed && hasCurrentPage && !error ? t("Há mudanças no topo do Feed.") : ""}</p>
             <button type="button" className="secondary" disabled={!online || loading} onClick={bump}>
               Atualizar Feed
             </button>
           </div>
           {error && <div className="error" role="alert">
             {hasCurrentPage ? "Não foi possível atualizar. O feed já carregado continua abaixo." : error}{" "}
-            <button type="button" className="secondary" disabled={!online || loading} onClick={bump}>Tentar novamente</button>
+            <button type="button" className="secondary" disabled={!online || loading} onClick={bump}>{t("Tentar novamente")}</button>
           </div>}
           {!hasCurrentPage ? !error && (
-            <div className="empty" role="status">Carregando feed…</div>
+            <div className="empty" role="status">{t("Carregando feed…")}</div>
           ) : posts.length ? (
             <>
               {posts.map((p) => (
@@ -1066,15 +1080,15 @@ function Feed({ user, onFlash, refresh, bump, onOpenProfile, scope, onScope, onE
               ))}
               {moreError && <div className="error" role="alert">{moreError}</div>}
               {next && <button className="secondary feed-more" disabled={!online || loading || moreBusy} onClick={more}>
-                {moreBusy ? "Carregando…" : moreError ? "Tentar carregar mais" : "Carregar mais"}
+                {t(moreBusy ? "Carregando…" : moreError ? "Tentar carregar mais" : "Carregar mais")}
               </button>}
             </>
           ) : (
             <div className="empty feed-empty">
               <p>{scope === "following"
-                ? "As suas publicações e as das contas que você segue aparecem aqui."
-                : scope === "community" ? "Seu feed está vazio. Publique algo ou explore pessoas." : "Nenhuma publicação nesta seleção."}</p>
-              {scope === "following" && <button className="secondary" onClick={onExplore}>Encontrar pessoas</button>}
+                ? t("As suas publicações e as das contas que você segue aparecem aqui.")
+                : scope === "community" ? t("Seu feed está vazio. Publique algo ou explore pessoas.") : t("Nenhuma publicação nesta seleção.")}</p>
+              {scope === "following" && <button className="secondary" onClick={onExplore}>{t("Encontrar pessoas")}</button>}
             </div>
           )}
         </div>
@@ -1110,6 +1124,8 @@ function Feed({ user, onFlash, refresh, bump, onOpenProfile, scope, onScope, onE
   );
 }
 function Post({ post, onFlash, onScope, scope, onHide, refreshFeed, onOpenProfile, currentUserId, onDelete, onUpdate, videoMode = false, savedView = false, openComments = false, targetCommentId, targetCommentLabel, onTogglePin, pinBusy = false }) {
+  const { t } = useLanguage();
+  const context = usePostActions(!videoMode);
   const article = useRef(null);
   const [revealed, setRevealed] = useState(false);
   const [patch, setPatch] = useState({});
@@ -1214,6 +1230,7 @@ function Post({ post, onFlash, onScope, scope, onHide, refreshFeed, onOpenProfil
   };
   const loadComments = async () => {
     setShow(!show);
+    if (show) setCommentFile("");
     if (!show)
       try {
         await refreshComments();
@@ -1303,20 +1320,20 @@ function Post({ post, onFlash, onScope, scope, onHide, refreshFeed, onOpenProfil
       setSavingBookmark(false);
     }
   };
-  const bookmarkLabel = bookmarked ? "Remover dos salvos" : "Salvar publicação";
+  const bookmarkLabel = bookmarked ? t("Remover dos salvos") : t("Salvar publicação");
   const bookmarkButton = (
     <button className="post-bookmark" type="button" aria-pressed={bookmarked} aria-label={bookmarkLabel}
       disabled={savingBookmark} onClick={toggleBookmark}>
       <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18">
         <path d="M6 4h12v16l-6-4-6 4z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" fill={bookmarked ? "currentColor" : "none"} />
       </svg>
-      {!videoMode && <span>{savedView && bookmarked ? "Remover dos salvos" : bookmarked ? "Salvo" : "Salvar"}</span>}
+      {!videoMode && <span>{savedView && bookmarked ? t("Remover dos salvos") : bookmarked ? t("Salvo") : t("Salvar")}</span>}
     </button>
   );
   const reportButton = currentUserId && currentUserId !== post.author.id && (
     <button type="button" className="post-report" onClick={() => setReporting(true)} disabled={reported}
-      aria-label={reported ? "Denúncia recebida" : "Denunciar publicação"}>
-      {videoMode ? <span aria-hidden="true">⚑</span> : reported ? "Denúncia recebida" : "Denunciar"}
+      aria-label={t(reported ? "Denúncia recebida" : "Denunciar publicação")}>
+      {videoMode ? <span aria-hidden="true">⚑</span> : t(reported ? "Denúncia recebida" : "Denunciar")}
     </button>
   );
   const moderate = async (event) => {
@@ -1330,7 +1347,14 @@ function Post({ post, onFlash, onScope, scope, onHide, refreshFeed, onOpenProfil
     finally { setDeleting(false); }
   };
   return (
-    <article ref={article} className={`post${videoMode ? " video-post" : ""}`}>
+    <article ref={article} {...context.handlers} className={`post${videoMode ? " video-post" : ""}`}>
+      {context.open && <PostActions Modal={Modal} onClose={context.close} actions={[
+        onOpenProfile && ["Ver perfil", () => onOpenProfile(post.author)],
+        [bookmarkLabel, toggleBookmark, savingBookmark],
+        ["Compartilhar", share],
+        currentUserId === post.author.id && [isVideo ? t("Editar legenda") : t("Editar publicação"), () => setEditingPost(true)],
+        reportButton && ["Denunciar publicação", () => setReporting(true), reported],
+      ]} />}
       {(post.pinned || onTogglePin) && <div className="post-pin-controls">
         {post.pinned && <span className="profile-pin-badge"><span aria-hidden="true">◆ </span>Fixada no perfil</span>}
         {onTogglePin && <button type="button" className="secondary" disabled={pinBusy} onClick={onTogglePin}>
@@ -1355,12 +1379,12 @@ function Post({ post, onFlash, onScope, scope, onHide, refreshFeed, onOpenProfil
         {post.canRemove && <button className="more" onClick={() => setRemoving(!removing)}>Derrubar</button>}
         {(currentUserId === post.author.id || (state.collaborator?.accepted && currentUserId === state.collaborator.id)) && (
           <button className="more post-edit-button" onClick={() => setEditingPost(true)}
-            aria-label={isVideo ? "Editar legenda" : "Editar publicação"}>Editar</button>
+            aria-label={isVideo ? t("Editar legenda") : t("Editar publicação")}>{t("Editar")}</button>
         )}
         {currentUserId === post.author.id && (
           <button
             className="more"
-            aria-label="Excluir publicação"
+            aria-label={t("Excluir publicação")}
             disabled={deleting}
             onClick={remove}
           >
@@ -1382,8 +1406,8 @@ function Post({ post, onFlash, onScope, scope, onHide, refreshFeed, onOpenProfil
       }} />}
       {removing && <form className="post-removal" onSubmit={moderate}><label>Motivo da remoção<input required maxLength={1000} value={removalReason} onChange={(e) => setRemovalReason(e.target.value)} /></label><button className="danger" disabled={deleting || !removalReason.trim()}>Confirmar remoção</button><button type="button" className="secondary" onClick={() => setRemoving(false)}>Cancelar</button></form>}
       {concealed ? <div className="feed-warning">
-        <b>Conteúdo sensível</b>
-        <button type="button" className="secondary" onClick={() => setRevealed(true)}>Ver conteúdo</button>
+        <b>{t("Conteúdo sensível")}</b>
+        <button type="button" className="secondary" onClick={() => setRevealed(true)}>{t("Ver conteúdo")}</button>
       </div> : <>
       <Byline post={state} />
       {revision.content && <Caption text={revision.content} onScope={onScope} onOpenProfile={onOpenProfile} />}
@@ -1421,7 +1445,7 @@ function Post({ post, onFlash, onScope, scope, onHide, refreshFeed, onOpenProfil
         onUpdate={(data) => { setPatch((current) => ({ ...current, ...data })); onUpdate?.(data); }} />}
       <div className="post-actions">
         <button
-          aria-label={`Curtir${liked ? " (curtido)" : ""}`}
+          aria-label={t(liked ? "Curtir (curtido)" : "Curtir")}
           aria-pressed={liked}
           disabled={liking}
           className={liked ? "liked" : ""}
@@ -1429,11 +1453,11 @@ function Post({ post, onFlash, onScope, scope, onHide, refreshFeed, onOpenProfil
         >
           ♡ {likes}
         </button>
-        <button aria-label={`Comentários (${count})`} aria-expanded={show} onClick={loadComments}>💬 {count}</button>
-        <button onClick={share}>↗ Compartilhar</button>
+        <button disabled={concealed} aria-label={`${t("Comentários")} (${count})`} aria-expanded={show && !concealed} onClick={loadComments}>💬 {count}</button>
+        <button onClick={share}>↗ {t("Compartilhar")}</button>
         {!videoMode && bookmarkButton}
         {!videoMode && reportButton}
-        <button aria-pressed={reposted} disabled={reposting} className={reposted ? "liked" : ""} onClick={repost}>⇄ {reposted ? "Repostado" : "Repostar"} {reposts}</button>
+        <button aria-pressed={reposted} disabled={reposting} className={reposted ? "liked" : ""} onClick={repost}>⇄ {reposted ? t("Repostado") : t("Repostar")} {reposts}</button>
       </div>
       {show && !concealed && (
         <div className="comments">
@@ -1599,7 +1623,7 @@ function PersonCard({
           disabled={busy}
           onClick={follow}
         >
-          {busy ? "Aguarde…" : following ? "Seguindo" : "Seguir"}
+          {busy ? t("Aguarde…") : following ? "Seguindo" : "Seguir"}
         </button>
       )}
       <small>Toque para abrir o perfil</small>
@@ -1610,7 +1634,7 @@ const fileSelectionLimit = 50;
 
 import LibraryPanel, { FileIcon } from "./LibraryPanel.jsx";
 
-function Files({ onFlash, refresh, online = true, filters, onFilters }) {
+function Files({ live, username, onFlash, refresh, online = true, filters, onFilters }) {
   const [files, setFiles] = useState([]),
     [organizing, setOrganizing] = useState(null),
     [emptyFolders, setEmptyFolders] = useState([]),
@@ -1666,12 +1690,26 @@ function Files({ onFlash, refresh, online = true, filters, onFilters }) {
     alive.current = true;
     const controller = new AbortController();
     load(controller.signal);
+    let timer;
+    const schedule = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (navigator.onLine !== false && document.visibilityState !== "hidden") load(controller.signal);
+      }, 350);
+    };
+    live?.addEventListener("files", schedule);
+    live?.addEventListener("resync", schedule);
+    window.addEventListener("online",schedule);
     return () => {
       alive.current = false;
       requestId.current++;
       controller.abort();
+      clearTimeout(timer);
+      live?.removeEventListener("files",schedule);
+      live?.removeEventListener("resync",schedule);
+      window.removeEventListener("online",schedule);
     };
-  }, [refresh]);
+  }, [refresh,live]);
   const remove = async (file) => {
     if (!confirm(`Mover ${file.name} para a lixeira? Os vínculos com publicações e mensagens serão removidos.`)) return;
     try {
@@ -1818,7 +1856,7 @@ function Files({ onFlash, refresh, online = true, filters, onFilters }) {
             : "Nenhum arquivo ainda. Envie o primeiro."}</div>
         )}
       </div>
-      {organizing && <LibraryPanel files={files} selected={organizing} fmtSize={fmtSize} load={load}
+      {organizing && <LibraryPanel username={username} files={files} selected={organizing} fmtSize={fmtSize} load={load}
         Modal={Modal} onClose={() => setOrganizing(null)} onFolder={(name, names) => {
           setEmptyFolders(names);
           changeFilter("folder", "folder:" + name);
@@ -1977,6 +2015,7 @@ function EditFile({ file, onClose, onDone, onFlash }) {
   );
 }
 function Modal({ title, onClose, children, className = "", busy = false }) {
+  const { t } = useLanguage();
   const dialog = useRef(null);
   useEffect(() => {
     const previousFocus = document.activeElement;
@@ -2005,7 +2044,7 @@ function Modal({ title, onClose, children, className = "", busy = false }) {
       <div ref={dialog} tabIndex={-1} className={`modal ${className}`} role="dialog" aria-modal="true" aria-label={title} onKeyDown={handleKeyDown}>
         <div className="modal-head">
           <h2>{title}</h2>
-          <button type="button" aria-label="Fechar" onClick={onClose} disabled={busy}>×</button>
+          <button type="button" aria-label={t("Fechar")} onClick={onClose} disabled={busy}>×</button>
         </div>
         <div className="modal-body">{children}</div>
       </div>
@@ -2015,10 +2054,11 @@ function Modal({ title, onClose, children, className = "", busy = false }) {
 const mergeMessages = (rows) => [...new Map(rows.map((row) => [row.id, row])).values()];
 const chatDayFormat = new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "long", year: "numeric" });
 const chatClockFormat = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" });
+import { StickerImage } from "./ChatSticker.jsx";
 import ChatCall from "./ChatCall.jsx";
 import ChatSealed from "./ChatSealed.jsx";
 import { CaptureButton, ChatStudio, ChatPlayer, SingleView } from "./ChatMedia.jsx";
-import { ChatMore, ChatText, Activity, MessageMenu, useChatStatus } from "./ChatTools.jsx";
+import { ChatMore, ChatRequests, ChatText, Activity, MessageMenu, useChatStatus } from "./ChatTools.jsx";
 function chatTimeline(rows) {
   let previousDay = "";
   return rows.map((message) => {
@@ -2474,6 +2514,7 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
     <>
       <PageTitle kicker="CONEXÕES" title="Mensagens" />
       <ChatCall Modal={Modal} live={live} invite={invite} onFlash={onFlash} onClose={() => setInvite(null)}/>
+      <ChatRequests live={live} onFlash={onFlash} onSelect={selectContact}/>
       <div className="chat-shortcuts">
         <button className="secondary" type="button" onClick={() => selectContact(user)}>Minhas notas</button>
         <a className="secondary" href="/?space=new">Criar grupo</a>
@@ -2502,7 +2543,7 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
           {convs.length > 0 && (
             <label className="conversation-unread-filter">
               <input type="checkbox" checked={unreadOnly} onChange={(event) => setUnreadOnly(event.target.checked)} />
-              Só não lidas
+              {t("Só não lidas")}
             </label>
           )}
           {visibleConversations.map((c) => (
@@ -2602,7 +2643,7 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
                 onConsumed={(row) => updateMessage({...row,once:{...row.once,consumed:true}})}/>}
               {selectedMessage && <MessageMenu Modal={Modal} message={selectedMessage} contacts={convs}
                 canSend={access.canSend} own={selectedMessage.sender_id === user.id} onFlash={onFlash}
-                onUpdate={updateMessage} onClose={() => setSelectedMessage(null)}/>}}
+                onUpdate={updateMessage} onClose={() => setSelectedMessage(null)}/>}
               {galleryOpen && <ChatAttachments Modal={Modal} Preview={ChatMediaPreview} key={selected.id} contact={selected}
                 onClose={() => setGalleryOpen(false)} formatDate={fmtDate} formatSize={fmtSize} />}
               {previewAttachment?.previewUrl && <ChatMediaPreview key={previewMessageId} file={previewAttachment}
@@ -2671,6 +2712,8 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
                           {m.reactions && <span>{m.reactions.join(" ")}</span>}
                           {m.attachment && <div className="chat-attachment">
                             {m.attachment.unavailable ? <span>Anexo indisponível</span> : <>
+                              {m.attachment.previewUrl && m.attachment.size < 500000 && /^figurinha-[a-f0-9]{8}\.png$/.test(m.attachment.name) &&
+                                <StickerImage file={m.attachment}/>}
                               <button type="button" className="chat-attachment-download" onClick={() => getAttachment(m)}>
                                 Baixar {m.attachment.name} <span>({fmtSize(m.attachment.size)})</span>
                               </button>
@@ -2713,7 +2756,16 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
                 {awayFromLatest && msgs.length > 0 && <button type="button" className="secondary chat-jump-latest"
                   onClick={jumpToLatest}>{newBelow ? "↓ Ver novas mensagens" : "↓ Ir para as mais recentes"}</button>}
               </div>
-              {!access.canSend && <p className="chat-privacy-notice" role="status">{access.blockedByMe
+              {access.request==="available" && <button type="button" className="secondary" disabled={!online}
+                onClick={async () => {
+                  const contact=selected.id;
+                  try {
+                    const result=await api("/messages/requests/"+encodeURIComponent(contact),{method:"PUT"});
+                    if (contact===selectedId.current) setAccess(result);
+                  } catch (error) { onFlash(error.message); }
+                }}>Solicitar conversa</button>}
+              {access.request==="pending" && <p className="chat-privacy-notice">Solicitação enviada</p>}
+              {!access.request && !access.canSend && <p className="chat-privacy-notice" role="status">{access.blockedByMe
                 ? "Você bloqueou novas mensagens nesta conversa. O histórico foi mantido."
                 : "Esta conversa não está aceitando novas mensagens."}</p>}
               {reply && <div className="chat-reply-preview" role="group" aria-label="Resposta selecionada">
@@ -3262,14 +3314,16 @@ function Profile({ user, onUser, onFlash, onOpenProfile, onOpenCard }) {
   );
 }
 function Settings({ appearanceState, user, onUser, onFlash, onLogout, theme, onThemeChange, onOpenProfile, onOpenGuide, installApp, online }) {
+  const { t } = useLanguage();
   const needsCoordinates = !user.showOnMap && (user.latitude == null || user.longitude == null);
   return (
     <>
       <PageTitle kicker="CONTA" title="Configurações" />
       <section className="settings card appearance-settings" aria-labelledby="appearance-title">
-        <h2 id="appearance-title">Aparência</h2>
-        <p>Escolha o tema do DataTree neste navegador.</p>
-        <div className="theme-options" role="group" aria-label="Tema">
+        <h2 id="appearance-title">{t("Aparência")}</h2>
+        <LanguagePicker />
+        <p>{t("Escolha o tema do DataTree neste navegador.")}</p>
+        <div className="theme-options" role="group" aria-label={t("Tema")}>
           {[["light", "Modo claro", "☀"], ["dark", "Modo escuro", "☾"],
             ["amoled","AMOLED","●"], ["system", "Seguir o dispositivo", "◐"]].map(([value, label, icon]) => (
             <button
@@ -3280,7 +3334,7 @@ function Settings({ appearanceState, user, onUser, onFlash, onLogout, theme, onT
               onClick={() => onThemeChange(value)}
             >
               <span className={`theme-sample theme-sample-${value}`} aria-hidden="true"><i /></span>
-              <span><span aria-hidden="true">{icon} </span>{label}</span>
+              <span><span aria-hidden="true">{icon} </span>{t(label)}</span>
             </button>
           ))}
         </div>
@@ -3293,14 +3347,14 @@ function Settings({ appearanceState, user, onUser, onFlash, onLogout, theme, onT
       <ChatSettings onFlash={onFlash} />
       <AccountExport onFlash={onFlash} />
       <section className="settings card" aria-labelledby="guide-settings-title">
-        <h2 id="guide-settings-title">Ajuda</h2>
-        <p>Saiba por onde começar no DataTree.</p>
-        <button className="secondary" onClick={onOpenGuide}>Abrir guia de primeiros passos</button>
+        <h2 id="guide-settings-title">{t("Ajuda")}</h2>
+        <p>{t("Saiba por onde começar no DataTree.")}</p>
+        <button className="secondary" onClick={onOpenGuide}>{t("Abrir guia de primeiros passos")}</button>
         <ConnectionCheck online={online} />
       </section>
       <div className="settings card">
-        <h2>Privacidade e perfil</h2>
-        <p>Você controla o que aparece na busca e no mapa.</p>
+        <h2>{t("Privacidade e perfil")}</h2>
+        <p>{t("Você controla o que aparece na busca e no mapa.")}</p>
         <button
           className="secondary"
           onClick={async () => {
@@ -3319,8 +3373,8 @@ function Settings({ appearanceState, user, onUser, onFlash, onLogout, theme, onT
           }}
         >
           {user.publicProfile
-            ? "Ocultar perfil da busca"
-            : "Tornar perfil público"}
+            ? t("Ocultar perfil da busca")
+            : t("Tornar perfil público")}
         </button>
         <button
           className="secondary"
@@ -3344,13 +3398,13 @@ function Settings({ appearanceState, user, onUser, onFlash, onLogout, theme, onT
             }
           }}
         >
-          {user.showOnMap ? "Sair do mapa" : needsCoordinates ? "Configurar localização no perfil" : "Aparecer no mapa"}
+          {user.showOnMap ? t("Sair do mapa") : needsCoordinates ? t("Configurar localização no perfil") : t("Aparecer no mapa")}
         </button>
         <div className="security">
-          <b>Conta</b>
+          <b>{t("Conta")}</b>
           <span>{user.email || "Email protegido"}</span>
           <button className="secondary" onClick={onLogout}>
-            Sair da conta
+            {t("Sair da conta")}
           </button>
         </div>
       </div>
@@ -3363,6 +3417,7 @@ const notificationFilters = [
 ];
 function Notifications({ items, unreadCount, filter, onFilter, onMarkAll, older, olderBusy, onOlder, online,
   onOpenNotification, onMarkNotification, onFlash, onPreferences }) {
+  const { t } = useLanguage();
   const [busy, setBusy] = useState(false);
   const visible = items.filter((notice) => (filter.type === "all" || filter.type === notice.type) &&
     (!filter.unread || !notice.read));
@@ -3380,33 +3435,33 @@ function Notifications({ items, unreadCount, filter, onFilter, onMarkAll, older,
     <>
       <PageTitle kicker="ATIVIDADE" title="Notificações">
         <div className="notification-header-actions">
-          <button type="button" className="secondary" onClick={onPreferences}>Preferências</button>
+          <button type="button" className="secondary" onClick={onPreferences}>{t("Preferências")}</button>
           <button
             className="secondary"
             disabled={busy || !unreadCount}
             onClick={read}
           >
-            {busy ? "Atualizando…" : "Marcar todas como lidas"}
+            {busy ? t("Atualizando…") : t("Marcar todas como lidas")}
           </button>
         </div>
       </PageTitle>
-      <div className="notification-filters" role="group" aria-label="Filtrar notificações">
-        <label>Tipo de aviso
+      <div className="notification-filters" role="group" aria-label={t("Filtrar notificações")}>
+        <label>{t("Tipo de aviso")}
           <select value={filter.type} onChange={(event) => onFilter({ ...filter, type: event.target.value })}>
-            {notificationFilters.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            {notificationFilters.map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}
           </select>
         </label>
         <label className="notification-unread-only">
           <input type="checkbox" checked={filter.unread}
             onChange={(event) => onFilter({ ...filter, unread: event.target.checked })} />
-          Só não lidas
+          {t("Só não lidas")}
         </label>
       </div>
       <div className="notification-list">
         {visible.map((n) => {
-          const label = n.target?.kind === "post" ? (n.target.commentId ? "Ver comentário" : n.target.comments ? "Ver comentários" : "Ver publicação")
-            : n.target?.kind === "space" ? "Abrir espaço" : n.target?.kind === "chat" ? "Abrir conversa"
-            : n.target?.kind === "profile" ? "Ver perfil" : null;
+          const label = n.target?.kind === "post" ? (n.target.commentId ? t("Ver comentário") : n.target.comments ? t("Ver comentários") : t("Ver publicação"))
+            : n.target?.kind === "space" ? t("Abrir espaço") : n.target?.kind === "chat" ? t("Abrir conversa")
+            : n.target?.kind === "profile" ? t("Ver perfil") : null;
           return (
             <article className={`notification ${n.read ? "" : "unread"}`} key={n.id}>
               <span aria-hidden="true">{n.type === "message" ? "✉" : n.type === "follow" ? "＋" : "♡"}</span>
@@ -3419,22 +3474,22 @@ function Notifications({ items, unreadCount, filter, onFilter, onMarkAll, older,
                   </> : n.actor?.name && <b>{n.actor.name} </b>}
                   {n.message}
                 </div>
-                <small>{fmtDate(n.createdAt)}{!n.read && " · Não lida"}</small>
+                <small>{fmtDate(n.createdAt)}{!n.read && " · " + t("Não lida")}</small>
                 <div className="notification-row-actions">
                   {label && <button className="secondary" onClick={() => onOpenNotification(n)}>{label}</button>}
-                  {!n.read && <button className="secondary" onClick={() => onMarkNotification(n)}>Marcar como lida</button>}
+                  {!n.read && <button className="secondary" onClick={() => onMarkNotification(n)}>{t("Marcar como lida")}</button>}
                 </div>
               </div>
             </article>
           );
         })}
         {!visible.length && <div className="empty" role="status">
-          {items.length && older ? "Nenhum aviso carregado com esses filtros." : items.length
-            ? "Nenhuma notificação com esses filtros." : "Nenhuma notificação por enquanto."}
+          {items.length && older ? t("Nenhum aviso carregado com esses filtros.") : items.length
+            ? t("Nenhuma notificação com esses filtros.") : t("Nenhuma notificação por enquanto.")}
         </div>}
       </div>
       {older && <button type="button" className="secondary notification-load-older" disabled={olderBusy || !online}
-        onClick={onOlder}>{olderBusy ? "Carregando avisos…" : "Carregar avisos anteriores"}</button>}
+        onClick={onOlder}>{olderBusy ? t("Carregando avisos…") : t("Carregar avisos anteriores")}</button>}
     </>
   );
 }
@@ -3460,7 +3515,9 @@ function Root() {
     localStorage.setItem("datatree_theme", theme);
   }, [theme]);
   const card = new URLSearchParams(window.location.search).get("card");
-  return card ? <PublicCard username={card} /> : <SessionRoot theme={theme} onThemeChange={setTheme} />;
+  return <LocaleProvider>
+    {card ? <PublicCard username={card} /> : <SessionRoot theme={theme} onThemeChange={setTheme} />}
+  </LocaleProvider>;
 }
 function SessionRoot({ theme, onThemeChange }) {
   const installApp = useInstallApp();

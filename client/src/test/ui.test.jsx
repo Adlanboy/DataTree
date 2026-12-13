@@ -1170,7 +1170,7 @@ it("pins an older post on the profile and restores the order when unpinned", asy
   });
   render(<Root />);
   await screen.findByRole("heading", { name: "Seu feed" });
-  fireEvent.click(screen.getByRole("button", { name: "Abrir meu perfil" }));
+  fireEvent.click(screen.getByRole("button", { name: "Eu · Abrir meu perfil" }));
   const olderText = await screen.findByText(older.content);
   const olderPost = olderText.closest("article");
   fireEvent.click(within(olderPost).getByRole("button", { name: "Fixar no perfil" }));
@@ -1748,7 +1748,7 @@ it("opens followers and following from the profile, then opens a person from the
   });
   render(<Root />);
   await screen.findByRole("heading", { name: "Seu feed" });
-  fireEvent.click(screen.getByRole("button", { name: "Abrir meu perfil" }));
+  fireEvent.click(screen.getByRole("button", { name: "Eu · Abrir meu perfil" }));
   fireEvent.click(screen.getByRole("button", { name: "Ver seguidores (1)" }));
   const list = screen.getByRole("dialog", { name: "Rede do perfil" });
   expect(await within(list).findByRole("button", { name: /Alice/ })).toBeTruthy();

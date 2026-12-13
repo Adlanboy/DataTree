@@ -1,3 +1,5 @@
+import { installOperations } from "./operations.js";
+import { installErasure } from "./security/erasure.js";
 import { installAssistant } from "./ai/assistant.js";
 import { installAndroidPush } from "./android-push.js";
 import express from "express";
@@ -79,6 +81,7 @@ db.pragma("foreign_keys = ON");
 app.use(cors({ origin: process.env.CLIENT_ORIGIN || "http://localhost:5173", exposedHeaders: ["X-Chat-Revision", "X-Next-Cursor", "X-Latest-Cursor", "X-Feed-Head", "X-Messages-Read", "X-Notifications-Unread"] }));
 app.use(express.json({ limit: "2mb" }));
 installTransport(app);
+installOperations(app,db,auth);
 if (process.env.NODE_ENV === "production") app.use("/api/auth/register", limiter(30,60000));
 app.use((req, res, next) => {
   if (
@@ -407,8 +410,18 @@ function serializeFile(f) {
   };
 }
 const bookmarkExists = db.prepare("SELECT 1 FROM bookmarks WHERE user_id=? AND post_id=?");
-function serializePost(p, viewerId) {
-  const author = getUser(p.author_id);
+// Identity and its privacy-aware post count are stable during a synchronous
+// response. Never share them across different viewers or requests.
+function serializePage(rows, viewerId, extra = () => ({})) {
+  const authors = new Map();
+  return rows.map((post) => ({ ...serializePost(post, viewerId, authors), ...extra(post) }));
+}
+function serializePost(p, viewerId, authors = new Map()) {
+  if (!authors.has(p.author_id)) {
+    const user = getUser(p.author_id);
+    authors.set(p.author_id, { user, summary: userWithStats(user, viewerId) });
+  }
+  const { user: author, summary } = authors.get(p.author_id);
   const likeCount = db
     .prepare("SELECT COUNT(*) n FROM likes WHERE post_id=?")
     .get(p.id).n;
@@ -429,7 +442,7 @@ function serializePost(p, viewerId) {
     createdAt: p.created_at,
     editedAt: p.edited_at ?? null,
     editVersion: p.edit_version ?? 0,
-    author: userWithStats(author, viewerId),
+    author: summary,
     likes: likeCount,
     comments: commentCount,
     liked,
@@ -710,7 +723,7 @@ app.get("/api/feed", auth, (req, res) => {
     const last = page.at(-1);
     res.set("X-Next-Cursor", timelineCursor(last.timeline_at, last.id));
   }
-  res.json(page.map((p) => serializePost(p, req.user.id)));
+  res.json(serializePage(page, req.user.id));
 });
 app.get("/api/videos", auth, (req, res) => {
   const offset = Number(req.query.offset || 0);
@@ -722,7 +735,7 @@ app.get("/api/videos", auth, (req, res) => {
     AND (f.owner_id=@viewer OR f.visibility='public' OR (f.visibility='followers' AND EXISTS
       (SELECT 1 FROM follows WHERE follower_id=@viewer AND following_id=f.owner_id)))
     ORDER BY p.created_at DESC, p.rowid DESC LIMIT 11 OFFSET @offset`).all({ viewer: req.user.id, now: now(), offset });
-  res.json({ posts: rows.slice(0, 10).map((p) => serializePost(p, req.user.id)),
+  res.json({ posts: serializePage(rows.slice(0, 10), req.user.id),
     nextOffset: rows.length > 10 ? offset + 10 : null });
 });
 const readProfilePin = installProfilePins(app, { db, auth });
@@ -743,7 +756,7 @@ app.get("/api/users/:username/posts", auth, (req, res) => {
       ORDER BY pinned DESC, p.created_at DESC, p.id DESC`,
     )
     .all({ author: user.id, viewer: req.user.id, now: now() });
-  res.json(rows.map((post) => ({ ...serializePost(post, req.user.id), pinned: Boolean(post.pinned) })));
+  res.json(serializePage(rows, req.user.id, (post) => ({ pinned: Boolean(post.pinned) })));
 });
 const bookmarkPageSize = 20;
 const timelineCursor = (timestamp, postId) => Buffer.from(JSON.stringify([timestamp, postId])).toString("base64url");
@@ -786,7 +799,7 @@ function sendBookmarks(req, res, { collection, before: cursor }, search = null) 
   const page = rows.slice(0, bookmarkPageSize);
   const last = page.at(-1);
   res.json({
-    posts: page.map((row) => ({ ...serializePost(row, req.user.id), collectionId: row.collection_id })),
+    posts: serializePage(page, req.user.id, (row) => ({ collectionId: row.collection_id })),
     nextCursor: rows.length > bookmarkPageSize
       ? timelineCursor(last.bookmarked_at, last.id)
       : null,
@@ -860,8 +873,10 @@ app.patch("/api/posts/:id", auth, (req, res) => {
   const { editVersion } = req.body || {};
   if (!Number.isSafeInteger(editVersion) || editVersion < 0) throw invalid("Versão da publicação inválida.");
   const content = bodyText(req.body || {}, "content", post.content, "Publicação", 5000);
-  const file = post.file_id && db.prepare("SELECT mime_type FROM files WHERE id=? AND owner_id=?")
+  const file = post.file_id && db.prepare("SELECT * FROM files WHERE id=? AND owner_id=?")
     .get(post.file_id, post.author_id);
+  if (Object.hasOwn(req.body || {}, "imageAlt") && file && !canAccessFile(req.user.id, file))
+    throw invalid("Você não tem acesso à descrição desta imagem.");
   const imageAlt = bodyText(req.body || {}, "imageAlt", post.image_alt, "Descrição da imagem", 300);
   if (imageAlt && !file?.mime_type?.startsWith("image/")) throw invalid("A descrição precisa de uma imagem anexada.");
   if (!content && !file) throw invalid("Escreva algo para salvar esta publicação.");
@@ -1057,6 +1072,13 @@ installReports(app, { db, auth, canViewPost, getUser, text, invalid, id, now });
 import { verifyUpload, checkName } from "./upload-safety.js";
 import { installLibrary } from "./library.js";
 import { installMedia } from "./media.js";
+app.use(["/api/files","/api/library","/api/messages/upload"],(req,res,next) => {
+  if (!["GET","HEAD"].includes(req.method)) res.once("finish", () => {
+    if (req.user && res.statusCode < 300 && !req.path.endsWith("/stream") && !req.path.endsWith("/progress"))
+      liveEvents.signal(req.user.id,"files");
+  });
+  next();
+});
 const mediaWorker = installMedia(app, { db, auth, canAccessFile, uploadDir: UPLOAD_DIR, invalid, now });
 app.get("/api/files", auth, (req, res) => {
   const rows = db
@@ -1076,7 +1098,7 @@ const insertFile = db.transaction((f, key) => {
   if (key) db.prepare("INSERT INTO upload_receipts(owner_id,upload_key,file_id) VALUES (?,?,?)")
     .run(f.owner_id, key, f.id);
 });
-const library = installLibrary(app, { db, auth, invalid, text, now, id, uploadDir: UPLOAD_DIR, insertFile,
+const library = installLibrary(app, { db, auth, invalid, text, now, id, uploadDir: UPLOAD_DIR, insertFile, mediaWorker,
   serializeFile, getUser, restriction });
 app.post("/api/files/upload", auth, upload.single("file"), async (req, res) => {
   if (!req.file) return res.status(400).json({ error: "Selecione um arquivo." });
@@ -1613,7 +1635,8 @@ app.post("/api/notifications/read", auth, (req, res) => {
   res.json({ ok: true });
 });
 installAssistant(app,{db,auth,vault:fields,invalid,text,uploadDir:UPLOAD_DIR,identity,accounts});
-installSpaces(app, {db,auth,canAccessFile,canSendMessage,notify:createNotification,invalid,text,uploadDir:UPLOAD_DIR});
+installSpaces(app, {db,auth,accounts,canAccessFile,canSendMessage,notify:createNotification,invalid,text,uploadDir:UPLOAD_DIR});
+installErasure(app,{db,auth,accounts,uploadDir:UPLOAD_DIR});
 installNearby(app, { db, auth, invalid, restriction });
 installAccountExport(app, { db, auth, now, readNotificationPreferences: notificationPreferences.read, readProfilePin });
 

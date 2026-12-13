@@ -1,3 +1,4 @@
+import { useLanguage } from "./Locale.jsx";
 import React, { useEffect, useState } from "react";
 import { House, Film, Compass, Folder, MessageCircle, MapPinned, UserRound, ContactRound, Bookmark, Flag, UsersRound, Sparkles, Settings, LogOut, Ellipsis, Bell, Search } from "lucide-react";
 import { token } from "./api.js";
@@ -27,6 +28,7 @@ export function useAppearance(userId) {
 
 const accountsKey="datatree_other_sessions";
 export function AccountList({user}) {
+  const { t } = useLanguage();
   const [saved,setSaved]=useState(()=>read(window.sessionStorage,accountsKey,[]).filter(item=>item.id!==user?.id));
   function switchTo(to) {
     const rest=saved.filter(item=>item.id!==to?.id);
@@ -44,33 +46,35 @@ export function AccountList({user}) {
   }
   if (!user && !saved.length) return null;
   return <details className="security-panel">
-    <summary>Alternar contas</summary>
-    <p>Ao alternar, a sessão anterior fica disponível nesta aba até ela ser fechada. Evite em dispositivos compartilhados.</p>
+    <summary>{t("Alternar contas")}</summary>
+    <p>{t("Ao alternar, a sessão anterior fica disponível nesta aba até ela ser fechada. Evite em dispositivos compartilhados.")}</p>
     {saved.map(item=><div key={item.id}>
-      <button className="secondary" onClick={()=>switchTo(item)}>Entrar como @{item.username}</button>
-      <button className="link" onClick={()=>forget(item)}>Esquecer @{item.username}</button>
+      <button className="secondary" onClick={()=>switchTo(item)}>{t("Entrar como")} @{item.username}</button>
+      <button className="link" onClick={()=>forget(item)}>{t("Esquecer")} @{item.username}</button>
     </div>)}
-    {user && saved.length<4 && <button className="secondary" onClick={()=>switchTo(null)}>Adicionar outra conta</button>}
+    {user && saved.length<4 && <button className="secondary" onClick={()=>switchTo(null)}>{t("Adicionar outra conta")}</button>}
   </details>;
 }
 export function Preferences({state,user}) {
+  const { t } = useLanguage();
   const [prefs,change]=state;
   return <div className="security-panel">
-    <label>Tamanho do texto · {prefs.font}%
+    <label>{t("Tamanho do texto")} · {prefs.font}%
       <input type="range" min="90" max="140" step="10" value={prefs.font} onChange={e=>change({font:Number(e.target.value)})}/>
     </label>
-    <label className="check"><input type="checkbox" checked={!!prefs.compact} onChange={e=>change({compact:e.target.checked})}/>Modo compacto no computador</label>
-    <label>Atalho na barra do celular
+    <label className="check"><input type="checkbox" checked={!!prefs.compact} onChange={e=>change({compact:e.target.checked})}/>{t("Modo compacto no computador")}</label>
+    <label>{t("Atalho na barra do celular")}
       <select value={prefs.shortcut} onChange={e=>change({shortcut:e.target.value})}>
-        {Object.entries({explore:"Explorar",files:"Arquivos",map:"Mapa",spaces:"Espaços",assistant:"ROOT AI",profile:"Meu perfil"}).map(([id,title])=><option key={id} value={id}>{title}</option>)}
+        {Object.entries({explore:"Explorar",files:"Arquivos",map:"Mapa",spaces:"Espaços",assistant:"ROOT AI",profile:"Meu perfil"}).map(([id,title])=><option key={id} value={id}>{t(title)}</option>)}
       </select>
     </label>
-    <p>Use Ctrl ou ⌘ + K para pesquisar, Alt + M para mensagens e Alt + F para o feed.</p>
+    <p>{t("Use Ctrl ou ⌘ + K para pesquisar, Alt + M para mensagens e Alt + F para o feed.")}</p>
     <AccountList user={user}/>
   </div>;
 }
 
 export function RecentSearches({user,query,choose}) {
+  const { t } = useLanguage();
   const key="datatree_recent_"+user.id;
   const [recent,setRecent]=useState(()=>read(window.sessionStorage,key,[]));
   useEffect(()=>{
@@ -81,8 +85,8 @@ export function RecentSearches({user,query,choose}) {
   },[query]);
   useEffect(()=>window.sessionStorage.setItem(key,JSON.stringify(recent)),[key,recent]);
   return !query && recent.length>0 ? <section className="settings card">
-    <h2>Buscas nesta aba</h2>
+    <h2>{t("Buscas nesta aba")}</h2>
     {recent.map(text=><button key={text} className="secondary" onClick={()=>choose(text)}>{text}</button>)}
-    <button className="link" onClick={()=>setRecent([])}>Limpar histórico</button>
+    <button className="link" onClick={()=>setRecent([])}>{t("Limpar histórico")}</button>
   </section>:null;
 }

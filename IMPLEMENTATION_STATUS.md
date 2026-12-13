@@ -1,19 +1,19 @@
 # Controle de implementação
 
-Base 86538dc com atualização do piloto bd4dce1 · branch codex/datatree-integracao. Inclui os recursos herdados do piloto. Em desenvolvimento inclui entregas parciais. Implementada indica código disponível com validação incompleta. Validada exige evidência de teste no escopo indicado no relatório. Dependências externas em BLOCKERS.md.
+Base 86538dc com atualização do piloto bd4dce1 com atualização do piloto bd4dce1 · branch codex/datatree-integracao. Inclui os recursos herdados do piloto. Em desenvolvimento inclui entregas parciais. Implementada indica código disponível com validação incompleta. Validada exige evidência de teste no escopo indicado no relatório. Dependências externas em BLOCKERS.md.
 
-pendente 9 · em desenvolvimento 63 · implementada 127 · validada 94 · bloqueada 7
+pendente 0 · em desenvolvimento 50 · implementada 116 · validada 127 · bloqueada 7
 
 |ID|Módulo|Requisito|Estado|
 |---:|:---:|---|---|
-|1|A|Gravar áudio|implementada|
+|1|A|Gravar áudio|validada|
 |2|A|Ondas sonoras|implementada|
-|3|A|Velocidades de áudio|implementada|
-|4|A|Pausa da gravação|implementada|
-|5|A|Revisão do áudio|implementada|
-|6|A|Cancelar gravação|implementada|
+|3|A|Velocidades de áudio|validada|
+|4|A|Pausa da gravação|validada|
+|5|A|Revisão do áudio|validada|
+|6|A|Cancelar gravação|validada|
 |7|A|Câmera no chat|implementada|
-|8|A|Galeria|implementada|
+|8|A|Galeria|validada|
 |9|A|Foto única|validada|
 |10|A|Vídeo único|validada|
 |11|A|Áudio único|validada|
@@ -24,24 +24,24 @@ pendente 9 · em desenvolvimento 63 · implementada 127 · validada 94 · bloque
 |16|A|Editar mensagem|validada|
 |17|A|Excluir para todos|implementada|
 |18|A|Excluir para mim|implementada|
-|19|A|Reações|implementada|
-|20|A|Fixar mensagem|implementada|
-|21|A|Favoritos de mensagens|implementada|
+|19|A|Reações|validada|
+|20|A|Fixar mensagem|validada|
+|21|A|Favoritos de mensagens|validada|
 |22|A|Busca na conversa|validada|
 |23|A|Digitando|implementada|
-|24|A|Gravando|em desenvolvimento|
-|25|A|Online e visto por último|implementada|
-|26|A|Confirmações|implementada|
+|24|A|Gravando|implementada|
+|25|A|Online e visto por último|validada|
+|26|A|Confirmações|validada|
 |27|A|Tempo real|validada|
-|28|A|Figurinhas|implementada|
+|28|A|Figurinhas|validada|
 |29|A|GIF|implementada|
 |30|A|Localização no chat|implementada|
-|31|A|Arquivar|implementada|
+|31|A|Arquivar|validada|
 |32|A|Silenciar|validada|
 |33|A|Fixar conversa|validada|
 |34|A|Mensagens temporárias|implementada|
-|35|A|Chat próprio|implementada|
-|36|A|Agendar mensagem|implementada|
+|35|A|Chat próprio|validada|
+|36|A|Agendar mensagem|validada|
 |37|A|Grupos|validada|
 |38|A|Enquetes em grupos|validada|
 |39|A|Voz|implementada|
@@ -62,7 +62,7 @@ pendente 9 · em desenvolvimento 63 · implementada 127 · validada 94 · bloque
 |54|B|Coleções|validada|
 |55|B|Enquetes públicas|validada|
 |56|B|Agendar publicação|implementada|
-|57|B|Rascunho automático|implementada|
+|57|B|Rascunho automático|validada|
 |58|B|Respostas|validada|
 |59|B|Curtir comentário|validada|
 |60|B|Fixar comentário|validada|
@@ -71,31 +71,31 @@ pendente 9 · em desenvolvimento 63 · implementada 127 · validada 94 · bloque
 |63|B|Ordem cronológica|validada|
 |64|B|Interesses|validada|
 |65|B|Seguindo|validada|
-|66|B|Tendências|implementada|
-|67|B|Ocultar posts|implementada|
+|66|B|Tendências|validada|
+|67|B|Ocultar posts|validada|
 |68|B|Conteúdo sensível|validada|
-|69|B|Coautoria|implementada|
-|70|B|Alcance|validada|
+|69|B|Coautoria|validada|
+|70|B|Alcance|implementada|
 |71|B|Texto alternativo|validada|
 |72|B|Histórico de posts|implementada|
 |73|C|Streaming progressivo|validada|
 |74|C|Compressão de vídeo|implementada|
 |75|C|Qualidade|implementada|
-|76|C|Legendas automáticas|pendente|
+|76|C|Legendas automáticas|em desenvolvimento|
 |77|C|Legendas próprias|implementada|
-|78|C|Editor|em desenvolvimento|
-|79|C|Cortar e juntar|em desenvolvimento|
+|78|C|Editor|implementada|
+|79|C|Cortar e juntar|implementada|
 |80|C|Capa|implementada|
 |81|C|Velocidade|validada|
 |82|C|Economizar dados|validada|
 |83|C|Histórico|implementada|
 |84|C|Retomar|implementada|
 |85|C|Picture-in-picture|implementada|
-|86|C|Playlists|pendente|
+|86|C|Playlists|implementada|
 |87|C|Visualizações|implementada|
-|88|C|Recomendação|pendente|
-|89|C|Ao vivo|pendente|
-|90|C|Chat ao vivo|pendente|
+|88|C|Recomendação|implementada|
+|89|C|Ao vivo|em desenvolvimento|
+|90|C|Chat ao vivo|em desenvolvimento|
 |91|C|Pré-carregamento|implementada|
 |92|D|Foto de perfil|validada|
 |93|D|Capa de perfil|implementada|
@@ -159,9 +159,9 @@ pendente 9 · em desenvolvimento 63 · implementada 127 · validada 94 · bloque
 |151|F|Compartilhar com pessoas|implementada|
 |152|F|Senha no link|validada|
 |153|F|Expiração|validada|
-|154|F|Leitura e edição|implementada|
+|154|F|Leitura e edição|em desenvolvimento|
 |155|F|Pastas compartilhadas|implementada|
-|156|F|Versões|implementada|
+|156|F|Versões|em desenvolvimento|
 |157|F|Pesquisa em documentos|implementada|
 |158|F|Digitalizar|implementada|
 |159|F|OCR|implementada|
@@ -171,7 +171,7 @@ pendente 9 · em desenvolvimento 63 · implementada 127 · validada 94 · bloque
 |163|F|Duplicados|implementada|
 |164|F|Compactar|implementada|
 |165|F|Backup automático|em desenvolvimento|
-|166|F|Offline|pendente|
+|166|F|Offline|em desenvolvimento|
 |167|G|Ícones|implementada|
 |168|G|Transições|implementada|
 |169|G|Microanimações|implementada|
@@ -179,7 +179,7 @@ pendente 9 · em desenvolvimento 63 · implementada 127 · validada 94 · bloque
 |171|G|Skeleton|implementada|
 |172|G|Barra Android|implementada|
 |173|G|Gestos|implementada|
-|174|G|Puxar para atualizar|em desenvolvimento|
+|174|G|Puxar para atualizar|implementada|
 |175|G|AMOLED|implementada|
 |176|G|Tema automático|validada|
 |177|G|Fonte|implementada|
@@ -192,43 +192,43 @@ pendente 9 · em desenvolvimento 63 · implementada 127 · validada 94 · bloque
 |184|G|Splash|implementada|
 |185|G|Perda de conexão|validada|
 |186|G|Recuperar sessão|validada|
-|187|G|Toque prolongado|em desenvolvimento|
+|187|G|Toque prolongado|implementada|
 |188|G|Busca global|validada|
 |189|G|Buscas recentes|implementada|
-|190|G|Internacionalização|em desenvolvimento|
+|190|G|Internacionalização|implementada|
 |191|G|Personalizar navegação|implementada|
 |192|H|Verificar email|bloqueada|
 |193|H|Recuperar senha|bloqueada|
-|194|H|Dois fatores|implementada|
-|195|H|Passkeys|implementada|
+|194|H|Dois fatores|validada|
+|195|H|Passkeys|validada|
 |196|H|Google|bloqueada|
-|197|H|Dispositivos|implementada|
-|198|H|Encerrar sessões|implementada|
+|197|H|Dispositivos|validada|
+|198|H|Encerrar sessões|validada|
 |199|H|Alertas de acesso|em desenvolvimento|
 |200|H|Bloquear|implementada|
-|201|H|Restringir|em desenvolvimento|
+|201|H|Restringir|validada|
 |202|H|Permissão de mensagens|validada|
-|203|H|Pedidos de mensagem|pendente|
+|203|H|Pedidos de mensagem|implementada|
 |204|H|Recibos de leitura|implementada|
 |205|H|Denunciar perfil|validada|
-|206|H|Denunciar mensagem|pendente|
+|206|H|Denunciar mensagem|implementada|
 |207|H|Denunciar publicação|validada|
 |208|H|Fila Staff|validada|
 |209|H|Recursos|implementada|
-|210|H|Filtro de palavras|implementada|
+|210|H|Filtro de palavras|validada|
 |211|H|Antispam|em desenvolvimento|
-|212|H|Taxa de requisições|implementada|
-|213|H|Tentativas de login|implementada|
+|212|H|Taxa de requisições|validada|
+|213|H|Tentativas de login|validada|
 |214|H|Antimalware|bloqueada|
 |215|H|Validar conteúdo|implementada|
-|216|H|Remover metadados|em desenvolvimento|
+|216|H|Remover metadados|implementada|
 |217|H|Criptografia de dados|em desenvolvimento|
-|218|H|Histórico de conta|implementada|
+|218|H|Histórico de conta|validada|
 |219|H|Exportar dados|validada|
-|220|H|Excluir conta|pendente|
+|220|H|Excluir conta|implementada|
 |221|H|Proteção de menores|em desenvolvimento|
 |222|H|Permissões administrativas|validada|
-|223|H|Revogar tokens|implementada|
+|223|H|Revogar tokens|validada|
 |224|H|Sem demos em produção|validada|
 |225|I|ROOT AI|em desenvolvimento|
 |226|I|Busca em arquivos|em desenvolvimento|
@@ -249,32 +249,32 @@ pendente 9 · em desenvolvimento 63 · implementada 127 · validada 94 · bloque
 |241|I|Busca semântica de posts|em desenvolvimento|
 |242|J|Componentes React|em desenvolvimento|
 |243|J|Rotas e serviços|em desenvolvimento|
-|244|J|WebSockets|implementada|
+|244|J|WebSockets|validada|
 |245|J|Paginação de mensagens|validada|
-|246|J|Migrações|implementada|
-|247|J|HTTPS|em desenvolvimento|
+|246|J|Migrações|validada|
+|247|J|HTTPS|implementada|
 |248|J|GitHub Actions|implementada|
 |249|J|Desenvolvimento e produção|implementada|
-|250|J|Homologação|em desenvolvimento|
+|250|J|Homologação|implementada|
 |251|J|Logs|implementada|
-|252|J|Monitorar erros|em desenvolvimento|
+|252|J|Monitorar erros|implementada|
 |253|J|OpenAPI|em desenvolvimento|
 |254|J|TypeScript|em desenvolvimento|
 |255|J|PostgreSQL|em desenvolvimento|
-|256|J|Redis|em desenvolvimento|
+|256|J|Redis|implementada|
 |257|J|S3|implementada|
 |258|J|CDN|em desenvolvimento|
 |259|J|Filas|implementada|
-|260|J|Docker|em desenvolvimento|
-|261|J|Carga|em desenvolvimento|
-|262|J|Ponta a ponta|em desenvolvimento|
+|260|J|Docker|implementada|
+|261|J|Carga|validada|
+|262|J|Ponta a ponta|validada|
 |263|J|Segurança automatizada|validada|
-|264|J|Backup e restauração|em desenvolvimento|
-|265|J|Cache|em desenvolvimento|
+|264|J|Backup e restauração|validada|
+|265|J|Cache|implementada|
 |266|J|Compressão|implementada|
 |267|J|Lazy loading|implementada|
-|268|J|Disponibilidade|em desenvolvimento|
-|269|J|Feature flags|em desenvolvimento|
+|268|J|Disponibilidade|implementada|
+|269|J|Feature flags|implementada|
 |270|J|Push|bloqueada|
 |271|J|PWA|implementada|
 |272|J|Android|implementada|
