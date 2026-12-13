@@ -1,0 +1,91 @@
+# Espaços, colaboração e comércio
+
+Abra **Espaços** ou `/?space=new`. A criação é privada por padrão. Escolha grupo, comunidade, equipe, projeto, canal ou loja. O link `/?space=<uuid>` abre o espaço após autenticação. Cada participante precisa aceitar seu convite. Em espaços públicos, qualquer conta elegível pode entrar. Quem criou o espaço pode remover participantes. Somente o responsável publica em canais e lojas.
+
+## Uso
+
+- Em **Participantes**, convide por nome de usuário. A aplicação verifica a política de mensagens e bloqueios. Um convite privado mostra o resumo do espaço antes do aceite. Não libera participantes nem publicações.
+- Publique uma mensagem, enquete de duas a oito opções, atividade, evento ou vaga. Vincule arquivos e vídeos da biblioteca ou cole o link de uma publicação. O acesso original é reavaliado na leitura. Nenhuma permissão da biblioteca é ampliada pela simples referência.
+- Escolha **Criar tarefa** em uma mensagem para preservar a referência no mesmo espaço. Responsável, autor e proprietário podem concluir e reabrir a tarefa. Ao criar um projeto a partir de um grupo, o servidor envia convites individuais e mantém o histórico no grupo original.
+- Filtre por evento para ver a agenda em ordem de data na página atual. O arquivo iCalendar usa UTC e pode ser importado em outro calendário. O mapa usa o campo de cidade, sem coordenadas individuais. A busca local exclui perfis marcados como menores.
+- Consulte **Catálogo** para encontrar vagas, eventos futuros, serviços e produtos de espaços públicos. A publicação no catálogo exige confirmação explícita. Em cada loja, o responsável configura nome, descrição, cidade e ofertas. Uma conta participante pode avaliar um serviço com uma a cinco estrelas ou retirar a avaliação. A opinião de um participante não comprova contratação.
+- **Meu painel** apresenta estatísticas da própria conta e permite registrar ou retirar uma indicação. A adesão ao programa de criadores identifica os canais da conta.
+- Na extensão GitHub, o responsável vincula um repositório público no formato `organização/projeto`. A consulta manual envia o caminho para a API de repositórios do GitHub. O destino é fixo, redirecionamentos são recusados e o servidor revalida a participação após a resposta. A extensão não recebe credenciais GitHub.
+
+## Contratos de acesso
+
+Todos os recursos em `/api/spaces` exigem o token de sessão. Os identificadores abaixo são UUIDs. O conteúdo de espaços privados não é incluído no diretório público.
+
+| Rota | Operações |
+| --- | --- |
+| `/api/spaces` | GET de espaços próprios, convites e sugestões por `q`. POST com `kind`, `name`, `description`, `city`, `public`, `directory` e `parent` opcional. |
+| `/api/spaces/local?city=...` | GET por cidade, limitado a 50 itens. |
+| `/api/spaces/catalog` | GET por `q`, `kind` e `before`. Retorna `items` e `next`. |
+| `/api/spaces/account` | GET de estatísticas e plano. PUT de `/plan` em testes. PUT ou DELETE de `/creator` e `/referral`. |
+| `/api/spaces/:id` | GET de metadados, membros autorizados e até 60 atividades. Use `kind` e `before` para filtrar e paginar. PATCH do perfil pelo proprietário. |
+| `/:id/invite`, `/:id/membership`, `/:id/people/:userId` | A partir de `/api/spaces`, POST de convite, PUT ou DELETE de participação, DELETE de membro. |
+| `/:id/entries` | POST com `kind`, `text` e `requestKey` opcional para repetir um envio interrompido. Alterar o conteúdo de um envio confirmado com a mesma chave retorna 409. |
+| `/:id/entries/:item` | GET de detalhe e DELETE do item próprio ou sob administração. PUT em `/vote` com índice `choice` ou em `/task` com booleano `done`. |
+| `/:id/github` | PUT do vínculo e GET dos dados públicos do repositório. |
+| `/:id/subscription`, `/:id/entries/:item/order` | Somente em teste. PUT ou DELETE da assinatura, PUT do pedido. O arquivo licenciado exige GET em `/:id/entries/:item/download`. |
+| `/:id/entries/:item/rating` | PUT com `rating` de 1 a 5 ou DELETE. |
+
+**API pública** · GET `/api/v1/spaces` lista somente nome, identificador, tipo e descrição de espaços públicos com adesão explícita ao diretório. Até 50 itens por página. Use o valor de `next` em `?before=`. A rota não exige token. Tornar o perfil do proprietário privado retira seus espaços do diretório e torna os espaços privados. Para voltar a divulgar conteúdo, crie um novo espaço público. Isso evita expor o histórico privado.
+
+As notificações usam a preferência de mensagens e o destino `space`. A aplicação reage aos avisos em primeiro plano e consulta o histórico periodicamente quando ativa. O servidor limita alterações por conta, 100 participações por usuário e 200 participantes ou convites por espaço. O histórico usa SQLite, restrições relacionais e paginação por data e identificador. A chave única da votação permite trocar a opção sem contar dois votos.
+
+## Ambiente de testes comerciais
+
+Produção e piloto usam o plano gratuito de 1 GiB. Para testar em uma instalação de desenvolvimento com banco e arquivos descartáveis, defina `NODE_ENV=development` e `DATATREE_COMMERCE_SANDBOX=1` no servidor. O modo `test` também aceita a mesma flag. O piloto força produção.
+
+- O painel aplica cotas de 10 GiB para Plus e de 50 GiB para empresas. O adicional pode ser de 5 ou 20 GiB. O servidor reavalia a cota da biblioteca em cada envio. Reduzir a cota preserva os arquivos existentes.
+- A assinatura de teste libera conteúdo exclusivo de um canal por 30 dias. Cancelar a assinatura ou retirar o criador do programa revoga o acesso do assinante.
+- Produtos digitais exigem arquivo privado próprio e autorização explícita de entrega a compradores de teste. A rota de entrega revalida a sessão, o espaço, a participação, a licença e o arquivo. Mudar o conteúdo ou a visibilidade, remover o produto ou desativar o modo de teste invalida a entrega. A revogação não apaga cópias já baixadas.
+- Avaliações e pedidos de teste ficam separados das opiniões da comunidade. As operações não enviam dinheiro. Faltam provedor financeiro, reconciliação, contratos, análise fiscal e revisão jurídica.
+- O registro de extensões aceita componentes React distribuídos com a aplicação. Um catálogo de terceiros com isolamento, revisão e permissões independentes permanece pendente.
+
+## Evidências por requisito
+
+| ID | Estado | Evidência ou limite |
+| --- | --- | --- |
+| 37 | Validada | Grupo privado com duas sessões, aceite e mensagem em Chromium. |
+| 38 | Validada | Votação concorrente na API, troca de voto e persistência no navegador. |
+| 275 | Implementada | Cota gratuita e isolamento de produção na API. |
+| 276 | Em desenvolvimento | Plus com cota de teste. |
+| 277 | Em desenvolvimento | Empresarial com cota de teste. |
+| 278 | Em desenvolvimento | Adicional de teste integrado à cota. |
+| 279 | Implementada | Estatísticas de autoria e indicadores no painel. |
+| 280 | Implementada | Participação, bloqueios e comunidades públicas ou privadas. |
+| 281 | Implementada | Canal de transmissão controlado pelo proprietário. |
+| 282 | Implementada | Evento, cidade, detalhe e exportação. |
+| 283 | Implementada | Vagas publicadas com confirmação, busca e contato. |
+| 284 | Integração | Busca de profissionais descrita no módulo de identidade e mapa. |
+| 285 | Implementada | Notas dos participantes com escopo de teste separado. |
+| 286 | Implementada | Produtos e serviços por loja e no catálogo. |
+| 287 | Implementada em teste | Busca, licença e entrega digital de teste. Sem liquidação financeira. |
+| 288 | Implementada | Perfil de equipe ou projeto com membros, descrição e repositório. |
+| 289 | Validada | Colaboração em duas sessões e controle de acesso na API. |
+| 290 | Validada | Criação a partir de mensagens, atribuição na API, conclusão e recarga no navegador. |
+| 291 | Implementada | Agenda compartilhada e exportação iCalendar. |
+| 292 | Implementada | Consulta de repositório público com teste de resposta externa controlada. Sem validação contra o serviço real. |
+| 293 | Implementada | Diretório versionado, optativo e paginado. |
+| 294 | Implementada | GitHub e exportação para agendas externas. |
+| 295 | Implementada | Indicação única e revogável. |
+| 296 | Implementada | Adesão, identificação do canal e cancelamento. |
+| 297 | Em desenvolvimento | Conteúdo exclusivo com autorizações de teste. |
+| 298 | Em desenvolvimento | Assinaturas de teste com prazo e cancelamento. |
+| 299 | Implementada | Identidade da loja e personalização de ofertas. |
+| 300 | Em desenvolvimento | Registro interno de extensões de agenda e GitHub. |
+
+## Verificação
+
+Na raiz do repositório, execute os comandos abaixo. O último depende do Chromium disponível e da porta local 3197 livre.
+
+```sh
+node --test server/test/spaces.test.js
+(cd client && node --loader ./src/test/jsx-loader.js src/test/spaces.test.jsx)
+npm run build
+npm --prefix client run e2e -- spaces.spec.js
+```
+
+Os testes usaram registros temporários. Passaram sete casos de API com SQLite, quatro casos de interface e calendário e um fluxo Playwright de duas sessões, incluindo largura de 360 px. O GitHub foi substituído por uma resposta controlada no teste de autorização. O teste de conexão interrompida usa a camada de rede simulada do cliente. O fluxo Playwright utiliza o piloto local sem simulação da API.

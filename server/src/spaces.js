@@ -6,6 +6,8 @@ import { postVisibility } from "./feed-schema.js";
 import { restriction } from "./moderation.js";
 import { migrateSpaces } from "./space-schema.js";
 import { accountPlan, commerceSandbox, plans } from "./plans.js";
+import { installSpaceLive } from "./space-live.js";
+import { installTransfers } from "./space-transfer.js";
 import { installSpaceTools } from "./space-tools.js";
 
 const now = () => new Date().toISOString();
@@ -18,7 +20,7 @@ const forbidden = (res) => res.status(403).json({ error: "Ação não permitida 
 const noStore = (_req, res, next) => { res.set("Cache-Control", "private, no-store"); next(); };
 
 export function installSpaces(app, {
-  db, auth, canAccessFile, canSendMessage, notify, invalid, text, uploadDir,
+  db, auth, accounts, canAccessFile, canSendMessage, notify, invalid, text, uploadDir,
 }) {
   db.transaction(() => migrateSpaces(db)).immediate();
   const space = db.prepare("SELECT * FROM spaces WHERE id=?");
@@ -84,7 +86,8 @@ export function installSpaces(app, {
   const isReadable = (row, viewer) => {
     if (!row || !contact(viewer, row.author_id)) return false;
     return row.kind !== "premium" || (commerceSandbox() &&
-      (viewer === row.author_id || subscriber.get(row.space_id, viewer, now())));
+      (viewer === row.author_id || (row.author_id === space.get(row.space_id)?.owner_id &&
+        subscriber.get(row.space_id, viewer, now()))));
   };
   const readablePost = (id, viewer) => {
     const post = db.prepare(`SELECT p.* FROM posts p JOIN users u ON u.id=p.author_id
@@ -147,6 +150,11 @@ export function installSpaces(app, {
     ["GET", "HEAD"].includes(req.method) ? next() : limitWrites(req, res, next));
   installSpaceTools(app, { db, root, scoped, locate, members, owners, invalid, text, summary, creator,
     contact, named, now, sandbox, accountPlan, plans, commerceSandbox, canUseLocation });
+
+  const broadcast = installSpaceLive(app, { db, scoped, locate, members, owners, contact, membership, people, notice, text, invalid });
+  const pendingTransfer = installTransfers(app, {
+    db, scoped, accounts, locate, members, contact, notice, membership, now,
+  });
 
   app.get(root, (req, res) => {
     const me = req.user.id;
@@ -230,7 +238,7 @@ export function installSpaces(app, {
       viewer, kind, sub: +(commerceSandbox() && (current.mine || !!subscription)) });
     const results = entries.slice(0, limit).map((row) => serialize(row, current, viewer)).filter(Boolean);
     const participants = current.member ? people.all(current.id).map((p) => contact(viewer, p.user_id)).filter(Boolean) : [];
-    res.json({ ...current, entries: results, participants, next: entries.length > limit ? results.at(-1)?.id : null,
+    res.json({ ...current, broadcast: broadcast(current), transfer: pendingTransfer(current, viewer), entries: results, participants, next: entries.length > limit ? results.at(-1)?.id : null,
       subscribedUntil: subscription?.expires_at, creator: !!creator.get(current.owner.id) });
   });
   app.post(scoped + "/invite", locate, owners, (req, res) => {

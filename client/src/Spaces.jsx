@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import { api, downloadFile } from "./api.js";
 import { refreshOnEvents } from "./live.js";
-import { fields, groupKinds, entryKinds, formatDate, SpaceForm, CreatorPanel, Marketplace, spaceExtensions } from "./SpaceTools.jsx";
+import { fields, groupKinds, entryKinds, formatDate, SpaceForm, CreatorPanel, Marketplace, Ownership, spaceExtensions } from "./SpaceTools.jsx";
+import SpaceLive from "./SpaceLive.jsx";
 import "./spaces.css";
 
 const base = "/spaces";
@@ -186,6 +187,7 @@ function Room(props) {
             onClick={() => run(path + "/people/" + person.id, "DELETE")}>Remover do espaço</button>}
         </div>)}
       </details>}
+      <Ownership detail={detail} busy={busy} run={run} />
       {detail.mine && detail.kind === "group" && <>
         <button className="secondary" onClick={() => setProject(!project)}>{project ? "Cancelar" : "Criar projeto com o grupo"}</button>
         {project && <SpaceForm parent={detail.id} busy={busy} onSave={(data) => run("", "POST", data)} />}
@@ -195,6 +197,8 @@ function Room(props) {
           <Panel detail={detail} run={run} busy={busy} onFlash={onFlash} />
         </details>)}
     </section>
+    {["group", "channel", "community", "team", "project"].includes(detail.kind) &&
+      <SpaceLive key={detail.owner.id} detail={detail} onFlash={onFlash} refresh={props.refresh} />}
     {writable && <div ref={compose}><Composer {...props} origin={origin} clear={() => setOrigin(null)} key={origin?.id || ""} /></div>}
     <label>Ver no espaço<select value={filter} onChange={(e) => setFilter(e.target.value)}>
       <option value="">Todas as atividades</option>
@@ -242,7 +246,7 @@ export default function Spaces({ user, onOpenProfile, onMessage, onFlash, live, 
       if (!controller.signal.aborted) setAccount(response);
     }).catch((reason) => { if (!controller.signal.aborted) setError(reason.message); });
     return () => controller.abort();
-  }, [refresh]);
+  }, [refresh, view]);
   useEffect(() => {
     setError("");
     if (!room && view !== home) return;
@@ -305,7 +309,7 @@ export default function Spaces({ user, onOpenProfile, onMessage, onFlash, live, 
       </div>}
     </>}
     {room && detail && <Room key={detail.id} {...{ user, detail, busy, onOpenProfile, onMessage, onFlash, run, before, filter }}
-      sandbox={!!account?.sandbox} browse={() => open(home)} setFilter={(next) => { setFilter(next); setBefore(""); }}
+      refresh={() => setRefresh((n) => n + 1)} sandbox={!!account?.sandbox} browse={() => open(home)} setFilter={(next) => { setFilter(next); setBefore(""); }}
       page={setBefore} />}
     {!error && ((view === home && !groups) || (room && !detail) || (view === "account" && !account))
       && <p role="status">Carregando espaços…</p>}

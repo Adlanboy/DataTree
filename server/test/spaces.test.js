@@ -238,3 +238,39 @@ test("GitHub extension allows only the selected public repository and rechecks m
     await call(peer, group + "/github", "GET", undefined, 403);
   } finally { globalThis.fetch = original; }
 });
+
+test("ownership transfer is bilateral, fresh, expiring and permits former owner erasure", async () => {
+  const founder = await account("fundadora");
+  const password = "PassWord_2026_example";
+  const group = await call(founder, "/spaces", "POST", { kind: "community", name: "Coletivo", public: true, directory: true }, 201);
+  const target = "/spaces/" + group.id;
+  const proof = { password, recipient: peer.user.id };
+  const erase = { password, confirmation: "EXCLUIR @" + founder.user.username };
+  await call(founder, "/me/security/account", "DELETE", erase, 409);
+  await call(founder, target + "/transfer", "POST", proof, 409);
+  await call(peer, target + "/membership", "PUT");
+  await call(other, target + "/membership", "PUT");
+  await call(founder, target + "/transfer", "POST", { recipient: peer.user.id }, 403);
+  const propose = async () => target + "/transfer/" + (await call(founder, target + "/transfer", "POST", proof, 201)).id;
+  const accept = { password, accept: true };
+  const first = await propose();
+  assert.equal((await call(other, target)).transfer, null);
+  await call(other, first, "PUT", accept, 409);
+  await call(peer, first, "DELETE");
+  await call(peer, first, "PUT", accept, 409);
+  const stale = await propose();
+  db.prepare("UPDATE space_transfers SET expires_at='2001-01-01' WHERE space_id=?").run(group.id);
+  await call(peer, stale, "PUT", accept, 409);
+  const abandoned = await propose();
+  await call(peer, target + "/membership", "DELETE");
+  await call(peer, target + "/membership", "PUT");
+  await call(peer, abandoned, "PUT", accept, 409);
+  const active = await propose();
+  await call(peer, active, "PUT", accept);
+  await call(peer, active, "PUT", accept, 409);
+  await call(founder, target, "PATCH", { name: "Tentativa" }, 403);
+  assert.equal((await call(peer, target)).directory, false);
+  await call(founder, "/me/security/account", "DELETE", erase);
+  assert.equal((await call(other, target)).owner.id, peer.user.id);
+  assert.equal(db.prepare("SELECT count(*) n FROM space_ownership_log WHERE space_id=?").get(group.id).n, 1);
+});

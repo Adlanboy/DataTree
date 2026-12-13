@@ -183,3 +183,43 @@ export function Marketplace({ open }) {
     {result?.next && <button className="secondary" onClick={() => setSearch({ ...search, before: result.next })}>Ver mais itens</button>}
   </section>;
 }
+
+export function Ownership({ detail, busy, run }) {
+  const transfer = detail.transfer;
+  const endpoint = "/" + detail.id + "/transfer";
+  const candidates = detail.participants.filter((p) => p.id !== detail.owner.id && (!detail.public || p.publicProfile));
+  if (!detail.mine && !transfer) return null;
+  async function confirm(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const proof = { password: form.elements.password.value, otp: form.elements.otp.value };
+    const result = detail.mine
+      ? await run(endpoint, "POST", { ...proof, recipient: form.elements.recipient.value })
+      : await run(endpoint + "/" + transfer.id, "PUT", { ...proof, accept: true });
+    if (result) form.reset();
+  }
+  return <details open={!!transfer && !detail.mine} key={transfer?.id || "owner"}>
+    <summary>{detail.mine ? "Transferir propriedade" : "Proposta de transferência"}</summary>
+    <div className="sp-stack">
+      <small>A pessoa que aceitar receberá o controle do espaço. O antigo responsável continuará como participante.
+        O vínculo ao GitHub, a listagem pública na API, os convites, as assinaturas e as licenças de teste serão cancelados.</small>
+      {transfer && <>
+        <p>@{detail.owner.username} propôs transferir o espaço para @{transfer.recipient.username} até {formatDate(transfer.expiresAt)}.</p>
+        <button type="button" className="secondary" disabled={busy}
+          onClick={() => run(endpoint + "/" + transfer.id, "DELETE")}>
+          {detail.mine ? "Cancelar proposta" : "Recusar transferência"}</button>
+      </>}
+      {detail.mine && !candidates.length && <small>Convide um participante elegível primeiro. Espaços públicos exigem perfil público.</small>}
+      {((detail.mine && !transfer && candidates.length > 0) || (transfer && !detail.mine)) &&
+        <form className="sp-form" onSubmit={confirm}>
+          {detail.mine && <label>Novo responsável<select name="recipient" required defaultValue="">
+            <option value="">Escolher participante</option>
+            {candidates.map((person) => <option key={person.id} value={person.id}>@{person.username}</option>)}
+          </select></label>}
+          <label>Confirme sua senha<input type="password" autoComplete="current-password" name="password" required /></label>
+          <label>Código do autenticador, se ativo<input name="otp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} /></label>
+          <button className="primary" disabled={busy}>{detail.mine ? "Enviar proposta por 24 horas" : "Aceitar propriedade"}</button>
+        </form>}
+    </div>
+  </details>;
+}
