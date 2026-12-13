@@ -1,3 +1,4 @@
+import { installMessageReports } from "./message-reports.js";
 import { installSealed } from "./message-sealed.js";
 import { installCalls } from "./message-calls.js";
 import { installOnce } from "./message-once.js";
@@ -84,6 +85,7 @@ export function installChatActions(app, options) {
     once.revoke(row.id);
     notifyPair(row);
   });
+  installMessageReports(app,options,redact);
   const changeMark = {
     favorite: db.prepare("UPDATE chat_marks SET favorite=? WHERE owner_id=? AND message_id=?"),
     pinned: db.prepare("UPDATE chat_marks SET pinned=? WHERE owner_id=? AND message_id=?"),

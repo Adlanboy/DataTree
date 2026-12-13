@@ -60,6 +60,7 @@ export default function ChatSettings({ onFlash }) {
             <label>Quem pode te mandar mensagens
               <select aria-label="Quem pode te mandar mensagens" value={policy} onChange={(e) => setPolicy(e.target.value)} disabled={working}>
                 <option value="everyone">Qualquer conta</option>
+                <option value="requests">Aprovar solicitações de quem eu não sigo</option>
                 <option value="following">Só quem eu sigo</option>
                 <option value="none">Ninguém</option>
               </select>

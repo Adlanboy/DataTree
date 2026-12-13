@@ -1,3 +1,4 @@
+import { ChatSticker } from "./ChatSticker.jsx";
 import React, { useEffect, useState } from "react";
 import { api } from "./api.js";
 
@@ -38,6 +39,7 @@ export default function ChatFilePicker({ Modal, onClose, onPick, onDeviceFile, f
           onDeviceFile(file);
         }} />
       </label>
+      <ChatSticker onDeviceFile={onDeviceFile}/>
       {deviceError && <p className="error" role="alert">{deviceError}</p>}
       {error ? <>
         <p className="error" role="alert">{error}</p>

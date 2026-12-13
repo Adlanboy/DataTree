@@ -1,4 +1,6 @@
+import { ChatReport } from "./ChatReports.jsx";
 import React, { useEffect, useState, useRef } from "react";
+import { refreshOnEvents } from "./live.js";
 import { api } from "./api.js";
 import { uploadKey } from "./ChatMedia.jsx";
 
@@ -55,6 +57,7 @@ export function MessageMenu({ Modal, message, own, contacts, onClose, onUpdate, 
         <button type="button" className="secondary" onClick={() => change("favorite",!message.favorite)}>{message.favorite ? "Tirar dos favoritos" : "Favoritar"}</button>
         <button type="button" className="secondary" onClick={() => change("pinned",!message.pinned)}>{message.pinned ? "Desafixar" : "Fixar para mim"}</button>
       </div>
+      {!own && <ChatReport message={message} onClose={onClose} onFlash={onFlash}/> }
       {canSend && own && message.text && <details><summary>Editar texto</summary>
         <textarea value={text} maxLength={5000} aria-label="Novo texto" onChange={(e) => setText(e.target.value)}/>
         <button type="button" className="primary" disabled={!text.trim() || text === message.text} onClick={() => change("edit",text)}>Salvar texto</button>
@@ -199,4 +202,33 @@ export function ChatMore({ conversation, contact, onClose, onFlash, onRefresh, o
       }}>Abrir ROOT AI</button>
     </>}
   </section>;
+}
+
+export function ChatRequests({live,onFlash,onSelect}) {
+  const [rows,setRows]=useState([]);
+  const [busy,setBusy]=useState(false);
+  useEffect(() => refreshOnEvents({target:live,type:"messages",interval:30000,load:async (signal) => {
+    try {
+      const list=await api("/me/chat-requests",{signal});
+      if (!signal.aborted && Array.isArray(list)) setRows(list);
+    } catch { /* A transient failure should not interrupt the conversation. */ }
+  }}),[live]);
+  async function decide(person,state) {
+    setBusy(true);
+    try {
+      await api("/me/chat-requests/"+encodeURIComponent(person.id),{method:"PATCH",body:JSON.stringify({state})});
+      setRows((list) => list.filter((row) => row.id!==person.id));
+      if (state==="accepted") onSelect(person);
+    } catch (error) { onFlash(error.message); }
+    finally { setBusy(false); }
+  }
+  if (!rows.length) return null;
+  return <details className="card">
+    <summary>Solicitações de mensagens ({rows.length})</summary>
+    {rows.map((row) => <div className="chat-tool-row" key={row.id}>
+      <span>@{row.username}</span>
+      <button type="button" disabled={busy} className="secondary" onClick={() => decide(row,"accepted")}>Aceitar</button>
+      <button type="button" disabled={busy} className="secondary" onClick={() => decide(row,"denied")}>Recusar</button>
+    </div>)}
+  </details>;
 }

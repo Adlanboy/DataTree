@@ -1,3 +1,4 @@
+import { ChatReportQueue } from "./ChatReports.jsx";
 import React, { useEffect, useRef, useState } from "react";
 import { api } from "./api.js";
 import { ReportQueue } from "./Reports.jsx";
@@ -68,6 +69,7 @@ export default function Moderation({ user, onFlash }) {
   return <>
     <div className="page-title"><div><div className="eyebrow">CONTROLE DE ACESSO</div><h1>Moderação</h1></div><TitleBadge title={user.title} /></div>
     <p>Suspensões bloqueiam o acesso à aplicação e expiram automaticamente. Dev gerencia staff e banimentos; staff modera usuários comuns.</p>
+    <ChatReportQueue onHistory={load}/>
     <ReportQueue onFlash={onFlash} onHistory={load} />
     <label className="moderation-search">Buscar conta<input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Nome ou @usuário" /></label>
     {error && <div className="error" role="alert">{error}<button onClick={() => load()}>Tentar novamente</button></div>}
