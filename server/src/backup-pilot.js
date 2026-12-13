@@ -16,7 +16,7 @@ try {
       recursive: true,
       filter: (source) => source !== lock.lock,
     });
-    fs.cpSync(storage.uploads, path.join(destination, "uploads"), { recursive: true, filter: file => file !== path.join(storage.uploads, ".chat-once") });
+    fs.cpSync(storage.uploads, path.join(destination, "uploads"), { recursive: true, filter: file => ![".chat-once", ".incoming"].some(dir => file === path.join(storage.uploads,dir)) });
     const files = await backupInventory(destination);
     const marker = path.join(destination, "backup.json.tmp");
     fs.writeFileSync(marker, JSON.stringify({

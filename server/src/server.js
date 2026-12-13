@@ -1075,6 +1075,7 @@ installReports(app, { db, auth, canViewPost, getUser, text, invalid, id, now });
 
 // ---------- Files ----------
 import { verifyUpload, checkName } from "./upload-safety.js";
+import { installUploadParts } from "./upload-parts.js";
 import { installLibrary } from "./library.js";
 import { installMedia } from "./media.js";
 app.use(["/api/files","/api/library","/api/messages/upload"],(req,res,next) => {
@@ -1105,13 +1106,20 @@ const insertFile = db.transaction((f, key) => {
 });
 const library = installLibrary(app, { db, auth, invalid, text, now, id, uploadDir: UPLOAD_DIR, insertFile, mediaWorker,
   serializeFile, getUser, restriction });
-app.post("/api/files/upload", auth, upload.single("file"), async (req, res) => {
+const validUpload = claims => accounts.valid(claims) && !restriction(getUser(claims.id));
+installUploadParts(app, { auth, valid:validUpload, getUser, db, uploadDir:UPLOAD_DIR,
+  checkCapacity:library.checkCapacity, knownUpload, publish:publishUpload, invalid, text });
+app.post("/api/files/upload", auth, upload.single("file"), (req,res) => publishUpload(req,res,req.get("X-Upload-Key")));
+async function publishUpload(req, res, key) {
   if (!req.file) return res.status(400).json({ error: "Selecione um arquivo." });
   let saved, status;
   try {
-    const key = req.get("X-Upload-Key");
     if (key !== undefined && !/^[a-f0-9]{32}$/.test(key)) throw invalid("Identificador de envio inválido.");
     const verified = await verifyUpload(req.file);
+    if (!validUpload(req.user)) {
+      fs.rmSync(req.file.path, { force: true });
+      return res.sendStatus(401);
+    }
     const existing = key && knownUpload.get(req.user.id, key);
     if (existing) {
       fs.rmSync(req.file.path, { force: true });
@@ -1145,7 +1153,7 @@ app.post("/api/files/upload", auth, upload.single("file"), async (req, res) => {
   }
   if (status === 201) mediaWorker.prepare(saved);
   res.status(status).json(serializeFile(saved));
-});
+}
 const ownsMoveFile = db.prepare("SELECT 1 FROM files WHERE id=? AND owner_id=?");
 const moveFileToFolder = db.prepare("UPDATE files SET folder=? WHERE id=? AND owner_id=?");
 const moveOwnedFiles = db.transaction((ownerId, ids, folder) => {
