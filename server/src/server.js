@@ -1,3 +1,4 @@
+import { edgeEligibility } from "./edge.js";
 import { installOperations } from "./operations.js";
 import { installErasure } from "./security/erasure.js";
 import { installAssistant } from "./ai/assistant.js";
@@ -337,6 +338,8 @@ if (
   );
 }
 
+const limitPosts = limiter(40,60000,req=>req.user.id);
+const limitMessages = limiter(90,60000,req=>req.user.id);
 function auth(req, res, next) {
   const header = req.headers.authorization || "";
   const token = header.startsWith("Bearer ") ? header.slice(7) : null;
@@ -353,6 +356,10 @@ function auth(req, res, next) {
   }
   const blocked = restriction(req.account);
   if (blocked) return res.status(403).json(blocked);
+  if (req.method==="POST") {
+    if (/^\/api\/posts(?:\/[^/]+\/comments)?\/?$/i.test(req.path)) return limitPosts(req,res,next);
+    if (/^\/api\/messages(?:\/upload|\/[^/]+\/(?:sealed|schedule))?\/?$/i.test(req.path)) return limitMessages(req,res,next);
+  }
   next();
 }
 
@@ -1258,6 +1265,7 @@ app.get("/api/files/:id/preview", auth, async (req, res) => {
   res.setHeader("Cache-Control", "private, no-store");
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Content-Security-Policy", "sandbox; default-src 'none'");
+  edgeEligibility(res,f);
   res.sendFile(absolute);
 });
 app.get("/api/files/:id/download", auth, (req, res) => {

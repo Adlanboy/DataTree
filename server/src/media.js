@@ -1,3 +1,4 @@
+import { edgeEligibility } from "./edge.js";
 import { randomBytes } from "node:crypto";
 import path from "node:path";
 import { postVisibility } from "./feed-schema.js";
@@ -122,6 +123,7 @@ export function installMedia(app, { db, auth, canAccessFile, uploadDir, invalid,
     if (!file) return missing(res);
     const compact = req.query.quality === "360" && worker.hasVariant(file.id);
     const source = compact ? worker.variant(file.id) : file.stored_name;
+    if (!compact) edgeEligibility(res,file);
     res.type(compact ? "video/mp4" : file.mime_type);
     res.sendFile(source, { root: uploadDir, cacheControl: false }, (err) => {
       if (!err) return;

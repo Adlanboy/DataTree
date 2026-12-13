@@ -138,3 +138,16 @@ test("repeated login failures are throttled and recovery is closed without SMTP"
   assert.equal((await call("/auth/login",null,creds("limit"))).status,429);
   assert.equal((await call("/auth/recover",null,creds("limit"))).status,503);
 });
+
+test("contrato OpenAPI descreve rotas reais e métricas são exclusivas de Dev",async()=>{
+  const a=await register("operations");
+  assert.equal((await call("/ready")).data.ok,true);
+  assert.equal((await call("/openapi.json")).status,401);
+  const contract=(await call("/openapi.json",a.token)).data;
+  assert.equal(contract.openapi,"3.1.0");
+  assert.deepEqual(contract.paths["/api/me"].get.security,[{bearer:[]}]);
+  assert.ok(contract.paths["/api/files/{id}/stream"].get.security[0].mediaCookie);
+  assert.equal((await call("/operations",a.token)).status,403);
+  db.prepare("UPDATE users SET account_role='dev' WHERE id=?").run(a.user.id);
+  assert.ok((await call("/operations",a.token)).data.requests>0);
+});

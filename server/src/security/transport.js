@@ -45,6 +45,7 @@ export function installTransport(app) {
     }
     next();
   });
+  app.use('/api/shared-files',limiter(50,60000));
   app.use('/api',limiter(1800,60000));
   app.use(['/api/auth/login','/api/auth/recover','/api/auth/google','/api/auth/appeal','/api/auth/reset','/api/auth/passkey'],limiter(30,60000));
   app.use('/api/auth/login',limiter(10,300000,req=>String(req.body?.email||'').trim().toLowerCase().slice(0,254)));
