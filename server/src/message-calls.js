@@ -1,3 +1,4 @@
+import {iceServers} from "./ice.js";
 // The signalling server only keeps invitations and short-lived SDP in memory.
 // Media goes directly between participants via WebRTC, after both consent.
 export function installCalls(app, { db, auth, getUser, canSendMessage, liveEvents, invalid, id }) {
@@ -5,9 +6,6 @@ export function installCalls(app, { db, auth, getUser, canSendMessage, liveEvent
   const recent = new Map();
   const existing = db.prepare(`SELECT 1 FROM messages WHERE deleted_at IS NULL AND
     ((sender_id=? AND receiver_id=?) OR (sender_id=? AND receiver_id=?)) LIMIT 1`);
-  const iceServers = [];
-  const stun = process.env.DATATREE_STUN_URL;
-  if (stun && /^stuns?:[a-z0-9.-]+(:[0-9]+)?$/i.test(stun)) iceServers.push({ urls: stun });
   const signal = (person) => liveEvents.signal(person,"messages");
   function remove(call) {
     for (const user of [call.from,call.to]) calls.delete(user);
@@ -37,7 +35,7 @@ export function installCalls(app, { db, auth, getUser, canSendMessage, liveEvent
     const incoming = call.to === me;
     const peer = getUser(incoming ? call.from : call.to);
     return {
-      id:call.id, kind:call.kind, accepted:call.accepted, incoming, iceServers,
+      id:call.id, kind:call.kind, accepted:call.accepted, incoming, iceServers:iceServers(call.accepted),
       peer:{id:peer.id,username:peer.username,name:peer.name},
       description:incoming ? call.offer : call.answer,
     };

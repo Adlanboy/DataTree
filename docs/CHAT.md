@@ -19,7 +19,7 @@ A janela assina e cifra somente o texto digitado nela, incluindo remetente, dest
 
 ## Chamadas
 
-As chamadas WebRTC são diretas, com ambas as pessoas na aba **Mensagens**, e requerem uma conversa existente. Ambas aceitam compartilhar seus endereços de rede na chamada. O servidor troca oferta e resposta só após o aceite e preserva a sinalização em memória por até uma hora. Configure `DATATREE_STUN_URL` para um endereço STUN confiável, se necessário. Não há retransmissor TURN configurado. Redes restritas podem impedir a conexão. Compartilhar tela depende de `getDisplayMedia` durante a videochamada. Navegadores móveis podem não oferecer essa API.
+As chamadas WebRTC são diretas, com ambas as pessoas na aba **Mensagens**, e requerem uma conversa existente. Ambas aceitam compartilhar seus endereços de rede na chamada. O servidor troca oferta e resposta só após o aceite e preserva a sinalização em memória por até uma hora. Configure `DATATREE_STUN_URL` para um endereço STUN confiável, se necessário. Para redes com NAT restritivo, configure DATATREE_TURN_URL e DATATREE_TURN_SECRET (mínimo de 32 bytes) em um coturn com autenticação TURN REST e cotas. Credenciais efêmeras são emitidas no aceite e valem por 65 minutos. Se o serviço ficar sem configuração, o navegador tenta uma conexão direta. Redes restritas podem impedir a conexão. Compartilhar tela depende de `getDisplayMedia` durante a videochamada. Navegadores móveis podem não oferecer essa API.
 
 ## API e armazenamento
 

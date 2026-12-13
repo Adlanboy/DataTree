@@ -151,3 +151,14 @@ test("contrato OpenAPI descreve rotas reais e métricas são exclusivas de Dev",
   db.prepare("UPDATE users SET account_role='dev' WHERE id=?").run(a.user.id);
   assert.ok((await call("/operations",a.token)).data.requests>0);
 });
+
+test("TURN opcional entrega credenciais temporárias e não inclui o segredo",async()=>{
+  const {iceServers}=await import("../src/ice.js");
+  const env={DATATREE_TURN_URL:"turns:relay.example.org:5349?transport=tcp",DATATREE_TURN_SECRET:randomBytes(32).toString("hex")};
+  assert.deepEqual(iceServers(false,env),[]);
+  const [entry]=iceServers(true,env);
+  assert.equal(entry.urls,env.DATATREE_TURN_URL);
+  assert.ok(Number(entry.username.split(":")[0])>Date.now()/1000);
+  assert.notEqual(entry.credential,iceServers(true,env)[0].credential);
+  assert.equal(JSON.stringify(entry).includes(env.DATATREE_TURN_SECRET),false);
+});

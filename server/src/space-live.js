@@ -1,3 +1,4 @@
+import {iceServers} from "./ice.js";
 import { randomUUID } from "node:crypto";
 
 // Signalling and chat exist only during the live room. Never persist SDP/IP data.
@@ -7,9 +8,6 @@ export function installSpaceLive(app, { db, scoped, locate, members, owners, con
   const path = scoped + "/broadcast";
   const missing = (res) => res.status(404).json({ error: "Transmissão indisponível." });
   const conflict = (res) => res.status(409).json({ error: "Transmissão ocupada ou com lotação máxima." });
-  const iceServers = [];
-  const stun = process.env.DATATREE_STUN_URL;
-  if (stun && /^stuns?:[a-z0-9.-]+(:[0-9]+)?$/i.test(stun)) iceServers.push({ urls: stun });
   const sweep = setInterval(() => {
     if (!db.open) { clearInterval(sweep); rooms.clear(); return; }
     for (const [id, room] of rooms) if (room.expires <= Date.now()) rooms.delete(id);
@@ -41,7 +39,7 @@ export function installSpaceLive(app, { db, scoped, locate, members, owners, con
     const room = { id: randomUUID(), owner: req.user.id, lease: randomUUID(), expires: Date.now() + ttl, peers: new Map(), chat: [] };
     for (const { user_id } of people.all(group.id)) notice(req.user.id, user_id, group, "iniciou uma transmissão no espaço.");
     rooms.set(group.id, room);
-    res.status(201).json({ id: room.id, lease: room.lease, iceServers });
+    res.status(201).json({ id: room.id, lease: room.lease, iceServers:iceServers() });
   });
   app.post(path + "/:id/join", locate, members, (req, res) => {
     const room = find(req.space);
@@ -50,7 +48,7 @@ export function installSpaceLive(app, { db, scoped, locate, members, owners, con
     if (room.peers.has(req.user.id) || room.peers.size >= 4) return conflict(res);
     const peer = { id: randomUUID(), lease: randomUUID(), expires: Date.now() + ttl };
     room.peers.set(req.user.id, peer);
-    res.status(201).json({ id: room.id, lease: peer.lease, iceServers });
+    res.status(201).json({ id: room.id, lease: peer.lease, iceServers:iceServers() });
   });
   app.post(path + "/:id/sync", locate, members, (req, res) => {
     const room = find(req.space);
