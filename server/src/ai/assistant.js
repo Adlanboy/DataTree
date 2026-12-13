@@ -1,5 +1,6 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
+import { installAutomaticCaptions } from './video-captions.js';
 import { createProvider } from './provider.js';
 import { limiter } from '../security/transport.js';
 
@@ -78,6 +79,7 @@ export function installAssistant(app,{db,auth,vault,invalid,text,uploadDir,ident
       .run(user,Date.now(),operation,provider.origin).lastInsertRowid;
   });
   const active=new Set();
+  installAutomaticCaptions(app,{db,auth,provider,uploadDir,accounts,reserve,active});
   app.post(base,auth,limiter(6,60000,req=>req.user.id),async(req,res)=>{
     if (!provider) return res.status(503).json({error:'Nenhum provedor configurado.'});
     const user=req.user.id;

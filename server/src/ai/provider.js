@@ -30,6 +30,14 @@ export function createProvider(env) {
     model:env.ROOT_AI_MODEL,
     images:!!env.ROOT_AI_IMAGE_MODEL && !ollama,
     audio:!!env.ROOT_AI_AUDIO_MODEL && !ollama,
+    async videoCaptions(audio) {
+      const form = new FormData();
+      form.set('model',env.ROOT_AI_AUDIO_MODEL);
+      form.set('response_format','verbose_json');
+      form.set('timestamp_granularities[]','segment');
+      form.set('file',audio,'audio.mp3');
+      return (await call('audio/transcriptions',form,true)).segments;
+    },
     async generate({task,question,context,audio,image}) {
       if (image) {
         const data=await call('images/generations',{model:env.ROOT_AI_IMAGE_MODEL,prompt:question,n:1,response_format:'b64_json'});

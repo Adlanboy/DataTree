@@ -78,7 +78,8 @@ test("piloto serve a aplicação, protege arquivos privados e restaura um backup
     assert.equal(offline.status, 200);
     const fallback = await offline.text();
     assert.match(fallback, /id="retry-offline" href="\/"/);
-    const retryScript = fallback.match(/<script>([\s\S]+?)<\/script>/)?.[1];
+    assert.match(fallback,/src="\/offline-retry\.js"/);
+    const retryScript = await (await fetch(pilot.base + "/offline-retry.js")).text();
     assert.ok(retryScript);
     let retryHref, onRetry, reloaded = 0, prevented = 0;
     runInNewContext(retryScript, {
