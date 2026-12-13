@@ -1,8 +1,8 @@
 # Controle de implementação
 
-Base 86538dc com atualização do piloto bd4dce1 com atualização do piloto bd4dce1 · branch codex/datatree-integracao. Inclui os recursos herdados do piloto. Em desenvolvimento inclui entregas parciais. Implementada indica código disponível com validação incompleta. Validada exige evidência de teste no escopo indicado no relatório. Dependências externas em BLOCKERS.md.
+Base 86538dc com atualização do piloto bd4dce1 · branch codex/datatree-integracao. Inclui os recursos herdados do piloto. Em desenvolvimento inclui entregas parciais. Implementada indica código disponível com validação incompleta. Validada exige evidência de teste no escopo indicado no relatório. Dependências externas em BLOCKERS.md.
 
-pendente 0 · em desenvolvimento 50 · implementada 116 · validada 127 · bloqueada 7
+pendente 0 · em desenvolvimento 42 · implementada 117 · validada 134 · bloqueada 7
 
 |ID|Módulo|Requisito|Estado|
 |---:|:---:|---|---|
@@ -81,7 +81,7 @@ pendente 0 · em desenvolvimento 50 · implementada 116 · validada 127 · bloqu
 |73|C|Streaming progressivo|validada|
 |74|C|Compressão de vídeo|implementada|
 |75|C|Qualidade|implementada|
-|76|C|Legendas automáticas|em desenvolvimento|
+|76|C|Legendas automáticas|implementada|
 |77|C|Legendas próprias|implementada|
 |78|C|Editor|implementada|
 |79|C|Cortar e juntar|implementada|
@@ -94,8 +94,8 @@ pendente 0 · em desenvolvimento 50 · implementada 116 · validada 127 · bloqu
 |86|C|Playlists|implementada|
 |87|C|Visualizações|implementada|
 |88|C|Recomendação|implementada|
-|89|C|Ao vivo|em desenvolvimento|
-|90|C|Chat ao vivo|em desenvolvimento|
+|89|C|Ao vivo|implementada|
+|90|C|Chat ao vivo|implementada|
 |91|C|Pré-carregamento|implementada|
 |92|D|Foto de perfil|validada|
 |93|D|Capa de perfil|implementada|
@@ -165,13 +165,13 @@ pendente 0 · em desenvolvimento 50 · implementada 116 · validada 127 · bloqu
 |157|F|Pesquisa em documentos|implementada|
 |158|F|Digitalizar|implementada|
 |159|F|OCR|implementada|
-|160|F|Sincronização|em desenvolvimento|
+|160|F|Sincronização|validada|
 |161|F|Nuvem escalável|em desenvolvimento|
 |162|F|Consumo|validada|
 |163|F|Duplicados|implementada|
 |164|F|Compactar|implementada|
-|165|F|Backup automático|em desenvolvimento|
-|166|F|Offline|em desenvolvimento|
+|165|F|Backup automático|implementada|
+|166|F|Offline|validada|
 |167|G|Ícones|implementada|
 |168|G|Transições|implementada|
 |169|G|Microanimações|implementada|
@@ -195,7 +195,7 @@ pendente 0 · em desenvolvimento 50 · implementada 116 · validada 127 · bloqu
 |187|G|Toque prolongado|implementada|
 |188|G|Busca global|validada|
 |189|G|Buscas recentes|implementada|
-|190|G|Internacionalização|implementada|
+|190|G|Internacionalização|em desenvolvimento|
 |191|G|Personalizar navegação|implementada|
 |192|H|Verificar email|bloqueada|
 |193|H|Recuperar senha|bloqueada|
@@ -252,20 +252,20 @@ pendente 0 · em desenvolvimento 50 · implementada 116 · validada 127 · bloqu
 |244|J|WebSockets|validada|
 |245|J|Paginação de mensagens|validada|
 |246|J|Migrações|validada|
-|247|J|HTTPS|implementada|
+|247|J|HTTPS|validada|
 |248|J|GitHub Actions|implementada|
-|249|J|Desenvolvimento e produção|implementada|
-|250|J|Homologação|implementada|
+|249|J|Desenvolvimento e produção|validada|
+|250|J|Homologação|validada|
 |251|J|Logs|implementada|
 |252|J|Monitorar erros|implementada|
-|253|J|OpenAPI|em desenvolvimento|
-|254|J|TypeScript|em desenvolvimento|
+|253|J|OpenAPI|implementada|
+|254|J|TypeScript|implementada|
 |255|J|PostgreSQL|em desenvolvimento|
 |256|J|Redis|implementada|
 |257|J|S3|implementada|
-|258|J|CDN|em desenvolvimento|
+|258|J|CDN|implementada|
 |259|J|Filas|implementada|
-|260|J|Docker|implementada|
+|260|J|Docker|validada|
 |261|J|Carga|validada|
 |262|J|Ponta a ponta|validada|
 |263|J|Segurança automatizada|validada|
@@ -273,7 +273,7 @@ pendente 0 · em desenvolvimento 50 · implementada 116 · validada 127 · bloqu
 |265|J|Cache|implementada|
 |266|J|Compressão|implementada|
 |267|J|Lazy loading|implementada|
-|268|J|Disponibilidade|implementada|
+|268|J|Disponibilidade|validada|
 |269|J|Feature flags|implementada|
 |270|J|Push|bloqueada|
 |271|J|PWA|implementada|
