@@ -1,0 +1,140 @@
+import {test,after,before} from "node:test";
+import assert from "node:assert/strict";
+import {createServer} from "node:http";
+import {once} from "node:events";
+import {randomBytes} from "node:crypto";
+import {mkdtempSync,rmSync,existsSync} from "node:fs";
+import path from "node:path";
+import {tmpdir} from "node:os";
+import {WebSocket} from "ws";
+import {TOTP} from "otpauth";
+import {migrate} from "../src/migrations.js";
+
+const root=mkdtempSync(path.join(tmpdir(),"dt-security-"));
+const seen=[];
+const provider=createServer(async(req,res)=>{
+  let body="";
+  for await (const chunk of req) body+=chunk;
+  seen.push(JSON.parse(body));
+  res.setHeader("Content-Type","application/json");
+  res.end(JSON.stringify({choices:[{message:{content:"TEST RESPONSE"}}]}));
+});
+const start=async server=>{
+  server.listen(0,"127.0.0.1");
+  await once(server,"listening");
+  return "http://127.0.0.1:"+server.address().port;
+};
+let db,server,url,closeEvents;
+before(async()=>{
+  Object.assign(process.env,{DATA_DIR:path.join(root,"data"),UPLOAD_DIR:path.join(root,"uploads"),SEED_DEMO:"false",
+    DATATREE_USE_LOCAL_ENV:"false",JWT_SECRET:randomBytes(48).toString("hex"),WEBAUTHN_ORIGIN:"http://localhost:5173",
+    ROOT_AI_URL:await start(provider),ROOT_AI_MODEL:"test",ROOT_AI_PROTOCOL:"openai",ROOT_AI_KEY:"",ROOT_AI_DAILY:"3"});
+  for(const name of ["SMTP_URL","GOOGLE_CLIENT_ID","DATATREE_FCM_CREDENTIALS","DATATREE_S3_ENABLED"]) delete process.env[name];
+  const api=await import("../src/server.js");
+  db=api.db;closeEvents=api.closeEvents;server=createServer(api.app);api.bindLive(server);url=await start(server);
+});
+after(()=>{
+  closeEvents?.();server?.close();provider.close();db?.close();rmSync(root,{recursive:true,force:true});
+});
+async function call(route,token,body,method=body?"POST":"GET") {
+  const headers=token?{authorization:"Bearer "+token}:{};
+  if (body) headers["content-type"]="application/json";
+  const res=await fetch(url+"/api"+route,{method,headers,body:body?JSON.stringify(body):undefined});
+  const data=res.headers.get("content-type")?.includes("json")?await res.json():null;
+  return {status:res.status,data};
+}
+const password=randomBytes(20).toString("hex");
+const creds=name=>({email:name+"@example.org",password});
+async function register(username) {
+  const res=await call("/auth/register",null,{name:username,username,...creds(username)});
+  assert.equal(res.status,201);return res.data;
+}
+const security="/me/security";
+test("migrations are idempotent and revocation invalidates only the selected session",async()=>{
+  const a=await register("one"),b=await register("two");
+  migrate(db);
+  assert.deepEqual(db.pragma("foreign_key_check"),[]);
+  const other=(await call("/auth/login",null,creds("one"))).data;
+  const snapshot=(await call(security,a.token)).data;
+  assert.equal(snapshot.sessions.length,2);assert.equal(snapshot.events.length,2);
+  const target=security+"/sessions/"+snapshot.sessions.find(s=>!s.current).id;
+  assert.equal((await call(target,b.token,null,"DELETE")).status,404);
+  assert.equal((await call(target,a.token,null,"DELETE")).status,204);
+  assert.equal((await call("/me",other.token)).status,401);
+  assert.equal((await call("/me",a.token)).status,200);
+  const pk=await call(security+"/passkey/options",a.token,{password});
+  assert.equal(pk.data.options.rp.id,"localhost");
+  assert.equal((await call(security+"/passkey",a.token,{key:pk.data.key,response:{}})).status,400);
+});
+test("TOTP uses encrypted storage, rejects replay and invalidates other sessions",async()=>{
+  const a=await register("factor");
+  const other=(await call("/auth/login",null,creds("factor"))).data;
+  const setup=(await call(security+"/otp/start",a.token,{password})).data;
+  const totp=new TOTP({secret:setup.key});
+  const otp=totp.generate();
+  assert.equal((await call(security+"/otp/enable",a.token,{otp})).status,204);
+  assert.ok(!db.prepare("SELECT totp FROM account_security WHERE user_id=?").get(a.user.id).totp.includes(setup.key));
+  assert.equal((await call("/me",other.token)).status,401);
+  assert.equal((await call("/auth/login",null,{...creds("factor"),otp})).data.code,"OTP_REQUIRED");
+  const future=totp.generate({timestamp:Date.now()+30000});
+  assert.equal((await call("/auth/login",null,{...creds("factor"),otp:future})).status,200);
+});
+test("WebSocket only signals the account and closes after revocation", {timeout:8000},async()=>{
+  const a=await register("socket"), b=await register("friend");
+  const peer=new WebSocket(url.replace("http","ws")+"/api/live");
+  await once(peer,"open");peer.send(a.token);
+  assert.equal((await once(peer,"message"))[0].toString(),"resync");
+  const update=once(peer,"message");
+  await call("/users/"+a.user.id+"/follow",b.token,{});
+  assert.equal((await update)[0].toString(),"notifications");
+  await call(security+"/sessions/current",a.token,null,"DELETE");
+  const closed=once(peer,"close");
+  await call("/users/"+a.user.id+"/follow",b.token,{});
+  await call("/users/"+a.user.id+"/follow",b.token,{});
+  await closed;
+});
+test("ROOT AI requires bilateral consent and excludes ephemeral messages, history and quota are private",async()=>{
+  const a=await register("roota"),b=await register("rootb");
+  const send=db.prepare("INSERT INTO messages(id,sender_id,receiver_id,text,created_at,expires_at) VALUES(?,?,?,?,?,?)");
+  send.run("first",a.user.id,b.user.id,"ordinary",new Date().toISOString(),null);
+  send.run("second",b.user.id,a.user.id,"excluded",new Date().toISOString(),"2099-01-01");
+  const base="/assistant",body={operation:"conversation",provider:process.env.ROOT_AI_URL,contactId:b.user.id,consent:true,save:true};
+  const allow=(from,to)=>call(base+"/contacts/"+to.user.id,from.token,{allow:true,provider:body.provider},"PUT");
+  assert.equal((await allow(a,b)).status,204);
+  assert.equal((await call(base,a.token,body)).status,403);
+  assert.equal(seen.length,0);
+  await allow(b,a);
+  assert.equal((await call(base,a.token,body)).data.answer,"TEST RESPONSE");
+  assert.match(JSON.stringify(seen),/ordinary/);assert.doesNotMatch(JSON.stringify(seen),/excluded/);
+  assert.equal((await call(base,a.token)).data.history.length,0);
+  const single={...body,operation:"ask",question:"teste",contactId:null};
+  assert.equal((await call(base,a.token,{...single,consent:false})).status,403);
+  assert.equal((await call(base,a.token,single)).status,200);
+  assert.equal((await call(base,a.token)).data.history.length,1);
+  assert.equal((await call(base,b.token)).data.history.length,0);
+  await call(base,a.token,single);
+  await call(base+"/history",a.token,null,"DELETE");
+  assert.equal((await call(base,a.token,single)).status,429);
+  assert.equal((await call(base,a.token)).data.history.length,0);
+});
+test("self erasure requires proof and deletes only owned files and data",async()=>{
+  const a=await register("erase"),b=await register("preserve");
+  const form=new FormData();
+  form.set("file",new Blob(["temporary"],{type:"text/plain"}),"fixture.txt");
+  const uploaded=await fetch(url+"/api/files/upload",{method:"POST",headers:{authorization:"Bearer "+a.token},body:form});
+  assert.equal(uploaded.status,201);
+  const file=path.join(root,"uploads",db.prepare("SELECT stored_name FROM files WHERE owner_id=?").get(a.user.id).stored_name);
+  const erase=confirmation=>call(security+"/account",a.token,{password,confirmation},"DELETE");
+  assert.equal((await erase("EXCLUIR @preserve")).status,400);
+  assert.ok(existsSync(file));
+  assert.equal((await erase("EXCLUIR @erase")).status,204);
+  assert.equal(existsSync(file),false);
+  assert.equal((await call("/me",a.token)).status,401);
+  assert.equal((await call("/me",b.token)).status,200);
+  assert.deepEqual(db.pragma("foreign_key_check"),[]);
+});
+test("repeated login failures are throttled and recovery is closed without SMTP",async()=>{
+  for(let i=0;i<10;i++) assert.equal((await call("/auth/login",null,creds("limit"))).status,401);
+  assert.equal((await call("/auth/login",null,creds("limit"))).status,429);
+  assert.equal((await call("/auth/recover",null,creds("limit"))).status,503);
+});

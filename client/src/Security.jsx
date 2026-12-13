@@ -78,6 +78,7 @@ export function Security({user,onLogout}) {
   const [data,setData]=useState(null), [notice,setNotice]=useState(""), [busy,setBusy]=useState(false);
   const [password,setPassword]=useState(""), [otp,setOtp]=useState(""), [code,setCode]=useState("");
   const [setup,setSetup]=useState(null), [appeals,setAppeals]=useState([]);
+  const [confirmation,setConfirmation]=useState("");
   const base="/me/security";
   const proof={password,otp};
   async function run(action) {
@@ -134,6 +135,20 @@ export function Security({user,onLogout}) {
         <Google clientId={data.google} onCredential={credential=>run(()=>send(base+"/google",{...proof,credential}))}/>)}
       <details><summary>Atividade recente</summary>
         {data.events.map((e,i)=><p key={i}>{date(e.at)} · {e.action} · {e.device}</p>)}
+      </details>
+      <details><summary>Excluir minha conta</summary>
+        <p>Exclusão definitiva do perfil, mensagens e arquivos. Exporte seus dados antes. Cópias de outros usuários, registros administrativos e backups podem permanecer durante a retenção.</p>
+        <label>Digite EXCLUIR @{user.username}<input autoComplete="off" value={confirmation} onChange={e=>setConfirmation(e.target.value)}/></label>
+        <button type="button" className="danger" disabled={!password||confirmation!=="EXCLUIR @"+user.username}
+          onClick={async()=>{
+            setBusy(true);
+            try {
+              await send(base+"/account",{...proof,confirmation},"DELETE");
+              for(const key of Object.keys(localStorage)) if (key.startsWith("dt:openpgp:v1:"+user.id)||key==="datatree_preferences_"+user.id) localStorage.removeItem(key);
+              localStorage.removeItem("datatree_token");
+              onLogout();
+            } catch(e){setBusy(false);setNotice(e.message);}
+          }}>Excluir definitivamente</button>
       </details>
       {appeals.length>0 && <details><summary>Recursos de punições</summary>
         <p>Registre a decisão aqui. A reversão da punição é feita na Moderação.</p>
