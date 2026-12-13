@@ -10,6 +10,10 @@ const main = "android/app/src/main";
 const resources = main + "/res/drawable-nodpi";
 mkdirSync(resources, { recursive: true });
 copyFileSync(settings.webDir + "/datatree-512.png", resources + "/datatree.png");
+// Legacy launcher aliases must reference another mipmap (Android Lint ReferenceType).
+const legacy = main + "/res/mipmap-nodpi";
+mkdirSync(legacy, { recursive: true });
+copyFileSync(settings.webDir + "/datatree-512.png", legacy + "/datatree.png");
 const index = main + "/assets/public/index.html";
 // Keep the plugin bridge unavailable to third-party scripts and frames.
 const security = `<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; connect-src 'self' wss://${settings.server.hostname}; style-src 'self' 'unsafe-inline'; img-src 'self' https: blob: data:; media-src 'self' blob:; frame-src blob:; object-src 'none'; base-uri 'none'; form-action 'self'">`;

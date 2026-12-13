@@ -8,3 +8,4 @@
 **/*.aab
 **/*.apk
 /android/app/src/main/res/drawable-nodpi/datatree.png
+/android/app/src/main/res/mipmap-nodpi/datatree.png

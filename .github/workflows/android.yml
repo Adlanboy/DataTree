@@ -38,7 +38,16 @@ jobs:
           npm run sync --prefix mobile
       - name: Gerar e inspecionar APK e AAB de teste
         working-directory: mobile/android
-        run: ./gradlew --no-daemon lintDebug assembleDebug bundleDebug
+        run: |
+          ./gradlew --no-daemon lintDebug assembleDebug bundleDebug
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          aab=app/build/outputs/bundle/debug/app-debug.aab
+          unzip -tq "$apk"
+          unzip -tq "$aab"
+          unzip -p "$apk" assets/public/index.html | cmp - app/src/main/assets/public/index.html
+          unzip -p "$aab" base/assets/public/index.html | cmp - app/src/main/assets/public/index.html
+          unzip -p "$apk" assets/capacitor.config.json | cmp - app/src/main/assets/capacitor.config.json
+          unzip -p "$aab" base/assets/capacitor.config.json | cmp - app/src/main/assets/capacitor.config.json
       - uses: actions/upload-artifact@v4
         with:
           name: datatree-android-debug
