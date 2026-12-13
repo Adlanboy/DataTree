@@ -25,7 +25,7 @@ test("PostgreSQL recebe cópia em transação com rowid, inteiros de 64 bits, ch
   fs.writeFileSync(path.join(backup,"backup.json"),JSON.stringify({format:backupFormat,files:await backupInventory(backup)}));
   const result = await exportBackup(backup,target);
   assert.deepEqual(result,{tables:2,rows:2,omittedUniqueIndexes:[]});
-  assert.equal(fs.statSync(target).mode & 0o777,0o600);
+  if (process.platform !== "win32") assert.equal(fs.statSync(target).mode & 0o777,0o600);
   const sql = fs.readFileSync(target,"utf8");
   assert.match(sql,/^BEGIN;/);
   assert.match(sql,/COMMIT;\n$/);

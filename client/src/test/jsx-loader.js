@@ -2,10 +2,10 @@ import { readFile } from "node:fs/promises";
 import { transform } from "esbuild";
 
 export async function load(url, context, nextLoad) {
-  if (url.endsWith(".jsx")) {
+  if (url.endsWith(".jsx") || url.endsWith(".ts")) {
     const source = await readFile(new URL(url), "utf8");
     const result = await transform(source, {
-      loader: "jsx",
+      loader: url.endsWith(".ts") ? "ts" : "jsx",
       format: "esm",
       target: "node18",
       sourcemap: "inline",
