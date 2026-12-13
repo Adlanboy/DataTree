@@ -2,7 +2,7 @@
 
 Base 86538dc com atualização do piloto bd4dce1 · branch codex/datatree-integracao. Inclui os recursos herdados do piloto. Em desenvolvimento inclui entregas parciais. Implementada indica código disponível com validação incompleta. Validada exige evidência de teste no escopo indicado no relatório. Dependências externas em BLOCKERS.md.
 
-pendente 0 · em desenvolvimento 20 · implementada 136 · validada 141 · bloqueada 3
+pendente 0 · em desenvolvimento 20 · implementada 130 · validada 147 · bloqueada 3
 
 |ID|Módulo|Requisito|Estado|
 |---:|:---:|---|---|
@@ -12,7 +12,7 @@ pendente 0 · em desenvolvimento 20 · implementada 136 · validada 141 · bloqu
 |4|A|Pausa da gravação|validada|
 |5|A|Revisão do áudio|validada|
 |6|A|Cancelar gravação|validada|
-|7|A|Câmera no chat|implementada|
+|7|A|Câmera no chat|validada|
 |8|A|Galeria|validada|
 |9|A|Foto única|validada|
 |10|A|Vídeo único|validada|
@@ -29,7 +29,7 @@ pendente 0 · em desenvolvimento 20 · implementada 136 · validada 141 · bloqu
 |21|A|Favoritos de mensagens|validada|
 |22|A|Busca na conversa|validada|
 |23|A|Digitando|implementada|
-|24|A|Gravando|implementada|
+|24|A|Gravando|validada|
 |25|A|Online e visto por último|validada|
 |26|A|Confirmações|validada|
 |27|A|Tempo real|validada|
@@ -44,8 +44,8 @@ pendente 0 · em desenvolvimento 20 · implementada 136 · validada 141 · bloqu
 |36|A|Agendar mensagem|validada|
 |37|A|Grupos|validada|
 |38|A|Enquetes em grupos|validada|
-|39|A|Voz|implementada|
-|40|A|Videochamada|implementada|
+|39|A|Voz|validada|
+|40|A|Videochamada|validada|
 |41|A|Compartilhar tela|implementada|
 |42|A|Criptografia ponta a ponta|em desenvolvimento|
 |43|A|Transcrever|implementada|
@@ -94,8 +94,8 @@ pendente 0 · em desenvolvimento 20 · implementada 136 · validada 141 · bloqu
 |86|C|Playlists|implementada|
 |87|C|Visualizações|implementada|
 |88|C|Recomendação|implementada|
-|89|C|Ao vivo|implementada|
-|90|C|Chat ao vivo|implementada|
+|89|C|Ao vivo|validada|
+|90|C|Chat ao vivo|validada|
 |91|C|Pré-carregamento|implementada|
 |92|D|Foto de perfil|validada|
 |93|D|Capa de perfil|implementada|
