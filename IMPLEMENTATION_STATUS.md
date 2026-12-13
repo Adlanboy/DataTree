@@ -2,7 +2,7 @@
 
 Base 86538dc com atualização do piloto bd4dce1 · branch codex/datatree-integracao. Inclui os recursos herdados do piloto. Em desenvolvimento inclui entregas parciais. Implementada indica código disponível com validação incompleta. Validada exige evidência de teste no escopo indicado no relatório. Dependências externas em BLOCKERS.md.
 
-pendente 0 · em desenvolvimento 41 · implementada 119 · validada 136 · bloqueada 4
+pendente 0 · em desenvolvimento 20 · implementada 136 · validada 141 · bloqueada 3
 
 |ID|Módulo|Requisito|Estado|
 |---:|:---:|---|---|
@@ -48,8 +48,8 @@ pendente 0 · em desenvolvimento 41 · implementada 119 · validada 136 · bloqu
 |40|A|Videochamada|implementada|
 |41|A|Compartilhar tela|implementada|
 |42|A|Criptografia ponta a ponta|em desenvolvimento|
-|43|A|Transcrever|em desenvolvimento|
-|44|A|Traduzir mensagens|em desenvolvimento|
+|43|A|Transcrever|implementada|
+|44|A|Traduzir mensagens|implementada|
 |45|A|Papel de parede|implementada|
 |46|B|Carrossel|validada|
 |47|B|Editar post|validada|
@@ -146,14 +146,14 @@ pendente 0 · em desenvolvimento 41 · implementada 119 · validada 136 · bloqu
 |138|F|Pastas hierárquicas|implementada|
 |139|F|Upload simultâneo|validada|
 |140|F|Arrastar e soltar|validada|
-|141|F|Progresso|implementada|
-|142|F|Pausar e retomar uploads|em desenvolvimento|
+|141|F|Progresso|validada|
+|142|F|Pausar e retomar uploads|validada|
 |143|F|Renomear pastas|validada|
 |144|F|Mover e copiar|implementada|
 |145|F|Favoritos|validada|
 |146|F|Lixeira|implementada|
-|147|F|PDF|implementada|
-|148|F|Office|em desenvolvimento|
+|147|F|PDF|validada|
+|148|F|Office|implementada|
 |149|F|Áudio|implementada|
 |150|F|Miniaturas|implementada|
 |151|F|Compartilhar com pessoas|implementada|
@@ -161,7 +161,7 @@ pendente 0 · em desenvolvimento 41 · implementada 119 · validada 136 · bloqu
 |153|F|Expiração|validada|
 |154|F|Leitura e edição|em desenvolvimento|
 |155|F|Pastas compartilhadas|implementada|
-|156|F|Versões|em desenvolvimento|
+|156|F|Versões|validada|
 |157|F|Pesquisa em documentos|implementada|
 |158|F|Digitalizar|implementada|
 |159|F|OCR|implementada|
@@ -219,7 +219,7 @@ pendente 0 · em desenvolvimento 41 · implementada 119 · validada 136 · bloqu
 |211|H|Antispam|em desenvolvimento|
 |212|H|Taxa de requisições|validada|
 |213|H|Tentativas de login|validada|
-|214|H|Antimalware|bloqueada|
+|214|H|Antimalware|implementada|
 |215|H|Validar conteúdo|implementada|
 |216|H|Remover metadados|implementada|
 |217|H|Criptografia de dados|em desenvolvimento|
@@ -230,22 +230,22 @@ pendente 0 · em desenvolvimento 41 · implementada 119 · validada 136 · bloqu
 |222|H|Permissões administrativas|validada|
 |223|H|Revogar tokens|validada|
 |224|H|Sem demos em produção|validada|
-|225|I|ROOT AI|em desenvolvimento|
-|226|I|Busca em arquivos|em desenvolvimento|
-|227|I|Resumir documentos|em desenvolvimento|
-|228|I|Resumir conversas|em desenvolvimento|
-|229|I|Sugerir respostas|em desenvolvimento|
-|230|I|Ortografia|em desenvolvimento|
-|231|I|Tradução|em desenvolvimento|
-|232|I|Legendas|em desenvolvimento|
+|225|I|ROOT AI|implementada|
+|226|I|Busca em arquivos|implementada|
+|227|I|Resumir documentos|implementada|
+|228|I|Resumir conversas|implementada|
+|229|I|Sugerir respostas|implementada|
+|230|I|Ortografia|implementada|
+|231|I|Tradução|implementada|
+|232|I|Legendas|implementada|
 |233|I|Organizar arquivos|em desenvolvimento|
-|234|I|Conexões profissionais|em desenvolvimento|
-|235|I|Pesquisa natural|em desenvolvimento|
-|236|I|Spam|em desenvolvimento|
-|237|I|Moderação assistida|em desenvolvimento|
-|238|I|Gerar imagens|em desenvolvimento|
-|239|I|Perfil profissional|em desenvolvimento|
-|240|I|Atendimento empresarial|em desenvolvimento|
+|234|I|Conexões profissionais|implementada|
+|235|I|Pesquisa natural|implementada|
+|236|I|Spam|implementada|
+|237|I|Moderação assistida|implementada|
+|238|I|Gerar imagens|implementada|
+|239|I|Perfil profissional|implementada|
+|240|I|Atendimento empresarial|implementada|
 |241|I|Busca semântica de posts|em desenvolvimento|
 |242|J|Componentes React|em desenvolvimento|
 |243|J|Rotas e serviços|em desenvolvimento|
@@ -305,4 +305,4 @@ pendente 0 · em desenvolvimento 41 · implementada 119 · validada 136 · bloqu
 |297|K|Monetização|em desenvolvimento|
 |298|K|Assinaturas|em desenvolvimento|
 |299|K|Lojas|implementada|
-|300|K|Extensões|em desenvolvimento|
+|300|K|Extensões|validada|

@@ -6,7 +6,7 @@ Cada linha descreve o que falta para operar o recurso fora do ambiente de teste.
 |---|---|---|
 | 109, 221 | Desafio de uso único e assinatura de teste, proteção de menores no servidor | Autoridade de identidade e política de comprovação de idade, revogação e supervisão. O modo de menor é declaratório. |
 | 192, 193, 196, 199 | Teste de integração com substitutos de SMTP e verificador Google | Remetente e serviço SMTPS, cliente OAuth com origens verificadas e teste real de entrega e vínculo. |
-| 214 | Identificação de tipos e opção de recusa quando o verificador falha | Binário ClamAV e base de assinaturas atualizada pelo operador. O piloto básico não garante varredura. |
+| 214 | ClamAV 1.4.6 testado com assinatura local inofensiva, recusa se o verificador falhar | Binário ClamAV e base de assinaturas atualizada pelo operador. O piloto básico não garante varredura. |
 | 39–41, 89, 90 | Sinalização, WebRTC e emissão de credenciais temporárias | Validar áudio, tela, NAT e interrupções entre redes físicas com TURN autorizado. |
 | 43, 44, 76, 225–241 | Adaptadores HTTP, consentimento, isolamento e cotas | Provedor local ou serviço contratado pelo operador, modelos, avaliação de qualidade e privacidade. Sem credenciais de produção. |
 | 118–137 | Leaflet, posição aproximada e controles locais | Testes em GPS físico e provedor de blocos cartográficos adequado ao volume e à atribuição. |

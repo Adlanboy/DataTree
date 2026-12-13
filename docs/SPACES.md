@@ -56,7 +56,7 @@ Produção e piloto usam o plano gratuito de 1 GiB. Para testar em uma instalaç
 - A assinatura de teste libera conteúdo exclusivo de um canal por 30 dias. Cancelar a assinatura ou retirar o criador do programa revoga o acesso do assinante.
 - Produtos digitais exigem arquivo privado próprio e autorização explícita de entrega a compradores de teste. A rota de entrega revalida a sessão, o espaço, a participação, a licença e o arquivo. Mudar o conteúdo ou a visibilidade, remover o produto ou desativar o modo de teste invalida a entrega. A revogação não apaga cópias já baixadas.
 - Avaliações e pedidos de teste ficam separados das opiniões da comunidade. As operações não enviam dinheiro. Faltam provedor financeiro, reconciliação, contratos, análise fiscal e revisão jurídica.
-- O registro de extensões aceita componentes React distribuídos com a aplicação. Um catálogo de terceiros com isolamento, revisão e permissões independentes permanece pendente.
+- O [catálogo de extensões](EXTENSIONS.md) usa painéis declarativos com autorização por versão e revogação. Não carrega código de terceiros.
 
 ## Evidências por requisito
 
@@ -89,7 +89,7 @@ Produção e piloto usam o plano gratuito de 1 GiB. Para testar em uma instalaç
 | 297 | Em desenvolvimento | Conteúdo exclusivo com autorizações de teste. |
 | 298 | Em desenvolvimento | Assinaturas de teste com prazo e cancelamento. |
 | 299 | Implementada | Identidade da loja e personalização de ofertas. |
-| 300 | Em desenvolvimento | Registro interno de extensões de agenda e GitHub. |
+| 300 | Validada localmente | Extensões declarativas com permissões do espaço, agenda e GitHub. |
 
 ## Verificação
 
