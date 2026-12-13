@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { api, downloadFile } from "./api.js";
 import { refreshOnEvents } from "./live.js";
 import { fields, groupKinds, entryKinds, formatDate, SpaceForm, CreatorPanel, Marketplace, Ownership, spaceExtensions } from "./SpaceTools.jsx";
+import SpaceExtensions from "./SpaceExtensions.jsx";
 import SpaceLive from "./SpaceLive.jsx";
 import "./spaces.css";
 
@@ -192,6 +193,7 @@ function Room(props) {
         <button className="secondary" onClick={() => setProject(!project)}>{project ? "Cancelar" : "Criar projeto com o grupo"}</button>
         {project && <SpaceForm parent={detail.id} busy={busy} onSave={(data) => run("", "POST", data)} />}
       </>}
+      <SpaceExtensions detail={detail} busy={busy} run={run} />
       {spaceExtensions.filter((ext) => ext.Panel && ext.enabled(detail)).map(({ id, Panel }) =>
         <details key={id + detail.repository}><summary>Extensão · GitHub</summary>
           <Panel detail={detail} run={run} busy={busy} onFlash={onFlash} />
