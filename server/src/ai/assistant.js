@@ -1,6 +1,7 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { installAutomaticCaptions } from './video-captions.js';
+import { connections, networkTask } from "./network.js";
 import { createProvider } from './provider.js';
 import { limiter } from '../security/transport.js';
 
@@ -14,7 +15,7 @@ const tasks={
   translate:['Traduzir','Traduza o conteúdo para o idioma pedido.'],
   caption:['Criar legenda','Escreva uma legenda curta para a descrição.'],
   organize:['Organizar biblioteca','Sugira um plano de organização por pasta para estes arquivos.'],
-  network:['Conexões profissionais','Sugira estratégias de conexão a partir da área profissional informada.'],
+  network:['Conexões profissionais',networkTask],
   spam:['Analisar spam','Aponte sinais de spam e risco de falsos positivos, sem punir ninguém.'],
   moderation:['Apoiar revisão humana','Explique pontos para revisão humana. Não decida punições.'],
   image:['Gerar imagem',''],
@@ -33,11 +34,29 @@ export function installAssistant(app,{db,auth,vault,invalid,text,uploadDir,ident
     user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
     contact_id TEXT REFERENCES users(id) ON DELETE CASCADE, provider TEXT NOT NULL,
     until INTEGER NOT NULL, PRIMARY KEY(user_id,contact_id)
-  )`);
+  );
+  CREATE INDEX IF NOT EXISTS root_usage_age ON root_usage(at);
+  CREATE INDEX IF NOT EXISTS ai_consent_until ON ai_consent(until);
+  CREATE TRIGGER IF NOT EXISTS revoke_ai_on_block AFTER INSERT ON message_blocks
+  BEGIN
+    DELETE FROM ai_consent WHERE (user_id=NEW.blocker_id AND contact_id=NEW.blocked_id)
+      OR (user_id=NEW.blocked_id AND contact_id=NEW.blocker_id);
+  END;`);
+  const cutoff=()=>Date.now()-30*86400000;
+  const purge=db.transaction(()=>{
+    db.prepare('DELETE FROM root_usage WHERE at<=?').run(cutoff());
+    db.prepare('DELETE FROM ai_consent WHERE until<=?').run(Date.now());
+  });
+  purge();
+  const cleanup=setInterval(()=>{
+    if (!db.open) return clearInterval(cleanup);
+    try { purge(); } catch { console.warn('Falha ao limpar histórico do ROOT AI. Nova tentativa em uma hora.'); }
+  },3600000);
+  cleanup.unref();
   const canUse=(user,k)=>Object.hasOwn(tasks,k) && (k!=='moderation'||['staff','dev'].includes(user.account_role))
     && (k!=='image'||provider?.images) && (k!=='transcribe'||provider?.audio);
   const used=id=>db.prepare('SELECT count(*) total FROM root_usage WHERE user_id=? AND at>?').get(id,Date.now()-86400000).total;
-  const history=db.prepare('SELECT rowid,operation,provider,at,result FROM root_usage WHERE user_id=? AND result IS NOT NULL ORDER BY at DESC LIMIT 25');
+  const history=db.prepare('SELECT rowid,operation,provider,at,result FROM root_usage WHERE user_id=? AND at>? AND result IS NOT NULL ORDER BY at DESC LIMIT 25');
   const consent=(a,b)=>!!db.prepare('SELECT 1 FROM ai_consent WHERE user_id=? AND contact_id=? AND provider=? AND until>?')
     .get(a,b,provider.origin,Date.now());
   const conversations=db.prepare(`SELECT id,username FROM users WHERE id IN (
@@ -53,13 +72,15 @@ export function installAssistant(app,{db,auth,vault,invalid,text,uploadDir,ident
     const contacts=provider ? conversations.all(user,user).filter(c=>!identity.blocked(user,c.id)).map(c=>({
       ...c,allowed:consent(user,c.id),approved:user===c.id||consent(c.id,user)
     })):[];
-    const recent=history.all(user).map(({result,...entry})=>{
+    const recent=history.all(user,cutoff()).map(({result,...entry})=>{
       try {return {...entry,answer:vault.open(result,'ai:'+user)};} catch {return {...entry,answer:null};}
     });
     res.json({origin:provider?.origin,model:provider?.model,enabled:!!provider,tasks:list,contacts,
       files:provider?files.all(user):[],daily,used:used(user),history:recent});
   });
+  const saving=new Set();
   app.delete(base+'/history',auth,(req,res)=>{
+    saving.delete(req.user.id);
     db.prepare('UPDATE root_usage SET result=NULL WHERE user_id=?').run(req.user.id);
     res.sendStatus(204);
   });
@@ -74,7 +95,6 @@ export function installAssistant(app,{db,auth,vault,invalid,text,uploadDir,ident
   });
   const reserve=db.transaction((user,operation)=>{
     if (used(user)>=daily) return null;
-    db.prepare('DELETE FROM root_usage WHERE at<?').run(Date.now()-30*86400000);
     return db.prepare('INSERT INTO root_usage(user_id,at,operation,provider) VALUES(?,?,?,?)')
       .run(user,Date.now(),operation,provider.origin).lastInsertRowid;
   });
@@ -88,23 +108,27 @@ export function installAssistant(app,{db,auth,vault,invalid,text,uploadDir,ident
       return res.status(403).json({error:'Confirme a operação e o provedor.'});
     if (active.has(user) || active.size>=8) return res.status(429).json({error:'Há solicitações em andamento.'});
     const question=text(req.body.question??'','Solicitação',3000);
-    let context=null,audio;
+    let context=null,audio,source;
     const dialog=dialogTasks.has(operation)||(operation==='translate'&&contactId);
     if (dialog) {
       if (typeof contactId!=='string'||!hasPair(user,contactId)||!consent(user,contactId)||!consent(contactId,user))
         return res.status(403).json({error:'Todos os participantes precisam autorizar o uso da conversa.'});
-      context=db.prepare(`SELECT CASE WHEN sender_id=@me THEN 'eu' ELSE 'contato' END AS pessoa,substr(text,1,500) AS texto
+      const dialogue=()=>db.prepare(`SELECT CASE WHEN sender_id=@me THEN 'eu' ELSE 'contato' END AS pessoa,substr(text,1,500) AS texto
         FROM messages m WHERE ((sender_id=@me AND receiver_id=@other) OR (sender_id=@other AND receiver_id=@me))
         AND deleted_at IS NULL AND expires_at IS NULL AND text<>''
         AND NOT EXISTS(SELECT 1 FROM chat_marks WHERE owner_id IN (@me,@other) AND message_id=m.id AND hidden=1)
         AND NOT EXISTS(SELECT 1 FROM chat_once WHERE message_id=m.id)
         AND NOT EXISTS(SELECT 1 FROM chat_sealed WHERE message_id=m.id)
         ORDER BY created_at DESC,rowid DESC LIMIT 20`).all({me:user,other:contactId}).reverse();
+      context=dialogue();
       if (!context.length) throw invalid('Nenhum texto elegível para análise.');
+      source=()=>consent(user,contactId) && consent(contactId,user) && hasPair(user,contactId)
+        && JSON.stringify(context)===JSON.stringify(dialogue());
     } else if (operation==='document'||operation==='transcribe') {
       const file=typeof fileId==='string' && db.prepare(`SELECT f.*,substr(d.indexed_text,1,12000) AS indexed FROM files f LEFT JOIN file_details d ON d.file_id=f.id
         WHERE f.owner_id=? AND f.id=?`).get(user,fileId);
       if (!file||path.basename(file.stored_name)!==file.stored_name) return res.sendStatus(404);
+      source=()=>db.prepare('SELECT 1 FROM files WHERE id=? AND owner_id=? AND stored_name=?').get(file.id,user,file.stored_name);
       const location=path.join(uploadDir,file.stored_name);
       if (operation==='transcribe') {
         if (!file.mime_type.startsWith('audio/')||file.size_bytes>8*1024*1024) throw invalid('Escolha um áudio de até 8 MB.');
@@ -115,7 +139,7 @@ export function installAssistant(app,{db,auth,vault,invalid,text,uploadDir,ident
           context=(await fs.readFile(location,'utf8')).slice(0,12000);
         if (!context) throw invalid('Indexe o documento na biblioteca ou use texto simples de até 512 KB.');
       }
-      if (!accounts.valid(req.user)||!db.prepare('SELECT 1 FROM files WHERE id=? AND owner_id=?').get(file.id,user)) return res.sendStatus(403);
+      if (res.destroyed||!accounts.valid(req.user)||!source()) return res.sendStatus(403);
     } else if (['find','organize'].includes(operation)) {
       context=files.all(user).map(({name,folder,tags})=>[name.slice(0,90),folder.slice(0,50),tags.slice(0,50)]);
     } else if (operation==='posts') {
@@ -127,15 +151,17 @@ export function installAssistant(app,{db,auth,vault,invalid,text,uploadDir,ident
     const row=reserve.immediate(user,operation);
     if (!row) return res.status(429).json({error:'Cota das últimas 24 horas atingida.'});
     active.add(user);
+    if (save===true && !source && operation!=='image') saving.add(user);
     try {
-      const result=await provider.generate({task:tasks[operation][1],question,context,audio,image:operation==='image'});
-      if (!accounts.valid(req.user) || (dialog && (!consent(user,contactId)||!consent(contactId,user)||!hasPair(user,contactId))))
-        return res.sendStatus(403);
-      if (save===true && result.answer && !dialog && !fileId)
+      let result=await provider.generate({task:tasks[operation][1],question,context,audio,image:operation==='image'});
+      if (res.destroyed || !accounts.valid(req.user) || (source&&!source()))
+        return res.status(403).json({error:'A sessão, a permissão ou o conteúdo mudou. Confira os dados antes de tentar novamente.'});
+      if (operation==='network') result=connections(db,user,result.answer);
+      if (saving.has(user) && result.answer)
         db.prepare('UPDATE root_usage SET result=? WHERE rowid=? AND user_id=?').run(vault.seal(result.answer,'ai:'+user),row,user);
       res.json(result);
     } catch {
       res.status(503).json({error:'O provedor não retornou uma resposta utilizável.'});
-    } finally {active.delete(user);}
+    } finally {active.delete(user);saving.delete(user);}
   });
 }

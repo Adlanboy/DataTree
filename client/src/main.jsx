@@ -617,7 +617,7 @@ function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
           <React.Suspense fallback={<Loading/>}>
             {tab==="spaces" && <Spaces user={user} onOpenProfile={openProfile} onMessage={startMessage} onFlash={flash} live={live}
               initialSpace={notificationDestination?.kind==="space" ? notificationDestination.id : linkParams.get("space")}/>}
-            {tab==="assistant" && <Assistant user={user} contactId={contactForAI}/>}
+            {tab==="assistant" && <Assistant onOpenProfile={openProfile} contactId={contactForAI}/>}
           </React.Suspense>
           {tab === "shared-post" && sharedPostId && (
             <SharedPost

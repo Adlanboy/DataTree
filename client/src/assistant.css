@@ -11,3 +11,5 @@
 .root-ai summary{padding:12px 0;cursor:pointer}
 .root-ai img{max-width:100%}
 .root-result{white-space:pre-wrap}
+.root-ai .root-person{display:grid;justify-content:start;text-align:left;gap:4px;width:100%;margin:8px 0;white-space:normal}
+.root-person span{font-weight:400;font-size:14px}
