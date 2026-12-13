@@ -8,6 +8,7 @@ import { migrateSpaces } from "./space-schema.js";
 import { accountPlan, commerceSandbox, plans } from "./plans.js";
 import { installSpaceLive } from "./space-live.js";
 import { installTransfers } from "./space-transfer.js";
+import { installSpaceExtensions } from "./space-extensions.js";
 import { installSpaceTools } from "./space-tools.js";
 
 const now = () => new Date().toISOString();
@@ -151,6 +152,7 @@ export function installSpaces(app, {
   installSpaceTools(app, { db, root, scoped, locate, members, owners, invalid, text, summary, creator,
     contact, named, now, sandbox, accountPlan, plans, commerceSandbox, canUseLocation });
 
+  const panels = installSpaceExtensions(app, { db, scoped, locate, owners, members, now });
   const broadcast = installSpaceLive(app, { db, scoped, locate, members, owners, contact, membership, people, notice, text, invalid });
   const pendingTransfer = installTransfers(app, {
     db, scoped, accounts, locate, members, contact, notice, membership, now,
@@ -238,7 +240,7 @@ export function installSpaces(app, {
       viewer, kind, sub: +(commerceSandbox() && (current.mine || !!subscription)) });
     const results = entries.slice(0, limit).map((row) => serialize(row, current, viewer)).filter(Boolean);
     const participants = current.member ? people.all(current.id).map((p) => contact(viewer, p.user_id)).filter(Boolean) : [];
-    res.json({ ...current, broadcast: broadcast(current), transfer: pendingTransfer(current, viewer), entries: results, participants, next: entries.length > limit ? results.at(-1)?.id : null,
+    res.json({ ...current, extensions: panels(current, results), broadcast: broadcast(current), transfer: pendingTransfer(current, viewer), entries: results, participants, next: entries.length > limit ? results.at(-1)?.id : null,
       subscribedUntil: subscription?.expires_at, creator: !!creator.get(current.owner.id) });
   });
   app.post(scoped + "/invite", locate, owners, (req, res) => {

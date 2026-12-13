@@ -15,6 +15,17 @@ export function migrateSpaces(db) {
     );
     CREATE INDEX IF NOT EXISTS spaces_by_owner ON spaces(owner_id,created_at);
     CREATE INDEX IF NOT EXISTS spaces_directory ON spaces(public,created_at);
+    CREATE TABLE IF NOT EXISTS space_extensions (
+      space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+      owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      extension_id TEXT NOT NULL,
+      revision TEXT NOT NULL,
+      approved_at TEXT NOT NULL,
+      PRIMARY KEY(space_id,extension_id)
+    );
+    CREATE TRIGGER IF NOT EXISTS revoke_space_extensions AFTER UPDATE OF owner_id ON spaces
+      WHEN NEW.owner_id<>OLD.owner_id
+      BEGIN DELETE FROM space_extensions WHERE space_id=NEW.id; END;
     CREATE TABLE IF NOT EXISTS space_people (
       space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
       user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
