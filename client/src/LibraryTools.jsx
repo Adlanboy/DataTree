@@ -1,6 +1,16 @@
 import React, { useEffect, useRef, useState } from "react";
 import { api } from "./api.js";
 
+import { usePoster } from "./media-stream.js";
+
+export function FileIcon({ file }) {
+  const ref = useRef(null);
+  const preview = file.streamable !== undefined && /^(image\/(png|jpeg|gif|webp|avif)|video\/)/.test(file.type);
+  const src = usePoster(ref, preview ? file : null);
+  return <div className="file-icon" ref={ref}>{src ? <img alt="" src={src} /> :
+    file.name.split(".").pop()?.slice(0, 4).toUpperCase()}</div>;
+}
+
 export const allFolders = "all:";
 export const unfiled = "folder:";
 export const defaultLibraryFilters = Object.freeze({ query: "", folder: allFolders, access: "all", order: "recent", kind: "all" });
@@ -88,6 +98,7 @@ export function UploadBatch({ Modal, onClose, onUploaded, initialFolder, fmtSize
     const failed = [];
     let sent = 0;
     let attempted = 0;
+    let completed = 0;
     let lostNetwork = false;
     pauseRequested.current = false;
     setPauseReason("");
@@ -104,7 +115,7 @@ export function UploadBatch({ Modal, onClose, onUploaded, initialFolder, fmtSize
           break;
         }
         attempted++;
-        setStatus({ index: index + 1, total: pending.length, name: item.file.name });
+        setStatus({ index: index + 1, completed, total: pending.length, name: item.file.name });
         const body = new FormData();
         body.append("file", item.file);
         for (const [key, value] of Object.entries(meta)) body.append(key, value);
@@ -114,9 +125,13 @@ export function UploadBatch({ Modal, onClose, onUploaded, initialFolder, fmtSize
           });
           sent++;
         } catch (failure) {
-          lostNetwork = failure instanceof TypeError || navigator.onLine === false;
+          lostNetwork ||= failure instanceof TypeError || navigator.onLine === false;
           failed.push({ ...item, error: lostNetwork ? "Envio não confirmado." : failure.message });
           if (lostNetwork) break;
+        } finally {
+          completed++;
+          const count = completed;
+          if (!signal.aborted) setStatus((current) => current && { ...current, completed: count });
         }
       }
     }
@@ -180,7 +195,7 @@ export function UploadBatch({ Modal, onClose, onUploaded, initialFolder, fmtSize
           <small>Esta pasta e a mesma regra de acesso valem para todo o envio.</small>
         </fieldset>
         {error && <div className="error" role="alert">{error}</div>}
-        {status && <progress value={status.index - 1} max={status.total} aria-label="Progresso do lote" />}
+        {status && <progress value={status.completed} max={status.total} aria-label="Progresso do lote" />}
         {status && <p role="status">Enviando {status.index} de {status.total}: {status.name}.
           {pauseQueued && " O lote vai pausar depois deste arquivo."}</p>}
         {!busy && pending.length > 0 && (!online || pauseReason) && <p role="status">

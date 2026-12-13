@@ -67,3 +67,29 @@ it("arrastar vários arquivos envia no máximo três simultaneamente", async () 
   assert.deepEqual(uploaded.mock.calls[0][0],{ sent:5, remaining:0 });
   assert.equal(high,3);
 });
+
+it("legendas geradas exigem autorização e uma revisão separada para serem publicadas", async () => {
+  const info = { used: 30, limit: 50, folders: [], favorites: [], duplicates: [], received: [], trash: [], grants: [],videoEditing:true };
+  const generated = "WEBVTT\n\n00:00.000 --> 00:02.000\nPrimeiro";
+  const calls=[];
+  vi.stubGlobal("fetch", async (url,options) => {
+    if (url === "/api/library") return Response.json(info);
+    if (!options.method) return Response.json({enabled:true,provider:"https://example.test"});
+    calls.push([url,JSON.parse(options.body)]);
+    return Response.json({captions:generated});
+  });
+  render(<LibraryPanel Modal={Modal} files={[file]} selected={file} load={async () => {}} fmtSize={String} />);
+  fireEvent.click(await screen.findByText("Gerar legendas com ROOT AI"));
+  const generate = screen.getByRole("button", {name:"Gerar transcrição com tempos"});
+  assert(generate.disabled);
+  fireEvent.click(screen.getByLabelText(/Autorizo o envio do áudio/));
+  fireEvent.click(generate);
+  const field = await screen.findByLabelText("Revisar WebVTT");
+  assert.equal(field.value,generated);
+  assert.deepEqual(calls,[["/api/assistant/video-captions",{fileId:"clip",provider:"https://example.test",consent:true}]]);
+  const revised = generated.replace("Primeiro","Revisado");
+  fireEvent.change(field,{target:{value:revised}});
+  fireEvent.click(screen.getByRole("button",{name:"Aplicar e substituir legendas"}));
+  await screen.findByText("Legendas atualizadas.");
+  assert.deepEqual(calls[1],["/api/files/clip/captions",{captions:revised}]);
+});

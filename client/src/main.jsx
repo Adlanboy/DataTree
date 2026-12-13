@@ -544,7 +544,7 @@ function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
           ))}
           <button ref={moreButton} className="mobile-more-toggle" aria-expanded={moreOpen}
             aria-controls="mobile-more-panel" onClick={() => setMoreOpen((open) => !open)}>
-            <i aria-hidden="true"><Glyph name="more"/></i>Mais
+            <i aria-hidden="true"><Glyph name="more"/></i>{t("Mais")}
           </button>
         </nav>
         {unreadConversations > 0 && <span id="nav-messages-description" className="conversation-badge-description">
@@ -562,10 +562,10 @@ function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
         <div className="side-bottom">
           <button aria-label={t("Configurações")} className={tab === "settings" ? "active" : ""}
             aria-current={tab === "settings" ? "page" : undefined} onClick={(event) => navigateFromControl(event, "settings")}>
-            <i aria-hidden="true"><Glyph name="settings"/></i>Configurações
+            <i aria-hidden="true"><Glyph name="settings"/></i>{t("Configurações")}
           </button>
           <button onClick={logout}>
-            <i><Glyph name="logout"/></i>Sair
+            <i><Glyph name="logout"/></i>{t("Sair")}
           </button>
         </div>
       </aside>
@@ -598,7 +598,7 @@ function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
               {unreadNoticeCount === 1 ? t("1 notificação não lida") : `${unreadNoticeCount} ${t("notificações não lidas")}`}
             </span>}
             <button className="mini-user" aria-label={user.name.split(" ")[0]+" · "+t("Abrir meu perfil")} onClick={(event) => navigateFromControl(event, "profile")}>
-              <Avatar user={user} />
+              <Avatar user={user} decorative />
               <span>{user.name.split(" ")[0]}</span>
             </button>
           </div>
@@ -871,7 +871,7 @@ function ProtectedImage({ file, imageAlt, onClose }) {
   );
 }
 
-function Avatar({ user, large = false, previewSource }) {
+function Avatar({ user, large = false, previewSource, decorative = false }) {
   const [failedUrl, setFailedUrl] = useState("");
   const url = previewSource || user?.avatarUrl?.trim();
   return (previewSource || /^https?:\/\//i.test(url || "") || isUploadedAvatar(url)) && url !== failedUrl ? (
@@ -882,8 +882,8 @@ function Avatar({ user, large = false, previewSource }) {
       onError={() => setFailedUrl(url)}
     />
   ) : (
-    <div className={`avatar ${large ? "large" : ""}`}>
-      {(user?.name || "?").slice(0, 2).toUpperCase()}
+    <div aria-hidden={decorative || undefined} data-initials={decorative ? user.name.slice(0,2).toUpperCase() : undefined} className={`avatar ${large ? "large" : ""}`}>
+      {!decorative && (user?.name || "?").slice(0, 2).toUpperCase()}
     </div>
   );
 }
@@ -1060,7 +1060,7 @@ function Feed({ user, onFlash, refresh, bump, onOpenProfile, scope, onScope, onE
             <p role="status">{loading && hasCurrentPage ? t("Atualizando feed…")
               : changed && hasCurrentPage && !error ? t("Há mudanças no topo do Feed.") : ""}</p>
             <button type="button" className="secondary" disabled={!online || loading} onClick={bump}>
-              Atualizar Feed
+              {t("Atualizar Feed")}
             </button>
           </div>
           {error && <div className="error" role="alert">
@@ -1574,6 +1574,7 @@ function PersonCard({
   currentUserId,
   onFollowChange,
 }) {
+  const { t } = useLanguage();
   const [following, setFollowing] = useState(user.isFollowing);
   useEffect(() => setFollowing(user.isFollowing), [user.isFollowing]);
   const [busy, setBusy] = useState(false);
@@ -1623,16 +1624,17 @@ function PersonCard({
           disabled={busy}
           onClick={follow}
         >
-          {busy ? t("Aguarde…") : following ? "Seguindo" : "Seguir"}
+          {busy ? t("Aguarde…") : t(following ? "Seguindo" : "Seguir")}
         </button>
       )}
-      <small>Toque para abrir o perfil</small>
+      <small>{t("Toque para abrir o perfil")}</small>
     </div>
   );
 }
 const fileSelectionLimit = 50;
 
-import LibraryPanel, { FileIcon } from "./LibraryPanel.jsx";
+import { FileIcon } from "./LibraryTools.jsx";
+const LibraryPanel = React.lazy(() => import("./LibraryPanel.jsx"));
 
 function Files({ live, username, onFlash, refresh, online = true, filters, onFilters }) {
   const [files, setFiles] = useState([]),
@@ -1856,12 +1858,12 @@ function Files({ live, username, onFlash, refresh, online = true, filters, onFil
             : "Nenhum arquivo ainda. Envie o primeiro."}</div>
         )}
       </div>
-      {organizing && <LibraryPanel username={username} files={files} selected={organizing} fmtSize={fmtSize} load={load}
+      {organizing && <React.Suspense fallback={<Loading />}><LibraryPanel username={username} files={files} selected={organizing} fmtSize={fmtSize} load={load}
         Modal={Modal} onClose={() => setOrganizing(null)} onFolder={(name, names) => {
           setEmptyFolders(names);
           changeFilter("folder", "folder:" + name);
           setOrganizing(null);
-        }} />}
+        }} /></React.Suspense>}
       {open && (
         <UploadBatch Modal={Modal} fmtSize={fmtSize} online={online}
           initialFolder={effectiveFolder === allFolders ? "" : effectiveFolder.slice("folder:".length)}
@@ -2052,14 +2054,14 @@ function Modal({ title, onClose, children, className = "", busy = false }) {
   );
 }
 const mergeMessages = (rows) => [...new Map(rows.map((row) => [row.id, row])).values()];
-const chatDayFormat = new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "long", year: "numeric" });
-const chatClockFormat = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" });
 import { StickerImage } from "./ChatSticker.jsx";
 import ChatCall from "./ChatCall.jsx";
 import ChatSealed from "./ChatSealed.jsx";
 import { CaptureButton, ChatStudio, ChatPlayer, SingleView } from "./ChatMedia.jsx";
 import { ChatMore, ChatRequests, ChatText, Activity, MessageMenu, useChatStatus } from "./ChatTools.jsx";
-function chatTimeline(rows) {
+function chatTimeline(rows, locale) {
+  const chatDayFormat = new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", year: "numeric" });
+  const chatClockFormat = new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" });
   let previousDay = "";
   return rows.map((message) => {
     const date = new Date(message.created_at ?? "");
@@ -2107,6 +2109,7 @@ function ChatMediaPreview({ file, onClose }) {
 }
 
 function Messages({ user, initialContact, onContactHandled, onFlash, live, chatSession, online = true }) {
+  const { t, locale } = useLanguage();
   const [convs, setConvs] = useState([]),
     [selected, setSelected] = useState(null),
     [msgs, setMsgs] = useState([]);
@@ -2123,7 +2126,7 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
   const selectedConversation = convs.find((row) => row.id === selected?.id);
   const [chatOptionBusy, setChatOptionBusy] = useState(false);
   const chatOptionRequest = useRef(null);
-  const timeline = useMemo(() => chatTimeline(msgs), [msgs]);
+  const timeline = useMemo(() => chatTimeline(msgs, locale), [msgs, locale]);
   const [conversationQuery, setConversationQuery] = useState("");
   const [unreadOnly, setUnreadOnly] = useState(false);
   const conversationSearch = useRef(null);
@@ -2516,17 +2519,17 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
       <ChatCall Modal={Modal} live={live} invite={invite} onFlash={onFlash} onClose={() => setInvite(null)}/>
       <ChatRequests live={live} onFlash={onFlash} onSelect={selectContact}/>
       <div className="chat-shortcuts">
-        <button className="secondary" type="button" onClick={() => selectContact(user)}>Minhas notas</button>
-        <a className="secondary" href="/?space=new">Criar grupo</a>
+        <button className="secondary" type="button" onClick={() => selectContact(user)}>{t("Minhas notas")}</button>
+        <a className="secondary" href="/?space=new">{t("Criar grupo")}</a>
         {(archived || convs.some((row) => row.archived)) && <button className="secondary" type="button"
-          onClick={() => { setArchived(!archived); setMobileThread(false); }}>{archived ? "Voltar à entrada" : "Arquivadas"}</button>}
+          onClick={() => { setArchived(!archived); setMobileThread(false); }}>{t(archived ? "Voltar à entrada" : "Arquivadas")}</button>}
       </div>
       <div className="messages" data-mobile-pane={selected && mobileThread ? "thread" : "list"}>
-        <section className="conversation-list" aria-label="Conversas">
+        <section className="conversation-list" aria-label={t("Conversas")}>
           {convs.length > 0 && (
             <div className="conversation-filter">
-              <input ref={conversationSearch} type="search" aria-label="Buscar conversas"
-                placeholder="Buscar por nome ou @"
+              <input ref={conversationSearch} type="search" aria-label={t("Buscar conversas")}
+                placeholder={t("Buscar por nome ou @")}
                 value={conversationQuery} maxLength={100}
                 onChange={(event) => setConversationQuery(event.target.value)}
                 onKeyDown={(event) => {
@@ -2536,7 +2539,7 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
                   }
                 }}
               />
-              {conversationQuery && <button type="button" aria-label="Limpar busca de conversas"
+              {conversationQuery && <button type="button" aria-label={t("Limpar busca de conversas")}
                 onClick={clearConversationQuery}>×</button>}
             </div>
           )}
@@ -2588,7 +2591,7 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
           {selected ? (
             <>
               <div className="chat-head">
-                <button className="chat-back" type="button" aria-label="Voltar para conversas"
+                <button className="chat-back" type="button" aria-label={t("Voltar para conversas")}
                   onClick={() => {
                     copyRequest.current++;
                     setCopyFallback(null);
@@ -2749,7 +2752,7 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
                     ))
                   ) : (
                     <div className="empty">
-                      Comece a conversa enviando uma mensagem.
+                      {t("Comece a conversa enviando uma mensagem.")}
                     </div>
                   )}
                 </div>
@@ -2763,8 +2766,8 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
                     const result=await api("/messages/requests/"+encodeURIComponent(contact),{method:"PUT"});
                     if (contact===selectedId.current) setAccess(result);
                   } catch (error) { onFlash(error.message); }
-                }}>Solicitar conversa</button>}
-              {access.request==="pending" && <p className="chat-privacy-notice">Solicitação enviada</p>}
+                }}>{t("Solicitar conversa")}</button>}
+              {access.request==="pending" && <p className="chat-privacy-notice">{t("Solicitação enviada")}</p>}
               {!access.request && !access.canSend && <p className="chat-privacy-notice" role="status">{access.blockedByMe
                 ? "Você bloqueou novas mensagens nesta conversa. O histórico foi mantido."
                 : "Esta conversa não está aceitando novas mensagens."}</p>}
@@ -2787,7 +2790,7 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
               {ttl>0 && <div className="chat-reply-preview">Texto temporário · {ttl/60} min
                 <button type="button" className="secondary" onClick={() => setTtl(0)}>Cancelar temporizador</button></div>}
               <div className="chat-compose">
-                {access.canSend && <button type="button" className="chat-attach-button" aria-label="Anexar arquivo"
+                {access.canSend && <button type="button" className="chat-attach-button" aria-label={t("Anexar arquivo")}
                   onClick={() => setPickerOpen(true)} disabled={blockBusy}><span aria-hidden="true">＋</span></button>}
                 {access.canSend && !attachedFile && !ttl && <>
                   <CaptureButton camera disabled={busy || blockBusy || !online} onClick={() => setStudio("camera")}/>
@@ -2800,17 +2803,17 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
                   onKeyDown={(e) => {
                     if (e.key === "Enter" && !e.nativeEvent.isComposing) send();
                   }}
-                  aria-label="Escreva uma mensagem"
-                  placeholder="Escreva uma mensagem…"
+                  aria-label={t("Escreva uma mensagem")}
+                  placeholder={t("Escreva uma mensagem…")}
                 />
                 <button disabled={!online || busy || (!draft.trim() && !attachedFile) || !access.canSend || blockBusy} onClick={send}>
-                  {busy ? "Enviando…" : "Enviar"}
+                  {t(busy ? "Enviando…" : "Enviar")}
                 </button>
               </div>
             </>
           ) : (
             <div className="empty">
-              Escolha uma conversa ou inicie uma pelo perfil de alguém.
+              {t("Escolha uma conversa ou inicie uma pelo perfil de alguém.")}
             </div>
           )}
         </div>

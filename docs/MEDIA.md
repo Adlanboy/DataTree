@@ -6,7 +6,7 @@ A aplicação utiliza o mesmo domínio para a interface e a API. A abertura de u
 
 No menu **Reprodução**, altere a velocidade, adicione a uma playlist e, quando o navegador suportar, use a janela flutuante. O modo de economia reduz o carregamento prévio, evita reprodução automática e usa a variante reduzida quando disponível. A área **Vídeos** permite recuperar o histórico recente, limpar posições salvas, abrir playlists pessoais e ver recomendações por interesse e perfis seguidos. A contagem representa contas distintas no histórico atual. Limpar o histórico altera a contagem. Este indicador não comprova audiência comercial.
 
-**Arquivos → Mais opções → Legendas WebVTT** aceita legendas sem marcação até 100 mil caracteres. O servidor verifica o proprietário. Apenas quem puder reproduzir o vídeo consegue abrir a faixa. Não há geração automática de legendas neste fluxo.
+**Arquivos → Mais opções → Legendas WebVTT** aceita legendas sem marcação até 100 mil caracteres. O servidor verifica o proprietário. Apenas quem puder reproduzir o vídeo consegue abrir a faixa. Para a geração opcional de legendas, configure o provedor ROOT AI compatível com OpenAI, incluindo ROOT_AI_AUDIO_MODEL com suporte a verbose_json e segmentos temporais. Também é necessário FFmpeg ativo com libmp3lame. A pessoa proprietária deve marcar a autorização para enviar somente o áudio dos primeiros dez minutos ao provedor indicado. A operação consome a cota diária e as legendas só ficam visíveis após revisão e confirmação na biblioteca.
 
 Com o processamento FFmpeg ativo, escolha um vídeo na biblioteca e abra **Mais opções → Recortar e juntar vídeos**. Selecione o início e a duração de um ou dois trechos, até 180 segundos por trecho. O resultado é uma cópia MP4 privada em 720p. Mantenha a janela aberta durante a renderização.
 
@@ -18,6 +18,14 @@ Com o processamento FFmpeg ativo, escolha um vídeo na biblioteca e abra **Mais 
 - A lixeira conta na cota. A restauração cria um arquivo privado sem pasta, links ou vínculos anteriores. A remoção pelo proprietário exige confirmação na interface. Cópias já baixadas ficam fora do controle do aplicativo.
 - O compartilhamento individual permite baixar ou baixar e editar a descrição. O proprietário pode revogar. A senha opcional do link temporário protege o download externo. A visibilidade pública para usuários autenticados continua em vigor. Proteja o proxy para não registrar caminhos de `/api/shared-files/`.
 - **Ler e indexar texto** indexa até 64 Ki caracteres sob demanda, somente para o proprietário. O resultado admite pesquisa literal sem distinção entre maiúsculas e minúsculas. Arquivos Office Open XML têm extração textual parcial e podem perder tabelas, fórmulas, ordem e diagramação. A prévia de PDF renderiza uma página por vez, até a página 1.000.
+
+## Cópias offline no navegador
+
+Em produção sobre HTTPS, abra o aplicativo e recarregue a página após a ativação do service worker. Em **Arquivos → Mais opções → Salvar neste dispositivo**, escolha uma frase offline de pelo menos 12 caracteres, diferente da senha da conta. A cópia de até 10 MiB fica no IndexedDB local. Acesse **Arquivos offline** ou abra o DataTree sem conexão. Use o nome de usuário original e a frase para desbloquear os arquivos salvos. Não há recuperação da frase.
+
+O navegador usa PBKDF2 com SHA-256, 600 mil iterações e salt aleatório por instalação, e AES-GCM de 256 bits com vetores aleatórios separados para nome e conteúdo. O cache do service worker armazena apenas a página estática e seus scripts. Os arquivos salvos são cópias locais, podem ser descartados pelo navegador e permanecem após logout ou exclusão de conta. Não use em dispositivos compartilhados. Para apagar uma cópia, desbloqueie-a e escolha **Remover cópia local**. Uma cópia baixada fora do aplicativo é responsabilidade do titular.
+
+A biblioteca aberta recebe avisos sem conteúdo pelo WebSocket ou SSE para atualizar a lista em outros dispositivos. A sincronização não disponibiliza cópias offline em outro aparelho.
 
 ## Configuração de processamento
 

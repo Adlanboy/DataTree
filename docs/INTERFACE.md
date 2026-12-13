@@ -1,0 +1,20 @@
+# Interface DataTree
+
+## Idioma
+
+O seletor em Entrar e em Configurações → Aparência alterna entre português do Brasil e inglês sem recarregar a página ou perder o formulário atual. A preferência `datatree_language` pertence ao navegador. Outras abas da mesma origem recebem a atualização. Quando o armazenamento está indisponível, a troca vale para a página atual.
+
+`client/src/Locale.jsx` fornece `useLanguage()`, `t`, `locale` e o seletor. O catálogo inglês está em `client/src/english.js`. A chave original em português é usada como fallback. Apenas textos conhecidos da interface podem passar por `t`. Preserve o conteúdo de pessoas, mensagens, nomes e anexos no idioma de origem.
+
+O requisito **190** está em desenvolvimento. Entrar, cadastro, guia inicial, navegação, busca, aparência, notificações e controles frequentes do feed e do chat têm cobertura em inglês. As telas especializadas, mensagens da API, partes do editor e alguns diálogos ainda usam português. Há atualização do atributo `lang` para leitores de tela e formatação de datas conforme o idioma.
+
+## Gestos e acesso sem toque
+
+- **174.** No topo do feed, de Arquivos ou de Notificações, arraste um dedo para baixo e solte após aparecer o aviso. O limite de disparo é de 84 pixels CSS. A operação recarrega os dados do módulo. O editor do feed permanece montado. O gesto não é acionado sobre campos de edição, botões, outros controles, listas horizontais e diálogos. Múltiplos toques, perda de conexão e arrastes laterais cancelam a ação. O botão Atualizar Feed segue disponível.
+- **187.** Mantenha pressionada por 550 ms uma área livre da publicação, clique com o botão direito ou use Shift + F10 ao focar o artigo. O diálogo reúne perfil, salvar, compartilhar, editar ou denunciar conforme o autor. As ações reutilizam os controles e as permissões já existentes. Escape, Voltar no aplicativo e o botão Fechar dispensam o painel. Um movimento superior a 10 pixels cancela o toque demorado. O player vertical mantém seus gestos próprios.
+
+`client/src/Gestures.jsx` contém os componentes e a limpeza de ouvintes. `client/src/interaction.css` usa as variáveis de cor do sistema e respeita a preferência por movimento reduzido.
+
+## Verificação
+
+Em `client`, execute `node --loader ./src/test/jsx-loader.js --test src/test/interaction.test.jsx src/test/ui.test.jsx`. Os três testes de interação cobrem troca e restauração de idioma, preservação de dados digitados, requisição de atualização, cancelamento, abertura e fechamento do menu e acionamento de Salvos. A suíte anterior passou em 112 testes no mesmo ambiente. As verificações de interface usam JSDOM com requisições controladas. A autorização e persistência de Salvos e do feed são verificadas na suíte HTTP do servidor. A experiência de toque nativa ainda requer validação em aparelhos Android físicos.

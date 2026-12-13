@@ -1,15 +1,5 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { api, downloadFile, request } from "./api.js";
-import { usePoster } from "./media-stream.js";
-
-export function FileIcon({ file }) {
-  const ref = useRef(null);
-  const preview = file.streamable !== undefined && /^(image\/(png|jpeg|gif|webp|avif)|video\/)/.test(file.type);
-  const src = usePoster(ref, preview ? file : null);
-  return <div className="file-icon" ref={ref}>{src ? <img alt="" src={src} /> :
-    file.name.split(".").pop()?.slice(0, 4).toUpperCase()}</div>;
-}
-
 function DocumentPreview({ file, Modal, onClose }) {
   const [page, setPage] = useState(1);
   const [image, setImage] = useState("");
@@ -174,6 +164,7 @@ export default function LibraryPanel({ username: ownerUsername, files, fmtSize, 
     setSelectedId(id); setRevisions(null); setPreview(null); setError(""); setNotice("");
   }
   const favorite = data?.favorites.includes(selectedId);
+  const supportsOffline = ownerUsername && navigator.serviceWorker && !window.Capacitor?.isNativePlatform?.() && window.isSecureContext;
   if (document && file) return <DocumentPreview file={file} Modal={Modal} onClose={() => setDocument(false)} />;
   return <Modal title="Organizar biblioteca" onClose={onClose} busy={busy}>
     {error && <p role="alert" className="error">{error}</p>}
@@ -203,9 +194,9 @@ export default function LibraryPanel({ username: ownerUsername, files, fmtSize, 
           {files.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
         </select>
       </label>
-      {ownerUsername && navigator.serviceWorker && <a href="/offline.html" className="secondary">Arquivos offline</a>}
+      {supportsOffline && <a href="/offline.html" className="secondary">Arquivos offline</a>}
       {file && <>
-        {ownerUsername && navigator.serviceWorker && file.size <= 10 * 1024 ** 2 &&
+        {supportsOffline && file.size <= 10 * 1024 ** 2 &&
           <OfflineCopy file={file} username={ownerUsername} run={run} key={file.id} />}
         <div className="library-row">
           <button className="secondary" aria-pressed={favorite} onClick={() => run(() =>
