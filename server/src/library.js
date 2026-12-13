@@ -1,3 +1,4 @@
+import { installSnapshots } from "./file-snapshots.js";
 import { promises as fs } from "node:fs";
 import { createReadStream, createWriteStream } from "node:fs";
 import { pipeline } from "node:stream/promises";
@@ -70,11 +71,14 @@ export function installLibrary(app, { db, auth, invalid, text, now, id, uploadDi
       ensureFolder(row.owner_id, row.folder);
     db.exec("INSERT OR IGNORE INTO file_details(file_id) SELECT id FROM files");
   })();
+  app.use("/api/library", auth, (_req, res, next) => { res.set("Cache-Control", "private, no-store"); next(); });
+  installSnapshots(app,{db,owned,uploadDir,id,now,checkCapacity,insertFile,serializeFile,mediaWorker});
   const used = db.prepare(`SELECT
     COALESCE((SELECT SUM(size_bytes) FROM files WHERE owner_id=?),0)
+    + COALESCE((SELECT SUM(size_bytes) FROM file_snapshots WHERE owner_id=?),0)
     + COALESCE((SELECT SUM(size_bytes) FROM library_trash WHERE owner_id=?),0) AS bytes`);
   function checkCapacity(user, bytes) {
-    if (used.get(user, user).bytes + bytes > storageLimit(db, user))
+    if (used.get(user, user, user).bytes + bytes > storageLimit(db, user))
       throw invalid("Espaço insuficiente. Esvazie a lixeira ou libere espaço antes de enviar.");
   }
   const record = (file) => {
@@ -100,7 +104,6 @@ export function installLibrary(app, { db, auth, invalid, text, now, id, uploadDi
     }
     return { renamed };
   });
-  app.use("/api/library", auth, (_req, res, next) => { res.set("Cache-Control", "private, no-store"); next(); });
   installVideoEditor(app,{ db, uploadDir, mediaWorker, invalid, insertFile, serializeFile, now, id });
   const canReceive = (from, to) => {
     const owner = getUser(from), recipient = getUser(to);
@@ -127,7 +130,7 @@ export function installLibrary(app, { db, auth, invalid, text, now, id, uploadDi
     }
     res.json({
       replicas: replicas.status(user), videoEditing: mediaWorker.editing,
-      limit: storageLimit(db, user), used: used.get(user, user).bytes,
+      limit: storageLimit(db, user), used: used.get(user, user, user).bytes,
       favorites: rows.filter((f) => f.favorite).map((f) => f.id),
       duplicates: rows.filter((f) => hashes.get(f.sha256) > 1).map((f) => f.id),
       folders: foldersFor.all(user).map((row) => row.name),
@@ -216,6 +219,8 @@ export function installLibrary(app, { db, auth, invalid, text, now, id, uploadDi
       const row = db.prepare("SELECT entry FROM library_trash WHERE id=? AND owner_id=?").get(req.params.id,req.user.id);
       if (!row) return;
       const file = { ...JSON.parse(row.entry), id: id(), visibility: "private", folder: "", created_at: now() };
+      db.prepare("UPDATE file_snapshots SET file_id=? WHERE owner_id=? AND file_id=?")
+        .run(file.id,req.user.id,req.params.id);
       db.prepare("DELETE FROM library_trash WHERE id=?").run(req.params.id);
       insertFile(file);
       return file;
@@ -224,8 +229,12 @@ export function installLibrary(app, { db, auth, invalid, text, now, id, uploadDi
     res.status(201).json(serializeFile(restored));
   });
   app.delete("/api/library/trash/:id", async (req,res) => {
-    const row = db.prepare("DELETE FROM library_trash WHERE id=? AND owner_id=? RETURNING entry")
-      .get(req.params.id,req.user.id);
+    const row = db.transaction(() => {
+      const entry = db.prepare("DELETE FROM library_trash WHERE id=? AND owner_id=? RETURNING entry")
+        .get(req.params.id,req.user.id);
+      if (entry) db.prepare("DELETE FROM file_snapshots WHERE owner_id=? AND file_id=?").run(req.user.id,req.params.id);
+      return entry;
+    }).immediate();
     if (!row) return missing(res);
     const file = JSON.parse(row.entry);
     if (path.basename(file.stored_name) === file.stored_name) await fs.rm(path.join(uploadDir, file.stored_name), { force: true });

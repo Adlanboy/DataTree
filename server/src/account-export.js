@@ -15,6 +15,8 @@ export function installAccountExport(app, { db, auth, now, readNotificationPrefe
       FROM posts WHERE author_id=? ORDER BY created_at,id`,
     files: `SELECT id,original_name AS name,mime_type AS mimeType,size_bytes AS sizeBytes,
       visibility,folder,description,tags,created_at AS createdAt FROM files WHERE owner_id=? ORDER BY created_at,id`,
+    fileVersions: `SELECT id,file_id AS fileId,original_name AS name,size_bytes AS sizeBytes,
+      created_at AS createdAt FROM file_snapshots WHERE owner_id=? ORDER BY created_at,id`,
     folders: `SELECT name FROM library_folders WHERE owner_id=? ORDER BY name`,
     favoriteFiles: `SELECT d.file_id AS fileId FROM file_details d JOIN files f ON f.id=d.file_id
       WHERE d.favorite=1 AND f.owner_id=?`,
