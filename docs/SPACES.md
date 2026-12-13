@@ -12,6 +12,18 @@ Abra **Espaços** ou `/?space=new`. A criação é privada por padrão. Escolha 
 - **Meu painel** apresenta estatísticas da própria conta e permite registrar ou retirar uma indicação. A adesão ao programa de criadores identifica os canais da conta.
 - Na extensão GitHub, o responsável vincula um repositório público no formato `organização/projeto`. A consulta manual envia o caminho para a API de repositórios do GitHub. O destino é fixo, redirecionamentos são recusados e o servidor revalida a participação após a resposta. A extensão não recebe credenciais GitHub.
 
+## Transferir propriedade
+
+O proprietário escolhe um membro em **Transferir propriedade** e confirma senha e segundo fator, quando ativo. A proposta vale 24 horas. O destinatário também confirma suas credenciais para aceitar. Ambos podem cancelar. Remover o destinatário, sair ou bloquear a outra pessoa invalida a proposta. O servidor verifica novamente a propriedade, a participação e a validade da proposta dentro de uma transação.
+
+O novo responsável assume a administração e o anterior continua como participante. Convites pendentes, adesão ao diretório, vínculo GitHub, assinaturas e licenças de teste são revogados. Os arquivos particulares continuam com seus proprietários. A transferência aprovada fica registrada. A exclusão definitiva da conta anterior remove os itens de autoria dessa conta. Se ela ainda possuir espaços, precisa transferir cada um para um membro que concorde antes da exclusão.
+
+## Transmissões e chat temporário
+
+O proprietário de uma comunidade, canal, equipe, projeto ou grupo pode ativar câmera e microfone em HTTPS ou localhost. Até quatro participantes podem assistir por conexão direta WebRTC. Há consentimento explícito nos dois lados. A conexão pode revelar os endereços de rede entre anfitrião e espectadores. Fechar ou ocultar a aba encerra a sessão local.
+
+O servidor guarda em memória as descrições de mídia e as últimas 50 mensagens da transmissão. As permissões são reavaliadas nas consultas. Uma sessão sem renovação expira em 20 segundos. A transmissão requer uma instância única do processo e largura de banda de envio proporcional ao número de espectadores. `DATATREE_STUN_URL` permite configurar a descoberta de endereços. Redes que exigem TURN, grandes audiências, gravação e transmissão adaptativa em escala ainda exigem outra infraestrutura.
+
 ## Contratos de acesso
 
 Todos os recursos em `/api/spaces` exigem o token de sessão. Os identificadores abaixo são UUIDs. O conteúdo de espaços privados não é incluído no diretório público.
@@ -26,6 +38,8 @@ Todos os recursos em `/api/spaces` exigem o token de sessão. Os identificadores
 | `/:id/invite`, `/:id/membership`, `/:id/people/:userId` | A partir de `/api/spaces`, POST de convite, PUT ou DELETE de participação, DELETE de membro. |
 | `/:id/entries` | POST com `kind`, `text` e `requestKey` opcional para repetir um envio interrompido. Alterar o conteúdo de um envio confirmado com a mesma chave retorna 409. |
 | `/:id/entries/:item` | GET de detalhe e DELETE do item próprio ou sob administração. PUT em `/vote` com índice `choice` ou em `/task` com booleano `done`. |
+| `/:id/transfer` | POST de proposta com destinatário e confirmação de credenciais. PUT ou DELETE em `/:id/transfer/:proposal` para aceitar ou cancelar. |
+| `/:id/broadcast` | POST para iniciar. POST em `/:id/broadcast/:live/join` para ingressar e em `/:id/broadcast/:live/sync` para sinalização WebRTC, chat e encerramento. |
 | `/:id/github` | PUT do vínculo e GET dos dados públicos do repositório. |
 | `/:id/subscription`, `/:id/entries/:item/order` | Somente em teste. PUT ou DELETE da assinatura, PUT do pedido. O arquivo licenciado exige GET em `/:id/entries/:item/download`. |
 | `/:id/entries/:item/rating` | PUT com `rating` de 1 a 5 ou DELETE. |

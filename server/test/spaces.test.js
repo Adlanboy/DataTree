@@ -274,3 +274,31 @@ test("ownership transfer is bilateral, fresh, expiring and permits former owner 
   assert.equal((await call(other, target)).owner.id, peer.user.id);
   assert.equal(db.prepare("SELECT count(*) n FROM space_ownership_log WHERE space_id=?").get(group.id).n, 1);
 });
+
+test("live membership controls, session isolation, temporary chat and revocation", async () => {
+  const group = await create("community", { public: true });
+  const root = group + "/broadcast";
+  await call(peer, group + "/membership", "PUT");
+  await call(peer, root, "POST", { consent: true }, 403);
+  await call(owner, root, "POST", {}, 400);
+  const host = await call(owner, root, "POST", { consent: true }, 201);
+  const path = root + "/" + host.id;
+  await call(other, path + "/join", "POST", { consent: true }, 403);
+  const viewer = await call(peer, path + "/join", "POST", { consent: true }, 201);
+  const sync = path + "/sync";
+  await call(peer, sync, "POST", { lease: host.lease }, 404);
+  await call(peer, sync, "POST", { lease: viewer.lease, offer: "invalid" }, 400);
+  await call(peer, sync, "POST", { lease: viewer.lease, chat: "Olá!" }, 200);
+  const current = await call(owner, sync, "POST", { lease: host.lease }, 200);
+  assert.equal(current.chat[0].text, "Olá!");
+  assert.equal(current.viewers, 1);
+  assert.ok(!JSON.stringify(current).includes(viewer.lease));
+  await call(owner, group + "/people/" + peer.user.id, "DELETE");
+  await call(peer, sync, "POST", { lease: viewer.lease }, 404);
+  const pruned = await call(owner, sync, "POST", { lease: host.lease }, 200);
+  assert.equal(pruned.viewers, 0);
+  assert.equal(pruned.chat.length, 0);
+  await call(owner, sync, "POST", { lease: host.lease, leave: true });
+  await call(owner, sync, "POST", { lease: host.lease }, 404);
+  assert.equal((await call(owner, group)).broadcast, undefined);
+});

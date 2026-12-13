@@ -61,3 +61,17 @@ Mantenha o destino e as credenciais válidos até a fila de remoção terminar. 
 Execute na pasta server `node --test test/media.test.js test/file-replicas.test.js`. Na pasta client execute `node --loader ./src/test/jsx-loader.js --test src/test/media.test.jsx`. Os testes cobrem intervalos e revogação, propriedade de legendas, histórico, cota, metadados, verificação de tipos, pastas, cópia, lixeira, concessões e links com senha, réplicas em loopback e controles em DOM simulado. A validação em dispositivos físicos, serviços reais e navegadores com codecs diferentes permanece necessária.
 
 Para incluir o teste com processamento real, rode na pasta server `DATATREE_FFMPEG=1 node --test test/media.test.js` com FFmpeg, FFprobe, libx264 e codec AAC disponíveis.
+
+### Cobertura e limites
+
+| Requisitos | Evidência e alcance |
+| --- | --- |
+| 73, 81–85, 87, 91 | O teste de navegador em `client/e2e/offline.spec.js` recebe um vídeo por atualização remota e verifica HTTP 206 e metadados do WebM em Chromium. Os testes de API exercitam a revogação e o histórico, e o DOM simulado verifica velocidade e economia. O funcionamento do picture-in-picture depende da plataforma. |
+| 74, 75, 78–80 | A suíte opcional FFmpeg exercita a geração de capa e a exportação em MP4 de dois trechos. O teste de interface verifica a escolha de uma variante de qualidade. Vídeos pequenos podem continuar disponíveis somente no original. |
+| 76, 77 | Em server, rode `DATATREE_FFMPEG=1 node --test test/video-captions.test.js`. A integração usa um provedor HTTP local controlado, confere autorização e cota e valida segmentos WebVTT. A qualidade linguística depende do provedor real. |
+| 86, 88 | O teste de API verifica que playlists pertencem à conta e que vídeos vistos ou inacessíveis deixam de aparecer nas sugestões. |
+| 89, 90 | As transmissões e o chat correspondente pertencem aos espaços colaborativos. |
+| 138–146, 149–155 | Há testes de isolamento, renomeação, cópia, restauração, compartilhamento, senha, expiração, arrastar e soltar, paralelismo e repetição do envio. O progresso representa itens processados, e a pausa aguarda os envios ativos. A concessão de edição cobre a descrição do arquivo. |
+| 147, 148, 156–159, 164 | A prévia PDF e o OCR precisam de utilitários locais. A extração de texto em Office é parcial. O histórico limita-se aos metadados. A digitalização usa captura nativa de imagem, conforme a plataforma. A compactação cria uma cópia gzip. |
+| 160–166, 257, 259 | A suíte de navegador testa sincronização e cópia offline com tentativa incorreta e remoção. `client/src/test/offline-store.test.js` verifica integridade criptográfica e isolamento. A réplica S3 foi testada contra um serviço local de teste. A cota é verificada na gravação. O processamento local não oferece escalonamento distribuído. |
+| 214–216 | O teste de API rejeita mídia inválida, assinatura executável e nome proibido e confirma remoção de EXIF em JPEG. Não foi realizada validação com um serviço antivírus real. |
