@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
-import { api } from "./api.js";
+import { api, token } from "./api.js";
+import { partBytes, sendParts } from "./upload-parts.js";
 
 import { usePoster } from "./media-stream.js";
 
@@ -70,7 +71,21 @@ export function UploadBatch({ Modal, onClose, onUploaded, initialFolder, fmtSize
   const [error, setError] = useState("");
   const [pauseQueued, setPauseQueued] = useState(false);
   const [pauseReason, setPauseReason] = useState("");
+  const [progress, setProgress] = useState({});
+  const session = useRef(token());
   const sending = useRef(null);
+  const chunked = pending.some(item => item.file.size > partBytes);
+  const totalBytes = pending.reduce((sum,item) => sum + item.file.size, 0);
+  const received = pending.reduce((sum,item) => sum + (progress[item.key] || 0), 0);
+  function discard(item) {
+    if (item.file.size > partBytes && token() === session.current)
+      api("/upload-parts/" + item.key, {method:"DELETE"}).catch(() => {}); // Offline sessions expire automatically.
+  }
+  function close() {
+    if (sending.current) return;
+    pending.forEach(discard);
+    onClose();
+  }
   const pauseRequested = useRef(false);
   const busy = Boolean(status);
   useEffect(() => () => sending.current?.abort(), []);
@@ -98,7 +113,7 @@ export function UploadBatch({ Modal, onClose, onUploaded, initialFolder, fmtSize
     const failed = [];
     let sent = 0;
     let attempted = 0;
-    let completed = 0;
+    let pausedPart = false;
     let lostNetwork = false;
     pauseRequested.current = false;
     setPauseReason("");
@@ -115,30 +130,40 @@ export function UploadBatch({ Modal, onClose, onUploaded, initialFolder, fmtSize
           break;
         }
         attempted++;
-        setStatus({ index: index + 1, completed, total: pending.length, name: item.file.name });
-        const body = new FormData();
-        body.append("file", item.file);
-        for (const [key, value] of Object.entries(meta)) body.append(key, value);
+        setStatus({ index: index + 1, total: pending.length, name: item.file.name });
+        const report = bytes => setProgress(previous => ({...previous, [item.key]:bytes}));
         try {
-          await api("/files/upload", {
-            method: "POST", headers: { "X-Upload-Key": item.key }, body, signal,
-          });
+          if (token() !== session.current) throw Error("A sessão mudou. Abra a biblioteca novamente.");
+          if (item.file.size > partBytes) {
+            const done = await sendParts(item, meta, {
+              signal, session:session.current, progress:report, paused:() => pauseRequested.current || lostNetwork,
+            });
+            if (!done) {
+              pausedPart = true;
+              failed.push({...item,error:""});
+              break;
+            }
+          } else {
+            const body = new FormData();
+            body.append("file", item.file);
+            for (const [key, value] of Object.entries(meta)) body.append(key, value);
+            await api("/files/upload", {
+              method: "POST", headers: { "X-Upload-Key": item.key }, body, signal,
+            });
+          }
+          report(item.file.size);
           sent++;
         } catch (failure) {
           lostNetwork ||= failure instanceof TypeError || navigator.onLine === false;
           failed.push({ ...item, error: lostNetwork ? "Envio não confirmado." : failure.message });
           if (lostNetwork) break;
-        } finally {
-          completed++;
-          const count = completed;
-          if (!signal.aborted) setStatus((current) => current && { ...current, completed: count });
         }
       }
     }
     await Promise.all(Array.from({ length: parallel ? 3 : 1 }, worker));
     sending.current = null;
     if (signal.aborted) return;
-    const reason = lostNetwork ? "network" : attempted < pending.length ? "manual" : "";
+    const reason = lostNetwork ? "network" : pausedPart || attempted < pending.length ? "manual" : "";
     const remaining = [...failed, ...pending.slice(attempted)];
     setStatus(null);
     setPauseQueued(false);
@@ -154,7 +179,7 @@ export function UploadBatch({ Modal, onClose, onUploaded, initialFolder, fmtSize
   }
 
   return (
-    <Modal title="Enviar arquivos" onClose={onClose} busy={busy}>
+    <Modal title="Enviar arquivos" onClose={close} busy={busy}>
       <form className="file-batch" onSubmit={upload}>
         <fieldset disabled={busy}>
           <div className="drop-files" onDragOver={(event) => event.preventDefault()} onDrop={(event) => {
@@ -175,9 +200,11 @@ export function UploadBatch({ Modal, onClose, onUploaded, initialFolder, fmtSize
               {pending.map((item) => (
                 <li key={item.key}>
                   <div><strong>{item.file.name}</strong><small>{fmtSize(item.file.size)}</small>
+                    {item.file.size > partBytes && progress[item.key] !== undefined &&
+                      <small>{fmtSize(progress[item.key])} recebidos pelo servidor</small>}
                     {item.error && <small className="file-batch-error">{item.error}</small>}</div>
                   <button type="button" className="secondary" aria-label={`Remover ${item.file.name}`}
-                    onClick={() => setPending((items) => items.filter((row) => row.key !== item.key))}>Retirar</button>
+                    onClick={() => { discard(item); setPending((items) => items.filter((row) => row.key !== item.key)); }}>Retirar</button>
                 </li>
               ))}
             </ul>
@@ -195,20 +222,20 @@ export function UploadBatch({ Modal, onClose, onUploaded, initialFolder, fmtSize
           <small>Esta pasta e a mesma regra de acesso valem para todo o envio.</small>
         </fieldset>
         {error && <div className="error" role="alert">{error}</div>}
-        {status && <progress value={status.completed} max={status.total} aria-label="Progresso do lote" />}
+        {status && <progress value={received} max={totalBytes || 1} aria-label="Progresso do lote" />}
         {status && <p role="status">Enviando {status.index} de {status.total}: {status.name}.
-          {pauseQueued && " O lote vai pausar depois deste arquivo."}</p>}
+          {pauseQueued && (chunked ? " O lote vai pausar depois da parte em andamento." : " O lote vai pausar depois deste arquivo.")}</p>}
         {!busy && pending.length > 0 && (!online || pauseReason) && <p role="status">
           {!online ? "Sem conexão. Os arquivos selecionados ficam nesta janela."
             : pauseReason === "network" ? "Não deu para confirmar o envio. Continue a partir dos arquivos pendentes."
               : "Envio pausado. Continue enquanto esta janela estiver aberta."}
         </p>}
         <div className="file-batch-controls">
-          {status && status.index < status.total && <button type="button" className="secondary" disabled={pauseQueued}
+          {status && (chunked || status.index < status.total) && <button type="button" className="secondary" disabled={pauseQueued}
             onClick={() => {
               pauseRequested.current = true;
               setPauseQueued(true);
-            }}>Pausar após este arquivo</button>}
+            }}>{chunked ? "Pausar envio" : "Pausar após este arquivo"}</button>}
           <button type="submit" className="primary" disabled={!pending.length || busy || !online}>
             {busy ? "Enviando…" : pauseReason ? "Continuar envio"
               : pending.some((item) => item.error) ? "Tentar novamente" : "Enviar arquivos"}

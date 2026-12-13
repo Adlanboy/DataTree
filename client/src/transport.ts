@@ -9,7 +9,7 @@ export async function request(url: string, options: RequestInit = {}) {
   const session = token();
   const headers = new Headers(options.headers);
   if (session) headers.set("Authorization", `Bearer ${session}`);
-  if (options.body && !(options.body instanceof FormData))
+  if (options.body && !(options.body instanceof FormData) && !headers.has("Content-Type"))
     headers.set("Content-Type", "application/json");
   const response = await fetch(url, { ...options, headers, redirect: "error" });
   if (!response.ok) {
