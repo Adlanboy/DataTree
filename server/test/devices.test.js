@@ -1,0 +1,30 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import Database from "better-sqlite3";
+import {randomBytes} from "node:crypto";
+import {vault} from "../src/security/vault.js";
+import {migrate} from "../src/migrations.js";
+import {protectDevices} from "../src/security/devices.js";
+
+test("protege lotes de dispositivos antigos sem recifrar nem expor valores trocados entre contas",t=>{
+  const db=new Database(":memory:");
+  t.after(()=>db.close());
+  db.exec("CREATE TABLE users(id TEXT PRIMARY KEY); INSERT INTO users VALUES('u')");
+  migrate(db);
+  const key=vault(randomBytes(48));
+  db.exec("INSERT INTO sessions(id,user_id,device,created_at,expires_at,last_seen) VALUES('s','u','Device Test',1,2,1)");
+  const insert=db.prepare("INSERT INTO security_events(user_id,device,action,at) VALUES('u','Browser Test','login',?)");
+  for(let i=0;i<280;i++) insert.run(i);
+  const devices=protectDevices(db,key);
+  assert.equal(db.prepare("SELECT count(*) n FROM security_events WHERE device_protected=0 OR device='Browser Test'").get().n,0);
+  const one=db.prepare("SELECT * FROM sessions").get();
+  assert.notEqual(one.device,'Device Test');
+  assert.equal(devices.openSession('u',one),'Device Test');
+  assert.equal(devices.openSession('v',one),'Identificação indisponível');
+  const event=db.prepare("SELECT * FROM security_events LIMIT 1").get();
+  assert.equal(devices.openEvent('u',event),'Browser Test');
+  assert.equal(devices.openEvent('u',{...event,at:999}),'Identificação indisponível');
+  migrate(db);
+  protectDevices(db,key);
+  assert.equal(db.prepare("SELECT device FROM sessions").get().device,one.device);
+});

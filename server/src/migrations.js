@@ -41,7 +41,12 @@ const migrations = [
   [3, 'erasure_queue', `
     CREATE TABLE IF NOT EXISTS erasure_queue(
       name TEXT NOT NULL, temporary INTEGER NOT NULL, PRIMARY KEY(name,temporary)
-    );`]
+    );`],
+  [4, 'protected_devices', `
+    ALTER TABLE sessions ADD COLUMN device_protected INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE security_events ADD COLUMN device_protected INTEGER NOT NULL DEFAULT 0;
+    CREATE INDEX legacy_devices ON sessions(device_protected) WHERE device_protected=0;
+    CREATE INDEX legacy_events ON security_events(device_protected) WHERE device_protected=0;`]
 ];
 
 export function migrate(db) {

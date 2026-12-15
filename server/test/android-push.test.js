@@ -13,7 +13,7 @@ async function setup(t, send) {
   migrate(db);
   for (const id of ["me", "other"]) {
     db.prepare("INSERT INTO users(id) VALUES(?)").run(id);
-    db.prepare("INSERT INTO sessions VALUES(?,?,?,0,?,NULL,0)").run(id, id, "device", Date.now() + 60000);
+    db.prepare("INSERT INTO sessions(id,user_id,device,created_at,expires_at,revoked_at,last_seen) VALUES(?,?,?,0,?,NULL,0)").run(id, id, "device", Date.now() + 60000);
   }
   const auth = (req, res, next) => {
     if (!req.headers.authorization) return res.sendStatus(401);

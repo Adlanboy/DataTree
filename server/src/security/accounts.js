@@ -1,3 +1,4 @@
+import { protectDevices } from "./devices.js";
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
@@ -12,6 +13,7 @@ const agent = req => (req.get('user-agent') || 'Dispositivo desconhecido').slice
 const week = 604800000;
 
 export function installAccounts(app,{db,auth,secret,vault,getUser,restriction,invalid,respond}) {
+  const devices=protectDevices(db,vault);
   const clientId = process.env.GOOGLE_CLIENT_ID;
   const mailer = process.env.SMTP_URL?.startsWith('smtps://') && process.env.MAIL_FROM
     ? nodemailer.createTransport(process.env.SMTP_URL,{disableFileAccess:true,disableUrlAccess:true}) : null;
@@ -19,10 +21,12 @@ export function installAccounts(app,{db,auth,secret,vault,getUser,restriction,in
   const ensure = db.prepare('INSERT OR IGNORE INTO account_security(user_id) VALUES (?)');
   const security = id => db.prepare('SELECT * FROM account_security WHERE user_id=?').get(id) || {};
   const log = (req,id,event) => {
-    db.prepare('INSERT INTO security_events VALUES(?,?,?,?)').run(id,event,agent(req),Date.now());
+    const at=Date.now();
+    db.prepare('INSERT INTO security_events(user_id,action,device,at,device_protected) VALUES(?,?,?,?,1)')
+      .run(id,event,devices.event(id,event,at,agent(req)),at);
     db.prepare('DELETE FROM security_events WHERE user_id=? AND at<?').run(id,Date.now()-90*86400000);
   };
-  const addSession = db.prepare('INSERT OR IGNORE INTO sessions VALUES(?,?,?,?,?,NULL,?)');
+  const addSession = db.prepare('INSERT OR IGNORE INTO sessions(id,user_id,device,created_at,expires_at,revoked_at,last_seen,device_protected) VALUES(?,?,?,?,?,NULL,?,1)');
   const active = db.prepare('SELECT last_seen FROM sessions WHERE id=? AND user_id=? AND revoked_at IS NULL AND expires_at>?');
   const valid = claims => {
     const row = active.get(claims.jti,claims.id,Date.now());
@@ -40,7 +44,7 @@ export function installAccounts(app,{db,auth,secret,vault,getUser,restriction,in
       if (claims.iat*1000 > upgradeTime || security(account.id).reject_legacy) throw Error('Old session');
       claims.jti = digest(token);
       claims.exp ??= claims.iat + 604800;
-      addSession.run(claims.jti,account.id,device,claims.iat*1000,claims.exp*1000,Date.now());
+      addSession.run(claims.jti,account.id,devices.session(account.id,claims.jti,device),claims.iat*1000,claims.exp*1000,Date.now());
     }
     if (!valid(claims)) throw Error('Expired');
     return {claims,account};
@@ -49,7 +53,7 @@ export function installAccounts(app,{db,auth,secret,vault,getUser,restriction,in
     ensure.run(user.id);
     const jti = randomUUID(), time = Date.now();
     db.prepare('DELETE FROM sessions WHERE expires_at<?').run(time);
-    addSession.run(jti,user.id,agent(req),time,time+week,time);
+    addSession.run(jti,user.id,devices.session(user.id,jti,agent(req)),time,time+week,time);
     log(req,user.id,'Novo acesso');
     if (mailer && security(user.id).verified_at)
       send(user,'Novo acesso ao DataTree','Houve um novo acesso. Confira os dispositivos em Configurações e encerre sessões desconhecidas.').catch(()=>console.warn('Falha ao entregar alerta de acesso.'));
@@ -96,8 +100,8 @@ export function installAccounts(app,{db,auth,secret,vault,getUser,restriction,in
     res.json({
       verified:!!data.verified_at,email:!!mailer,totp:!!data.totp,google:clientId||null,linked:!!data.google_id,
       passkeys:process.env.WEBAUTHN_ORIGIN ? db.prepare('SELECT id,created_at FROM passkeys WHERE user_id=?').all(id) : null,
-      sessions:db.prepare('SELECT id,device,created_at,last_seen FROM sessions WHERE user_id=? AND expires_at>? AND revoked_at IS NULL ORDER BY last_seen DESC').all(id,Date.now()).map(row=>({...row,current:row.id===req.user.jti})),
-      events:db.prepare('SELECT action,device,at FROM security_events WHERE user_id=? ORDER BY at DESC LIMIT 50').all(id)
+      sessions:db.prepare('SELECT id,device,created_at,last_seen FROM sessions WHERE user_id=? AND expires_at>? AND revoked_at IS NULL ORDER BY last_seen DESC').all(id,Date.now()).map(row=>({...row,device:devices.openSession(id,row),current:row.id===req.user.jti})),
+      events:db.prepare('SELECT action,device,at FROM security_events WHERE user_id=? ORDER BY at DESC LIMIT 50').all(id).map(row=>({...row,device:devices.openEvent(id,row)}))
     });
   });
   app.delete(prefix+'/sessions/:id',auth,(req,res)=>{
