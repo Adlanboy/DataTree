@@ -307,3 +307,41 @@ test("anexo protegido exige o par autorizado, respeita bloqueio, ocultação, ex
   assert.equal((await read(d,e)).status,404);
   assert.equal(db.prepare("SELECT 1 FROM chat_sealed_files WHERE message_id=?").get(id),undefined);
 });
+
+test("encaminhar texto e documento próprio revalida origem, alvo e repetição",async()=>{
+  const [author,reader,target]=await Promise.all(["autor_doc","leitor_doc","destino_doc"].map(register));
+  const form=new FormData();
+  form.set("file",new Blob(["texto de ensaio"],{type:"text/plain"}),"nota.txt");
+  form.set("to",reader.id);
+  form.set("text","Minha nota");
+  const sent=await call(author,"/messages/upload","POST",form,{"X-Upload-Key":key()});
+  assert.equal(sent.status,201);
+  const id=sent.data.id;
+  const forward=(from,include=true,k=key(),extra={})=>call(from,"/messages","POST",{
+    to:target.id,forwardId:id,forwardFile:include,text:"Minha nota",...extra,
+  },{"X-Message-Key":k});
+  assert.equal((await forward(target,false)).status,409);
+  assert.equal((await forward(reader)).status,409);
+  const plain=await forward(reader,false);
+  assert.equal(plain.status,201);
+  assert.equal(plain.data.attachment,undefined);
+  const token=key();
+  const copy=await forward(author,true,token);
+  assert.equal(copy.status,201);
+  assert.equal(copy.data.attachment.name,"nota.txt");
+  assert.equal((await forward(author,true,token)).data.id,copy.data.id);
+  assert.equal((await history(target,author)).length,1);
+  assert.equal((await call(target,copy.data.attachment.downloadUrl.replace(/^\/api/,""))).data.toString(),"texto de ensaio");
+  assert.equal((await forward(author,false,key(),{text:"Alterado"})).status,409);
+  await update(reader,id,"hide",true);
+  assert.equal((await forward(reader,false)).status,409);
+  const ephemeral=await send(author,reader,"Minha nota",{ttl:60});
+  assert.equal((await forward(author,false,key(),{forwardId:ephemeral.data.id})).status,409);
+  const onceOnly=await once("image/png");
+  assert.equal((await send(a,target,"Legenda",{forwardId:onceOnly.data.id})).status,409);
+  await call(target,"/messages/blocks/"+author.id,"PUT");
+  assert.equal((await forward(author)).status,403);
+  await call(target,"/messages/blocks/"+author.id,"DELETE");
+  await update(author,id,"delete",true);
+  assert.equal((await forward(author)).status,409);
+});

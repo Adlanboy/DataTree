@@ -2,7 +2,7 @@
 
 Base 86538dc com atualização do piloto bd4dce1 · branch codex/datatree-integracao. Inclui os recursos herdados do piloto. Em desenvolvimento inclui entregas parciais. Implementada indica código disponível com validação incompleta. Validada exige evidência de teste no escopo indicado no relatório. Dependências externas em BLOCKERS.md.
 
-pendente 0 · em desenvolvimento 8 · implementada 95 · validada 194 · bloqueada 3
+pendente 0 · em desenvolvimento 8 · implementada 92 · validada 197 · bloqueada 3
 
 |ID|Módulo|Requisito|Estado|
 |---:|:---:|---|---|
@@ -17,10 +17,10 @@ pendente 0 · em desenvolvimento 8 · implementada 95 · validada 194 · bloquea
 |9|A|Foto única|validada|
 |10|A|Vídeo único|validada|
 |11|A|Áudio único|validada|
-|12|A|Documentos|implementada|
+|12|A|Documentos|validada|
 |13|A|Biblioteca no chat|validada|
 |14|A|Respostas|validada|
-|15|A|Encaminhar|implementada|
+|15|A|Encaminhar|validada|
 |16|A|Editar mensagem|validada|
 |17|A|Excluir para todos|validada|
 |18|A|Excluir para mim|validada|
@@ -211,7 +211,7 @@ pendente 0 · em desenvolvimento 8 · implementada 95 · validada 194 · bloquea
 |203|H|Pedidos de mensagem|validada|
 |204|H|Recibos de leitura|validada|
 |205|H|Denunciar perfil|validada|
-|206|H|Denunciar mensagem|implementada|
+|206|H|Denunciar mensagem|validada|
 |207|H|Denunciar publicação|validada|
 |208|H|Fila Staff|validada|
 |209|H|Recursos|implementada|

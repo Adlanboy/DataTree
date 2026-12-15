@@ -85,3 +85,7 @@ Execute `npm --prefix server test`, `npm --prefix client test`, `npm run build` 
 ### Contato de menores
 
 Uma conta identificada como menor só inicia ou recebe mensagem direta de amigos mútuos. “Ninguém” mantém a recusa de novos contatos recebidos. A conversa consigo segue disponível. O servidor verifica a relação novamente no envio, rejeita a reativação de presença e leitura e impede solicitações e uso da conversa pela ROOT AI. O atalho de GPS deixa de aparecer. Isso não impede o envio manual de texto ou imagens com informações pessoais. As restrições são de mensagens diretas e não constituem filtragem de todo conteúdo público ou de grupos.
+
+### Encaminhar
+
+Em **Opções da mensagem**, escolha uma conversa existente. Um texto comum pode ser encaminhado sem revelar a identificação do autor original. Se o documento for seu e tiver legenda, marque explicitamente a opção de incluí-lo. Se não tiver legenda, o arquivo é o conteúdo do envio. O destinatário de um arquivo não pode repassar a autorização dessa forma. Cada envio tem acesso próprio e pode ser revogado na conversa de destino. O servidor revalida o conteúdo, os participantes, o bloqueio, o direito sobre o arquivo e as preferências de destino. Não há encaminhamento direto de mensagens temporárias, protegidas, removidas ou de uso único.

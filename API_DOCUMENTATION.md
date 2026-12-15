@@ -43,3 +43,5 @@ Para eventos, abra WebSocket em `/api/live` e envie o token puro no primeiro qua
 ## Erros e recuperação
 
 Trate 400 como entrada inválida, 401 como sessão ausente ou expirada, 403 como permissão negada, 404 como recurso indisponível, 409 como conflito de revisão, 413 como excesso de tamanho e 416 como intervalo inválido. Em 429 respeite `Retry-After` quando presente. Em 503 preserve o rascunho e mostre indisponibilidade. Não repita automaticamente chamadas de IA, ações destrutivas ou envios sem chave de idempotência. Use `X-Request-ID` para correlacionar falhas sem registrar dados privados.
+
+Para encaminhar uma mensagem comum, envie a `POST /api/messages` o destinatário `to`, o texto exibido em `text`, a referência `forwardId` e a escolha booleana `forwardFile`. Reutilize o mesmo `X-Message-Key` em tentativas do mesmo envio. O servidor resolve o arquivo autorizado pela referência e recusa combinações com resposta, anexo avulso ou expiração. Um conflito na origem exige recarregar a conversa. O envio de uma cópia não altera a permissão do original.

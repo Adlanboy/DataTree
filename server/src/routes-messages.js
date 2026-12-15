@@ -191,9 +191,25 @@ export function installMessageRoutes(app, {
     JOIN messages m ON m.id=r.message_id AND m.sender_id=r.sender_id
     WHERE r.sender_id=? AND r.send_key=?`);
   const addChatSendReceipt = db.prepare("INSERT INTO chat_send_receipts(sender_id,send_key,payload_hash,message_id) VALUES (?,?,?,?)");
-  const sendChatOnce = db.transaction((message, replyId, fileId, key, ttl) => {
+  const forwardSource = db.prepare(`SELECT m.text,m.sender_id,a.file_id FROM messages m
+    LEFT JOIN message_attachments a ON a.message_id=m.id
+    WHERE m.id=@id AND (m.sender_id=@me OR m.receiver_id=@me)
+      AND m.deleted_at IS NULL AND m.expires_at IS NULL
+      AND NOT EXISTS(SELECT 1 FROM chat_marks WHERE owner_id=@me AND message_id=m.id AND hidden=1)
+      AND NOT EXISTS(SELECT 1 FROM chat_once WHERE message_id=m.id)
+      AND NOT EXISTS(SELECT 1 FROM chat_sealed WHERE message_id=m.id)
+      AND NOT EXISTS(SELECT 1 FROM message_blocks WHERE
+        (blocker_id=m.sender_id AND blocked_id=m.receiver_id) OR
+        (blocker_id=m.receiver_id AND blocked_id=m.sender_id))`);
+  const sendChatOnce = db.transaction((message, replyId, fileId, key, ttl, forward) => {
+    if (forward) {
+      const row=forwardSource.get({id:forward.id,me:message.sender_id});
+      if (!row || row.text!==message.text || (forward.file && (!row.file_id || row.sender_id!==message.sender_id)))
+        return {unavailable:true};
+      if (forward.file) fileId=row.file_id;
+    }
     const fingerprint = key && crypto.createHash("sha256")
-      .update(JSON.stringify([message.receiver_id, message.text, replyId, fileId, ...(ttl ? [ttl] : [])])).digest("hex");
+      .update(JSON.stringify([message.receiver_id, message.text, replyId, fileId, ...(ttl ? [ttl] : []), ...(forward ? [forward.id] : [])])).digest("hex");
     const prior = key && chatSendReceipt.get(message.sender_id, key);
     if (prior) {
       const { payload_hash, ...row } = prior;
@@ -219,11 +235,16 @@ export function installMessageRoutes(app, {
       throw invalid("Arquivo inválido.");
     const prepared = prepareChatMessage(req, res);
     if (!prepared) return;
-    if (!prepared.message.text && fileId === null) throw invalid("Escreva uma mensagem ou escolha um arquivo.");
+    const forward=req.body.forwardId===undefined ? null : {id:req.body.forwardId,file:req.body.forwardFile??false};
+    if (forward && (typeof forward.id!=="string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(forward.id)
+      || typeof forward.file!=="boolean" || fileId || prepared.replyTo || req.body.ttl))
+      throw invalid("Encaminhamento inválido.");
+    if (!prepared.message.text && fileId === null && !forward?.file) throw invalid("Escreva uma mensagem ou escolha um arquivo.");
     if (!chatSendAllowed(req, res, prepared.other)) return;
     const ttl = req.body.ttl ?? 0;
     if (![0,60,3600,86400].includes(ttl) || (ttl && (fileId || prepared.replyTo))) throw invalid("Envie texto simples para usar o temporizador.");
-    const result = sendChatOnce.immediate(prepared.message, prepared.replyTo?.id ?? null, fileId, key, ttl);
+    const result = sendChatOnce.immediate(prepared.message, prepared.replyTo?.id ?? null, fileId, key, ttl, forward);
+    if (result.unavailable) return res.status(409).json({error:"A mensagem mudou ou não está disponível para encaminhamento."});
     if (result.conflict)
       return res.status(409).json({ error: "Esse envio já foi concluído com outra mensagem. Confira a conversa." });
     if (result.wait) return rejectRepeated(res, result.wait);

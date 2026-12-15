@@ -24,14 +24,18 @@ export function MessageMenu({ Modal, message, own, contacts, onClose, onUpdate, 
   const [error,setError] = useState("");
   const [confirm,setConfirm] = useState("");
   const [to,setTo] = useState("");
+  const ownFile=!!(own && message.attachment && !message.attachment.unavailable);
+  const [includeFile,setIncludeFile]=useState(ownFile && !message.text);
+  const retryKey=useRef(null);
   async function change(action,value) {
     if (busy) return;
     setBusy(true);
     try {
       if (action === "forward") {
-        await api("/messages",{method:"POST",headers:{"X-Message-Key":uploadKey()},
-          body:JSON.stringify({to,text:message.text})});
-        onFlash("Texto encaminhado.");
+        const body=JSON.stringify({to,text:message.text||"",forwardId:message.id,forwardFile:ownFile&&includeFile});
+        if (retryKey.current?.body!==body) retryKey.current={body,key:uploadKey()};
+        await api("/messages",{method:"POST",headers:{"X-Message-Key":retryKey.current.key},body});
+        onFlash("Mensagem encaminhada.");
       } else {
         const row = await api("/messages/item/"+encodeURIComponent(message.id),
           {method:"PATCH",body:JSON.stringify({action,value})});
@@ -62,12 +66,15 @@ export function MessageMenu({ Modal, message, own, contacts, onClose, onUpdate, 
         <textarea value={text} maxLength={5000} aria-label="Novo texto" onChange={(e) => setText(e.target.value)}/>
         <button type="button" className="primary" disabled={!text.trim() || text === message.text} onClick={() => change("edit",text)}>Salvar texto</button>
       </details>}
-      {message.text && !message.once && !message.expires_at && contacts.length>0 && <details><summary>Encaminhar texto</summary>
-        <select aria-label="Destinatário" value={to} onChange={(e) => setTo(e.target.value)}>
+      {(message.text || ownFile) && !message.once && !message.sealed && !message.expires_at && contacts.length>0 &&
+      <details><summary>{ownFile?"Encaminhar mensagem":"Encaminhar texto"}</summary>
+        {ownFile && <label><input type="checkbox" disabled={busy || !message.text} checked={includeFile}
+          onChange={e=>setIncludeFile(e.target.checked)}/> Compartilhar também {message.attachment.name}</label>}
+        <select aria-label="Destinatário" disabled={busy} value={to} onChange={(e) => setTo(e.target.value)}>
           <option value="">Selecione a conversa</option>
           {contacts.map((contact) => <option value={contact.id} key={contact.id}>@{contact.username}</option>)}
         </select>
-        <button type="button" className="secondary" disabled={!to} onClick={() => change("forward")}>Encaminhar</button>
+        <button type="button" className="secondary" disabled={busy || !to} onClick={() => change("forward")}>Encaminhar</button>
       </details>}
       <div className="chat-tool-row">
         <button className="secondary" type="button" onClick={() => setConfirm("hide")}>Apagar para mim</button>
