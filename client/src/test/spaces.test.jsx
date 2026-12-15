@@ -102,3 +102,37 @@ test("iCalendar protects line breaks and folds UTF-8 text at 75 octets", () => {
   assert.ok(data.includes("Aula\\; especial\\, parte 1\\nURL:teste"));
   assert.ok(data.split("\r\n").every((line) => new TextEncoder().encode(line).length <= 75));
 });
+
+test("canal exibe preço simulado, confirma o criador e permite cancelar",async()=>{
+  const changes=[];
+  setup((path,method,body)=>{
+    if (path.endsWith("/subscription")) {
+      changes.push({method,body});
+      return;
+    }
+    const active=changes.at(-1)?.method==="PUT";
+    return {...group,owner:{...user,id:"creator"},kind:"channel",creator:true,mine:false,subscriptionCents:2590,
+      subscribedUntil:active?"2030-01-01T00:00:00Z":undefined,subscribedCents:active?2590:undefined};
+  },id);
+  await screen.findByText(/Valor simulado por 30 dias.*25,90/);
+  fireEvent.click(button(/Assinar por 30 dias/));
+  fireEvent.click(await screen.findByRole("button",{name:/Cancelar assinatura de teste/}));
+  await screen.findByRole("button",{name:/Assinar por 30 dias/});
+  assert.deepEqual(changes,[{method:"PUT",body:{cents:2590,creatorId:"creator"}},{method:"DELETE",body:undefined}]);
+});
+
+test("criador pode definir o preço de teste em centavos",async()=>{
+  let cents=0;
+  setup((path,method,body)=>{
+    if (path.endsWith("/subscription/price") && method==="PUT") {
+      cents=body.cents;
+      return;
+    }
+    return {...group,kind:"channel",creator:true,subscriptionCents:cents};
+  },id);
+  fireEvent.click(await screen.findByText(/Preço de teste por 30 dias/));
+  fireEvent.change(screen.getByLabelText("Valor simulado em reais"),{target:{value:"12.99"}});
+  fireEvent.click(button("Salvar preço de teste"));
+  await screen.findByText(/Preço de teste por 30 dias.*12,99/);
+  assert.equal(cents,1299);
+});

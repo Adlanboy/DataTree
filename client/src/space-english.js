@@ -2,6 +2,13 @@ import { useLanguage } from "./Locale.jsx";
 
 // Loaded with Spaces. Only interface labels and trusted catalog strings belong here.
 const labels = {
+  "Preço de teste por 30 dias": "Test price for 30 days",
+  "Valor simulado em reais": "Simulated amount in Brazilian reais",
+  "Sem cobrança. Alterações valem só para novas assinaturas.": "No charge. Changes apply only to new subscriptions.",
+  "Salvar preço de teste": "Save test price",
+  "Valor simulado por 30 dias": "Simulated amount for 30 days",
+  "Sem renovação automática. Cancelar ou sair encerra o acesso imediatamente.": "No automatic renewal. Cancelling or leaving ends access immediately.",
+  "Total simulado das assinaturas ativas": "Simulated total of active subscriptions",
   "Teste ativo até": "Test active until",
   "Pedido de teste válido até": "Test order valid until",
   "O Stripe receberá um código aleatório e os detalhes deste pedido. Use apenas dados de teste. Após concluir, volte e verifique o pagamento.": "Stripe will receive a random reference and the order details. Use test data only. When done, return here to verify the payment.",

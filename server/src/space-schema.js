@@ -1,3 +1,4 @@
+import { migrateSubscriptions } from "./space-subscriptions.js";
 import { migratePlans } from "./plans.js";
 
 export function migrateSpaces(db) {
@@ -89,4 +90,5 @@ export function migrateSpaces(db) {
     CREATE TRIGGER IF NOT EXISTS hide_directory AFTER UPDATE OF public_profile ON users
     WHEN new.public_profile=0 BEGIN UPDATE spaces SET directory=0,public=0 WHERE owner_id=new.id; END;
   `);
+  migrateSubscriptions(db);
 }

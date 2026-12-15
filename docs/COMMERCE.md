@@ -30,3 +30,11 @@ A integração usa chamadas HTTPS à API de sessões do Stripe e recusa redireci
 ## Validação sem provedor
 
 Execute na raiz `node --test server/test/stripe-checkout.test.js server/test/spaces.test.js`. No diretório client, execute `node --loader ./src/test/jsx-loader.js --test src/test/stripe-checkout.test.jsx src/test/spaces.test.jsx`. A API usa SQLite temporário e um substituto de rede para o provedor. Os testes cobrem configuração, isolamento, expiração, repetição, preço, resposta atrasada, retorno ao plano gratuito e decisão explícita de abrir o checkout. A homologação no serviço Stripe real de teste continua pendente.
+
+## Assinaturas simuladas de canais
+
+No sandbox local, entre no programa em **Espaços → Meu painel**, crie um canal e defina o **Preço de teste por 30 dias**. Publique conteúdo exclusivo. Outro participante pode conferir o valor, assinar sem cobrança e cancelar pelo canal. O painel do criador soma os preços contratados nas assinaturas ainda vigentes. Essa soma é simulada e não representa receita recebida. Não há transferência, renovação automática ou conexão ao Stripe nesse fluxo.
+
+- O responsável pelo canal pode usar `PUT /api/spaces/:id/subscription/price` com `cents` de 0 a 1.000.000. Alterações preservam os valores já aceitos. O preço inicial é zero.
+- O detalhe do canal informa aos membros `subscriptionCents`. O assinante também recebe `subscribedUntil` e `subscribedCents`. Para aderir, `PUT /api/spaces/:id/subscription` envia `creatorId` e `cents`. Ofertas divergentes retornam 409. Clientes anteriores ainda podem aceitar uma oferta gratuita sem corpo.
+- O prazo conta a partir da ativação. Repetir o aceite dentro da vigência preserva a data e o valor. Após expirar é preciso assinar novamente. `DELETE /api/spaces/:id/subscription`, saída, remoção ou bloqueio entre assinante e criador revogam o acesso. Transferir o canal ou sair do programa também limpa o preço e as assinaturas. O servidor revalida o acesso nas leituras. Não há recolhimento de cópias já recebidas.

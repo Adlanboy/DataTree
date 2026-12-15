@@ -302,3 +302,57 @@ test("live membership controls, session isolation, temporary chat and revocation
   await call(owner, sync, "POST", { lease: host.lease }, 404);
   assert.equal((await call(owner, group)).broadcast, undefined);
 });
+
+test("preço de teste exige aceite, preserva vigência e revoga acesso ao sair ou bloquear",async()=>{
+  const channel=await create("channel",{public:true});
+  const sub=channel+"/subscription", price=sub+"/price", panel="/spaces/account";
+  const offer={cents:2590,creatorId:owner.user.id};
+  const stats=async()=> (await call(owner,panel)).stats.testSubscriptionCents;
+  await call(owner,panel+"/creator","PUT");
+  await call(peer,channel+"/membership","PUT");
+  await call(owner,price,"PUT",{cents:-1},400);
+  await call(owner,price,"PUT",offer);
+  await call(peer,price,"PUT",{cents:0},403);
+  await call(owner,sub,"PUT",offer,403);
+  await call(other,sub,"PUT",offer,403);
+  assert.equal((await call(other,channel)).subscriptionCents,undefined);
+  await add(channel,"premium",{text:"Aula para assinantes"});
+  for(const body of [undefined,{...offer,cents:1},{...offer,creatorId:peer.user.id}])
+    await call(peer,sub,"PUT",body,409);
+  await call(peer,sub,"PUT",offer);
+  const first=await call(peer,channel);
+  assert.equal(first.entries.length,1);
+  assert.equal(first.subscribedCents,2590);
+  migrateSpaces(db);
+  process.env.NODE_ENV = "production";
+  try {
+    const result=await call(peer,channel);
+    assert.equal(result.entries.length,0);
+    assert.equal(result.subscriptionCents,undefined);
+    assert.equal(result.subscribedCents,undefined);
+    await call(owner,price,"PUT",offer,404);
+    await call(peer,sub,"PUT",offer,404);
+  } finally { process.env.NODE_ENV = "test"; }
+  await call(owner,price,"PUT",{cents:500});
+  const newOffer={...offer,cents:500};
+  await call(peer,sub,"PUT",newOffer);
+  assert.equal((await call(peer,channel)).subscribedUntil,first.subscribedUntil);
+  assert.equal(await stats(),2590);
+  db.prepare("UPDATE space_test_subscriptions SET expires_at='2020-01-01' WHERE space_id=?").run(first.id);
+  assert.equal((await call(peer,channel)).entries.length,0);
+  await call(peer,sub,"PUT",newOffer);
+  assert.equal(await stats(),500);
+  await call(peer,channel+"/membership","DELETE");
+  await call(peer,channel+"/membership","PUT");
+  assert.equal((await call(peer,channel)).entries.length,0);
+  await call(peer,sub,"PUT",newOffer);
+  await call(owner,"/messages/blocks/"+peer.user.id,"PUT",undefined,200);
+  await call(owner,"/messages/blocks/"+peer.user.id,"DELETE",undefined,200);
+  assert.equal(await stats(),0);
+  await call(peer,sub,"PUT",newOffer);
+  await call(owner,channel+"/people/"+peer.user.id,"DELETE");
+  assert.equal(await stats(),0);
+  await call(owner,panel+"/creator","DELETE");
+  await call(owner,panel+"/creator","PUT");
+  assert.equal((await call(owner,channel)).subscriptionCents,0);
+});

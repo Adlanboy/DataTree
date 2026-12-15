@@ -2,7 +2,7 @@ import { useSpaceLanguage } from "./space-english.js";
 import React, { useEffect, useRef, useState } from "react";
 import { api, downloadFile } from "./api.js";
 import { refreshOnEvents } from "./live.js";
-import { fields, groupKinds, entryKinds, formatDate, SpaceForm, CreatorPanel, Marketplace, Ownership, spaceExtensions } from "./SpaceTools.jsx";
+import { fields, groupKinds, entryKinds, formatDate, SpaceForm, CreatorPanel, ChannelPass, Marketplace, Ownership, spaceExtensions } from "./SpaceTools.jsx";
 import SpaceExtensions from "./SpaceExtensions.jsx";
 import SpaceLive from "./SpaceLive.jsx";
 import "./spaces.css";
@@ -143,7 +143,7 @@ function Entry({ row, detail, user, run, busy, sandbox, onFlash, onOpenProfile, 
 }
 
 function Room(props) {
-  const { t, locale } = useSpaceLanguage();
+  const { t } = useSpaceLanguage();
   const { detail, run, busy, sandbox, onOpenProfile, onFlash, browse, filter, setFilter } = props;
   const [project, setProject] = useState(false);
   const [origin, setOrigin] = useState(null);
@@ -168,11 +168,8 @@ function Room(props) {
         </>}
       </div>
       {detail.creator && detail.kind === "channel" && <small>{t("Canal do programa de criadores")}</small>}
-      {detail.creator && detail.kind === "channel" && sandbox && detail.member && !detail.mine &&
-        <button className="secondary" disabled={busy} onClick={() =>
-          run(path + "/subscription", detail.subscribedUntil ? "DELETE" : "PUT")}>
-          {detail.subscribedUntil ? t("Cancelar assinatura de teste · até") + " " + formatDate(detail.subscribedUntil, locale) : t("Assinar por 30 dias sem cobrança · teste")}
-        </button>}
+      {sandbox && detail.member && detail.creator && detail.kind === "channel" &&
+        <ChannelPass detail={detail} run={run} busy={busy}/>}
       {detail.mine && <details><summary>{t("Editar perfil do espaço")}</summary>
         <SpaceForm initial={detail} busy={busy} onSave={(data) => run(path, "PATCH", data)} />
       </details>}
@@ -282,7 +279,14 @@ export default function Spaces({ user, onOpenProfile, onMessage, onFlash, live, 
       const result = await api(base + path, { method, body: data && JSON.stringify(data) });
       if (receive) receive(result);
       if (path === "") open(result.id);
-      if (path.endsWith("/entries")) { setFilter(""); setBefore(""); }
+      if (path.endsWith("/entries") || path.endsWith("/subscription")) {
+        setFilter("");
+        setBefore("");
+        if (method === "DELETE") setDetail(current => current && {
+          ...current, entries: current.entries.filter(row => row.kind !== "premium"),
+          subscribedUntil: undefined, subscribedCents: undefined,
+        });
+      }
       setRefresh((n) => n + 1);
       onFlash(path.endsWith("/invite") ? t("Convite enviado.") : t("Alterações salvas."));
       return true;

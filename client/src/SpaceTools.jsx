@@ -75,6 +75,35 @@ function price(cents, locale) {
   return (cents / 100).toLocaleString(locale, {style:"currency", currency:"BRL"});
 }
 
+export function ChannelPass({ detail, run, busy }) {
+  const { t, locale } = useSpaceLanguage();
+  const { id, owner, mine, subscribedUntil, subscribedCents, subscriptionCents } = detail;
+  const path = "/" + id + "/subscription";
+  if (!Number.isSafeInteger(subscriptionCents)) return null;
+  if (mine) return <details>
+    <summary>{t("Preço de teste por 30 dias")} · {price(subscriptionCents, locale)}</summary>
+    <form key={subscriptionCents} className="sp-form" onSubmit={(event) => {
+      event.preventDefault();
+      const value = event.currentTarget.elements.price.valueAsNumber;
+      run(path + "/price", "PUT", { cents: Math.round(value * 100) });
+    }}>
+      <label>{t("Valor simulado em reais")}<input type="number" name="price" inputMode="decimal" required
+        min="0" max="10000" step="0.01" defaultValue={(subscriptionCents / 100).toFixed(2)} disabled={busy}/></label>
+      <small>{t("Sem cobrança. Alterações valem só para novas assinaturas.")}</small>
+      <button type="submit" className="secondary" disabled={busy}>{t("Salvar preço de teste")}</button>
+    </form>
+  </details>;
+  const active = !!subscribedUntil;
+  return <div className="sp-stack">
+    <small>{t("Valor simulado por 30 dias")} · {price(active ? subscribedCents : subscriptionCents, locale)}</small>
+    <small>{t("Sem renovação automática. Cancelar ou sair encerra o acesso imediatamente.")}</small>
+    <button className="secondary" disabled={busy} onClick={() => active ? run(path, "DELETE")
+      : run(path, "PUT", { cents: subscriptionCents, creatorId: owner.id })}>
+      {active ? t("Cancelar assinatura de teste · até") + " " + formatDate(subscribedUntil, locale) : t("Assinar por 30 dias sem cobrança · teste")}
+    </button>
+  </div>;
+}
+
 export function CreatorPanel({ account, run, busy, user }) {
   const { t, locale } = useSpaceLanguage();
   const { stats, sandbox, checkout, plans, plan, extraGiB, referred, creator } = account;
@@ -88,6 +117,8 @@ export function CreatorPanel({ account, run, busy, user }) {
           .filter(([key]) => key in stats).map(([key, title]) =>
             <div key={key}><dt>{title}</dt><dd>{stats[key]}</dd></div>)}
       </dl>
+      {sandbox && creator && Number.isSafeInteger(stats.testSubscriptionCents) &&
+        <p>{t("Total simulado das assinaturas ativas")} · {price(stats.testSubscriptionCents, locale)}</p>}
       <p>{creator ? t("Seus canais participam do programa de criadores.") : t("A adesão identifica seus canais como canais de criador.")}</p>
       {creator && sandbox && <small>{t("Sair cancela todas as assinaturas de teste dos seus canais.")}</small>}
       <button className="secondary" disabled={busy} onClick={() => change("creator", undefined, creator)}>

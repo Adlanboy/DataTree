@@ -1,3 +1,4 @@
+import { installSubscriptions } from "./space-subscriptions.js";
 import { createRepetitionFilter, rejectRepeated } from "./security/spam.js";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
@@ -40,7 +41,7 @@ export function installSpaces(app, {
   const canUseLocation = (id) => JSON.parse(policy.get(id)?.policy || "{}").age !== "minor";
   const creator = db.prepare("SELECT 1 FROM space_creators WHERE user_id=?");
   const order = db.prepare("SELECT * FROM space_test_orders WHERE entry_id=? AND user_id=?");
-  const subscriber = db.prepare("SELECT expires_at FROM space_test_subscriptions WHERE space_id=? AND user_id=? AND expires_at>?");
+  const subscriber = db.prepare("SELECT expires_at,cents FROM space_test_subscriptions WHERE space_id=? AND user_id=? AND expires_at>?");
   const blocks = db.prepare(`SELECT 1 FROM message_blocks WHERE (blocker_id=?1 AND blocked_id=?2)
     OR (blocker_id=?2 AND blocked_id=?1)`);
   const blocked = (viewer, id) => !!blocks.get({ 1: viewer, 2: id });
@@ -153,6 +154,7 @@ export function installSpaces(app, {
   installSpaceTools(app, { db, valid: claims => accounts.valid(claims) && !!contact(claims.id, claims.id), root, scoped, locate, members, owners, invalid, text, summary, creator,
     contact, named, now, sandbox, accountPlan, plans, commerceSandbox, canUseLocation });
 
+  const passPrice = installSubscriptions(app, { db, scoped, sandbox, locate, members, owners, creator, invalid, forbidden });
   const panels = installSpaceExtensions(app, { db, scoped, locate, owners, members, now });
   const broadcast = installSpaceLive(app, { db, scoped, locate, members, owners, contact, membership, people, notice, text, invalid });
   const pendingTransfer = installTransfers(app, {
@@ -236,13 +238,16 @@ export function installSpaces(app, {
       AND NOT EXISTS (SELECT 1 FROM message_blocks WHERE
         (blocker_id=author_id AND blocked_id=@viewer) OR (blocker_id=@viewer AND blocked_id=author_id))
       ORDER BY created_at DESC,id DESC LIMIT ${limit + 1}`);
-    const subscription = commerceSandbox() && subscriber.get(current.id, viewer, now());
+    const enrolled = !!creator.get(current.owner.id);
+    const offersPass = commerceSandbox() && current.member && current.kind === "channel" && enrolled;
+    const subscription = offersPass && subscriber.get(current.id, viewer, now());
     const entries = eligible.all({ id: current.id, member: +current.member, before, date: anchor?.created_at ?? "",
       viewer, kind, sub: +(commerceSandbox() && (current.mine || !!subscription)) });
     const results = entries.slice(0, limit).map((row) => serialize(row, current, viewer)).filter(Boolean);
     const participants = current.member ? people.all(current.id).map((p) => contact(viewer, p.user_id)).filter(Boolean) : [];
     res.json({ ...current, extensions: panels(current, results), broadcast: broadcast(current), transfer: pendingTransfer(current, viewer), entries: results, participants, next: entries.length > limit ? results.at(-1)?.id : null,
-      subscribedUntil: subscription?.expires_at, creator: !!creator.get(current.owner.id) });
+      subscribedUntil: subscription?.expires_at, subscribedCents: subscription?.cents,
+      subscriptionCents: offersPass ? passPrice(current.id) : undefined, creator: enrolled });
   });
   app.post(scoped + "/invite", locate, owners, (req, res) => {
     const user = named.get(text(req.body?.username, "Usuário", 80).toLowerCase().replace(/^@/, ""));
@@ -405,19 +410,6 @@ export function installSpaces(app, {
     res.status(204).end();
   });
 
-  app.put(scoped + "/subscription", sandbox, locate, members, (req, res) => {
-    const current = req.space;
-    if (current.mine || current.kind !== "channel" || !creator.get(current.owner.id)) return forbidden(res);
-    const expires = new Date(Date.now() + 30 * 86_400_000).toISOString();
-    db.prepare(`INSERT INTO space_test_subscriptions VALUES (?,?,?)
-      ON CONFLICT(space_id,user_id) DO UPDATE SET expires_at=excluded.expires_at`)
-      .run(current.id, req.user.id, expires);
-    res.status(204).end();
-  });
-  app.delete(scoped + "/subscription", sandbox, locate, members, (req, res) => {
-    db.prepare("DELETE FROM space_test_subscriptions WHERE space_id=? AND user_id=?").run(req.space.id, req.user.id);
-    res.status(204).end();
-  });
   app.put(item + "/order", sandbox, locate, members, lookup, (req, res) => {
     const row = req.entry;
     if (req.space.mine || !shop.includes(row.kind) || (row.kind === "product" && !row.file_id)) return forbidden(res);

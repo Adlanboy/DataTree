@@ -26,8 +26,10 @@ export function installSpaceTools(app, {
     if (commerceSandbox()) {
       stats.testOrders = db.prepare(`SELECT COUNT(*) n FROM space_test_orders o
         JOIN space_entries e ON e.id=o.entry_id WHERE e.author_id=?`).get(me).n;
-      stats.testSubscriptions = db.prepare(`SELECT COUNT(*) n FROM space_test_subscriptions s
-        JOIN spaces g ON g.id=s.space_id WHERE g.owner_id=? AND s.expires_at>?`).get(me, now()).n;
+      const active = db.prepare(`SELECT COUNT(*) n, COALESCE(SUM(s.cents),0) cents FROM space_test_subscriptions s
+        JOIN spaces g ON g.id=s.space_id WHERE g.owner_id=? AND s.expires_at>?`).get(me, now());
+      stats.testSubscriptions = active.n;
+      stats.testSubscriptionCents = active.cents;
     }
     res.json({ stats, checkout:checkout(me), sandbox: commerceSandbox(), creator: !!creator.get(me), referred, plans, ...accountPlan(db, me) });
   });
