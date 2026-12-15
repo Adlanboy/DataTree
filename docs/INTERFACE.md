@@ -24,3 +24,11 @@ Em `client`, execute `node --loader ./src/test/jsx-loader.js --test src/test/int
 Os catálogos `space-english.js` e `media-english.js` complementam a navegação em espaços, transmissões, catálogo, biblioteca, prévias de documentos, envios e vídeo. A troca mantém o rascunho do espaço e preserva nomes de arquivos. `module-language.test.jsx` verifica inclusive nomes iguais aos de botões traduzíveis. Diálogos de revisão de texto e parte das respostas especializadas ainda exigem tradução.
 
 Ao trocar o tema, as cores do texto e do fundo mudam juntas para manter o contraste. A transformação de botões ainda pode ser animada. O teste de câmera espera um quadro com dimensões válidas antes de permitir fotografar.
+
+## Acessibilidade das áreas principais
+
+Com as dependências instaladas e o Chromium disponível, execute `npm run build` e `npm --prefix client run e2e -- navigation.spec.js` na raiz. O piloto usa dados descartáveis. O teste cria uma publicação, envia um arquivo de texto, abre Minhas notas e cria um grupo privado. Em cada mudança de página por teclado, verifica o foco no título ou no conteúdo e a largura da página.
+
+O Chromium percorreu Feed, Mensagens, Arquivos, Espaços, Mapa e Meu perfil a 360 × 780 pixels CSS nos temas claro, escuro e AMOLED. O axe-core verificou as regras automatizáveis marcadas WCAG 2.0 e 2.1 nos níveis A e AA. Foram corrigidos o contraste do texto secundário, os nomes dos contadores de rede e a leitura das ações de curtir e comentar. A contagem de curtidas também é exposta como descrição acessível.
+
+Esses testes cobrem 18 combinações de tela e tema. Ainda é preciso avaliar a leitura com TalkBack e leitores de desktop, a ordem de navegação por gestos, a ampliação de fontes e a compreensão das indicações sonoras com usuários reais.
