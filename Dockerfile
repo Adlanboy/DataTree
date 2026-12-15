@@ -1,11 +1,15 @@
 FROM node:24-bookworm-slim AS web
 RUN --mount=type=bind,source=client,target=/source \
+    --mount=type=secret,id=npm_ca \
+    if [ -s /run/secrets/npm_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/npm_ca; fi; \
     cd /tmp && cp -R /source ./web && cd web && \
     npm ci --no-fund --no-audit && npm run build && mv dist /dist
 
 FROM node:24-bookworm-slim AS dependencies
 RUN --mount=type=bind,source=server/package.json,target=/server/package.json \
     --mount=type=bind,source=server/package-lock.json,target=/server/package-lock.json \
+    --mount=type=secret,id=npm_ca \
+    if [ -s /run/secrets/npm_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/npm_ca; fi; \
     apt-get update && apt-get install -y --no-install-recommends python3 make g++ ca-certificates && \
     cd /server && npm_config_nodedir=/usr/local npm ci --omit=dev --no-fund --no-audit
 
