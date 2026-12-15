@@ -1,3 +1,4 @@
+import { useMediaLanguage } from "./media-english.js";
 import React, { useEffect, useState } from "react";
 import { request } from "./api.js";
 
@@ -5,9 +6,10 @@ export const supportsOffice = file =>
   /^application\/vnd\.openxmlformats-officedocument\.(wordprocessingml\.document|presentationml\.presentation|spreadsheetml\.sheet)$/.test(file.type);
 
 function Block({ block, title }) {
+  const { t } = useMediaLanguage();
   if (block.kind === "heading") return <h3>{block.text}</h3>;
   if (block.kind !== "table") return <p>{block.text}</p>;
-  return <div className="document-grid" tabIndex={0} role="region" aria-label={"Tabela de " + title}>
+  return <div className="document-grid" tabIndex={0} role="region" aria-label={t("Tabela de ") + title}>
     <table aria-label={title}>
       {block.columns && <thead><tr>{block.columns.map(column =>
         <th key={column} scope="col">{column}</th>)}</tr></thead>}
@@ -18,6 +20,7 @@ function Block({ block, title }) {
 }
 
 export default function DocumentPreview({file,Modal,onClose}) {
+  const { t } = useMediaLanguage();
   const pdf = file.type === "application/pdf";
   const [page,setPage] = useState(1);
   const [asText,setText] = useState(false);
@@ -49,25 +52,25 @@ export default function DocumentPreview({file,Modal,onClose}) {
   },[path,pdf,asText,retry]);
   const section = data?.sections?.[page-1];
   const count = pdf ? data?.count : data?.sections?.length;
-  return <Modal title={pdf ? "Prévia do PDF" : "Prévia do documento"} className="library-pdf" onClose={onClose}>
+  return <Modal title={pdf ? t("Prévia do PDF") : t("Prévia do documento")} className="library-pdf" onClose={onClose}>
     <strong>{file.name}</strong>
     <div className="library-row">
-      <button type="button" className="secondary" disabled={page <= 1} onClick={() => setPage(page-1)}>Anterior</button>
-      <span aria-live="polite">{pdf ? "Página" : "Seção"} {page}{count ? " de " + count : ""}</span>
+      <button type="button" className="secondary" disabled={page <= 1} onClick={() => setPage(page-1)}>{t("Anterior")}</button>
+      <span aria-live="polite">{pdf ? t("Página") : t("Seção")} {page}{count ? t(" de ") + count : ""}</span>
       <button type="button" className="secondary" disabled={!data || page >= (count || 1000) || (pdf && page >= 1000)}
-        onClick={() => setPage(page+1)}>Próxima</button>
-      {pdf && <button type="button" className="secondary" aria-pressed={asText} onClick={() => setText(!asText)}>Modo texto</button>}
+        onClick={() => setPage(page+1)}>{t("Próxima")}</button>
+      {pdf && <button type="button" className="secondary" aria-pressed={asText} onClick={() => setText(!asText)}>{t("Modo texto")}</button>}
     </div>
     {error ? <div role="alert"><p>{error}</p><button className="secondary" type="button"
-      onClick={() => setRetry(retry+1)}>Tentar novamente</button></div> : !data ? <p role="status">Carregando…</p> :
+      onClick={() => setRetry(retry+1)}>{t("Tentar novamente")}</button></div> : !data ? <p role="status">{t("Carregando…")}</p> :
       pdf ? data.url ? <img src={data.url} alt={file.name + " · " + page} /> :
-        <p className="document-text">{data.text || "Página sem texto selecionável."}</p> :
+        <p className="document-text">{data.text || t("Página sem texto selecionável.")}</p> :
       <article className="document-text" key={page}>
-        <small>Prévia de texto e tabelas. Imagens e estilos podem ser omitidos. Fórmulas usam valores salvos.</small>
+        <small>{t("Prévia de texto e tabelas. Imagens e estilos podem ser omitidos. Fórmulas usam valores salvos.")}</small>
         <h2>{section.title}</h2>
-        {!section.blocks.length && <p>Nenhum texto encontrado nesta seção.</p>}
+        {!section.blocks.length && <p>{t("Nenhum texto encontrado nesta seção.")}</p>}
         {section.blocks.map((block,i) => <Block key={i} block={block} title={section.title} />)}
       </article>}
-    {pdf && count > 1000 && <small>Prévia limitada às primeiras 1.000 páginas.</small>}
+    {pdf && count > 1000 && <small>{t("Prévia limitada às primeiras 1.000 páginas.")}</small>}
   </Modal>;
 }

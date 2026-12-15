@@ -1,3 +1,4 @@
+import { useMediaLanguage } from "./media-english.js";
 import React, { useEffect, useRef, useState } from "react";
 import { api, token } from "./api.js";
 import { partBytes, sendParts } from "./upload-parts.js";
@@ -64,6 +65,7 @@ const newKey = () => Array.from(crypto.getRandomValues(new Uint8Array(16)),
   (byte) => byte.toString(16).padStart(2, "0")).join("");
 
 export function UploadBatch({ Modal, onClose, onUploaded, initialFolder, fmtSize, online = true }) {
+  const { t } = useMediaLanguage();
   const [pending, setPending] = useState([]);
   const [meta, setMeta] = useState({ visibility: "private", folder: initialFolder, description: "", tags: "" });
   const [status, setStatus] = useState(null);
@@ -97,10 +99,10 @@ export function UploadBatch({ Modal, onClose, onUploaded, initialFolder, fmtSize
     if (!selected.length) return;
     const valid = selected.filter((file) => file.size <= maxBytes && file.name.length <= 255);
     if (valid.length + pending.length > maxFiles) {
-      setError("Você pode selecionar até 10 arquivos por envio. Escolha um grupo menor.");
+      setError(t("Você pode selecionar até 10 arquivos por envio. Escolha um grupo menor."));
       return;
     }
-    if (valid.length < selected.length) setError("Arquivos com mais de 50 MB ou nome muito longo não foram adicionados.");
+    if (valid.length < selected.length) setError(t("Arquivos com mais de 50 MB ou nome muito longo não foram adicionados."));
     setPending((items) => [...items, ...valid.map((file) => ({ file, key: newKey(), error: "" }))]);
   }
 
@@ -133,10 +135,10 @@ export function UploadBatch({ Modal, onClose, onUploaded, initialFolder, fmtSize
         setStatus({ index: index + 1, total: pending.length, name: item.file.name });
         const report = bytes => setProgress(previous => ({...previous, [item.key]:bytes}));
         try {
-          if (token() !== session.current) throw Error("A sessão mudou. Abra a biblioteca novamente.");
+          if (token() !== session.current) throw Error(t("A sessão mudou. Abra a biblioteca novamente."));
           if (item.file.size > partBytes) {
             const done = await sendParts(item, meta, {
-              signal, session:session.current, progress:report, paused:() => pauseRequested.current || lostNetwork,
+              signal, session:session.current, progress:report, t, paused:() => pauseRequested.current || lostNetwork,
             });
             if (!done) {
               pausedPart = true;
@@ -155,7 +157,7 @@ export function UploadBatch({ Modal, onClose, onUploaded, initialFolder, fmtSize
           sent++;
         } catch (failure) {
           lostNetwork ||= failure instanceof TypeError || navigator.onLine === false;
-          failed.push({ ...item, error: lostNetwork ? "Envio não confirmado." : failure.message });
+          failed.push({ ...item, error: lostNetwork ? t("Envio não confirmado.") : failure.message });
           if (lostNetwork) break;
         }
       }
@@ -170,7 +172,7 @@ export function UploadBatch({ Modal, onClose, onUploaded, initialFolder, fmtSize
     setPauseReason(reason);
     setPending(remaining);
     if (failed.length && !reason)
-      setError(`${sent} enviado(s); ${failed.length} pendente(s). Tentar de novo envia só os pendentes.`);
+      setError(`${sent} ${t("enviado(s)")}; ${failed.length} ${t("pendente(s). Tentar de novo envia só os pendentes.")}`);
     onUploaded({ sent, remaining: remaining.length });
   }
 
@@ -179,66 +181,66 @@ export function UploadBatch({ Modal, onClose, onUploaded, initialFolder, fmtSize
   }
 
   return (
-    <Modal title="Enviar arquivos" onClose={close} busy={busy}>
+    <Modal title={t("Enviar arquivos")} onClose={close} busy={busy}>
       <form className="file-batch" onSubmit={upload}>
         <fieldset disabled={busy}>
           <div className="drop-files" onDragOver={(event) => event.preventDefault()} onDrop={(event) => {
             event.preventDefault();
             if (!busy) select({ target: { files: event.dataTransfer.files } });
-          }}>Arraste arquivos para cá</div>
-          <label>Digitalizar com a câmera
+          }}>{t("Arraste arquivos para cá")}</div>
+          <label>{t("Digitalizar com a câmera")}
             <input type="file" accept="image/*" capture="environment" onChange={select} />
           </label>
           <label className="check">
             <input style={{ width: "auto" }} type="checkbox" checked={parallel} onChange={(e) => setParallel(e.target.checked)} />
-            Enviar até três arquivos ao mesmo tempo
+            {t("Enviar até três arquivos ao mesmo tempo")}
           </label>
-          <label>Selecionar arquivos <input type="file" multiple onChange={select} /></label>
-          <small>Até 10 arquivos por vez, com 50 MB por arquivo.</small>
+          <label>{t("Selecionar arquivos")} <input type="file" multiple onChange={select} /></label>
+          <small>{t("Até 10 arquivos por vez, com 50 MB por arquivo.")}</small>
           {pending.length > 0 && (
             <ul className="file-batch-list">
               {pending.map((item) => (
                 <li key={item.key}>
                   <div><strong>{item.file.name}</strong><small>{fmtSize(item.file.size)}</small>
                     {item.file.size > partBytes && progress[item.key] !== undefined &&
-                      <small>{fmtSize(progress[item.key])} recebidos pelo servidor</small>}
+                      <small>{fmtSize(progress[item.key])} {t("recebidos pelo servidor")}</small>}
                     {item.error && <small className="file-batch-error">{item.error}</small>}</div>
-                  <button type="button" className="secondary" aria-label={`Remover ${item.file.name}`}
-                    onClick={() => { discard(item); setPending((items) => items.filter((row) => row.key !== item.key)); }}>Retirar</button>
+                  <button type="button" className="secondary" aria-label={`${t("Remover")} ${item.file.name}`}
+                    onClick={() => { discard(item); setPending((items) => items.filter((row) => row.key !== item.key)); }}>{t("Retirar")}</button>
                 </li>
               ))}
             </ul>
           )}
-          <label>Pasta <input placeholder="Sem pasta" maxLength={255} value={meta.folder} onChange={change("folder")} /></label>
-          <label>Tags <input placeholder="trabalho, faculdade…" maxLength={500} value={meta.tags} onChange={change("tags")} /></label>
-          <label>Descrição <textarea maxLength={5000} value={meta.description} onChange={change("description")} /></label>
-          <label>Quem pode acessar
+          <label>{t("Pasta")} <input placeholder={t("Sem pasta")} maxLength={255} value={meta.folder} onChange={change("folder")} /></label>
+          <label>Tags <input placeholder={t("trabalho, faculdade…")} maxLength={500} value={meta.tags} onChange={change("tags")} /></label>
+          <label>{t("Descrição")} <textarea maxLength={5000} value={meta.description} onChange={change("description")} /></label>
+          <label>{t("Quem pode acessar")}
             <select value={meta.visibility} onChange={change("visibility")}>
-              <option value="private">Somente eu</option>
-              <option value="followers">Seguidores</option>
-              <option value="public">Público</option>
+              <option value="private">{t("Somente eu")}</option>
+              <option value="followers">{t("Seguidores")}</option>
+              <option value="public">{t("Público")}</option>
             </select>
           </label>
-          <small>Esta pasta e a mesma regra de acesso valem para todo o envio.</small>
+          <small>{t("Esta pasta e a mesma regra de acesso valem para todo o envio.")}</small>
         </fieldset>
         {error && <div className="error" role="alert">{error}</div>}
-        {status && <progress value={received} max={totalBytes || 1} aria-label="Progresso do lote" />}
-        {status && <p role="status">Enviando {status.index} de {status.total}: {status.name}.
-          {pauseQueued && (chunked ? " O lote vai pausar depois da parte em andamento." : " O lote vai pausar depois deste arquivo.")}</p>}
+        {status && <progress value={received} max={totalBytes || 1} aria-label={t("Progresso do lote")} />}
+        {status && <p role="status">{t("Enviando")} {status.index} {t("de")} {status.total}: {status.name}.
+          {pauseQueued && (chunked ? t(" O lote vai pausar depois da parte em andamento.") : t(" O lote vai pausar depois deste arquivo."))}</p>}
         {!busy && pending.length > 0 && (!online || pauseReason) && <p role="status">
-          {!online ? "Sem conexão. Os arquivos selecionados ficam nesta janela."
-            : pauseReason === "network" ? "Não deu para confirmar o envio. Continue a partir dos arquivos pendentes."
-              : "Envio pausado. Continue enquanto esta janela estiver aberta."}
+          {!online ? t("Sem conexão. Os arquivos selecionados ficam nesta janela.")
+            : pauseReason === "network" ? t("Não deu para confirmar o envio. Continue a partir dos arquivos pendentes.")
+              : t("Envio pausado. Continue enquanto esta janela estiver aberta.")}
         </p>}
         <div className="file-batch-controls">
           {status && (chunked || status.index < status.total) && <button type="button" className="secondary" disabled={pauseQueued}
             onClick={() => {
               pauseRequested.current = true;
               setPauseQueued(true);
-            }}>{chunked ? "Pausar envio" : "Pausar após este arquivo"}</button>}
+            }}>{chunked ? t("Pausar envio") : t("Pausar após este arquivo")}</button>}
           <button type="submit" className="primary" disabled={!pending.length || busy || !online}>
-            {busy ? "Enviando…" : pauseReason ? "Continuar envio"
-              : pending.some((item) => item.error) ? "Tentar novamente" : "Enviar arquivos"}
+            {busy ? t("Enviando…") : pauseReason ? t("Continuar envio")
+              : pending.some((item) => item.error) ? t("Tentar novamente") : t("Enviar arquivos")}
           </button>
         </div>
       </form>

@@ -1,3 +1,4 @@
+import { useMediaLanguage } from "./media-english.js";
 import React, { useEffect, useRef, useState } from "react";
 import { api } from "./api.js";
 import { useMediaSource, useNearViewport, usePoster } from "./media-stream.js";
@@ -7,6 +8,7 @@ const useLessData = () => localStorage.getItem("dt_save_data") === "1" ||
   (localStorage.getItem("dt_save_data") === null && navigator.connection?.saveData === true);
 
 export function ProtectedVideo({ file, active = true, autoPlay = false, muted = true, loop = true, retry = false, onFinish }) {
+  const { t, locale } = useMediaLanguage();
   const [attempt, setAttempt] = useState(0), [rate, setRate] = useState(1);
   const [saving, setSaving] = useState(useLessData), [quality, setQuality] = useState(null);
   const [notice, setNotice] = useState("");
@@ -34,7 +36,7 @@ export function ProtectedVideo({ file, active = true, autoPlay = false, muted = 
     if (!force && Date.now() - last.current < 15_000) return;
     last.current = Date.now();
     api(base + "/progress", { method: "PUT", body: JSON.stringify({ position: currentTime.current }) })
-      .catch(() => setNotice("Não foi possível salvar a posição."));
+      .catch(() => setNotice(t("Não foi possível salvar a posição.")));
   }
   function ready(element) {
     const time = currentTime.current || source?.position;
@@ -45,7 +47,7 @@ export function ProtectedVideo({ file, active = true, autoPlay = false, muted = 
     try {
       if (document.pictureInPictureElement) await document.exitPictureInPicture();
       else await video.current.requestPictureInPicture();
-    } catch { setNotice("Janela flutuante indisponível neste dispositivo."); }
+    } catch { setNotice(t("Janela flutuante indisponível neste dispositivo.")); }
   }
 
   return <div className="post-video" ref={container}>
@@ -56,54 +58,55 @@ export function ProtectedVideo({ file, active = true, autoPlay = false, muted = 
         onTimeUpdate={(e) => { if (!e.currentTarget.paused) remember(e.currentTarget); }}
         onPause={(e) => remember(e.currentTarget, true)}
         onEnded={(e) => { remember(e.currentTarget, true); onFinish?.(); }}
-        onError={() => setError("Não foi possível reproduzir este vídeo. Verifique a conexão ou o formato.")}>
-        {source.captions && <track kind="captions" src={source.url + "/captions"} srcLang="pt" label="Português" default />}
+        onError={() => setError(t("Não foi possível reproduzir este vídeo. Verifique a conexão ou o formato."))}>
+        {source.captions && <track kind="captions" src={source.url + "/captions"} srcLang="pt" label={t("Português")} default />}
       </video>
       <details className="media-options">
-        <summary>Reprodução</summary>
+        <summary>{t("Reprodução")}</summary>
         <div>
-          {source.views != null && <small>{source.views} espectadores únicos</small>}
-          <label>Velocidade
+          {source.views != null && <small>{source.views} {t("espectadores únicos")}</small>}
+          <label>{t("Velocidade")}
             <select value={rate} onChange={(e) => {
               const next = Number(e.target.value);
               setRate(next); video.current.playbackRate = next;
-            }}>{[0.5,1,1.25,1.5,2].map((v) => <option value={v} key={v}>{String(v).replace(".",",")}×</option>)}</select>
+            }}>{[0.5,1,1.25,1.5,2].map((v) => <option value={v} key={v}>{v.toLocaleString(locale)}×</option>)}</select>
           </label>
-          {source.compact && <label>Qualidade
+          {source.compact && <label>{t("Qualidade")}
             <select value={compact ? "360" : "original"} onChange={(e) => setQuality(e.target.value === "360")}>
-              <option value="original">Original</option><option value="360">Até 360p</option>
+              <option value="original">Original</option><option value="360">{t("Até 360p")}</option>
             </select>
           </label>}
           <label><input type="checkbox" checked={saving} onChange={(e) => {
             const value = e.target.checked;
             setSaving(value); setQuality(null); localStorage.setItem("dt_save_data", value ? "1" : "0");
             if (value) video.current.pause();
-          }} /> Economizar dados</label>
-          {document.pictureInPictureEnabled && <button type="button" className="secondary" onClick={toggleWindow}>Janela flutuante</button>}
+          }} /> {t("Economizar dados")}</label>
+          {document.pictureInPictureEnabled && <button type="button" className="secondary" onClick={toggleWindow}>{t("Janela flutuante")}</button>}
           {file.streamable && <button type="button" className="secondary" onClick={async () => {
-            const title = window.prompt("Nome da playlist", "Assistir depois");
+            const title = window.prompt(t("Nome da playlist"), t("Assistir depois"));
             if (!title) return;
             try {
               await api("/video-collections/" + file.id,{ method:"PUT", body:JSON.stringify({title,add:true}) });
-              setNotice("Vídeo salvo em " + title + ".");
+              setNotice(t("Vídeo salvo em ") + title + ".");
             } catch (e) { setNotice(e.message); }
-          }}>Adicionar à playlist</button>}
+          }}>{t("Adicionar à playlist")}</button>}
           {source.owner && source.cover && <button type="button" className="secondary" onClick={async () => {
             try {
               await api(base + "/cover", { method: "PUT", body: JSON.stringify({ second: video.current.currentTime }) });
-              setNotice("Capa solicitada. Reabra o vídeo para conferir.");
+              setNotice(t("Capa solicitada. Reabra o vídeo para conferir."));
             } catch (e) { setNotice(e.message); }
-          }}>Usar quadro atual como capa</button>}
+          }}>{t("Usar quadro atual como capa")}</button>}
           {notice && <small role="status">{notice}</small>}
         </div>
       </details>
-    </> : !error && <p role="status">Carregando vídeo…</p>}
+    </> : !error && <p role="status">{t("Carregando vídeo…")}</p>}
     {error && <p role="alert">{error} {(retry || file.streamable) && <button className="secondary" type="button"
-      onClick={() => setAttempt((value) => value + 1)}>Tentar novamente</button>}</p>}
+      onClick={() => setAttempt((value) => value + 1)}>{t("Tentar novamente")}</button>}</p>}
   </div>;
 }
 
 function VideoCollections() {
+  const { t } = useMediaLanguage();
   const [rows, setRows] = useState([]), [collection, setCollection] = useState("");
   const [active, setActive] = useState(-1), [error, setError] = useState("");
   const [busy, setBusy] = useState(false), [suggestions, setSuggestions] = useState([]);
@@ -128,26 +131,27 @@ function VideoCollections() {
   return <details className="play-history" onToggle={(event) => {
     if (event.currentTarget.open) load(); else setActive(-1);
   }}>
-    <summary>Playlists e recomendações</summary>
+    <summary>{t("Playlists e recomendações")}</summary>
     {error && <p role="alert">{error}</p>}
-    <label>Lista de reprodução <select value={collection} onChange={(e) => {
+    <label>{t("Lista de reprodução")} <select value={collection} onChange={(e) => {
       setActive(-1); setCollection(e.target.value);
     }}>
-      <option value="">Sugestões</option>
+      <option value="">{t("Sugestões")}</option>
       {names.map((name) => <option key={name}>{name}</option>)}
     </select></label>
-    <button className="secondary" disabled={busy} onClick={() => { setActive(-1); load(); }}>Atualizar listas</button>
-    {!collection && <p>Vídeos ainda não vistos, com prioridade para seus temas e perfis seguidos.</p>}
+    <button className="secondary" disabled={busy} onClick={() => { setActive(-1); load(); }}>{t("Atualizar listas")}</button>
+    {!collection && <p>{t("Vídeos ainda não vistos, com prioridade para seus temas e perfis seguidos.")}</p>}
     {video && <ProtectedVideo file={video} key={video.id} muted={false} loop={false} retry autoPlay
       onFinish={() => { if (active + 1 < clips.length) setActive(active + 1); }} />}
-    {video && collection && <button className="secondary" onClick={remove}>Retirar da playlist</button>}
-    {busy ? <p role="status">Carregando…</p> : !clips.length ? <p>Nenhum vídeo disponível.</p> :
+    {video && collection && <button className="secondary" onClick={remove}>{t("Retirar da playlist")}</button>}
+    {busy ? <p role="status">{t("Carregando…")}</p> : !clips.length ? <p>{t("Nenhum vídeo disponível.")}</p> :
       <div>{clips.map((row,i) => <button className="secondary" key={row.id} aria-pressed={active === i}
         onClick={() => setActive(i)}>{row.username && "@" + row.username + " · "}{row.name}</button>)}</div>}
   </details>;
 }
 
 function PlaybackHistory() {
+  const { t } = useMediaLanguage();
   const [history, setHistory] = useState(null), [selected, setSelected] = useState(null), [error, setError] = useState("");
   const load = async () => {
     setError("");
@@ -157,29 +161,30 @@ function PlaybackHistory() {
   return <details className="play-history" onToggle={(e) => {
     if (e.currentTarget.open) load(); else setSelected(null);
   }}>
-    <summary>Continuar assistindo</summary>
+    <summary>{t("Continuar assistindo")}</summary>
     {error && <p role="alert">{error}</p>}
     {selected && <ProtectedVideo file={selected} key={selected.id} muted={false} loop={false} retry />}
     {history?.length ? <>
       <div>{history.map((file) => <button key={file.id} className="secondary" onClick={() => setSelected(file)}>
         {file.name} · {Math.floor(file.position)}s</button>)}</div>
       <button className="secondary" onClick={async () => {
-        if (!window.confirm("Apagar o histórico e as posições salvas?")) return;
+        if (!window.confirm(t("Apagar o histórico e as posições salvas?"))) return;
         try { setSelected(null); await api("/video-history", { method: "DELETE" }); setHistory([]); }
         catch (e) { setError(e.message); }
-      }}>Limpar histórico</button></> : history && <p>Nenhum vídeo recente.</p>}
+      }}>{t("Limpar histórico")}</button></> : history && <p>{t("Nenhum vídeo recente.")}</p>}
   </details>;
 }
 
 function VideoUpload({ onPublished, onFlash }) {
+  const { t } = useMediaLanguage();
   const [file, setFile] = useState(null), [caption, setCaption] = useState(""),
     [visibility, setVisibility] = useState("public"), [busy, setBusy] = useState(false);
   const input = useRef(null), uploaded = useRef(null);
   const publish = async (e) => {
     e.preventDefault();
     if (!file || busy) return;
-    if (!file.type.startsWith("video/")) return onFlash("Selecione um vídeo.");
-    if (file.size > 50 * 1024 * 1024) return onFlash("O limite é de 50 MB por vídeo.");
+    if (!file.type.startsWith("video/")) return onFlash(t("Selecione um vídeo."));
+    if (file.size > 50 * 1024 * 1024) return onFlash(t("O limite é de 50 MB por vídeo."));
     setBusy(true);
     try {
       if (!uploaded.current) {
@@ -192,19 +197,20 @@ function VideoUpload({ onPublished, onFlash }) {
       await api("/posts", { method: "POST", body: JSON.stringify({ content: caption, fileId: uploaded.current.id }) });
       setFile(null); setCaption(""); uploaded.current = null;
       if (input.current) input.current.value = "";
-      onFlash("Vídeo publicado."); onPublished();
+      onFlash(t("Vídeo publicado.")); onPublished();
     } catch (e) { onFlash(e.message); }
     finally { setBusy(false); }
   };
   return <form className="card video-upload" onSubmit={publish}><fieldset disabled={busy}>
-    <label>Vídeo (até 50 MB)<input ref={input} type="file" accept="video/*" required onChange={(e) => { setFile(e.target.files?.[0] || null); uploaded.current = null; }} /></label>
-    <label>Legenda<textarea value={caption} maxLength={5000} onChange={(e) => setCaption(e.target.value)} placeholder="Conte algo sobre seu vídeo…" /></label>
-    <label>Quem pode assistir<select value={visibility} onChange={(e) => setVisibility(e.target.value)}><option value="public">Todos com acesso ao seu perfil</option><option value="followers">Seguidores com acesso ao seu perfil</option><option value="private">Somente eu</option></select></label>
-    <button className="primary" disabled={!file}>{busy ? "Publicando…" : "Publicar vídeo"}</button>
+    <label>{t("Vídeo (até 50 MB)")}<input ref={input} type="file" accept="video/*" required onChange={(e) => { setFile(e.target.files?.[0] || null); uploaded.current = null; }} /></label>
+    <label>{t("Legenda")}<textarea value={caption} maxLength={5000} onChange={(e) => setCaption(e.target.value)} placeholder={t("Conte algo sobre seu vídeo…")} /></label>
+    <label>{t("Quem pode assistir")}<select value={visibility} onChange={(e) => setVisibility(e.target.value)}><option value="public">{t("Todos com acesso ao seu perfil")}</option><option value="followers">{t("Seguidores com acesso ao seu perfil")}</option><option value="private">{t("Somente eu")}</option></select></label>
+    <button className="primary" disabled={!file}>{busy ? t("Publicando…") : t("Publicar vídeo")}</button>
   </fieldset></form>;
 }
 
 export default function Videos({ user, onFlash, onOpenProfile, PostComponent }) {
+  const { t } = useMediaLanguage();
   const [posts, setPosts] = useState([]), [index, setIndex] = useState(0), [nextOffset, setNextOffset] = useState(null),
     [loading, setLoading] = useState(true), [moreBusy, setMoreBusy] = useState(false), [error, setError] = useState(""),
     [uploadOpen, setUploadOpen] = useState(false), [revision, setRevision] = useState(0);
@@ -240,20 +246,20 @@ export default function Videos({ user, onFlash, onOpenProfile, PostComponent }) 
     setRevision((value) => value + 1);
   };
   return <>
-    <div className="page-title"><div><div className="eyebrow">DA COMUNIDADE</div><h1>Vídeos</h1></div><button className="primary" onClick={() => setUploadOpen(!uploadOpen)}>{uploadOpen ? "Fechar envio" : "＋ Publicar vídeo"}</button></div>
+    <div className="page-title"><div><div className="eyebrow">{t("DA COMUNIDADE")}</div><h1>{t("Vídeos")}</h1></div><button className="primary" onClick={() => setUploadOpen(!uploadOpen)}>{uploadOpen ? t("Fechar envio") : t("＋ Publicar vídeo")}</button></div>
     {uploadOpen && <VideoUpload onFlash={onFlash} onPublished={() => { setUploadOpen(false); setRevision((n) => n + 1); }} />}
     <PlaybackHistory />
     <VideoCollections />
-    <p className="video-hint">Deslize para cima ou para baixo, use a roda do mouse ou as setas para trocar de vídeo. Ative o som no player.</p>
-    {error && <div className="error" role="alert">{error} <button onClick={() => posts.length ? loadMore() : setRevision((n) => n + 1)}>Tentar novamente</button></div>}
-    {loading ? <div className="empty">Carregando vídeos…</div> : posts.length ? <div className="video-viewer" tabIndex={0} aria-label="Navegação de vídeos"
+    <p className="video-hint">{t("Deslize para cima ou para baixo, use a roda do mouse ou as setas para trocar de vídeo. Ative o som no player.")}</p>
+    {error && <div className="error" role="alert">{error} <button onClick={() => posts.length ? loadMore() : setRevision((n) => n + 1)}>{t("Tentar novamente")}</button></div>}
+    {loading ? <div className="empty">{t("Carregando vídeos…")}</div> : posts.length ? <div className="video-viewer" tabIndex={0} aria-label={t("Navegação de vídeos")}
       onKeyDown={(e) => { if (e.target !== e.currentTarget) return; if (["ArrowDown", "ArrowUp"].includes(e.key)) { e.preventDefault(); move(e.key === "ArrowDown" ? 1 : -1); } }}
       onTouchStart={(e) => { touch.current = e.target.closest(".post-video") ? e.changedTouches[0].clientY : null; }}
       onTouchEnd={(e) => { if (touch.current === null) return; const delta = touch.current - e.changedTouches[0].clientY; touch.current = null; if (Math.abs(delta) > 60) move(delta > 0 ? 1 : -1); }}
       onWheel={(e) => { if (!e.target.closest(".post-video") || Math.abs(e.deltaY) < 25 || Date.now() - lastWheel.current < 650) return; lastWheel.current = Date.now(); move(e.deltaY > 0 ? 1 : -1); }}>
       <PostComponent key={posts[index].id} post={posts[index]} currentUserId={user.id} videoMode onFlash={onFlash} onOpenProfile={onOpenProfile} onDelete={() => remove(posts[index].id)}
         onUpdate={(patch) => { const postId = posts[index].id; setPosts((rows) => rows.map((p) => p.id === postId ? { ...p, ...patch } : p)); }} />
-      <div className="video-navigation"><button className="secondary" aria-label="Vídeo anterior" disabled={index === 0} onClick={() => move(-1)}>↑ Anterior</button><span aria-live="polite">{index + 1} / {posts.length}{nextOffset !== null ? "+" : ""}</span><button className="secondary" aria-label="Próximo vídeo" disabled={index >= posts.length - 1} onClick={() => move(1)}>↓ Próximo</button>{moreBusy && <small>Carregando mais…</small>}</div>
-    </div> : <div className="empty">Nenhum vídeo disponível. Publique o primeiro vídeo ou siga mais pessoas.</div>}
+      <div className="video-navigation"><button className="secondary" aria-label={t("Vídeo anterior")} disabled={index === 0} onClick={() => move(-1)}>↑ {t("Anterior")}</button><span aria-live="polite">{index + 1} / {posts.length}{nextOffset !== null ? "+" : ""}</span><button className="secondary" aria-label={t("Próximo vídeo")} disabled={index >= posts.length - 1} onClick={() => move(1)}>↓ {t("Próximo")}</button>{moreBusy && <small>{t("Carregando mais…")}</small>}</div>
+    </div> : <div className="empty">{t("Nenhum vídeo disponível. Publique o primeiro vídeo ou siga mais pessoas.")}</div>}
   </>;
 }

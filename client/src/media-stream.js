@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
+import { useMediaLanguage } from "./media-english.js";
 import { api, request } from "./api.js";
 
 // Keep the previous preview protocol available for old servers and small chat
 // attachments. Current library media always uses an authorized Range source.
 export function useMediaSource(file, active, attempt) {
+  const { t } = useMediaLanguage();
   const [source, setSource] = useState(null);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -24,7 +26,7 @@ export function useMediaSource(file, active, attempt) {
       } else {
         const response = await request(file.previewUrl, { signal, cache: "no-store" });
         if (Math.max(file.size || 0, Number(response.headers.get("Content-Length") || 0)) > 10 * 1024 ** 2)
-          throw new Error("Servidor sem suporte a streaming. Baixe o arquivo para assistir.");
+          throw new Error(t("Servidor sem suporte a streaming. Baixe o arquivo para assistir."));
         const blob = await response.blob();
         if (signal.aborted) return;
         objectUrl = URL.createObjectURL(blob);
