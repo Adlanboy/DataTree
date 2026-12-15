@@ -96,7 +96,12 @@ test("prévia e download recuperam só para o titular e respeitam revogação em
   });
   storage.listen(0,"127.0.0.1");
   await once(storage,"listening");
-  t.after(async()=>{storage.close(); await fs.rm(root,{recursive:true,force:true});});
+  let closePilot;
+  t.after(async()=>{
+    closePilot?.();
+    storage.close();
+    await fs.rm(root,{recursive:true,force:true,maxRetries:3});
+  });
   Object.assign(process.env,{SEED_DEMO:"false",DATATREE_USE_LOCAL_ENV:"false",DATA_DIR:path.join(root,"data"),
     UPLOAD_DIR:uploads,JWT_SECRET:randomBytes(32).toString("hex"),DATATREE_S3_ENABLED:"1",REDIS_URL:"",
     DATATREE_S3_ENDPOINT:"http://127.0.0.1:"+storage.address().port,DATATREE_S3_REGION:"us-east-1",
@@ -105,7 +110,7 @@ test("prévia e download recuperam só para o titular e respeitam revogação em
   const {app,db,closeEvents}=await import("../src/server.js");
   const api=app.listen(0,"127.0.0.1");
   await once(api,"listening");
-  t.after(()=>{closeEvents();api.close();db.close();});
+  closePilot=()=>{closeEvents();api.close();db.close();};
   const call=(route,user,method="GET",body)=>{
     const json=body && !(body instanceof FormData);
     return fetch("http://127.0.0.1:"+api.address().port+"/api"+route,{method,
