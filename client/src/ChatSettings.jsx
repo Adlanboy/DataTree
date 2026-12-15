@@ -56,18 +56,19 @@ export default function ChatSettings({ onFlash }) {
       {!state ? (error ? <button className="secondary" onClick={() => setAttempt((n) => n + 1)}>Tentar novamente</button>
         : <p role="status">Carregando opções de mensagens…</p>) : (
         <>
+          {state.restrictedContacts && <p>Proteção para menores ativa. Novas mensagens diretas exigem amizade mútua. Presença e confirmações de leitura estão desativadas.</p>}
           <form onSubmit={save}>
             <label>Quem pode te mandar mensagens
               <select aria-label="Quem pode te mandar mensagens" value={policy} onChange={(e) => setPolicy(e.target.value)} disabled={working}>
-                <option value="everyone">Qualquer conta</option>
-                <option value="requests">Aprovar solicitações de quem eu não sigo</option>
-                <option value="following">Só quem eu sigo</option>
+                {!state.restrictedContacts && <><option value="everyone">Qualquer conta</option>
+                <option value="requests">Aprovar solicitações de quem eu não sigo</option></>}
+                <option value="following">{state.restrictedContacts ? "Somente amigos mútuos" : "Só quem eu sigo"}</option>
                 <option value="none">Ninguém</option>
               </select>
             </label>
-            <label className="chat-option-check"><input type="checkbox" checked={!!privacy.receipts}
+            <label className="chat-option-check"><input type="checkbox" disabled={working || state.restrictedContacts} checked={!!privacy.receipts}
               onChange={(e) => setPrivacy({...privacy, receipts:e.target.checked})}/>Compartilhar confirmações de leitura</label>
-            <label className="chat-option-check"><input type="checkbox" checked={!!privacy.activity}
+            <label className="chat-option-check"><input type="checkbox" disabled={working || state.restrictedContacts} checked={!!privacy.activity}
               onChange={(e) => setPrivacy({...privacy, activity:e.target.checked})}/>
               Mostrar presença, digitação e gravação nesta conversa enquanto estiver aberta e último acesso por 24 h</label>
             <button className="secondary" disabled={working || (policy === state.policy && privacy.receipts === state.receipts && privacy.activity === state.activity)}>Salvar privacidade</button>

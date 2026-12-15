@@ -191,7 +191,7 @@ export function ChatMore({ conversation, contact, onClose, onFlash, onRefresh, o
         </select></label>
       </>}
       <button className="secondary" type="button" onClick={() => show("schedule")}>Agendar mensagem</button>
-      <button className="secondary" type="button" disabled={busy} onClick={locate}>Inserir localização aproximada no rascunho</button>
+      {onLocation && <button className="secondary" type="button" disabled={busy} onClick={locate}>Inserir localização aproximada no rascunho</button>}
       <label>Validade do próximo texto simples<select value={ttl} onChange={(e) => setTtl(Number(e.target.value))}>
         <option value="0">Sem limite</option><option value="60">1 minuto</option>
         <option value="3600">1 hora</option><option value="86400">1 dia</option>

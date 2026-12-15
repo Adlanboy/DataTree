@@ -1,3 +1,4 @@
+import { installMinorSafeguards } from "./security/minors.js";
 import { installOperations } from "./operations.js";
 import { installErasure } from "./security/erasure.js";
 import { installAssistant } from "./ai/assistant.js";
@@ -487,6 +488,7 @@ installAssistant(app,{db,auth,moveOwnedFiles,vault:fields,invalid,text,uploadDir
 installSpaces(app, {db,auth,accounts,repetitionDelay,canAccessFile,canSendMessage,notify:createNotification,invalid,text,uploadDir:UPLOAD_DIR});
 installErasure(app,{db,auth,accounts,uploadDir:UPLOAD_DIR});
 installNearby(app, { db, auth, invalid, restriction });
+installMinorSafeguards(db);
 installAccountExport(app, { db, auth, now, readNotificationPreferences: readPreferences, readProfilePin });
 
 app.use("/api", (req, res) =>

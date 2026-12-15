@@ -1,3 +1,4 @@
+import { minorStatus } from "../security/minors.js";
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { installAutomaticCaptions } from './video-captions.js';
@@ -66,14 +67,16 @@ export function installAssistant(app,{db,auth,vault,invalid,text,uploadDir,ident
   const conversations=db.prepare(`SELECT id,username FROM users WHERE id IN (
     SELECT receiver_id FROM messages WHERE sender_id=? UNION SELECT sender_id FROM messages WHERE receiver_id=?)
     ORDER BY username LIMIT 100`);
-  const hasPair=(a,b)=>!identity.blocked(a,b) && !!db.prepare(`SELECT 1 FROM messages
+  const minor=minorStatus(db);
+  const eligiblePair=(a,b)=>!minor(a)&&!minor(b)&&!identity.blocked(a,b);
+  const hasPair=(a,b)=>eligiblePair(a,b) && !!db.prepare(`SELECT 1 FROM messages
     WHERE (sender_id=? AND receiver_id=?) OR (sender_id=? AND receiver_id=?) LIMIT 1`).get(a,b,b,a);
   const files=db.prepare(`SELECT f.id,f.original_name AS name,f.mime_type AS type,f.size_bytes AS bytes,f.folder,f.tags
     FROM files f WHERE owner_id=? ORDER BY created_at DESC LIMIT 80`);
   app.get(base,auth,(req,res)=>{
     const user=req.user.id;
     const list=Object.keys(tasks).filter(k=>canUse(req.account,k)).map(key=>({key,label:tasks[key][0]}));
-    const contacts=provider ? conversations.all(user,user).filter(c=>!identity.blocked(user,c.id)).map(c=>({
+    const contacts=provider ? conversations.all(user,user).filter(c=>eligiblePair(user,c.id)).map(c=>({
       ...c,allowed:consent(user,c.id),approved:user===c.id||consent(c.id,user)
     })):[];
     const recent=history.all(user,cutoff()).map(({result,...entry})=>{

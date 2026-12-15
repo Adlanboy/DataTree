@@ -2,7 +2,7 @@
 
 Base 86538dc com atualização do piloto bd4dce1 · branch codex/datatree-integracao. Inclui os recursos herdados do piloto. Em desenvolvimento inclui entregas parciais. Implementada indica código disponível com validação incompleta. Validada exige evidência de teste no escopo indicado no relatório. Dependências externas em BLOCKERS.md.
 
-pendente 0 · em desenvolvimento 8 · implementada 138 · validada 151 · bloqueada 3
+pendente 0 · em desenvolvimento 8 · implementada 125 · validada 164 · bloqueada 3
 
 |ID|Módulo|Requisito|Estado|
 |---:|:---:|---|---|
@@ -22,13 +22,13 @@ pendente 0 · em desenvolvimento 8 · implementada 138 · validada 151 · bloque
 |14|A|Respostas|validada|
 |15|A|Encaminhar|implementada|
 |16|A|Editar mensagem|validada|
-|17|A|Excluir para todos|implementada|
-|18|A|Excluir para mim|implementada|
+|17|A|Excluir para todos|validada|
+|18|A|Excluir para mim|validada|
 |19|A|Reações|validada|
 |20|A|Fixar mensagem|validada|
 |21|A|Favoritos de mensagens|validada|
 |22|A|Busca na conversa|validada|
-|23|A|Digitando|implementada|
+|23|A|Digitando|validada|
 |24|A|Gravando|validada|
 |25|A|Online e visto por último|validada|
 |26|A|Confirmações|validada|
@@ -39,7 +39,7 @@ pendente 0 · em desenvolvimento 8 · implementada 138 · validada 151 · bloque
 |31|A|Arquivar|validada|
 |32|A|Silenciar|validada|
 |33|A|Fixar conversa|validada|
-|34|A|Mensagens temporárias|implementada|
+|34|A|Mensagens temporárias|validada|
 |35|A|Chat próprio|validada|
 |36|A|Agendar mensagem|validada|
 |37|A|Grupos|validada|
@@ -50,7 +50,7 @@ pendente 0 · em desenvolvimento 8 · implementada 138 · validada 151 · bloque
 |42|A|Criptografia ponta a ponta|em desenvolvimento|
 |43|A|Transcrever|implementada|
 |44|A|Traduzir mensagens|implementada|
-|45|A|Papel de parede|implementada|
+|45|A|Papel de parede|validada|
 |46|B|Carrossel|validada|
 |47|B|Editar post|validada|
 |48|B|Hashtags|validada|
@@ -98,13 +98,13 @@ pendente 0 · em desenvolvimento 8 · implementada 138 · validada 151 · bloque
 |90|C|Chat ao vivo|validada|
 |91|C|Pré-carregamento|implementada|
 |92|D|Foto de perfil|validada|
-|93|D|Capa de perfil|implementada|
-|94|D|Avatar animado|implementada|
+|93|D|Capa de perfil|validada|
+|94|D|Avatar animado|validada|
 |95|D|Links|validada|
 |96|D|Reordenar|validada|
 |97|D|Ícones de links|validada|
 |98|D|Cliques|validada|
-|99|D|QR|implementada|
+|99|D|QR|validada|
 |100|D|Cartão digital|validada|
 |101|D|Empresa|validada|
 |102|D|Criador|validada|
@@ -205,11 +205,11 @@ pendente 0 · em desenvolvimento 8 · implementada 138 · validada 151 · bloque
 |197|H|Dispositivos|validada|
 |198|H|Encerrar sessões|validada|
 |199|H|Alertas de acesso|implementada|
-|200|H|Bloquear|implementada|
+|200|H|Bloquear|validada|
 |201|H|Restringir|validada|
 |202|H|Permissão de mensagens|validada|
-|203|H|Pedidos de mensagem|implementada|
-|204|H|Recibos de leitura|implementada|
+|203|H|Pedidos de mensagem|validada|
+|204|H|Recibos de leitura|validada|
 |205|H|Denunciar perfil|validada|
 |206|H|Denunciar mensagem|implementada|
 |207|H|Denunciar publicação|validada|
@@ -220,8 +220,8 @@ pendente 0 · em desenvolvimento 8 · implementada 138 · validada 151 · bloque
 |212|H|Taxa de requisições|validada|
 |213|H|Tentativas de login|validada|
 |214|H|Antimalware|implementada|
-|215|H|Validar conteúdo|implementada|
-|216|H|Remover metadados|implementada|
+|215|H|Validar conteúdo|validada|
+|216|H|Remover metadados|validada|
 |217|H|Criptografia de dados|em desenvolvimento|
 |218|H|Histórico de conta|validada|
 |219|H|Exportar dados|validada|

@@ -1,3 +1,4 @@
+import { minorStatus } from "./security/minors.js";
 import { createPresence } from "./presence.js";
 
 export function migrateMessageBlocks(db) {
@@ -43,17 +44,20 @@ export function installMessagePrivacy(app, { db, auth, getUser, restriction, inv
   const follows = db.prepare("SELECT 1 FROM follows WHERE follower_id=? AND following_id=?");
   const protectedResponse = (_req, res, next) => { res.set("Cache-Control", "private, no-store"); next(); };
 
+  const minor=minorStatus(db);
   function canSend(senderId, target) {
     if (senderId === target.id) return !restriction(target);
     if (blocked.get(senderId, target.id) || blocked.get(target.id, senderId) || restriction(target)) return false;
     if (target.message_policy === "none") return false;
+    if (minor(senderId) || minor(target.id))
+      return !!follows.get(senderId,target.id) && !!follows.get(target.id,senderId);
     if (target.chat_requests_only && !follows.get(target.id,senderId))
       return requestState.get(senderId,target.id)?.state==="accepted";
     return target.message_policy !== "following" || !!follows.get(target.id, senderId);
   }
   function permissions(senderId, target) {
     const result = { canSend: canSend(senderId, target), blockedByMe: !!blocked.get(senderId, target.id) };
-    if (!result.canSend && target.chat_requests_only && !result.blockedByMe && !restriction(target)
+    if (!result.canSend && target.chat_requests_only && !minor(senderId) && !minor(target.id) && !result.blockedByMe && !restriction(target)
         && !blocked.get(target.id,senderId)) {
       result.request = requestState.get(senderId,target.id) ? "pending" : "available";
     }
@@ -62,7 +66,7 @@ export function installMessagePrivacy(app, { db, auth, getUser, restriction, inv
   function profile(owner) {
     const blockedAccounts = db.prepare(`SELECT u.id,u.name,u.username FROM message_blocks b
       JOIN users u ON u.id=b.blocked_id WHERE b.blocker_id=? ORDER BY b.created_at DESC,u.username`).all(owner.id);
-    return { policy: owner.chat_requests_only ? "requests" : owner.message_policy, blocked: blockedAccounts, receipts: !!owner.show_receipts, activity: !!owner.show_activity };
+    return { ...(minor(owner.id) ? {restrictedContacts:true} : {}), policy: owner.chat_requests_only ? "requests" : owner.message_policy, blocked: blockedAccounts, receipts: !!owner.show_receipts, activity: !!owner.show_activity };
   }
 
   app.get("/api/me/message-privacy", auth, protectedResponse, (req, res) => res.json(profile(req.account)));
@@ -71,6 +75,8 @@ export function installMessagePrivacy(app, { db, auth, getUser, restriction, inv
     if (!policies.has(policy)) throw invalid("Escolha quem pode mandar mensagens.");
     const { receipts=!!req.account.show_receipts, activity:show=!!req.account.show_activity } = req.body;
     if (typeof receipts !== "boolean" || typeof show !== "boolean") throw invalid("Escolha de privacidade inválida.");
+    if (minor(req.user.id) && (show || receipts || !["none","following"].includes(policy)))
+      throw invalid("A proteção para menores permite apenas amigos mútuos ou ninguém, sem presença e confirmações de leitura.");
     db.prepare("UPDATE users SET message_policy=?,show_receipts=?,show_activity=?,chat_requests_only=?,activity_epoch=activity_epoch+1 WHERE id=?")
       .run(policy==="requests" ? "following" : policy, Number(receipts), Number(show), Number(policy==="requests"), req.user.id);
     await activity.delete(req.user.id);

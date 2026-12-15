@@ -120,7 +120,7 @@ export function VisibilityFields({ user, form, setForm }) {
         <option value="minor">Menor de 18 anos · Bloquear localização</option>
       </select>
     </label>
-    {policy.age === "minor" && <small className="profile-editor-wide">Ao salvar, a região será apagada. Só uma revisão poderá liberar a localização novamente.</small>}
+    {policy.age === "minor" && <small className="profile-editor-wide">Ao salvar, a região será apagada. Mensagens diretas ficam restritas a amigos mútuos, sem presença, recibos ou análise da conversa por IA. Só uma revisão poderá liberar a proteção.</small>}
     {form.showOnMap && <>
       <label className="profile-editor-wide">Quem pode ver minha região
         <select value={policy.audience || "everyone"} onChange={e => edit({ audience: e.target.value })}>

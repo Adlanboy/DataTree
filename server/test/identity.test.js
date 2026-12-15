@@ -191,3 +191,31 @@ test("verificação exige consentimento, identidade assinada e nonce de uso úni
   assert.equal((await json("/api/me",user)).identity.verified,true);
   assert.equal((await patch(user,{name:"Novo"})).identity.verified,false);
 });
+
+test("proteção para menores revoga consentimentos e exige vínculo mútuo nos dois sentidos",async()=>{
+  const young=await register("menor-teste"), other=await register("contato-teste");
+  const me=young.user.id, contact=other.user.id, privacy="/api/me/message-privacy";
+  const declare={identity:{location:{age:"minor"}}};
+  const follow=(a,b)=>json("/api/users/"+b.user.id+"/follow",a,"POST");
+  const send=(a,b)=>call("/api/messages",a,"POST",{to:b.user.id,text:"Oi!"});
+  await json(privacy,young,"PATCH",{policy:"requests",receipts:true,activity:true});
+  await json("/api/messages/requests/"+me,other,"PUT");
+  db.prepare("INSERT INTO ai_consent VALUES (?,?,?,?)").run(contact,me,"local",Date.now()+60000);
+  await patch(young,declare);
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM ai_consent WHERE contact_id=?").get(me).n,0);
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM chat_requests WHERE receiver_id=?").get(me).n,0);
+  assert.deepEqual(await json(privacy,young),{policy:"following",blocked:[],receipts:false,activity:false,restrictedContacts:true});
+  for (const change of [{policy:"requests"},{policy:"everyone"},{receipts:true},{activity:true}])
+    assert.equal((await call(privacy,young,"PATCH",{policy:"following",...change})).status,400);
+  assert.deepEqual(await json("/api/messages/permissions/"+me,other),{canSend:false,blockedByMe:false});
+  assert.ok((await send(young,young)).ok);
+  await follow(young,other);
+  for (const [from,to] of [[other,young],[young,other]]) assert.equal((await send(from,to)).status,403);
+  await follow(other,young);
+  assert.ok((await send(other,young)).ok);
+  await follow(other,young);
+  assert.equal((await send(young,other)).status,403);
+  await json(privacy,other,"PATCH",{policy:"none"});
+  await patch(other,declare);
+  assert.equal((await json(privacy,other)).policy,"none");
+});

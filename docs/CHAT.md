@@ -81,3 +81,7 @@ Todas as rotas abaixo usam o prefixo `/api` e exigem sessão. A inicialização 
 | 43, 44 | Integração configurável com ROOT AI. Provedor externo real não avaliado. |
 
 Execute `npm --prefix server test`, `npm --prefix client test`, `npm run build` e, em `client/`, `npx playwright test chat.spec.js`. Os testes usam dados temporários.
+
+### Contato de menores
+
+Uma conta identificada como menor só inicia ou recebe mensagem direta de amigos mútuos. “Ninguém” mantém a recusa de novos contatos recebidos. A conversa consigo segue disponível. O servidor verifica a relação novamente no envio, rejeita a reativação de presença e leitura e impede solicitações e uso da conversa pela ROOT AI. O atalho de GPS deixa de aparecer. Isso não impede o envio manual de texto ou imagens com informações pessoais. As restrições são de mensagens diretas e não constituem filtragem de todo conteúdo público ou de grupos.

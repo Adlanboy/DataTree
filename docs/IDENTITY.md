@@ -44,3 +44,7 @@ O Leaflet só solicita imagens de mapa após consentimento separado. O provedor 
 - A suíte `server/test/identity.test.js` testa imagens, consentimento, horários, dados privados, concorrência de aceite, uso único de desafio e contagem por URL com dados sintéticos.
 - `client/src/test/identity.test.jsx` testa Leaflet no JSDOM, GPS simulado, filtros, mensagens, QR, arraste, verificação, falha de conexão e detalhes de eventos.
 - Pendem validação de GPS físico, leitura óptica, carga real de mapas externos e integração com verificador contratado.
+
+### Contas de menores
+
+A declaração de menor continua irreversível pelo aplicativo. Ao salvar o perfil, duas regras SQLite cobrem tanto a criação como a edição. Elas desativam presença, confirmações de leitura e pedidos de conversa e revogam os consentimentos de IA sobre conversas nos dois sentidos. A inicialização aplica as mesmas restrições a registros antigos. A condição de menor não é um atributo público do contato. A declaração não comprova idade e não substitui supervisão ou governança de privacidade.
