@@ -2,7 +2,7 @@ import { edgeEligibility } from "./edge.js";
 import { installOperations } from "./operations.js";
 import { installErasure } from "./security/erasure.js";
 import { installAssistant } from "./ai/assistant.js";
-import { installAndroidPush } from "./android-push.js";
+import { installNotificationDelivery, installNotificationInbox } from "./notifications.js";
 import express from "express";
 import cors from "cors";
 import bcrypt from "bcryptjs";
@@ -32,7 +32,6 @@ import { migrateMessageBlocks, installMessagePrivacy } from "./message-privacy.j
 import { installFileShares } from "./file-shares.js";
 import { installPostDrafts } from "./post-drafts.js";
 import { installAccountExport } from "./account-export.js";
-import { installNotificationPreferences } from "./notification-preferences.js";
 import { installProfilePins } from "./profile-pins.js";
 import { installBookmarkCollections } from "./bookmark-collections.js";
 import { installProfileNetwork } from "./profile-network.js";
@@ -256,17 +255,11 @@ const canAccessFile = (viewerId, file) => {
     return isFollowing(viewerId, file.owner_id);
   return false;
 };
-const notificationPreferences = installNotificationPreferences(app, { db, auth, invalid });
-const sendAndroidPush = installAndroidPush(app, { db, auth, secret: JWT_SECRET });
-const createNotification = (userId, actorId, type, message, link = "") => {
-  if (actorId && ["like", "comment", "repost"].includes(type) && feed.restricted(userId, actorId)) return;
-  if (userId === actorId || (actorId && identity.blocked(userId, actorId)) || notificationPreferences.isMuted(userId, type)) return;
-  db.prepare(
-    "INSERT INTO notifications (id,user_id,actor_id,type,message,link,created_at) VALUES (?,?,?,?,?,?,?)",
-  ).run(id(), userId, actorId, type, message, link, now());
-  liveEvents.signal(userId, "notifications");
-  sendAndroidPush(userId);
-};
+const { createNotification, readPreferences } = installNotificationDelivery(app, {
+  db, auth, invalid, secret: JWT_SECRET, liveEvents, id, now,
+  blocked: (recipient, actor) => identity.blocked(recipient, actor),
+  restricted: (recipient, actor) => feed.restricted(recipient, actor),
+});
 
 const identity = installIdentity(app, { db, auth, text, invalid, now, getUser, isFollowing, restriction, createNotification });
 
@@ -1488,85 +1481,12 @@ app.post("/api/messages/upload", auth, (req, res, next) => {
   }
 });
 
-// ---------- Notifications / map ----------
-function notificationTarget(row) {
-  const space = /^space:([a-zA-Z0-9_-]{1,100})$/.exec(row.link || "");
-  if (space && row.type === "message") return {kind:"space", id:space[1]};
-  if (["like", "comment", "repost"].includes(row.type)) {
-    const pattern = row.type === "comment"
-      ? /^post:([a-zA-Z0-9_-]{1,100})(?::comment:([a-zA-Z0-9_-]{1,100}))?$/
-      : /^post:([a-zA-Z0-9_-]{1,100})$/;
-    const match = pattern.exec(row.link || "");
-    return match ? { kind: "post", id: match[1], comments: row.type === "comment",
-      ...(match[2] ? { commentId: match[2] } : {}) } : null;
-  }
-  if (row.type === "message" && row.actor_id && row.username)
-    return { kind: "chat", person: { id: row.actor_id, name: row.name, username: row.username } };
-  if (row.type === "follow" && row.username)
-    return { kind: "profile", person: { name: row.name, username: row.username } };
-  return null;
-}
-const notificationPageSize = 50;
-db.exec(`CREATE INDEX IF NOT EXISTS idx_notifications_archive ON notifications(user_id,created_at DESC,id DESC);
-  CREATE INDEX IF NOT EXISTS idx_notifications_unread_count ON notifications(user_id) WHERE read_at IS NULL`);
-const countUnreadNotifications = db.prepare("SELECT COUNT(*) AS count FROM notifications WHERE user_id=? AND read_at IS NULL");
-const notificationBoundary = db.prepare("SELECT id,created_at FROM notifications WHERE user_id=? AND id=?");
-const notificationPage = (older) => db.prepare(`SELECT n.*,u.name,u.username FROM notifications n
-  LEFT JOIN users u ON u.id=n.actor_id WHERE n.user_id=?
-  ${older ? "AND (n.created_at,n.id)<(?,?)" : ""} ORDER BY n.created_at DESC,n.id DESC LIMIT ?`);
-const newestNotifications = notificationPage(false);
-const previousNotifications = notificationPage(true);
-app.get("/api/notifications", auth, (req, res) => {
-  res.set("Cache-Control", "private, no-store");
-  const { before } = req.query;
-  let rows;
-  if (before === undefined) {
-    rows = newestNotifications.all(req.user.id, notificationPageSize + 1);
-    res.set("X-Notifications-Unread", String(countUnreadNotifications.get(req.user.id).count));
-  } else {
-    const anchor = typeof before === "string" && /^[a-zA-Z0-9_-]{1,100}$/.test(before)
-      && notificationBoundary.get(req.user.id, before);
-    if (!anchor) throw invalid("Página de notificações inválida.");
-    rows = previousNotifications.all(req.user.id, anchor.created_at, anchor.id, notificationPageSize + 1);
-  }
-  const hasMore = rows.length > notificationPageSize;
-  if (hasMore) rows.pop();
-  if (hasMore) res.set("X-Next-Cursor", rows.at(-1).id);
-  res.json(
-    rows.map((n) => ({
-      id: n.id,
-      type: n.type,
-      message: n.message,
-      link: n.link,
-      target: notificationTarget(n),
-      read: !!n.read_at,
-      createdAt: n.created_at,
-      actor: n.actor_id ? { name: n.name, username: n.username } : null,
-    })),
-  );
-});
-const readNotification = db.prepare(`UPDATE notifications SET read_at=? WHERE id=? AND user_id=? AND read_at IS NULL`);
-const ownNotification = db.prepare("SELECT 1 FROM notifications WHERE id=? AND user_id=?");
-app.put("/api/notifications/:id/read", auth, (req, res) => {
-  res.set("Cache-Control", "private, no-store");
-  const args = [req.params.id, req.user.id];
-  const updated = readNotification.run(now(), ...args);
-  if (updated.changes) liveEvents.signal(req.user.id, "notifications");
-  else if (!ownNotification.get(...args)) return res.status(404).json({ error: "Notificação não encontrada." });
-  return res.json({ read: true });
-});
-app.post("/api/notifications/read", auth, (req, res) => {
-  db.prepare(
-    "UPDATE notifications SET read_at=? WHERE user_id=? AND read_at IS NULL",
-  ).run(now(), req.user.id);
-  liveEvents.signal(req.user.id, "notifications");
-  res.json({ ok: true });
-});
+installNotificationInbox(app, { db, auth, now, liveEvents, invalid });
 installAssistant(app,{db,auth,moveOwnedFiles,vault:fields,invalid,text,uploadDir:UPLOAD_DIR,identity,accounts});
 installSpaces(app, {db,auth,accounts,repetitionDelay,canAccessFile,canSendMessage,notify:createNotification,invalid,text,uploadDir:UPLOAD_DIR});
 installErasure(app,{db,auth,accounts,uploadDir:UPLOAD_DIR});
 installNearby(app, { db, auth, invalid, restriction });
-installAccountExport(app, { db, auth, now, readNotificationPreferences: notificationPreferences.read, readProfilePin });
+installAccountExport(app, { db, auth, now, readNotificationPreferences: readPreferences, readProfilePin });
 
 app.use("/api", (req, res) =>
   res.status(404).json({ error: "Rota não encontrada." }),
