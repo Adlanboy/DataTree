@@ -8,6 +8,7 @@
 !server/src/*/
 !server/src/**/*.js
 !server/src/logo.jpeg
+!server/src/space-extensions.json
 !client/
 !client/package.json
 !client/package-lock.json
