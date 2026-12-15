@@ -210,3 +210,32 @@ if (process.env.DATATREE_FFMPEG === "1") {
     await request("/api/files/" + output.id + "/thumbnail",owner);
   });
 }
+
+test("cópia gzip preserva o conteúdo e não amplia a permissão do arquivo",async()=>{
+  const {gunzipSync}=await import("node:zlib");
+  const content="relatório de teste\n".repeat(100);
+  const file=await (await upload("text/plain",content,"dados.txt","public")).json();
+  const route="/api/library/"+file.id+"/copy";
+  const body={gzip:true,folder:""};
+  assert.equal((await request(route,visitor,{method:"POST",body})).status,404);
+  const copy=await json(route,owner,"POST",body);
+  assert.equal(copy.name,"dados.txt.gz");
+  assert.equal(copy.visibility,"private");
+  assert.equal((await request(copy.downloadUrl,visitor)).status,403);
+  const bytes=Buffer.from(await (await request(copy.downloadUrl,owner)).arrayBuffer());
+  assert.ok(bytes.length<Buffer.byteLength(content));
+  assert.equal(gunzipSync(bytes).toString(),content);
+});
+
+if(process.env.DATATREE_TEST_OCR==="1") test("Tesseract só indexa a imagem a pedido do titular",async()=>{
+  const svg='<svg width="940" height="220" xmlns="http://www.w3.org/2000/svg"><rect width="940" height="220" fill="white"/><text x="40" y="140" font-family="DejaVu Sans" font-size="82">DATATREE TEST</text></svg>';
+  const bytes=await sharp(Buffer.from(svg)).png().toBuffer();
+  const file=await (await upload("image/png",bytes,"scan.png")).json();
+  const route="/api/library/"+file.id+"/extract";
+  const search=user=>json("/api/library/search",user,"POST",{query:"DATATREE"});
+  assert.deepEqual(await search(owner),[]);
+  assert.equal((await request(route,visitor,{method:"POST",body:{}})).status,404);
+  assert.match((await json(route,owner,"POST",{})).text,/DATATREE/i);
+  assert.equal((await search(owner))[0].id,file.id);
+  assert.deepEqual(await search(visitor),[]);
+});

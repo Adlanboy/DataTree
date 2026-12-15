@@ -2,7 +2,7 @@
 
 Base 86538dc com atualização do piloto bd4dce1 · branch codex/datatree-integracao. Inclui os recursos herdados do piloto. Em desenvolvimento inclui entregas parciais. Implementada indica código disponível com validação incompleta. Validada exige evidência de teste no escopo indicado no relatório. Dependências externas em BLOCKERS.md.
 
-pendente 0 · em desenvolvimento 8 · implementada 92 · validada 197 · bloqueada 3
+pendente 0 · em desenvolvimento 8 · implementada 81 · validada 208 · bloqueada 3
 
 |ID|Módulo|Requisito|Estado|
 |---:|:---:|---|---|
@@ -83,7 +83,7 @@ pendente 0 · em desenvolvimento 8 · implementada 92 · validada 197 · bloquea
 |75|C|Qualidade|validada|
 |76|C|Legendas automáticas|implementada|
 |77|C|Legendas próprias|validada|
-|78|C|Editor|implementada|
+|78|C|Editor|validada|
 |79|C|Cortar e juntar|validada|
 |80|C|Capa|validada|
 |81|C|Velocidade|validada|
@@ -153,23 +153,23 @@ pendente 0 · em desenvolvimento 8 · implementada 92 · validada 197 · bloquea
 |145|F|Favoritos|validada|
 |146|F|Lixeira|validada|
 |147|F|PDF|validada|
-|148|F|Office|implementada|
+|148|F|Office|validada|
 |149|F|Áudio|implementada|
 |150|F|Miniaturas|validada|
-|151|F|Compartilhar com pessoas|implementada|
+|151|F|Compartilhar com pessoas|validada|
 |152|F|Senha no link|validada|
 |153|F|Expiração|validada|
 |154|F|Leitura e edição|validada|
-|155|F|Pastas compartilhadas|implementada|
+|155|F|Pastas compartilhadas|validada|
 |156|F|Versões|validada|
-|157|F|Pesquisa em documentos|implementada|
+|157|F|Pesquisa em documentos|validada|
 |158|F|Digitalizar|implementada|
-|159|F|OCR|implementada|
+|159|F|OCR|validada|
 |160|F|Sincronização|validada|
 |161|F|Nuvem escalável|em desenvolvimento|
 |162|F|Consumo|validada|
-|163|F|Duplicados|implementada|
-|164|F|Compactar|implementada|
+|163|F|Duplicados|validada|
+|164|F|Compactar|validada|
 |165|F|Backup automático|implementada|
 |166|F|Offline|validada|
 |167|G|Ícones|implementada|
@@ -219,13 +219,13 @@ pendente 0 · em desenvolvimento 8 · implementada 92 · validada 197 · bloquea
 |211|H|Antispam|validada|
 |212|H|Taxa de requisições|validada|
 |213|H|Tentativas de login|validada|
-|214|H|Antimalware|implementada|
+|214|H|Antimalware|validada|
 |215|H|Validar conteúdo|validada|
 |216|H|Remover metadados|validada|
 |217|H|Criptografia de dados|em desenvolvimento|
 |218|H|Histórico de conta|validada|
 |219|H|Exportar dados|validada|
-|220|H|Excluir conta|implementada|
+|220|H|Excluir conta|validada|
 |221|H|Proteção de menores|em desenvolvimento|
 |222|H|Permissões administrativas|validada|
 |223|H|Revogar tokens|validada|
@@ -261,7 +261,7 @@ pendente 0 · em desenvolvimento 8 · implementada 92 · validada 197 · bloquea
 |253|J|OpenAPI|implementada|
 |254|J|TypeScript|implementada|
 |255|J|PostgreSQL|em desenvolvimento|
-|256|J|Redis|implementada|
+|256|J|Redis|validada|
 |257|J|S3|validada|
 |258|J|CDN|implementada|
 |259|J|Filas|validada|

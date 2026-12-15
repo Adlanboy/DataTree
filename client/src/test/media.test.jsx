@@ -153,3 +153,63 @@ it("janela flutuante continua com página oculta, pausa ao sair e informa recusa
   fireEvent.click(button);
   await screen.findByText(/Janela flutuante indisponível/);
 });
+
+it("editor preserva a seleção após erro e envia apenas os dois intervalos propostos",async()=>{
+  const info={used:30,limit:80,folders:[],favorites:[],duplicates:[],received:[],trash:[],grants:[],videoEditing:true};
+  const edits=[];
+  vi.stubGlobal("fetch",async(url,options)=>{
+    if(url==="/api/library") return Response.json(info);
+    if(url!=="/api/library/video-edit") return Response.json({enabled:false});
+    edits.push(JSON.parse(options.body));
+    if(edits.length===1) return Response.json({error:"Tente mais tarde"},{status:503});
+    return Response.json({id:"edit"});
+  });
+  render(<LibraryPanel Modal={Modal} files={[file,{...file,id:"b",name:"Outro.mp4"}]} selected={file}
+    load={async()=>{}} fmtSize={String}/>);
+  fireEvent.click(await screen.findByText("Recortar e juntar vídeos"));
+  fireEvent.change(screen.getByLabelText("Segundo trecho"),{target:{value:"b"}});
+  fireEvent.change(screen.getAllByLabelText("Início em segundos")[0],{target:{value:"1.5"}});
+  fireEvent.change(screen.getAllByLabelText("Duração em segundos")[1],{target:{value:"3"}});
+  const submit=screen.getByRole("button",{name:"Gerar vídeo"});
+  fireEvent.click(submit);
+  await screen.findByText(/Tente mais tarde/);
+  fireEvent.click(submit);
+  await screen.findByText("Vídeo salvo na biblioteca.");
+  assert.equal(edits.length,2);
+  assert.deepEqual(edits[0],edits[1]);
+  assert.deepEqual(edits[0].clips,[{fileId:"clip",start:1.5,seconds:5},{fileId:"b",start:0,seconds:3}]);
+});
+
+it("biblioteca integra duplicatas, busca, compartilhamento por pasta e cópia compactada",async()=>{
+  const doc={id:"nota",name:"minuta.txt",type:"text/plain"};
+  const info={used:30,limit:80,folders:["Equipe"],favorites:[],duplicates:["nota"],received:[],trash:[],grants:[]};
+  const writes=[];
+  vi.stubGlobal("fetch",async(url,options)=>{
+    if(url==="/api/library") return Response.json(info);
+    writes.push([url,JSON.parse(options.body)]);
+    if(url.endsWith("/extract")) return Response.json({text:"Proposta de trabalho"});
+    if(url.endsWith("/search")) return Response.json([doc]);
+    return new Response(null,{status:204});
+  });
+  render(<LibraryPanel Modal={Modal} files={[doc]} selected={doc} load={async()=>{}} fmtSize={String}/>);
+  const click=async name=>fireEvent.click(await screen.findByRole("button",{name}));
+  const change=(label,value)=>fireEvent.change(screen.getByLabelText(label),{target:{value}});
+  fireEvent.click(await screen.findByText("Conteúdo duplicado (1)"));
+  await click("Ler e indexar texto");
+  await screen.findByText("Proposta de trabalho");
+  fireEvent.click(screen.getByText("Buscar nos documentos indexados"));
+  change("Texto no documento","trabalho");
+  await click("Pesquisar conteúdo");
+  await waitFor(()=>assert.equal(screen.getAllByRole("button",{name:doc.name}).length,2));
+  change("Pasta de destino","Equipe");
+  await click("Compactar .gz");
+  await screen.findByText("Cópia salva.");
+  fireEvent.click(screen.getByText("Compartilhar com uma pessoa"));
+  change("Nome de usuário","alice");
+  await click("Liberar pasta");
+  await screen.findByText("Pasta compartilhada.");
+  assert.deepEqual(writes.slice(-2),[
+    ["/api/library/nota/copy",{folder:"Equipe",gzip:true}],
+    ["/api/library/grants",{username:"alice",mode:"read",folder:"Equipe"}]
+  ]);
+});
