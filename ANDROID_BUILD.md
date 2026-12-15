@@ -53,7 +53,7 @@ Antes de lançar, revise a assinatura, os termos de uso, o formulário de segura
 
 ## Estado verificado
 
-A sincronização do Capacitor, cinco testes do módulo móvel, quatro testes de interface da ponte e três testes de servidor com provedor substituído passaram localmente. O build chegou ao Gradle com JDK 21 e parou pela ausência do SDK Android. APK, AAB, lint do Android, assinatura, teste em dispositivo, App Links verificados pelo sistema e entrega FCM real ainda exigem validação. A configuração reproduzível e o fluxo de CI foram preparados sem publicação.
+A sincronização do Capacitor, cinco testes do módulo móvel, quatro testes de interface da ponte e três testes de servidor com provedor substituído passaram localmente. O build chegou ao Gradle com JDK 21 e parou pela ausência do SDK Android. O runner remoto concluiu o lint e a geração de APK e AAB. Assinatura de distribuição, teste em dispositivo, App Links verificados pelo sistema e entrega FCM real ainda exigem validação. A configuração reproduzível e o fluxo de CI foram preparados sem publicação.
 
 ## Evidência de integração
 

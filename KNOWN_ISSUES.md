@@ -1,6 +1,6 @@
 # Limitações conhecidas
 
-- A proteção OpenPGP é optativa para texto direto e exige conferência de chaves. Anexos, grupos e mensagens comuns não têm essa proteção. A captura de tela pelo interlocutor não pode ser impedida de forma absoluta.
+- A proteção OpenPGP é optativa para texto e anexos TXT, PNG e JPEG de até 256 KiB no painel de conversa direta e exige conferência de chaves. Anexos comuns, grupos e mensagens fora do painel não têm essa proteção. A captura de tela pelo interlocutor não pode ser impedida de forma absoluta.
 - Testes de áudio e vídeo usam dispositivos virtuais. Não há validação física de eco, Bluetooth, compartilhamento da tela, acessibilidade por TalkBack, consumo de bateria ou redes móveis. A transmissão é direta, limitada a quatro espectadores.
 - A tradução inglesa cobre a navegação e parte dos módulos. Ainda há diálogos e erros em português. A automação de acessibilidade cobre apenas fluxos selecionados.
 - A prévia Office preserva o conteúdo suportado, sem garantir diagramação original. O histórico binário é manual. A retomada de envios requer a janela aberta e o mesmo processo. Uma falha de processo pode exigir novo envio.

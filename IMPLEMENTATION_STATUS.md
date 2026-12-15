@@ -2,7 +2,7 @@
 
 Base 86538dc com atualização do piloto bd4dce1 · branch codex/datatree-integracao. Inclui os recursos herdados do piloto. Em desenvolvimento inclui entregas parciais. Implementada indica código disponível com validação incompleta. Validada exige evidência de teste no escopo indicado no relatório. Dependências externas em BLOCKERS.md.
 
-pendente 0 · em desenvolvimento 17 · implementada 131 · validada 149 · bloqueada 3
+pendente 0 · em desenvolvimento 8 · implementada 138 · validada 151 · bloqueada 3
 
 |ID|Módulo|Requisito|Estado|
 |---:|:---:|---|---|
@@ -175,7 +175,7 @@ pendente 0 · em desenvolvimento 17 · implementada 131 · validada 149 · bloqu
 |167|G|Ícones|implementada|
 |168|G|Transições|implementada|
 |169|G|Microanimações|implementada|
-|170|G|Háptica|em desenvolvimento|
+|170|G|Háptica|implementada|
 |171|G|Skeleton|implementada|
 |172|G|Barra Android|implementada|
 |173|G|Gestos|implementada|
@@ -183,8 +183,8 @@ pendente 0 · em desenvolvimento 17 · implementada 131 · validada 149 · bloqu
 |175|G|AMOLED|implementada|
 |176|G|Tema automático|validada|
 |177|G|Fonte|implementada|
-|178|G|Acessibilidade|em desenvolvimento|
-|179|G|Leitores de tela|em desenvolvimento|
+|178|G|Acessibilidade|implementada|
+|179|G|Leitores de tela|implementada|
 |180|G|Atalhos|implementada|
 |181|G|Tablets|implementada|
 |182|G|Desktop compacto|implementada|
@@ -246,9 +246,9 @@ pendente 0 · em desenvolvimento 17 · implementada 131 · validada 149 · bloqu
 |238|I|Gerar imagens|implementada|
 |239|I|Perfil profissional|implementada|
 |240|I|Atendimento empresarial|implementada|
-|241|I|Busca semântica de posts|em desenvolvimento|
-|242|J|Componentes React|em desenvolvimento|
-|243|J|Rotas e serviços|em desenvolvimento|
+|241|I|Busca semântica de posts|implementada|
+|242|J|Componentes React|validada|
+|243|J|Rotas e serviços|validada|
 |244|J|WebSockets|validada|
 |245|J|Paginação de mensagens|validada|
 |246|J|Migrações|validada|
@@ -281,9 +281,9 @@ pendente 0 · em desenvolvimento 17 · implementada 131 · validada 149 · bloqu
 |273|J|Pipeline Android|validada|
 |274|J|Baixo desempenho|bloqueada|
 |275|K|Gratuito|implementada|
-|276|K|Plus|em desenvolvimento|
-|277|K|Empresarial|em desenvolvimento|
-|278|K|Armazenamento adicional|em desenvolvimento|
+|276|K|Plus|implementada|
+|277|K|Empresarial|implementada|
+|278|K|Armazenamento adicional|implementada|
 |279|K|Estatísticas|implementada|
 |280|K|Comunidades|implementada|
 |281|K|Canais|implementada|

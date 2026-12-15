@@ -37,7 +37,7 @@ Para criar um administrador **somente em desenvolvimento**, use `npm run create-
 | [Feed](docs/FEED.md) | Publicações, enquetes, stories, comentários, privacidade e descoberta. |
 | [Perfil e mapa](docs/IDENTITY.md) | Cartão digital, experiência profissional, QR, consentimento e localização aproximada. |
 | [Arquivos e vídeos](docs/MEDIA.md) | Pastas, cotas, compartilhamento, reprodução por intervalos, edição e cópias offline. |
-| [Espaços](docs/SPACES.md) | Comunidades, grupos, tarefas, eventos, transmissões, lojas e extensões. Planos pagos funcionam só em simulação local. |
+| [Espaços](docs/SPACES.md) | Comunidades, grupos, tarefas, eventos, transmissões, lojas e extensões. [Planos e checkout](docs/COMMERCE.md) ficam restritos a teste. |
 | [Interface](docs/INTERFACE.md) | Temas, acessibilidade, idiomas, atalhos e gestos. |
 | [ROOT AI](docs/ROOT_AI.md) | Opcional. Sem provedor configurado o assistente informa indisponibilidade. Conteúdo de conversas exige autorização bilateral. |
 
@@ -50,7 +50,7 @@ npm run test:load
 npm run e2e
 ```
 
-A suíte principal executa API, cliente, build e piloto. O teste de carga usa SQLite temporário. Playwright usa Chromium e a porta 3197. Se necessário instale Chromium com `npx playwright install chromium` dentro de client. Chamadas e transmissões dependem de conectividade WebRTC. Os cenários opcionais de FFmpeg, Redis, S3 e PostgreSQL estão no [relatório](TEST_REPORT.md).
+A suíte principal executa API, cliente, build e piloto. O teste de carga usa SQLite temporário. Playwright usa Chromium e a porta 3197. Se necessário instale Chromium com `npx playwright install chromium` dentro de client. Chamadas e transmissões dependem de conectividade WebRTC. Se o navegador exigir retransmissão, faça o build e rode `go -C test/turn run -mod=readonly .` com Go 1.23 ou superior para executar toda a suíte de navegador com o relay de loopback. Os cenários opcionais de FFmpeg, Redis, S3 e PostgreSQL estão no [relatório](TEST_REPORT.md).
 
 Para Android use JDK 21, SDK 36 e [as instruções de build](ANDROID_BUILD.md). Com o cliente compilado, execute `npm ci --prefix mobile --ignore-scripts`, `npm test --prefix mobile` e `npm run debug --prefix mobile`. Configure o domínio HTTPS de homologação antes de testar o acesso à API. A automação produz APK e AAB de depuração.
 
