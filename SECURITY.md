@@ -19,3 +19,7 @@ Comunique problemas de forma privada aos mantenedores do projeto, com versão, �
 Restrinja logs, cópias, mídia temporária, banco e chaves aos operadores autorizados. Para restauração, confira revogações e pedidos de eliminação posteriores à cópia antes de reabrir o acesso. A fila local repete exclusões de arquivos interrompidas. A exclusão de conta exige prova do titular, confirmação e transferência de espaços pendentes. A exportação é autenticada.
 
 Antes de abrir ao público, defina controlador, finalidade e base legal por operação, retenção de backups, transparência, resposta a incidentes, contratos com operadores, transferências internacionais e atendimento aos titulares e responsáveis. Os controles técnicos não comprovam conformidade jurídica. As suítes locais não substituem auditoria independente.
+
+### Rascunhos de publicação
+
+A inicialização converte conteúdo, descrição de imagem e opções antigas em lotes transacionais de até 64 registros com AES-256-GCM. O titular e a revisão integram o contexto autenticado. A referência do arquivo, o horário, a revisão e o titular permanecem disponíveis para relacionamentos e concorrência. A exportação autenticada usa a mesma leitura que o editor. A migração não apaga cópias de segurança e vestígios anteriores em páginas livres ou no WAL. Preserve a chave junto ao plano de recuperação, separada do banco, e não execute uma versão anterior contra a base já convertida.

@@ -467,10 +467,10 @@ function canViewPost(viewerId, post) {
 }
 installSearch(app, { db, auth, invalid });
 
-const { readProfilePin } = installPostRoutes(app, {
+const { readProfilePin, readPostDraft } = installPostRoutes(app, {
   db, invalid, text, bodyText, now, id, getUser, canSeeUser, canAccessFile,
   createNotification, repetitionDelay, auth, serializePage, serializePost,
-  feed, canViewPost
+  feed, canViewPost, vault:fields
 });
 
 const { insertFile, moveOwnedFiles } = installFileRoutes(app, {
@@ -489,7 +489,7 @@ installSpaces(app, {db,auth,accounts,repetitionDelay,canAccessFile,canSendMessag
 installErasure(app,{db,auth,accounts,uploadDir:UPLOAD_DIR});
 installNearby(app, { db, auth, invalid, restriction });
 installMinorSafeguards(db);
-installAccountExport(app, { db, auth, now, readNotificationPreferences: readPreferences, readProfilePin });
+installAccountExport(app, { db, auth, now, readNotificationPreferences: readPreferences, readProfilePin, readPostDraft });
 
 app.use("/api", (req, res) =>
   res.status(404).json({ error: "Rota não encontrada." }),

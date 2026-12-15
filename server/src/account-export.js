@@ -1,4 +1,4 @@
-export function installAccountExport(app, { db, auth, now, readNotificationPreferences, readProfilePin }) {
+export function installAccountExport(app, { db, auth, now, readNotificationPreferences, readProfilePin, readPostDraft }) {
   // Explicit projections keep this separate from internal records and admin backups.
   const sections = Object.entries({
     profile: `SELECT id,name,username,email,bio,role AS profession,city,website,
@@ -9,7 +9,6 @@ export function installAccountExport(app, { db, auth, now, readNotificationPrefe
     requestedAccess: `SELECT user_id AS accountId,requested_at AS requestedAt FROM profile_requests WHERE viewer_id=?`,
     approvedViewers: `SELECT viewer_id AS accountId FROM profile_access WHERE user_id=?`,
     profileCard: `SELECT title,description,theme,links,published FROM profile_cards WHERE user_id=?`,
-    postDraft: `SELECT content,file_id AS fileId,image_alt AS imageAlt,options,updated_at AS updatedAt FROM post_drafts WHERE owner_id=?`,
     posts: `SELECT id,content,file_id AS fileId,image_alt AS imageAlt,audience,place,sensitive,publish_at AS publishAt,
       story_until AS storyUntil,highlight,quote_id AS quoteId,created_at AS createdAt,edited_at AS editedAt
       FROM posts WHERE author_id=? ORDER BY created_at,id`,
@@ -54,13 +53,14 @@ export function installAccountExport(app, { db, auth, now, readNotificationPrefe
     pinnedConversations: `SELECT contact_id AS accountId FROM chat_pins WHERE owner_id=? ORDER BY rowid DESC`,
     mutedConversations: `SELECT contact_id AS accountId FROM chat_notification_mutes WHERE owner_id=? ORDER BY contact_id`,
   }).map(([key, sql]) => [key, db.prepare(sql)]);
-  const single = new Set(["identity","identityProof","profile", "profileCard", "postDraft"]);
+  const single = new Set(["identity","identityProof","profile", "profileCard"]);
   const snapshot = db.transaction((id) => {
     const result = { format: "datatree-account-export", version: 1, exportedAt: now() };
     for (const [key, query] of sections) {
       result[key] = single.has(key) ? query.get(id) ?? null : query.all(id);
     }
-    if (result.postDraft) result.postDraft.options = JSON.parse(result.postDraft.options);
+    result.postDraft = readPostDraft(id);
+    if (result.postDraft) delete result.postDraft.revision;
     result.profile.publicProfile = Boolean(result.profile.publicProfile);
     result.profile.showOnMap = Boolean(result.profile.showOnMap);
     if (result.identity) result.identity = {

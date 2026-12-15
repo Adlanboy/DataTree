@@ -9,7 +9,7 @@ import { installProfileNetwork } from "./profile-network.js";
 export function installPostRoutes(app, {
   db, invalid, text, bodyText, now, id, getUser, canSeeUser, canAccessFile,
   createNotification, repetitionDelay, auth, serializePage, serializePost,
-  feed, canViewPost
+  feed, canViewPost, vault
 }) {
   // ---------- Feed / posts ----------
   const timelineLimit = 50;
@@ -142,7 +142,7 @@ export function installPostRoutes(app, {
       return res.status(404).json({ error: "Publicação não encontrada." });
     res.json(serializePost(post, req.user.id));
   });
-  const drafts = installPostDrafts(app, { db, auth, text, id, invalid, now });
+  const drafts = installPostDrafts(app, { db, auth, text, id, invalid, now, vault });
   app.post("/api/posts", auth, (req, res) => {
     const body = req.body || {};
     const content = bodyText(body, "content", "", "Publicação", 5000);
@@ -378,5 +378,5 @@ export function installPostRoutes(app, {
   });
 
   installReports(app, { db, auth, canViewPost, getUser, text, invalid, id, now });
-  return { readProfilePin };
+  return { readProfilePin, readPostDraft: drafts.read };
 }
