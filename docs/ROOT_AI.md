@@ -34,9 +34,10 @@ As opções de imagem e áudio usam o protocolo OpenAI compatível. Os limites s
 | `document`, `transcribe` | Até 12 mil caracteres do texto indexado ou de texto simples de até 512 KB, ou áudio de até 8 MB. Apenas arquivos próprios. |
 | `conversation`, `reply`, `translate` | Até 20 mensagens diretas, 500 caracteres por texto. Exclui mensagens ocultas por qualquer participante, apagadas, temporárias, de uso único e criptografadas de ponta a ponta. Tradução sem contato usa o texto digitado. |
 | `network` | Apenas a solicitação vai ao provedor. O modelo retorna JSON com `advice` e até seis competências em `terms`. A busca local classifica até 1.500 perfis públicos adultos por profissão e competências e mostra até cinco perfis. Exclui seguidos, suspensos, banidos, bloqueios e restrições. Menores ou usuários sem idade declarada recebem só a orientação textual. |
+| `feed` | Busca no feed por expansão semântica. Só a consulta vai ao modelo. O aplicativo exibe até dez resultados clicáveis autorizados. |
 | `posts` | Busca guiada pelo modelo nos 30 posts próprios recentes, até 400 caracteres por publicação. Exclui stories, agendamentos futuros e removidos. |
 
-Com `save: true` o servidor salva apenas o texto da resposta, exceto em conversas, propostas de organização, resumos de arquivo e transcrições. A lista de pessoas sugeridas fica fora do histórico. O contexto é tratado como dado não confiável. O modelo não recebe ferramentas para executar ações. A interface mostra texto simples e imagens PNG recodificadas. Revogar acesso pode invalidar a resposta local, mas não desfaz dados já enviados. Evite inserir segredos e dados de terceiros na solicitação.
+Com `save: true` o servidor salva apenas o texto da resposta, exceto em conversas, busca no feed, propostas de organização, resumos de arquivo e transcrições. A lista de pessoas sugeridas fica fora do histórico. O contexto é tratado como dado não confiável. O modelo não recebe ferramentas para executar ações. A interface mostra texto simples e imagens PNG recodificadas. Revogar acesso pode invalidar a resposta local, mas não desfaz dados já enviados. Evite inserir segredos e dados de terceiros na solicitação.
 
 ## Organização com revisão
 
@@ -47,6 +48,14 @@ A resposta esperada do modelo é JSON com a lista `moves` de até 20 pares de í
 A confirmação usa `POST /api/assistant/organize` com `planId`, `confirm: true` e `selected`, uma lista de posições distintas na proposta, numeradas a partir de zero. O servidor recupera os arquivos e destinos pelo plano daquela conta, revalida titularidade, metadados, pasta e compartilhamentos e aplica a seleção em uma transação SQLite. Qualquer conflito impede todo o lote. A confirmação não consome outra unidade da cota de IA. Em caso de desconexão, confira a biblioteca antes de solicitar uma nova proposta.
 
 A proposta é de uso único e fica em memória por até dez minutos. Uma instância mantém até 512 propostas, uma por conta. Reinício ou troca de instância pode invalidar uma revisão aberta. A movimentação preserva a visibilidade e permissões diretas de cada arquivo.
+
+## Pesquisar publicações do feed
+
+Escolha **Pesquisar publicações do feed** e descreva o assunto. Ao confirmar, a API envia a solicitação ao provedor sem anexar publicações, perfis ou identificadores. O modelo retorna um objeto JSON com `terms`, de uma a oito frases curtas com até 48 caracteres cada. O servidor rejeita formatos inválidos e usa os termos validados como frases literais no índice local SQLite FTS5. A classificação usa BM25 e desempata por data. É uma busca lexical com expansão semântica de termos, sem índice vetorial. A cobertura depende dos termos sugeridos, do idioma e do texto indexado.
+
+A consulta ocorre após o retorno do provedor. Aplica a visibilidade do feed, bloqueios, filtros, silenciamentos e restrições. Exclui publicações ocultadas, removidas, sensíveis, stories e agendamentos futuros. As correspondências aparecem entre « » no trecho da publicação. O link abre o endereço interno da publicação em nova aba e a API exige de novo acesso à publicação. Alterar a consulta remove a lista exibida. Os resultados não entram no histórico de respostas, mesmo com `save: true`. O contador de uso continua ativo.
+
+A opção **Pesquisar meus posts** permanece disponível em separado. Ela requer consentimento para envio de trechos das próprias publicações.
 
 ## Verificação
 

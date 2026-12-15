@@ -2,6 +2,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { installAutomaticCaptions } from './video-captions.js';
 import { organizeTask, installOrganizer } from "./organizer.js";
+import { feedSearch, feedTask } from "./feed-search.js";
 import { connections, networkTask } from "./network.js";
 import { createProvider } from './provider.js';
 import { limiter } from '../security/transport.js';
@@ -22,6 +23,7 @@ const tasks={
   image:['Gerar imagem',''],
   profile:['Escrever perfil profissional','Escreva uma apresentação com os dados fornecidos. Não invente qualificações.'],
   service:['Atendimento empresarial','Proponha uma resposta de atendimento sem assumir compromissos.'],
+  feed:['Pesquisar publicações do feed',feedTask],
   posts:['Pesquisar meus posts','Encontre as publicações mais próximas semanticamente da solicitação. Cite apenas textos apresentados.'],
   transcribe:['Transcrever áudio','']
 };
@@ -156,12 +158,13 @@ export function installAssistant(app,{db,auth,vault,invalid,text,uploadDir,ident
     const row=reserve.immediate(user,operation);
     if (!row) return res.status(429).json({error:'Cota das últimas 24 horas atingida.'});
     active.add(user);
-    if (save===true && !proposal && !source && operation!=='image') saving.add(user);
+    if (save===true && !proposal && !source && operation!=='image' && operation!=='feed') saving.add(user);
     try {
       let result=await provider.generate({task:tasks[operation][1],question,context,audio,image:operation==='image'});
       if (res.destroyed || !accounts.valid(req.user) || (source&&!source()))
         return res.status(403).json({error:'A sessão, a permissão ou o conteúdo mudou. Confira os dados antes de tentar novamente.'});
       if (proposal) result=proposal.review(result.answer);
+      if (operation==='feed') result=feedSearch(db,user,result.answer);
       if (operation==='network') result=connections(db,user,result.answer);
       if (saving.has(user) && result.answer)
         db.prepare('UPDATE root_usage SET result=? WHERE rowid=? AND user_id=?').run(vault.seal(result.answer,'ai:'+user),row,user);

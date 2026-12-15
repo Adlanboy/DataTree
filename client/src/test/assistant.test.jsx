@@ -132,3 +132,25 @@ it("proposta inicia sem seleção, requer revisão e trata mudanças concorrente
   assert(await screen.findByText(/Arquivos movidos na biblioteca/));
   assert.deepEqual(applications,[0,1].map(i=>({planId:"aprovacao",selected:[i],confirm:true})));
 });
+
+it("a busca no feed apresenta a evidência local e remove resultados quando muda a consulta",async()=>{
+  vi.stubGlobal("fetch",async (_,options)=>{
+    if (options.method==="POST")
+      return Response.json({concepts:["ônibus"],posts:[{id:"123",username:"grupo",excerpt:"Viaje de «ônibus»"}]});
+    return Response.json({...model,tasks:[...model.tasks,{key:"feed",label:"Pesquisar publicações do feed"}]});
+  });
+  render(<Assistant/>);
+  change(await screen.findByLabelText(/Como posso ajudar/),"feed");
+  assert.equal(screen.queryByLabelText(/Guardar resposta/),null);
+  change(screen.getByRole("textbox"),"transporte");
+  consent();
+  fireEvent.click(send());
+  const link=await screen.findByRole("link",{name:/Abrir publicação/});
+  assert.equal(link.getAttribute("href"),"/?post=123");
+  assert.match(link.textContent,/«ônibus»/);
+  assert(screen.getByText("Termos relacionados · ônibus"));
+  await waitFor(()=>assert(!screen.getByRole("textbox").matches(":disabled")));
+  change(screen.getByRole("textbox"),"outra busca");
+  assert.equal(screen.queryByRole("link"),null);
+  assert(send().disabled);
+});

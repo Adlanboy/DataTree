@@ -10,6 +10,7 @@ const scopes={
   organize:"Nomes, pastas e etiquetas de até 80 arquivos e nomes de até 40 pastas de destino. Pastas compartilhadas ficam de fora. Você revisa e escolhe o que mover.",
   document:"Até 12 mil caracteres do arquivo de texto ou documento indexado escolhido.",
   transcribe:"Todo o áudio selecionado na sua biblioteca, até 8 MB.",
+  feed:"O provedor recebe apenas sua solicitação para sugerir termos relacionados. O DataTree busca as publicações localmente e não salva os resultados no histórico do assistente.",
   posts:"Até 400 caracteres de cada um dos seus 30 posts recentes, inclusive os privados."
 };
 
@@ -109,9 +110,9 @@ export default function Assistant({contactId,onOpenProfile}) {
         </>}
         {scopes[operation] && <p>{scopes[operation]}</p>}
         <label>{operation==="translate"?"Texto ou idioma de destino":"Sua solicitação"}
-          <textarea rows={5} maxLength={3000} value={question} onChange={e=>{setQuestion(e.target.value);setAccepted(false);if(result?.moves)setResult(null);}} placeholder="Escreva aqui. Evite senhas e dados de terceiros."/>
+          <textarea rows={5} maxLength={3000} value={question} onChange={e=>{setQuestion(e.target.value);setAccepted(false);if(result?.moves||result?.posts)setResult(null);}} placeholder="Escreva aqui. Evite senhas e dados de terceiros."/>
         </label>
-        {!upload&&!dialog&&operation!=="image"&&operation!=="organize" && <label className="check"><input type="checkbox" checked={save} onChange={e=>{setSave(e.target.checked);setAccepted(false);}}/>Guardar resposta por até 30 dias nesta conta</label>}
+        {!upload&&!dialog&&operation!=="image"&&operation!=="organize"&&operation!=="feed" && <label className="check"><input type="checkbox" checked={save} onChange={e=>{setSave(e.target.checked);setAccepted(false);}}/>Guardar resposta por até 30 dias nesta conta</label>}
         <label className="check"><input type="checkbox" required checked={accepted} onChange={e=>setAccepted(e.target.checked)}/>Autorizo enviar a solicitação e os dados selecionados a {config.origin}.</label>
         <button className="primary" disabled={!accepted||config.used>=config.daily||(dialog&&(!other?.allowed||!other?.approved))}>{busy?"Aguardando…":"Enviar ao ROOT AI"}</button>
       </fieldset>
@@ -119,6 +120,16 @@ export default function Assistant({contactId,onOpenProfile}) {
     <div aria-live="polite">{result && <article className="card">
       {result.moves ? <ReviewMoves plan={result} busy={busy} apply={applyProposal} cancel={()=>setResult(null)}/>
         : result.moved ? <p role="status">Arquivos movidos na biblioteca · {result.moved}</p>
+        : result.posts ? <>
+          <h2>Publicações do feed</h2>
+          <p>Termos relacionados · {result.concepts.join(", ")}</p>
+          {!result.posts.length && <p>Nenhuma publicação visível corresponde a esses termos. Tente outra descrição.</p>}
+          {result.posts.map(post=><a key={post.id} className="secondary root-person"
+            href={"/?post="+encodeURIComponent(post.id)} target="_blank" rel="noopener noreferrer">
+            <strong>@{post.username} · Abrir publicação em nova aba</strong>
+            <span>{post.excerpt}</span>
+          </a>)}
+        </>
         : <><h2>Resposta</h2><p>Confira as informações antes de usá-las.</p></>}
       {result.answer && <div className="root-result">{result.answer}</div>}
       {result.ageRequired && <p>A sugestão de perfis só está disponível para adultos. Confira a faixa etária em Privacidade e perfil.</p>}

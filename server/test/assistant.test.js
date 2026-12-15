@@ -222,3 +222,48 @@ test("organização exige aprovação do dono, revalida permissões e move a sel
   assert.equal(folder("oculto"),"");
   assert.deepEqual((await config(owner)).history,[]);
 });
+
+test("busca semântica expande a consulta, respeita a visibilidade atual e não envia o feed",async()=>{
+  const reader=await user("viagem"),author=await user("mobilidade"),other=await user("sigilosa");
+  const insert=db.prepare("INSERT INTO posts(id,author_id,content,created_at) VALUES(?,?,?,?)");
+  const now=new Date().toISOString();
+  db.prepare("UPDATE users SET public_profile=1 WHERE id=?").run(author.id);
+  db.prepare("UPDATE users SET public_profile=0 WHERE id=?").run(other.id);
+  for(const id of ["transit","hidden","future","sensitive","filtered","friends","removed","story"])
+    insert.run(id,author.id,"Ônibus e metrô. Texto exclusivo do feed. "+id,now);
+  insert.run("private",other.id,"metrô privado",now);
+  db.prepare("INSERT INTO hidden_posts VALUES(?,?)").run(reader.id,"hidden");
+  db.prepare("INSERT INTO feed_filters VALUES(?,?)").run(reader.id,"filtered");
+  db.exec(`UPDATE posts SET publish_at='2099-01-01' WHERE id='future';
+    UPDATE posts SET sensitive=1 WHERE id='sensitive';
+    UPDATE posts SET audience='friends' WHERE id='friends';
+    UPDATE posts SET removed_at='2026-01-01' WHERE id='removed';
+    UPDATE posts SET story_until='2099-01-01' WHERE id='story'`);
+  const terms=["ônibus","onibus","metrô"];
+  const query=async (update=()=>{},response=terms)=>{
+    intercept=res=>{
+      update();
+      res.end(JSON.stringify({choices:[{message:{content:JSON.stringify({terms:response})}}]}));
+    };
+    try { return await run(reader,"feed",{question:"transporte coletivo",save:true}); }
+    finally {intercept=null;}
+  };
+  const found=await query();
+  assert.equal(found.status,200);
+  assert.deepEqual(found.data.concepts,["onibus","metrô"]);
+  assert.deepEqual(found.data.posts.map(p=>p.id),["transit"]);
+  assert.match(found.data.posts[0].excerpt,/«Ônibus»/);
+  assert.deepEqual(JSON.parse(seen.at(-1).payload.messages[1].content),{solicitacao:"transporte coletivo",contexto:null});
+  assert(!JSON.stringify(seen.at(-1)).includes(author.id));
+  assert.equal((await config(reader)).history.length,0);
+  assert.equal((await request("posts/transit",reader.token)).status,200);
+  const muted=await query(()=>db.prepare("INSERT INTO feed_mutes VALUES(?,?,?)").run(reader.id,author.id,now));
+  assert.deepEqual(muted.data.posts,[]);
+  db.prepare("DELETE FROM feed_mutes WHERE owner_id=?").run(reader.id);
+  const blocked=await query(()=>db.prepare("INSERT INTO message_blocks VALUES(?,?,?)").run(author.id,reader.id,now));
+  assert.deepEqual(blocked.data.posts,[]);
+  assert.equal((await request("posts/transit",reader.token)).status,404);
+  assert.equal((await query(undefined,['"* OR texto'])).status,503);
+  assert.equal((await query(undefined,Array(9).fill("teste"))).status,503);
+  assert.equal((await run(reader,"feed",{consent:false})).status,403);
+});
