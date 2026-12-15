@@ -1749,7 +1749,7 @@ it("opens followers and following from the profile, then opens a person from the
   render(<Root />);
   await screen.findByRole("heading", { name: "Seu feed" });
   fireEvent.click(screen.getByRole("button", { name: "Eu · Abrir meu perfil" }));
-  fireEvent.click(screen.getByRole("button", { name: "Ver seguidores (1)" }));
+  fireEvent.click(screen.getByRole("button", { name: "Ver 1 seguidor" }));
   const list = screen.getByRole("dialog", { name: "Rede do perfil" });
   expect(await within(list).findByRole("button", { name: /Alice/ })).toBeTruthy();
   fireEvent.click(within(list).getByRole("button", { name: "Seguindo", exact: true }));

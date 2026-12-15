@@ -84,13 +84,15 @@ function NetworkPanel({ Modal, Avatar, profile, initial, onClose, onOpenProfile 
 
 export default function NetworkStats({ Modal, Avatar, profile, postCount, enabled = true, onOpenProfile }) {
   const [open, setOpen] = useState(null);
+  const statLabel = (kind) => kind === "followers" && profile.followers === 1
+    ? "seguidor" : labels[kind].toLowerCase();
   return (
     <>
       <div className="profile-stats">
-        {Object.entries(labels).map(([kind, label]) => (
+        {Object.keys(labels).map((kind) => (
           <button key={kind} type="button" className="profile-network-count" disabled={!enabled}
-            aria-label={`Ver ${label.toLowerCase()} (${profile[kind] || 0})`} onClick={() => setOpen(kind)}>
-            <b>{profile[kind] || 0}<span>{label.toLowerCase()}</span></b>
+            aria-label={`Ver ${profile[kind] || 0} ${statLabel(kind)}`} onClick={() => setOpen(kind)}>
+            <b>{profile[kind] || 0} <span>{statLabel(kind)}</span></b>
           </button>
         ))}
         <b>{postCount}<span>publicações</span></b>

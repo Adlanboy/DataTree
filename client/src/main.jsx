@@ -1,3 +1,4 @@
+import { Heart, MessageCircle } from "lucide-react";
 import { LanguagePicker, LocaleProvider, useLanguage } from "./Locale.jsx";
 import { PullRefresh, PostActions, usePostActions } from "./Gestures.jsx";
 import React, {
@@ -1125,6 +1126,7 @@ function Feed({ user, onFlash, refresh, bump, onOpenProfile, scope, onScope, onE
 }
 function Post({ post, onFlash, onScope, scope, onHide, refreshFeed, onOpenProfile, currentUserId, onDelete, onUpdate, videoMode = false, savedView = false, openComments = false, targetCommentId, targetCommentLabel, onTogglePin, pinBusy = false }) {
   const { t } = useLanguage();
+  const likeDescription = React.useId();
   const context = usePostActions(!videoMode);
   const article = useRef(null);
   const [revealed, setRevealed] = useState(false);
@@ -1447,13 +1449,17 @@ function Post({ post, onFlash, onScope, scope, onHide, refreshFeed, onOpenProfil
         <button
           aria-label={t(liked ? "Curtir (curtido)" : "Curtir")}
           aria-pressed={liked}
+          aria-describedby={likeDescription}
           disabled={liking}
           className={liked ? "liked" : ""}
           onClick={like}
         >
-          ♡ {likes}
+          <Heart aria-hidden="true" size={16} fill={liked ? "currentColor" : "none"}/> ({likes ?? 0})
+          <span id={likeDescription} hidden>{t("Curtidas")}: {likes ?? 0}</span>
         </button>
-        <button disabled={concealed} aria-label={`${t("Comentários")} (${count})`} aria-expanded={show && !concealed} onClick={loadComments}>💬 {count}</button>
+        <button disabled={concealed} aria-label={`${t("Comentários")} (${count})`} aria-expanded={show && !concealed} onClick={loadComments}>
+          <MessageCircle aria-hidden="true" size={16}/> ({count})
+        </button>
         <button onClick={share}>↗ {t("Compartilhar")}</button>
         {!videoMode && bookmarkButton}
         {!videoMode && reportButton}
