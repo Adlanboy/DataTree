@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { generate, unlock, fingerprint, seal, unseal } from "../chat-keys.js";
+import { generate, unlock, fingerprint, seal, unseal, openProtectedFile, readProtectedMessage } from "../chat-keys.js";
 
 test("OpenPGP protege texto, exige assinaturas, vínculo com a conversa e chaves conferidas",async () => {
   const pass=crypto.randomUUID();
@@ -19,4 +19,36 @@ test("OpenPGP protege texto, exige assinaturas, vínculo com a conversa e chaves
   await assert.rejects(unseal(b,pubB,pinB,row,"b"));
   await assert.rejects(unseal(b,pubA,pinA,{...row,receiver_id:"c"},"b"));
   await assert.rejects(seal(a,pubB,pinA,body));
+});
+
+test("anexo OpenPGP assinado exige integridade, par e nonce sem divulgar nome ou conteúdo",async()=>{
+  const phrase=crypto.randomUUID();
+  const create=async id=>unlock(await generate(id,phrase),phrase);
+  const [a,b]=await Promise.all([create("a"),create("b")]);
+  const pubA=a.toPublic().armor(),pubB=b.toPublic().armor();
+  const pinA=await fingerprint(pubA),pinB=await fingerprint(pubB);
+  const body={sender:"a",recipient:"b",text:"Texto protegido",nonce:"first"};
+  const content="Resumo do mês 🌿";
+  const file=new File([content],"Relatório 01.txt");
+  const {attachment,...sealed}=await seal(a,pubB,pinB,body,file);
+  const row={sender_id:"a",receiver_id:"b",sealed};
+  const receive=(armored,message=row)=>openProtectedFile(b,pubA,pinA,message,"b",armored);
+  for(const value of [content,file.name,body.text]) assert.ok(!JSON.stringify({attachment,sealed}).includes(value));
+  const read=await readProtectedMessage(b,pubA,pinA,row,"b");
+  assert.equal(read.file.name,file.name);
+  assert.equal(read.text,body.text);
+  const {data}=await receive(attachment);
+  assert.equal(new TextDecoder().decode(data),content);
+  assert.equal((await openProtectedFile(a,pubB,pinB,row,"a",attachment)).name,file.name);
+  const another=await seal(a,pubB,pinB,{...body,nonce:"other"},file);
+  await assert.rejects(receive(another.attachment));
+  await assert.rejects(receive(attachment,{...row,sealed:{...sealed,nonce:"tampered"}}));
+  await assert.rejects(receive(attachment.slice(1)));
+  await assert.rejects(openProtectedFile(b,pubA,pinB,row,"b",attachment));
+  const maximum=await seal(a,pubB,pinB,body,new File(["x".repeat(256*1024)],"máximo.txt"));
+  assert(maximum.attachment.length<=384*1024);
+  assert.equal((await receive(maximum.attachment,{...row,sealed:maximum})).data.length,256*1024);
+  for(const bad of [new File(["x"],"other.exe"),new File(["x"],"../x.txt"),new File(["x"],"fake.jpg"),
+    new File(["\0"],"bad.txt"),new File(["x".repeat(256*1024+1)],"too-large.txt")])
+    await assert.rejects(seal(a,pubB,pinB,body,bad));
 });

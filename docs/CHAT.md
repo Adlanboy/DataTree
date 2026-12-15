@@ -15,7 +15,15 @@ A aba **Mensagens** reúne conversas diretas. Abra um perfil e escolha **Enviar 
 
 Em **Opções da conversa**, escolha **Escrever texto protegido**. Use uma frase exclusiva de pelo menos 14 caracteres para gerar as chaves via OpenPGP.js. Guarde uma cópia da chave privada protegida e da frase em locais seguros. Cada participante deve conferir com o outro a impressão digital completa por um segundo canal confiável. O cliente guarda a chave privada cifrada e a identificação verificada do contato por conta e origem no navegador. Para outro dispositivo, importe a cópia protegida e confira as impressões novamente. Não há recuperação de uma frase perdida nem troca automática de chave.
 
-A janela assina e cifra somente o texto digitado nela, incluindo remetente, destinatário e identificador da mensagem. A verificação da assinatura é obrigatória antes de exibir o texto. O servidor vê metadados e armazena o envelope. O compositor comum, anexos, grupos e textos agendados não usam essa proteção. Não há sigilo futuro por mensagem, rotação automática nem auditoria criptográfica independente da integração. Um navegador comprometido pode expor dados em uso. ROOT AI exclui os envelopes, as mídias de uso único e textos ocultados. Tradução de conversa exige consentimento bilateral. A transcrição usa um arquivo autorizado da biblioteca e depende do provedor.
+A janela assina e cifra o texto e um anexo opcional, incluindo remetente, destinatário e identificador da mensagem no texto assinado. A verificação da assinatura é obrigatória antes de exibir o texto. O servidor vê metadados e armazena o envelope. O compositor comum, anexos fora desta janela, grupos e textos agendados não usam essa proteção. Não há sigilo futuro por mensagem, rotação automática nem auditoria criptográfica independente da integração. Um navegador comprometido pode expor dados em uso. ROOT AI exclui os envelopes, as mídias de uso único e textos ocultados. Tradução de conversa exige consentimento bilateral. A transcrição usa um arquivo autorizado da biblioteca e depende do provedor.
+
+### Anexos protegidos
+
+Depois de confirmar as chaves, selecione **Anexo protegido opcional** na janela de texto protegido. É possível enviar um TXT UTF-8, PNG ou JPEG de até 256 KiB, com ou sem texto. Remova informações sensíveis da foto, inclusive coordenadas, antes de anexar. O arquivo não passa pelo processamento da biblioteca ou varredura de antivírus no servidor. Só salve anexos esperados de contatos confiáveis. A cópia que você salvar no dispositivo já estará decifrada.
+
+Cada arquivo é assinado e cifrado com OpenPGP.js. O nome, o tamanho e o SHA-256 do envelope cifrado ficam dentro da mensagem assinada e cifrada que identifica a dupla e o envio. A API conhece os participantes, o horário, a existência de um anexo e o tamanho do envelope. O histórico não inclui os bytes do anexo. Após abrir o texto, use **Verificar e salvar anexo** para solicitar o envelope, verificar o vínculo e a assinatura e baixar o conteúdo sem prévia ativa.
+
+O campo opcional `attachment` de `POST /api/messages/:contact/sealed` aceita uma mensagem OpenPGP ASCII de até 384 KiB. As cotas próprias são de 8 MiB de anexos cifrados e 100 anexos por remetente. A gravação e o controle de repetição compartilham a transação da mensagem. `GET /api/messages/:contact/sealed/:id/attachment` verifica sessão, participantes, permissão atual de conversa e ocultação. Um bloqueio impede a leitura pelos dois lados. Ocultar a mensagem restringe o acesso de quem a ocultou. Excluir para todos remove o envelope do banco ativo. Cópias salvas anteriormente ou backups protegidos pelo operador têm retenção independente.
 
 ## Chamadas
 
@@ -69,7 +77,7 @@ Todas as rotas abaixo usam o prefixo `/api` e exigem sessão. A inicialização 
 | 17–21, 23–26, 31, 34–36, 45, 204, 206 | API de privacidade, personalização, ações e moderação. Parte dos controles ainda sem teste de navegador dedicado. |
 | 37, 38 | Testes específicos de Espaços. |
 | 39–41 | Sinalização, consentimento e revogação no backend. Pendente homologação em redes diferentes e compartilhamento de tela real. |
-| 42 | Teste criptográfico e troca assinada entre duas sessões no navegador. Modo de texto opcional, cobertura parcial do requisito geral. |
+| 42 | Teste criptográfico e troca assinada entre duas sessões no navegador. Anexos exercitados em testes de API, criptografia e interface com DOM simulado. Modo opcional e parcial. |
 | 43, 44 | Integração configurável com ROOT AI. Provedor externo real não avaliado. |
 
 Execute `npm --prefix server test`, `npm --prefix client test`, `npm run build` e, em `client/`, `npx playwright test chat.spec.js`. Os testes usam dados temporários.
