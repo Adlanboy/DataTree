@@ -79,7 +79,7 @@ test("captura, gravação, revisão e consumo de mídia com dispositivos virtuai
   await click(peer.getByRole("dialog"),"Fechar");
 });
 
-test("videochamada e chamada de voz entre duas contas, com desligamento", async ({page,peer}) => {
+async function startVideoCall(page,peer) {
   await click(page,"Opções da conversa");
   await click(page,"Videochamada");
   await click(page,"Ligar");
@@ -91,6 +91,10 @@ test("videochamada e chamada de voz entre duas contas, com desligamento", async 
     await expect.poll(() => contact.evaluate((video) => video.videoWidth)).toBeGreaterThan(0);
     await expect.poll(() => contact.evaluate((video) => video.srcObject?.getAudioTracks()[0]?.readyState)).toBe("live");
   }
+}
+
+test("videochamada e chamada de voz entre duas contas, com desligamento", async ({page,peer}) => {
+  await startVideoCall(page,peer);
   await click(page,"Silenciar microfone");
   await click(page,"Ativar microfone");
   await click(page,"Desligar");
@@ -106,5 +110,69 @@ test("videochamada e chamada de voz entre duas contas, com desligamento", async 
     expect(await contact.evaluate((video) => video.srcObject.getVideoTracks().length)).toBe(0);
   }
   await click(page,"Desligar");
+  await expect(peer.getByText("Em chamada")).toHaveCount(0,{timeout:12000});
+});
+
+test("compartilhamento de tela transmite quadros e libera a fonte ao parar ou desligar", async ({page,peer}) => {
+  // Replace only the display picker in the sender's disposable context.
+  // No window, desktop or tab is ever captured.
+  const source = await page.evaluateHandle(() => {
+    const screen = { deny:true };
+    navigator.mediaDevices.getDisplayMedia = async () => {
+      if (screen.deny) throw new DOMException("Cancelado","NotAllowedError");
+      const canvas = document.createElement("canvas");
+      canvas.width = 320;
+      canvas.height = 240;
+      const ctx = canvas.getContext("2d");
+      const stream = canvas.captureStream(12);
+      const [track] = stream.getVideoTracks();
+      screen.track = track;
+      let frame = 0;
+      const draw = () => {
+        if (track.readyState === "ended") return;
+        ctx.fillStyle = ++frame % 2 ? "#fa00fa" : "#ff00ff";
+        ctx.fillRect(0,0,canvas.width,canvas.height);
+        setTimeout(draw,80);
+      };
+      draw();
+      return stream;
+    };
+    return screen;
+  });
+  await startVideoCall(page,peer);
+  const local = page.getByLabel("Minha câmera",{exact:true});
+  const camera = await local.evaluate(v => v.srcObject.id);
+  const remote = peer.getByLabel("Contato",{exact:true});
+  const seesScreen = () => remote.evaluate(video => {
+    if (video.readyState < 2) return null;
+    const pixel = document.createElement("canvas").getContext("2d");
+    pixel.drawImage(video,0,0,1,1);
+    const [r,g,b] = pixel.getImageData(0,0,1,1).data;
+    return r > 200 && g < 50 && b > 200;
+  });
+  await expect.poll(seesScreen).toBe(false);
+  await click(page,"Compartilhar tela");
+  await expect(page.getByText("Compartilhamento de tela indisponível.")).toBeVisible();
+  expect(await local.evaluate(v => v.srcObject.id)).toBe(camera);
+  await source.evaluate(s => { s.deny = false; });
+  for (const action of ["Parar compartilhamento","ended","Desligar"]) {
+    await click(page,"Compartilhar tela");
+    await expect.poll(seesScreen).toBe(true);
+    expect(await remote.evaluate(v => v.srcObject.getAudioTracks()[0].readyState)).toBe("live");
+    if (action === "ended") {
+      await source.evaluate(s => {
+        s.track.stop();
+        // stop() alone doesn't dispatch the browser's external termination event.
+        s.track.dispatchEvent(new Event("ended"));
+      });
+    } else {
+      await click(page,action);
+    }
+    await expect.poll(() => source.evaluate(s => s.track.readyState)).toBe("ended");
+    if (action !== "Desligar") {
+      await expect.poll(() => local.evaluate(v => v.srcObject.id)).toBe(camera);
+      await expect.poll(seesScreen).toBe(false);
+    }
+  }
   await expect(peer.getByText("Em chamada")).toHaveCount(0,{timeout:12000});
 });
