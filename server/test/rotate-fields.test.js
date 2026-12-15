@@ -1,0 +1,92 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import Database from "better-sqlite3";
+import {randomBytes} from "node:crypto";
+import {mkdtempSync, mkdirSync, existsSync, rmSync} from "node:fs";
+import {tmpdir} from "node:os";
+import path from "node:path";
+import {fileURLToPath} from "node:url";
+import {spawnSync} from "node:child_process";
+import {migrate} from "../src/migrations.js";
+import {protectDevices} from "../src/security/devices.js";
+import {protectDrafts} from "../src/post-drafts.js";
+import {vault} from "../src/security/vault.js";
+import {rotateFields,verifyFieldKey} from "../src/security/rotate-fields.js";
+import {verifyBackup} from "../src/pilot-backup-integrity.js";
+
+const secret=()=>randomBytes(32).toString("hex");
+function prepare(db,key) {
+  db.exec(`CREATE TABLE users(id TEXT PRIMARY KEY);
+    INSERT INTO users VALUES('u');
+    CREATE TABLE files(stored_name TEXT);
+    CREATE TABLE post_drafts(owner_id TEXT PRIMARY KEY,content TEXT,file_id TEXT,
+      image_alt TEXT,options TEXT,revision TEXT,updated_at TEXT);
+    INSERT INTO post_drafts VALUES ('u','meu rascunho',NULL,'','{}','rev','now');`);
+  migrate(db);
+  const fields=vault(key);
+  db.prepare("INSERT INTO account_security(user_id,totp,pending) VALUES ('u',?,?)")
+    .run(fields.seal("otp","otp:u"),fields.seal("pending","otp:u"));
+  db.prepare("INSERT INTO root_usage VALUES ('u',1,'ask','local',?)").run(fields.seal("resposta","ai:u"));
+  db.exec("INSERT INTO sessions VALUES('s','u','tablet',1,2,NULL,1,0)");
+  const log=db.prepare("INSERT INTO security_events(user_id,action,device,at) VALUES('u','login','tablet',?)");
+  for(let i=0;i<131;i++) log.run(i+1);
+  protectDevices(db,fields);
+  protectDrafts(db,fields);
+}
+function check(db,key) {
+  const fields=vault(key);
+  verifyFieldKey(db,fields);
+  assert.equal(fields.open(db.prepare("SELECT totp FROM account_security").get().totp,"otp:u"),"otp");
+  assert.equal(fields.open(db.prepare("SELECT result FROM root_usage").get().result,"ai:u"),"resposta");
+  assert.equal(protectDrafts(db,fields)("u").content,"meu rascunho");
+  const devices=protectDevices(db,fields);
+  assert.equal(devices.openSession("u",db.prepare("SELECT * FROM sessions").get()),"tablet");
+  for(const row of db.prepare("SELECT * FROM security_events").all()) assert.equal(devices.openEvent("u",row),"tablet");
+}
+
+test("rotação é atômica, autentica a nova chave e permite uma segunda rotação",t=>{
+  const db=new Database(":memory:"), old=secret(), next=secret();
+  t.after(()=>db.close());
+  prepare(db,old);
+  assert.throws(()=>rotateFields(db,old,old),/distinta/);
+  assert.throws(()=>rotateFields(db,old,"curta"),/distinta/);
+  const before=db.prepare("SELECT sealed FROM post_drafts").get().sealed;
+  db.exec("UPDATE post_drafts SET sealed='incorreto'");
+  assert.throws(()=>rotateFields(db,old,next),/incompatível/);
+  db.prepare("UPDATE post_drafts SET sealed=?").run(before);
+  check(db,old);
+  assert.equal(rotateFields(db,old,next),136);
+  assert.throws(()=>verifyFieldKey(db,vault(old)),/incompatível/);
+  check(db,next);
+  assert.equal(rotateFields(db,next,old),136);
+  check(db,old);
+});
+
+test("restauração troca a chave somente na pasta nova e não imprime segredos",async t=>{
+  const root=mkdtempSync(path.join(tmpdir(),"dt-key-"));
+  t.after(()=>rmSync(root,{recursive:true,force:true}));
+  const [data,uploads,backup,other,bad]=["data","files","backup","dest","bad"].map(dir=>path.join(root,dir));
+  mkdirSync(data);mkdirSync(uploads);
+  const old=secret(), next=secret();
+  const db=new Database(path.join(data,"datatree.sqlite"));
+  prepare(db,old);db.close();
+  function run(script,key,...args) {
+    const file=fileURLToPath(new URL("../src/"+script+"-pilot.js",import.meta.url));
+    const result=spawnSync(process.execPath,[file,...args],{encoding:"utf8",env:{...process.env,
+      PILOT_DATA_DIR:data,PILOT_UPLOAD_DIR:uploads,FIELD_SECRET:key,NEXT_FIELD_SECRET:next}});
+    for(const value of [old,key,next]) assert.ok(!(result.stdout+result.stderr).includes(value));
+    return result.status;
+  }
+  assert.equal(run("backup",old,backup),0);
+  assert.equal(run("restore",secret(),backup,bad,"--rotate-fields"),1);
+  assert.equal(existsSync(path.join(bad,"backup.json")),false);
+  assert.equal(run("restore",old,backup,other,"--rotate-fields"),0);
+  await verifyBackup(backup);
+  await verifyBackup(other);
+  const copy=new Database(path.join(other,"data","datatree.sqlite"));
+  try {
+    check(copy,next);
+    assert.equal(copy.prepare("SELECT pending FROM account_security").get().pending,null);
+    assert.ok(copy.prepare("SELECT revoked_at FROM sessions").get().revoked_at);
+  } finally {copy.close();}
+});

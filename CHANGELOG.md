@@ -33,3 +33,7 @@ git log --reverse --oneline bd4dce1..HEAD
 git diff --name-status bd4dce1..HEAD
 git diff --check bd4dce1..HEAD
 ```
+
+### Recuperação de chaves de campos
+
+Acrescentada rotação opcional em restauração verificada para uma pasta nova. O piloto valida a chave usada para abrir bancos rotacionados antes de aceitar escritas. O [procedimento](DEPLOYMENT.md) inclui verificação, teste após login e reversão.

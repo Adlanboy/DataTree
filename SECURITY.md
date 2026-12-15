@@ -23,3 +23,9 @@ Antes de abrir ao público, defina controlador, finalidade e base legal por oper
 ### Rascunhos de publicação
 
 A inicialização converte conteúdo, descrição de imagem e opções antigas em lotes transacionais de até 64 registros com AES-256-GCM. O titular e a revisão integram o contexto autenticado. A referência do arquivo, o horário, a revisão e o titular permanecem disponíveis para relacionamentos e concorrência. A exportação autenticada usa a mesma leitura que o editor. A migração não apaga cópias de segurança e vestígios anteriores em páginas livres ou no WAL. Preserve a chave junto ao plano de recuperação, separada do banco, e não execute uma versão anterior contra a base já convertida.
+
+### Rotação de FIELD_SECRET em uma cópia
+
+O comando de restauração aceita `--rotate-fields` para converter, numa transação SQLite, os segredos de TOTP, os resultados privados da ROOT AI, as descrições cifradas de sessões e eventos e os rascunhos já protegidos. Lê até 64 registros por vez e testa a abertura de cada valor antes de confirmar. A cópia rotacionada contém um marcador autenticado. Se a chave configurada não abrir o marcador, a inicialização é interrompida antes das migrações. Bases antigas sem marcador continuam compatíveis.
+
+O escopo não inclui a chave JWT, tokens de push, cache externo, arquivos, textos comuns do chat, índice de documentos ou cópias anteriores. Use criptografia do volume e dos backups e mantenha os segredos fora deles. O piloto sem `JWT_SECRET` explícito grava uma chave local em `.jwt-secret`, copiada no backup. Se também faltar `FIELD_SECRET`, quem possuir esse backup poderá obter a chave dos campos. Configure segredos independentes antes de usar dados sensíveis. Consulte a [operação de rotação](DEPLOYMENT.md).

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { runInNewContext } from "node:vm";
 import { spawn, spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { once } from "node:events";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -8,10 +9,10 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-async function launch(t, directory, inviteOnly = false) {
+async function launch(t, directory, inviteOnly = false, fieldKey = "") {
   const child = spawn(process.execPath, [fileURLToPath(new URL("../server/src/pilot.js", import.meta.url))], {
     env: {
-      ...process.env, PORT: "0", PILOT_HOST: "127.0.0.1", JWT_SECRET: "",
+      ...process.env, PORT: "0", PILOT_HOST: "127.0.0.1", JWT_SECRET: "", FIELD_SECRET:fieldKey,
       PILOT_INVITE_ONLY: inviteOnly ? "1" : "0",
       PILOT_DATA_DIR: path.join(directory, "data"),
       PILOT_UPLOAD_DIR: path.join(directory, "uploads"),
@@ -107,6 +108,11 @@ test("piloto serve a aplicação, protege arquivos privados e restaura um backup
     assert.equal(registered.status, 201);
     const { token } = await registered.json();
     const auth = { Authorization: `Bearer ${token}` };
+    const draft=await fetch(pilot.base+"/api/me/post-draft",{
+      method:"PUT",headers:{...auth,"Content-Type":"application/json"},
+      body:JSON.stringify({content:"Ideia protegida",revision:null})
+    });
+    assert.equal(draft.status,200);
     async function upload(visibility) {
       const form = new FormData();
       form.set("file", new Blob([visibility], { type: "text/plain" }), "teste.txt");
@@ -139,9 +145,10 @@ test("piloto serve a aplicação, protege arquivos privados e restaura um backup
     assert.equal(JSON.parse(await fs.readFile(path.join(backupDir, "backup.json"), "utf8")).format, "datatree-pilot-v2");
     assert.equal(backup().status, 1, "não sobrescreve o backup existente");
     const restored = path.join(directory, "restored");
+    const fieldKey=randomBytes(32).toString("hex");
     const recovery = spawnSync(process.execPath, [
-      fileURLToPath(new URL("../server/src/restore-pilot.js", import.meta.url)), backupDir, restored,
-    ], {encoding:"utf8"});
+      fileURLToPath(new URL("../server/src/restore-pilot.js", import.meta.url)), backupDir, restored, "--rotate-fields",
+    ], {encoding:"utf8",env:{...process.env,JWT_SECRET:"",FIELD_SECRET:"",NEXT_FIELD_SECRET:fieldKey}});
     assert.equal(recovery.status, 0, recovery.stderr);
     assert.equal(verifyPilotBackup(backupDir).status, 0);
     assert.equal(await fs.readFile(path.join(restored, "source-manifest.json"), "utf8"),
@@ -151,12 +158,15 @@ test("piloto serve a aplicação, protege arquivos privados e restaura um backup
     assert.equal(verified.status, 0, verified.stderr);
     assert.match(verified.stdout, /Integridade confirmada/);
 
-    pilot = await launch(t, restored);
+    pilot = await launch(t, restored, false, fieldKey);
     const loggedIn = await json(pilot.base, "/api/auth/login", credentials);
     assert.equal(loggedIn.status, 200);
     const feedWith = bearer => fetch(pilot.base + "/api/feed", { headers: { Authorization: `Bearer ${bearer}` } });
     assert.equal((await feedWith(token)).status, 401);
-    assert.equal((await feedWith((await loggedIn.json()).token)).status, 200);
+    const next=(await loggedIn.json()).token;
+    assert.equal((await feedWith(next)).status,200);
+    const recovered=await fetch(pilot.base+"/api/me/post-draft",{headers:{Authorization:"Bearer "+next}});
+    assert.equal((await recovered.json()).draft.content,"Ideia protegida");
     const second = await json(pilot.base, "/api/auth/register", {
       email: "visitante@example.com", password: "pilot-visit-123", name: "Visitante", username: "visitante",
     });

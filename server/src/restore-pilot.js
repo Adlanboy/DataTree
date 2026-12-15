@@ -1,12 +1,14 @@
-import {cp,mkdir,realpath,stat,rename,writeFile} from "node:fs/promises";
+import {cp,mkdir,realpath,stat,rename,writeFile,readFile} from "node:fs/promises";
 import path from "node:path";
 import Database from "better-sqlite3";
+import {rotateFields} from "./security/rotate-fields.js";
 import {migrate} from "./migrations.js";
 import {verifyBackup,backupFormat,backupInventory} from "./pilot-backup-integrity.js";
 import {resolveBackup} from "./pilot-config.js";
 
 try {
-  const [source,target]=process.argv.slice(2);
+  const [source,target,option,...extra]=process.argv.slice(2);
+  if(extra.length || (option!==undefined && option!=="--rotate-fields")) throw Error("Opção de restauração inválida.");
   if(!source||!target) throw Error("Informe o backup e uma nova pasta externa.");
   const root=await realpath(source);
   await verifyBackup(root);
@@ -29,6 +31,12 @@ try {
         throw Error("Biblioteca incompleta.");
     }
     if(has("users")) migrate(db);
+    if(option==="--rotate-fields") {
+      const oldKey=process.env.FIELD_SECRET || process.env.JWT_SECRET ||
+        await readFile(path.join(destination,"data",".jwt-secret"),"utf8");
+      const count=rotateFields(db,oldKey,process.env.NEXT_FIELD_SECRET);
+      console.log("Campos protegidos novamente na cópia:",count);
+    }
     db.transaction(()=>{
       if(has("users")) db.exec("INSERT OR IGNORE INTO account_security(user_id) SELECT id FROM users");
       if(has("sessions")) db.prepare("UPDATE sessions SET revoked_at=? WHERE revoked_at IS NULL").run(Date.now());

@@ -1,6 +1,6 @@
 # Ensaios de integração do DataTree
 
-Base do piloto `bd4dce1`, alterações funcionais até `83c8f3f` e cobertura adicional de biblioteca em `892681f`. Execução local com Node 24.22.3 e npm 11.19.1. Bancos, contas e uploads descartáveis. Sem escrita em dados reais, contato com clientes ou cobrança.
+Base do piloto `bd4dce1`, interface de referência em `83c8f3f`, cobertura adicional de biblioteca em `892681f` e rotação de campos no servidor após `17f6fef`. Execução local com Node 24.22.3 e npm 11.19.1. Bancos, contas e uploads descartáveis. Sem escrita em dados reais, contato com clientes ou cobrança.
 
 ## Evidências
 
@@ -9,6 +9,7 @@ Base do piloto `bd4dce1`, alterações funcionais até `83c8f3f` e cobertura adi
 | `npm --prefix client run typecheck` | passou | Migração gradual para TypeScript. Arquivos legados ainda são JavaScript |
 | `npm test` em 83c8f3f | 164 servidor, 184 cliente e 4 piloto, sem falhas ou testes ignorados | API, componentes, integração, build de produção e recuperação |
 | Reexecução com os novos testes de biblioteca e a verificação da matriz | 165 servidor, 186 cliente e 4 piloto, sem falhas ou testes ignorados | Build de produção e sincronização do Capacitor concluídos |
+| Reexecução após a rotação de campos | 167 servidor e 4 piloto, sem falhas ou testes ignorados | Troca de chave em cópia, reversão após dado inválido, proteção de segredos, novo login e recuperação do rascunho |
 | Playwright com relay TURN local | 19 passaram em 1,4 min | Chromium, piloto real, sessões independentes, WebRTC, acessibilidade, modo offline e recuperação após falhas |
 | Vite | 4,54 s em um build isolado | Pacote de entrada de 386,67 kB, 123,16 kB gzip. Leaflet e OpenPGP em módulos separados |
 | `npm --prefix mobile test` e `npm --prefix mobile run sync` | 5 passaram e sincronização concluída | Host e links, política de armazenamento, integração de arquivos e Gradle |
@@ -21,6 +22,8 @@ Base do piloto `bd4dce1`, alterações funcionais até `83c8f3f` e cobertura adi
 | Réplicas S3 | 3 passaram | SDK com endpoint local controlado, integridade, leitura concorrente, consentimento, recusa e revogação durante a recuperação |
 | `npm audit` | zero vulnerabilidades conhecidas reportadas nos três conjuntos de dependências | Servidor, cliente e mobile. Não equivale a uma auditoria independente |
 | Contêiner | prontidão HTTP 200 com `MEDIA_TOOLS=0` | Build anterior do piloto em ambiente isolado. Faltou espaço para a variante completa. Ferramentas de mídia testadas separadamente no host |
+
+O [CI Node 22](https://github.com/Adlanboy/DataTree/actions/runs/49669861539) e o [build Android](https://github.com/Adlanboy/DataTree/actions/runs/49669861503) também passaram na referência `17f6fef`. A rotação subsequente mudou o servidor e o teste do piloto. O cliente e o projeto Android foram preservados.
 
 Os ensaios opcionais se sobrepõem à suíte principal. Não some as linhas para obter uma contagem de funcionalidades. A [matriz](IMPLEMENTATION_STATUS.md) distingue a validação no escopo dos testes de validação para produção.
 

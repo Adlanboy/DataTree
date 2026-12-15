@@ -10,6 +10,7 @@ import { migrate } from "./migrations.js";
 import { installAccounts } from "./security/accounts.js";
 import { createRepetitionFilter } from "./security/spam.js";
 import { installTransport, limiter } from "./security/transport.js";
+import { verifyFieldKey } from "./security/rotate-fields.js";
 import { vault } from "./security/vault.js";
 import { attachSockets } from "./sockets.js";
 import { installSpaces } from "./spaces.js";
@@ -68,6 +69,8 @@ function sessionSecret() {
 }
 const JWT_SECRET = sessionSecret();
 const db = new Database(path.join(DATA_DIR, "datatree.sqlite"));
+const fields = vault(process.env.FIELD_SECRET || JWT_SECRET);
+verifyFieldKey(db,fields);
 db.pragma("journal_mode = WAL");
 db.pragma("foreign_keys = ON");
 
@@ -366,7 +369,6 @@ const upload = multer({
   limits: { fileSize: 50 * 1024 * 1024, files: 1, fields: 4, fieldSize: 20000 },
 });
 
-const fields = vault(process.env.FIELD_SECRET || JWT_SECRET);
 const sendSession = (res, user, token) => res.json({
   token, user: { ...userWithStats(user, user.id), email: user.email, identity: identity.read(user) }
 });
