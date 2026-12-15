@@ -1,3 +1,4 @@
+import { useSpaceLanguage } from "./space-english.js";
 import { gatherDescription } from "./rtc.js";
 import React, { useEffect, useRef, useState } from "react";
 import { api } from "./api.js";
@@ -6,6 +7,7 @@ const stopMedia = (stream) => stream?.getTracks().forEach((track) => track.stop(
 const post = (url, data) => api(url, { method: "POST", body: JSON.stringify(data) });
 
 export default function SpaceLive({ detail, onFlash, refresh }) {
+  const { t } = useSpaceLanguage();
   const [session, setSession] = useState(null);
   const [state, setState] = useState({ chat: [], viewers: 0 });
   const [sending, setSending] = useState(false);
@@ -43,7 +45,7 @@ export default function SpaceLive({ detail, onFlash, refresh }) {
   function fail(s, error) {
     if (current.current !== s) return;
     leave(s);
-    onFlash(error.message || "A transmissão foi interrompida.");
+    onFlash(error.message || t("A transmissão foi interrompida."));
   }
   function connection(s, id) {
     const peer = new RTCPeerConnection({ iceServers: s.iceServers });
@@ -51,7 +53,7 @@ export default function SpaceLive({ detail, onFlash, refresh }) {
     peer.onconnectionstatechange = () => {
       if (!host && peer.connectionState === "connected") clearTimeout(s.connectTimeout);
       if (peer.connectionState === "failed") {
-        if (!host) fail(s, Error("Não foi possível estabelecer a conexão direta."));
+        if (!host) fail(s, Error(t("Não foi possível estabelecer a conexão direta.")));
         else peer.close();
       }
     };
@@ -113,7 +115,7 @@ export default function SpaceLive({ detail, onFlash, refresh }) {
         await s.sync({ offer });
         if (current.current !== s) return;
         s.connectTimeout = setTimeout(() => {
-          fail(s, Error("A transmissão não conectou. Verifique a rede e tente entrar novamente."));
+          fail(s, Error(t("A transmissão não conectou. Verifique a rede e tente entrar novamente.")));
         }, 30000);
       }
       void poll(s);
@@ -131,28 +133,28 @@ export default function SpaceLive({ detail, onFlash, refresh }) {
     finally { setSending(false); }
   }
   if (!detail.member || (!session && !host && !detail.broadcast)) return null;
-  if (!session && host && detail.broadcast) return <small>Transmissão ativa em outra sessão.</small>;
+  if (!session && host && detail.broadcast) return <small>{t("Transmissão ativa em outra sessão.")}</small>;
   if (!window.RTCPeerConnection || (host && !navigator.mediaDevices?.getUserMedia))
-    return <small>Transmissões exigem HTTPS e suporte a WebRTC.</small>;
+    return <small>{t("Transmissões exigem HTTPS e suporte a WebRTC.")}</small>;
   return <section className="card sp-stack">
-    <h3>{session || detail.broadcast ? "Ao vivo" : "Transmitir ao vivo"}</h3>
+    <h3>{session || detail.broadcast ? t("Ao vivo") : t("Transmitir ao vivo")}</h3>
     {!session ? <>
-      <small>{host ? "Você enviará vídeo e áudio para até quatro participantes." : "Você receberá vídeo e áudio sem ativar a câmera."}
-        {" "}A conexão direta pode revelar seu IP à outra pessoa. O chat desaparece ao encerrar.</small>
-      <button className="secondary" onClick={join}>{host ? "Ativar câmera e transmitir" : "Assistir ao vivo"}</button>
+      <small>{host ? t("Você enviará vídeo e áudio para até quatro participantes.") : t("Você receberá vídeo e áudio sem ativar a câmera.")}
+        {" "}{t("A conexão direta pode revelar seu IP à outra pessoa. O chat desaparece ao encerrar.")}</small>
+      <button className="secondary" onClick={join}>{host ? t("Ativar câmera e transmitir") : t("Assistir ao vivo")}</button>
     </> : <>
       <video ref={video} muted playsInline controls autoPlay style={{ width: "100%", maxHeight: "45vh" }}
-        aria-label={host ? "Prévia da câmera" : "Vídeo ao vivo"} />
+        aria-label={host ? t("Prévia da câmera") : t("Vídeo ao vivo")} />
       <div className="sp-row">
-        <button className="primary" onClick={() => leave(session)}>{host ? "Encerrar transmissão" : "Parar de assistir"}</button>
-        <small>{state.viewers}/4 assistindo · mudar de aba encerra sua conexão.</small>
+        <button className="primary" onClick={() => leave(session)}>{host ? t("Encerrar transmissão") : t("Parar de assistir")}</button>
+        <small>{state.viewers}{t("/4 assistindo · mudar de aba encerra sua conexão.")}</small>
       </div>
-      <div role="log" aria-label="Chat ao vivo" style={{ maxHeight: "28vh", overflowY: "auto" }}>
+      <div role="log" aria-label={t("Chat ao vivo")} style={{ maxHeight: "28vh", overflowY: "auto" }}>
         {state.chat.map((row) => <p key={row.id}><b>@{row.username}</b> {row.text}</p>)}
       </div>
       <form className="sp-form" onSubmit={chat}>
-        <label>Comentário ao vivo<input required name="message" maxLength={500} disabled={sending} /></label>
-        <button className="secondary" disabled={!session.sync || sending}>Comentar ao vivo</button>
+        <label>{t("Comentário ao vivo")}<input required name="message" maxLength={500} disabled={sending} /></label>
+        <button className="secondary" disabled={!session.sync || sending}>{t("Comentar ao vivo")}</button>
       </form>
     </>}
   </section>;
