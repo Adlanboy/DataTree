@@ -1,3 +1,7 @@
+import { limiter } from "./security/transport.js";
+
+const maxAttachment = 384 * 1024;
+const quota = 8 * 1024 * 1024;
 const keyPattern = /^-----BEGIN PGP PUBLIC KEY BLOCK-----\r?\n[\r\na-zA-Z0-9+/=]+-----END PGP PUBLIC KEY BLOCK-----$/;
 const messagePattern = /^-----BEGIN PGP MESSAGE-----\r?\n[\r\na-zA-Z0-9+/=]+-----END PGP MESSAGE-----$/;
 
@@ -12,6 +16,12 @@ export function installSealed(app,{db,auth,getUser,canSendMessage,saveMessage,no
       owner_id TEXT REFERENCES users(id) ON DELETE CASCADE,
       nonce TEXT NOT NULL, ciphertext TEXT, UNIQUE(owner_id,nonce)
     );
+    CREATE TABLE IF NOT EXISTS chat_sealed_files(
+      message_id TEXT PRIMARY KEY REFERENCES chat_sealed(message_id) ON DELETE CASCADE,
+      owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      armored TEXT NOT NULL, bytes INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS sealed_files_owner ON chat_sealed_files(owner_id,bytes);
   `);
   const key = db.prepare("SELECT armored FROM chat_public_keys WHERE owner_id=?");
   const envelope = db.prepare("SELECT nonce,ciphertext FROM chat_sealed WHERE message_id=?");
@@ -31,13 +41,37 @@ export function installSealed(app,{db,auth,getUser,canSendMessage,saveMessage,no
     if (!other || !canSendMessage(me,other)) return denied(res);
     res.json({mine:key.get(me)?.armored || null,theirs:key.get(other.id)?.armored || null});
   });
-  const submit = db.transaction((from,to,nonce,ciphertext) => {
-    const previous = db.prepare("SELECT message_id,ciphertext FROM chat_sealed WHERE owner_id=? AND nonce=?").get(from,nonce);
-    if (previous) return previous.ciphertext === ciphertext ? {id:previous.message_id} : null;
+  // Downloads require a current grant and an exact participant pair. Never join
+  // this blob into chat list, activity, search, notifications or AI context.
+  const visibleFile = db.prepare(`SELECT f.armored FROM chat_sealed_files f JOIN messages m ON m.id=f.message_id
+    WHERE f.message_id=@message AND m.deleted_at IS NULL AND (m.expires_at IS NULL OR m.expires_at>@now)
+      AND ((m.sender_id=@me AND m.receiver_id=@peer) OR (m.sender_id=@peer AND m.receiver_id=@me))
+      AND NOT EXISTS (SELECT 1 FROM chat_marks WHERE message_id=f.message_id AND owner_id=@me AND hidden=1)`);
+  app.get("/api/messages/:contact/sealed/:id/attachment",auth,noStore,limiter(30,60000,req=>req.user.id),(req,res)=>{
+    const me=req.user.id, peer=getUser(req.params.contact);
+    const file=peer && canSendMessage(me,peer) && visibleFile.get({me,peer:peer.id,message:req.params.id,now:now()});
+    if (!file) return res.status(404).json({error:"Anexo indisponível."});
+    res.json(file);
+  });
+  const used = db.prepare("SELECT count(*) AS files,coalesce(sum(bytes),0) AS bytes FROM chat_sealed_files WHERE owner_id=?");
+  const prior = db.prepare(`SELECT s.message_id,s.ciphertext,m.receiver_id,f.armored FROM chat_sealed s
+    JOIN messages m ON m.id=s.message_id LEFT JOIN chat_sealed_files f ON f.message_id=s.message_id
+    WHERE s.owner_id=? AND s.nonce=?`);
+  const submit = db.transaction((from,to,nonce,ciphertext,attachment) => {
+    const previous = prior.get(from,nonce);
+    if (previous) return previous.receiver_id===to && previous.ciphertext===ciphertext &&
+      previous.armored===attachment ? {id:previous.message_id} : null;
+    if (attachment) {
+      const current=used.get(from);
+      if (current.files>=100 || current.bytes+attachment.length>quota)
+        throw invalid("Cota de anexos protegidos atingida. Remova anexos antigos para todos.");
+    }
     const message = {id:id(),sender_id:from,receiver_id:to,text:"",created_at:now(),read_at:null};
     saveMessage(message,null,null);
     db.prepare("INSERT INTO chat_sealed(message_id,owner_id,nonce,ciphertext) VALUES (?,?,?,?)")
       .run(message.id,from,nonce,ciphertext);
+    if (attachment) db.prepare("INSERT INTO chat_sealed_files(message_id,owner_id,armored,bytes) VALUES (?,?,?,?)")
+      .run(message.id,from,attachment,attachment.length);
     return {id:message.id,message};
   });
   app.post("/api/messages/:contact/sealed",auth,noStore,(req,res) => {
@@ -48,13 +82,19 @@ export function installSealed(app,{db,auth,getUser,canSendMessage,saveMessage,no
     const nonce = req.body?.nonce;
     if (typeof nonce !== "string" || !/^[a-f0-9]{32}$/.test(nonce) || !messagePattern.test(ciphertext))
       throw invalid("Envelope de mensagem inválido.");
-    const sent = submit.immediate(me,other.id,nonce,ciphertext);
+    const attachment = req.body?.attachment ?? null;
+    if (attachment!==null && (typeof attachment!=="string" || attachment.length>maxAttachment || !messagePattern.test(attachment)))
+      throw invalid("Envelope de anexo inválido ou muito grande.");
+    const sent = submit.immediate(me,other.id,nonce,ciphertext,attachment);
     if (!sent) return res.status(409).json({error:"Esta identificação já foi usada."});
     if (sent.message) notify(sent.message);
     res.status(sent.message ? 201 : 200).json({id:sent.id});
   });
   return {
     read: (key) => envelope.get(key),
-    clear: (key) => db.prepare("UPDATE chat_sealed SET ciphertext=NULL WHERE message_id=?").run(key),
+    clear: (key) => {
+      db.prepare("DELETE FROM chat_sealed_files WHERE message_id=?").run(key);
+      db.prepare("UPDATE chat_sealed SET ciphertext=NULL WHERE message_id=?").run(key);
+    },
   };
 }

@@ -260,3 +260,50 @@ test("denúncia depende do destinatário, não expõe conversa e gera ação aud
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM moderation_log WHERE actor_id=? AND action='remove-chat-report'").get(staff.id).n,1);
   assert.deepEqual((await call(staff,queue)).data,[]);
 });
+
+test("anexo protegido exige o par autorizado, respeita bloqueio, ocultação, exclusão e cota", async () => {
+  const d=await register("dan_chat"),e=await register("emi_chat");
+  const publicKey="-----BEGIN PGP PUBLIC KEY BLOCK-----\n\nQQ==\n-----END PGP PUBLIC KEY BLOCK-----";
+  for (const u of [d,e]) assert.equal((await call(u,"/me/chat-key","PUT",{publicKey})).status,204);
+  // Shape-only fixtures. The browser crypto tests exercise real signatures and wrong keys.
+  const armor=value=>"-----BEGIN PGP MESSAGE-----\n\n"+value+"\n-----END PGP MESSAGE-----";
+  const route="/messages/"+e.id+"/sealed";
+  const envelope={nonce:key(),ciphertext:armor("AQ=="),attachment:armor("Qg==")};
+  const submit=body=>call(d,route,"POST",body);
+  for (const bad of ["conteúdo aberto",{},armor("A".repeat(384*1024))])
+    assert.equal((await submit({...envelope,attachment:bad})).status,400);
+  const sent=await submit(envelope);
+  assert.equal(sent.status,201);
+  const {id}=sent.data;
+  const read=(person,peer)=>call(person,"/messages/"+peer.id+"/sealed/"+id+"/attachment");
+  assert.equal((await submit(envelope)).data.id,id);
+  assert.equal((await submit({...envelope,attachment:armor("Qw==")})).status,409);
+  assert.equal((await call(d,"/messages/"+d.id+"/sealed","POST",envelope)).status,409);
+  const row=(await history(e,d)).at(-1);
+  assert.deepEqual(row.sealed,{nonce:envelope.nonce,ciphertext:envelope.ciphertext});
+  assert(!JSON.stringify(row).includes("Qg=="));
+  assert.equal((await read(null,d)).status,401);
+  assert.equal((await read(c,d)).status,404);
+  assert.equal((await read(d,d)).status,404);
+  assert.equal((await read(d,e)).data.armored,envelope.attachment);
+  const received=await read(e,d);
+  assert.equal(received.data.armored,envelope.attachment);
+  assert.match(received.headers.get("cache-control"),/no-store/);
+  await call(e,"/messages/blocks/"+d.id,"PUT");
+  assert.equal((await read(e,d)).status,404);
+  assert.equal((await read(d,e)).status,404);
+  await call(e,"/messages/blocks/"+d.id,"DELETE");
+  assert.equal((await read(e,d)).status,200);
+  assert.equal((await update(e,id,"hide",true)).status,200);
+  assert.equal((await read(e,d)).status,404);
+  assert.equal((await read(d,e)).status,200);
+  const full={...envelope,attachment:armor("A".repeat(380*1024))};
+  for (let i=0;i<21;i++) assert.equal((await submit({...full,nonce:key()})).status,201);
+  const refused=await submit({...full,nonce:key()});
+  assert.equal(refused.status,400);
+  assert.match(refused.data.error,/Cota/);
+  assert.equal((await history(e,d)).length,22);
+  assert.equal((await update(d,id,"delete")).status,200);
+  assert.equal((await read(d,e)).status,404);
+  assert.equal(db.prepare("SELECT 1 FROM chat_sealed_files WHERE message_id=?").get(id),undefined);
+});
