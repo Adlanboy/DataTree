@@ -268,7 +268,7 @@ test("anexo protegido exige o par autorizado, respeita bloqueio, ocultação, ex
   // Shape-only fixtures. The browser crypto tests exercise real signatures and wrong keys.
   const armor=value=>"-----BEGIN PGP MESSAGE-----\n\n"+value+"\n-----END PGP MESSAGE-----";
   const route="/messages/"+e.id+"/sealed";
-  const envelope={nonce:key(),ciphertext:armor("AQ=="),attachment:armor("Qg==")};
+  const envelope={nonce:key(),ciphertext:armor("AQ=="),attachment:armor("Qg==")+"\n"};
   const submit=body=>call(d,route,"POST",body);
   for (const bad of ["conteúdo aberto",{},armor("A".repeat(384*1024))])
     assert.equal((await submit({...envelope,attachment:bad})).status,400);

@@ -3,7 +3,7 @@ import { limiter } from "./security/transport.js";
 const maxAttachment = 384 * 1024;
 const quota = 8 * 1024 * 1024;
 const keyPattern = /^-----BEGIN PGP PUBLIC KEY BLOCK-----\r?\n[\r\na-zA-Z0-9+/=]+-----END PGP PUBLIC KEY BLOCK-----$/;
-const messagePattern = /^-----BEGIN PGP MESSAGE-----\r?\n[\r\na-zA-Z0-9+/=]+-----END PGP MESSAGE-----$/;
+const messagePattern = /^-----BEGIN PGP MESSAGE-----\r?\n[\r\na-zA-Z0-9+/=]+-----END PGP MESSAGE-----(?:\r?\n)?$/;
 
 export function installSealed(app,{db,auth,getUser,canSendMessage,saveMessage,notify,invalid,text,id,now}) {
   db.exec(`

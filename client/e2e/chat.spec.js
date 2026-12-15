@@ -75,12 +75,23 @@ test("conversa em dois dispositivos, autorização, mídia única e texto proteg
     const compose=await options(page);
     await trust(compose,fpB);
     await compose.getByLabel("Texto protegido",{exact:true}).fill("Texto criptografado na sessão");
+    const confidential=Buffer.from("Nota confidencial com acentuação");
+    await compose.getByLabel("Anexo protegido opcional").setInputFiles({
+      name:"memo.txt",mimeType:"text/plain",buffer:confidential,
+    });
     await button(compose,"Assinar, criptografar e enviar").click();
     await button(mobile,"Abrir texto protegido").click();
     const viewer=mobile.getByRole("dialog",{name:/OpenPGP/});
     await trust(viewer,fpA);
     await button(viewer,"Verificar assinatura e abrir").click();
     await expect(viewer.getByText("Texto criptografado na sessão")).toBeVisible();
+    const pending=mobile.waitForEvent("download");
+    await button(viewer,"Verificar e salvar anexo").click();
+    const download=await pending;
+    expect(download.suggestedFilename()).toBe("memo.txt");
+    const chunks=[];
+    for await(const chunk of await download.createReadStream()) chunks.push(chunk);
+    expect(Buffer.concat(chunks)).toEqual(confidential);
     await button(viewer,"Fechar e bloquear").click();
     await expect(mobile.getByText("Texto criptografado na sessão")).toHaveCount(0);
     expect(await mobile.evaluate(() => document.documentElement.scrollWidth<=window.innerWidth)).toBeTruthy();
