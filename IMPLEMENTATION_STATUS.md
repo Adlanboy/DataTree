@@ -2,7 +2,7 @@
 
 Base 86538dc com atualização do piloto bd4dce1 · branch codex/datatree-integracao. Inclui os recursos herdados do piloto. Em desenvolvimento inclui entregas parciais. Implementada indica código disponível com validação incompleta. Validada exige evidência de teste no escopo indicado no relatório. Dependências externas em BLOCKERS.md.
 
-pendente 0 · em desenvolvimento 8 · implementada 117 · validada 172 · bloqueada 3
+pendente 0 · em desenvolvimento 8 · implementada 105 · validada 184 · bloqueada 3
 
 |ID|Módulo|Requisito|Estado|
 |---:|:---:|---|---|
@@ -79,24 +79,24 @@ pendente 0 · em desenvolvimento 8 · implementada 117 · validada 172 · bloque
 |71|B|Texto alternativo|validada|
 |72|B|Histórico de posts|validada|
 |73|C|Streaming progressivo|validada|
-|74|C|Compressão de vídeo|implementada|
-|75|C|Qualidade|implementada|
+|74|C|Compressão de vídeo|validada|
+|75|C|Qualidade|validada|
 |76|C|Legendas automáticas|implementada|
-|77|C|Legendas próprias|implementada|
+|77|C|Legendas próprias|validada|
 |78|C|Editor|implementada|
-|79|C|Cortar e juntar|implementada|
-|80|C|Capa|implementada|
+|79|C|Cortar e juntar|validada|
+|80|C|Capa|validada|
 |81|C|Velocidade|validada|
 |82|C|Economizar dados|validada|
-|83|C|Histórico|implementada|
-|84|C|Retomar|implementada|
+|83|C|Histórico|validada|
+|84|C|Retomar|validada|
 |85|C|Picture-in-picture|implementada|
 |86|C|Playlists|implementada|
-|87|C|Visualizações|implementada|
-|88|C|Recomendação|implementada|
+|87|C|Visualizações|validada|
+|88|C|Recomendação|validada|
 |89|C|Ao vivo|validada|
 |90|C|Chat ao vivo|validada|
-|91|C|Pré-carregamento|implementada|
+|91|C|Pré-carregamento|validada|
 |92|D|Foto de perfil|validada|
 |93|D|Capa de perfil|validada|
 |94|D|Avatar animado|validada|
@@ -155,7 +155,7 @@ pendente 0 · em desenvolvimento 8 · implementada 117 · validada 172 · bloque
 |147|F|PDF|validada|
 |148|F|Office|implementada|
 |149|F|Áudio|implementada|
-|150|F|Miniaturas|implementada|
+|150|F|Miniaturas|validada|
 |151|F|Compartilhar com pessoas|implementada|
 |152|F|Senha no link|validada|
 |153|F|Expiração|validada|
@@ -264,7 +264,7 @@ pendente 0 · em desenvolvimento 8 · implementada 117 · validada 172 · bloque
 |256|J|Redis|implementada|
 |257|J|S3|validada|
 |258|J|CDN|implementada|
-|259|J|Filas|implementada|
+|259|J|Filas|validada|
 |260|J|Docker|validada|
 |261|J|Carga|validada|
 |262|J|Ponta a ponta|validada|

@@ -1,6 +1,7 @@
 import { before, after, test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { execFileSync } from "node:child_process";
 import { once } from "node:events";
 import path from "node:path";
 import os from "node:os";
@@ -166,6 +167,31 @@ test("listas são pessoais e sugestões respeitam o histórico e o acesso atual"
 });
 
 if (process.env.DATATREE_FFMPEG === "1") {
+  test("versão compacta reduz tamanho, atende intervalos e exige a permissão atual",async()=>{
+    const input=path.join(root,"synthetic.mp4");
+    execFileSync("ffmpeg",["-v","error","-f","lavfi","-i","testsrc2=size=854x480:rate=24:duration=1",
+      "-c:v","libx264","-threads","1","-preset","ultrafast","-crf","15","-movflags","+faststart",input],{timeout:15000});
+    const bytes=fs.readFileSync(input);
+    const file=await (await upload("video/mp4",bytes,"aula.mp4","public")).json();
+    const route="/api/files/"+file.id;
+    const deadline=Date.now()+20000;
+    while(!fs.existsSync(path.join(process.env.UPLOAD_DIR,"compact-"+file.id+".mp4")) && Date.now()<deadline)
+      await new Promise(resolve=>setTimeout(resolve,100));
+    const stream=await request(route+"/stream",visitor,{method:"POST"});
+    const result=await stream.json();
+    assert.equal(result.compact,true);
+    const url=result.url+"?quality=360";
+    const headers={Cookie:stream.headers.get("set-cookie").split(";")[0],Range:"bytes=0-23"};
+    assert.equal((await request(url)).status,404);
+    const partial=await request(url,null,{headers});
+    assert.equal(partial.status,206);
+    const size=Number(partial.headers.get("content-range").split("/")[1]);
+    assert.ok(size>24 && size<bytes.length);
+    assert.equal(Buffer.from(await partial.arrayBuffer()).toString("ascii",4,8),"ftyp");
+    await json(route,owner,"PATCH",{visibility:"private"});
+    assert.equal((await request(url,null,{headers})).status,404);
+  });
+
   test("FFmpeg produz capa e recorta e junta dois arquivos próprios sem publicar o resultado", async () => {
     const f = await (await upload("video/webm",mediaBytes["video/webm"],"original.webm","public")).json();
     const g = await (await upload("video/mp4",mediaBytes["video/mp4"],"original.mp4")).json();

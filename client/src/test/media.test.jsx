@@ -93,3 +93,63 @@ it("legendas geradas exigem autorização e uma revisão separada para serem pub
   await screen.findByText("Legendas atualizadas.");
   assert.deepEqual(calls[1],["/api/files/clip/captions",{captions:revised}]);
 });
+
+it("posição, capa e contagem pertencem ao vídeo atual mesmo ao trocar de qualidade ou arquivo",async()=>{
+  localStorage.setItem("dt_save_data","1");
+  const writes=[];
+  vi.stubGlobal("fetch",async(url,options)=>{
+    if(options.method==="PUT") {
+      writes.push([url,JSON.parse(options.body)]);
+      return new Response(null,{status:204});
+    }
+    return Response.json({url,compact:true,position:url.includes("clip")?16:3,views:8,owner:true,cover:true});
+  });
+  const {rerender}=render(<ProtectedVideo file={file}/>);
+  const first=await screen.findByLabelText(file.name);
+  Object.defineProperty(first,"duration",{value:70});
+  fireEvent.loadedMetadata(first);
+  assert.equal(first.currentTime,16);
+  assert.ok(screen.getByText("8 espectadores únicos"));
+  first.currentTime=23;
+  fireEvent.pause(first);
+  fireEvent.change(screen.getByLabelText("Qualidade"),{target:{value:"original"}});
+  first.currentTime=0;
+  fireEvent.loadedMetadata(first);
+  assert.equal(first.currentTime,23);
+  fireEvent.click(screen.getByText("Usar quadro atual como capa"));
+  await screen.findByText(/Capa solicitada/);
+  assert.deepEqual(writes,[["/api/files/clip/progress",{position:23}],["/api/files/clip/cover",{second:23}]]);
+  rerender(<ProtectedVideo file={{...file,id:"second",name:"Outro.mp4"}}/>);
+  const second=await screen.findByLabelText("Outro.mp4");
+  Object.defineProperty(second,"duration",{value:70});
+  fireEvent.loadedMetadata(second);
+  assert.equal(second.currentTime,3);
+  assert.equal(screen.queryByText(/Capa solicitada/),null);
+});
+
+it("janela flutuante continua com página oculta, pausa ao sair e informa recusa",async t=>{
+  localStorage.setItem("dt_save_data","1");
+  vi.stubGlobal("fetch",async url=>Response.json({url}));
+  for(const [key,value] of Object.entries({pictureInPictureEnabled:true,pictureInPictureElement:null,hidden:false})) {
+    Object.defineProperty(document,key,{value,writable:true,configurable:true});
+    t.after(()=>{delete document[key];});
+  }
+  render(<ProtectedVideo file={file}/>);
+  const video=await screen.findByLabelText(file.name);
+  const button=screen.getByText("Janela flutuante");
+  video.pause=vi.fn();
+  video.requestPictureInPicture=async()=>{
+    document.pictureInPictureElement=video;
+    fireEvent(video,new window.Event("enterpictureinpicture"));
+  };
+  fireEvent.click(button);
+  document.hidden=true;
+  fireEvent(document,new window.Event("visibilitychange"));
+  assert.equal(video.pause.mock.calls.length,0);
+  document.pictureInPictureElement=null;
+  fireEvent(video,new window.Event("leavepictureinpicture"));
+  assert.equal(video.pause.mock.calls.length,1);
+  video.requestPictureInPicture=async()=>{throw new Error("permission");};
+  fireEvent.click(button);
+  await screen.findByText(/Janela flutuante indisponível/);
+});

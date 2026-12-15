@@ -7,13 +7,19 @@ import "./media.css";
 const useLessData = () => localStorage.getItem("dt_save_data") === "1" ||
   (localStorage.getItem("dt_save_data") === null && navigator.connection?.saveData === true);
 
-export function ProtectedVideo({ file, active = true, autoPlay = false, muted = true, loop = true, retry = false, onFinish }) {
+export function ProtectedVideo(props) {
+  // Remount before the first frame so playback, notices and time never cross files.
+  return <VideoPlayer key={props.file.id} {...props} />;
+}
+
+function VideoPlayer({ file, active = true, autoPlay = false, muted = true, loop = true, retry = false, onFinish }) {
   const { t, locale } = useMediaLanguage();
   const [attempt, setAttempt] = useState(0), [rate, setRate] = useState(1);
   const [saving, setSaving] = useState(useLessData), [quality, setQuality] = useState(null);
   const [notice, setNotice] = useState("");
-  const video = useRef(null), container = useRef(null), last = useRef(0), currentTime = useRef(0);
-  const near = useNearViewport(container, active);
+  const video = useRef(null), container = useRef(null), last = useRef(0), currentTime = useRef(null);
+  const [floating,setFloating] = useState(false);
+  const near = useNearViewport(container, active) || (active && floating);
   const play = near && active && autoPlay && !saving;
   const { source, error, setError } = useMediaSource(file, near, attempt);
   const poster = usePoster(container, file.streamable && !saving ? file : null);
@@ -25,9 +31,18 @@ export function ProtectedVideo({ file, active = true, autoPlay = false, muted = 
     const element = video.current;
     if (!element || !src) return;
     if (play) element.play()?.catch(() => {});
-    const pauseWhenHidden = () => { if (document.hidden) element.pause(); };
+    const pauseWhenHidden = () => { if (document.hidden && document.pictureInPictureElement !== element) element.pause(); };
+    const enter = () => setFloating(true);
+    const leave = () => { setFloating(false); pauseWhenHidden(); };
     document.addEventListener("visibilitychange", pauseWhenHidden);
-    return () => { if (!element.paused) element.pause(); document.removeEventListener("visibilitychange", pauseWhenHidden); };
+    element.addEventListener("enterpictureinpicture", enter);
+    element.addEventListener("leavepictureinpicture", leave);
+    return () => {
+      if (!element.paused) element.pause();
+      document.removeEventListener("visibilitychange", pauseWhenHidden);
+      element.removeEventListener("enterpictureinpicture", enter);
+      element.removeEventListener("leavepictureinpicture", leave);
+    };
   }, [src, play]);
 
   function remember(element, force = false) {
@@ -39,13 +54,13 @@ export function ProtectedVideo({ file, active = true, autoPlay = false, muted = 
       .catch(() => setNotice(t("Não foi possível salvar a posição.")));
   }
   function ready(element) {
-    const time = currentTime.current || source?.position;
+    const time = currentTime.current ?? source?.position;
     if (time > 1 && time < element.duration - 1) element.currentTime = time;
     element.playbackRate = rate;
   }
   async function toggleWindow() {
     try {
-      if (document.pictureInPictureElement) await document.exitPictureInPicture();
+      if (document.pictureInPictureElement === video.current) await document.exitPictureInPicture();
       else await video.current.requestPictureInPicture();
     } catch { setNotice(t("Janela flutuante indisponível neste dispositivo.")); }
   }
