@@ -1,0 +1,28 @@
+# Arquitetura
+
+O DataTree roda como monólito modular. Um processo Node serve a API e, no piloto, também o build web. A interface Android é o mesmo cliente empacotado pelo Capacitor. O caminho de operação suportado continua sendo SQLite local, uma instância por volume.
+
+## Fluxo de dados
+
+1. A navegação em `client/src/main.jsx` coordena sessão, localização dos recursos, avisos e módulos React. `transport.ts` centraliza chamadas autenticadas e erros. `api.js` mantém os imports existentes. React tem um pacote reutilizável e módulos como Leaflet e OpenPGP são carregados sob demanda.
+2. O Express instala políticas de transporte e cotas antes de interpretar JSON. A autenticação carrega sessão e conta vigentes. Os módulos recebem por parâmetro banco, autorização, serializadores e serviços específicos. As regras de visibilidade são reavaliadas na leitura.
+3. `migrations.js` aplica versões em transação imediata. A versão 1 instala segurança e sessões, a 2 registra uso de IA e recursos contra sanções e a 3 prepara a fila de exclusão antes dos gatilhos de arquivos. Outros módulos conservam inicialização idempotente. Bases de versão superior são recusadas.
+4. A escrita de arquivos começa em armazenamento privado. A publicação exige validação, cota e transação. O banco mantém referências, concessões e histórico. Conteúdo efêmero e blocos incompletos ficam fora da cópia normal. Processamento de mídia, propostas e notificações possuem limites próprios.
+5. Eventos WebSocket e SSE sinalizam mudanças. Os clientes consultam novamente as rotas autorizadas para obter o conteúdo. Chamadas e transmissões usam sinalização da API e mídia WebRTC. Não há armazenamento de chamadas no servidor.
+6. O assistente monta o contexto no servidor. Provedores não recebem acesso ao banco nem executam ações. Uma proposta de organização é limitada a índices válidos e só pode ser aplicada em transação após seleção e confirmação.
+
+## Responsabilidades
+
+| Código | Contrato e limites |
+|---|---|
+| `server/src/security/`, `moderation.js` | Transporte, autenticação, chaves de acesso, eventos, repetição, exclusão e permissões administrativas. |
+| Mensagens, sockets e presença | [Conversas](docs/CHAT.md) e [Redis opcional](docs/PRESENCE.md). Redis compartilha presença e não substitui a base de sessões. |
+| Perfil, mapa e publicações | [Identidade](docs/IDENTITY.md) e [feed](docs/FEED.md). Um único usuário relaciona autores, permissões e descoberta. |
+| Biblioteca, réplicas e mídia | [Entrega parcial](docs/MEDIA.md), [versões](docs/VERSIONS.md) e [documentos](docs/OFFICE.md). A réplica S3 é opcional. |
+| Grupos e colaboração | [Espaços](docs/SPACES.md), [extensões declarativas](docs/EXTENSIONS.md) e permissões de recursos referenciados. |
+| IA | [Provedores, dados e confirmação](docs/ROOT_AI.md). |
+| Operações | [Infraestrutura](DEPLOYMENT.md), [Android](ANDROID_BUILD.md) e [exportação para PostgreSQL](docs/POSTGRES.md). |
+
+## Evolução segura
+
+Partes da navegação e da API ainda concentram várias responsabilidades. Para extrair um módulo, preserve rotas, contratos de erro, controles de sessão, restrições e testes de integração. Acrescente migrações numeradas para alterações dependentes de ordem. Antes de escalar horizontalmente, externalize limites, comprovantes temporários de streaming, uploads ativos, registro de tarefas e distribuição de eventos. Valide restauração e compatibilidade em uma cópia isolada. A exportação SQL atual não serve requisições da aplicação.

@@ -35,3 +35,9 @@ node --test server/test/file-snapshots.test.js server/test/restore.test.js
 ```
 
 As verificações cobrem autorização, concorrência, tamanho e integridade, retenção na lixeira, remoção por conta, inventário incompleto na restauração e comportamento do painel após erro de rede. A interface foi exercitada em DOM simulado.
+
+## Edição compartilhada
+
+Com permissão de edição em um TXT UTF-8 de até 64 KiB, use **Sugerir edição de TXT** nos recebidos. O autor pode retirar a sugestão. O titular abre **Comparar textos**, confere original e proposta, e escolhe se quer aceitar. Aceitar guarda uma versão privada no histórico, sem trocar o conteúdo de links já compartilhados. É possível restaurá-la separadamente.
+
+A proposta ocupa a cota do editor até o aceite. O servidor confere a concessão, o conteúdo base e a cota do titular novamente no aceite. Revogar a concessão invalida as propostas associadas. Documentos Office têm visualização local, sem edição colaborativa. A edição de descrição continua disponível nos arquivos com essa permissão.

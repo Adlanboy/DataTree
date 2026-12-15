@@ -18,3 +18,9 @@ O requisito **190** está em desenvolvimento. Entrar, cadastro, guia inicial, na
 ## Verificação
 
 Em `client`, execute `node --loader ./src/test/jsx-loader.js --test src/test/interaction.test.jsx src/test/ui.test.jsx`. Os três testes de interação cobrem troca e restauração de idioma, preservação de dados digitados, requisição de atualização, cancelamento, abertura e fechamento do menu e acionamento de Salvos. A suíte anterior passou em 112 testes no mesmo ambiente. As verificações de interface usam JSDOM com requisições controladas. A autorização e persistência de Salvos e do feed são verificadas na suíte HTTP do servidor. A experiência de toque nativa ainda requer validação em aparelhos Android físicos.
+
+## Idiomas em módulos carregados sob demanda
+
+Os catálogos `space-english.js` e `media-english.js` complementam a navegação em espaços, transmissões, catálogo, biblioteca, prévias de documentos, envios e vídeo. A troca mantém o rascunho do espaço e preserva nomes de arquivos. `module-language.test.jsx` verifica inclusive nomes iguais aos de botões traduzíveis. Diálogos de revisão de texto e parte das respostas especializadas ainda exigem tradução.
+
+Ao trocar o tema, as cores do texto e do fundo mudam juntas para manter o contraste. A transformação de botões ainda pode ser animada. O teste de câmera espera um quadro com dimensões válidas antes de permitir fotografar.

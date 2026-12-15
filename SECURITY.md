@@ -1,0 +1,21 @@
+# Segurança e privacidade
+
+Comunique problemas de forma privada aos mantenedores do projeto, com versão, área afetada e impacto observado em dados sintéticos. Não envie tokens, senhas, arquivos pessoais ou segredos do ambiente em issues ou comentários públicos.
+
+## Controles do piloto
+
+- Senhas com bcrypt. O servidor verifica JWT HS256, validade máxima de sete dias e sessão revogável. Privilégios são lidos da conta atual. Usuários de demonstração ficam desabilitados em produção. Dev é criado por ferramenta local. Ações de Staff e Dev estão sujeitas às permissões e à auditoria do módulo.
+- TOTP com prevenção de reutilização, códigos de email com resumo criptográfico, desafios WebAuthn descartáveis e alertas de acesso para endereços verificados quando houver SMTPS. Revise as sessões e encerre dispositivos desconhecidos.
+- Campos como segredo TOTP e histórico salvo de IA usam AES-256-GCM com contexto autenticado e chave derivada via HKDF. Arquivos, banco SQLite e cópias requerem criptografia e controle de acesso no armazenamento. Use chaves persistentes distintas em instalação nova. Rotacionar a chave sem migrar os campos pode torná-los ilegíveis.
+- API com autenticação Bearer. Cookies de reprodução usam HttpOnly, SameSite Strict e caminho do arquivo, com Secure em produção. Nenhuma escrita deve depender do cookie de streaming. Mantenha mesma origem, HTTPS e CORS restrito. O navegador armazena dados de sessão e uma falha XSS ainda representa risco. Aplique a política de conteúdo, proíba HTML não confiável e não registre cabeçalhos, corpos ou URLs com segredos.
+- As consultas usam parâmetros para valores externos. Autorização por titular, participação, visibilidade e bloqueio deve ocorrer na leitura e em cada alteração. URLs de provedores são configuradas pelo operador. GitHub usa destino fixo. Não ofereça proxy arbitrário a partir de links fornecidos pela conta.
+- Limites por IP e conta cobrem login, cadastro, publicação e mensagens. Para textos longos ou links repetidos pelo mesmo autor, o filtro aplica uma janela de dois minutos após cinco tentativas iguais em publicações, comentários, mensagens diretas normais e mensagens de espaços. Armazena resumos HMAC temporários em memória, sem registrar o texto. Reenvios idempotentes reconhecidos não duplicam a mensagem. Não há análise do texto protegido.
+- Uploads passam por regras de tipo, extensão e conteúdo. Imagens suportadas são recodificadas. Habilite ClamAV com assinaturas atualizadas e isole os processos de conversão. Não presuma remoção universal de metadados de documentos, áudio ou vídeo. Consulte [mídia](docs/MEDIA.md).
+- A mídia de uso único é consumida atomicamente antes da transferência. Dispositivos podem copiar o conteúdo já recebido. Texto protegido é opcional em conversa direta com conferência de chaves. O restante da comunicação tem as limitações descritas em [conversas](docs/CHAT.md).
+- O mapa exige consentimento, reduz precisão e admite revogação. O modo de menor é declaratório. Provedores de mapas, TURN, SMTP, S3 e IA podem tratar dados pessoais. Revise cada destino e minimize a informação enviada.
+
+## Operação e LGPD
+
+Restrinja logs, cópias, mídia temporária, banco e chaves aos operadores autorizados. Para restauração, confira revogações e pedidos de eliminação posteriores à cópia antes de reabrir o acesso. A fila local repete exclusões de arquivos interrompidas. A exclusão de conta exige prova do titular, confirmação e transferência de espaços pendentes. A exportação é autenticada.
+
+Antes de abrir ao público, defina controlador, finalidade e base legal por operação, retenção de backups, transparência, resposta a incidentes, contratos com operadores, transferências internacionais e atendimento aos titulares e responsáveis. Os controles técnicos não comprovam conformidade jurídica. As suítes locais não substituem auditoria independente.

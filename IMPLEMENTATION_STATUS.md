@@ -2,7 +2,7 @@
 
 Base 86538dc com atualização do piloto bd4dce1 · branch codex/datatree-integracao. Inclui os recursos herdados do piloto. Em desenvolvimento inclui entregas parciais. Implementada indica código disponível com validação incompleta. Validada exige evidência de teste no escopo indicado no relatório. Dependências externas em BLOCKERS.md.
 
-pendente 0 · em desenvolvimento 20 · implementada 130 · validada 147 · bloqueada 3
+pendente 0 · em desenvolvimento 17 · implementada 131 · validada 149 · bloqueada 3
 
 |ID|Módulo|Requisito|Estado|
 |---:|:---:|---|---|
@@ -159,7 +159,7 @@ pendente 0 · em desenvolvimento 20 · implementada 130 · validada 147 · bloqu
 |151|F|Compartilhar com pessoas|implementada|
 |152|F|Senha no link|validada|
 |153|F|Expiração|validada|
-|154|F|Leitura e edição|em desenvolvimento|
+|154|F|Leitura e edição|validada|
 |155|F|Pastas compartilhadas|implementada|
 |156|F|Versões|validada|
 |157|F|Pesquisa em documentos|implementada|
@@ -216,7 +216,7 @@ pendente 0 · em desenvolvimento 20 · implementada 130 · validada 147 · bloqu
 |208|H|Fila Staff|validada|
 |209|H|Recursos|implementada|
 |210|H|Filtro de palavras|validada|
-|211|H|Antispam|em desenvolvimento|
+|211|H|Antispam|validada|
 |212|H|Taxa de requisições|validada|
 |213|H|Tentativas de login|validada|
 |214|H|Antimalware|implementada|
@@ -238,7 +238,7 @@ pendente 0 · em desenvolvimento 20 · implementada 130 · validada 147 · bloqu
 |230|I|Ortografia|implementada|
 |231|I|Tradução|implementada|
 |232|I|Legendas|implementada|
-|233|I|Organizar arquivos|em desenvolvimento|
+|233|I|Organizar arquivos|implementada|
 |234|I|Conexões profissionais|implementada|
 |235|I|Pesquisa natural|implementada|
 |236|I|Spam|implementada|
