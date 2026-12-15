@@ -103,10 +103,8 @@ test("documentos, áudio e busca na biblioteca usam apenas a conta de origem",as
   assert.equal((await run(me,"transcribe",{fileId:"audio",save:true})).data.answer,"transcrição de teste");
   assert.match(seen.at(-1).payload,/filename="audio.mpeg"/);
   assert.deepEqual((await config(me)).history,[]);
-  for (const task of ["find","organize"]) {
-    assert.equal((await run(me,task)).status,200);
-    assert.deepEqual(context().map(row=>row[0]).sort(),["audio","texto"]);
-  }
+  assert.equal((await run(me,"find")).status,200);
+  assert.deepEqual(context().map(row=>row[0]).sort(),["audio","texto"]);
 });
 
 test("cota, moderação, imagem binária, posts próprios e indisponibilidade",async()=>{
@@ -175,4 +173,52 @@ test("provedor Ollama em loopback e falha segura sem provedor ou com URL insegur
   const provider=createProvider({ROOT_AI_URL:origin,ROOT_AI_MODEL:"m",ROOT_AI_PROTOCOL:"ollama"});
   assert.equal((await provider.generate({task:"Revisar",question:"teste"})).answer,"Resposta de teste");
   assert.equal(seen.at(-1).path,"/api/chat");
+});
+
+test("organização exige aprovação do dono, revalida permissões e move a seleção uma única vez",async()=>{
+  const owner=await user("organiza"),other=await user("alheio");
+  const insert=db.prepare("INSERT INTO files(id,owner_id,original_name,stored_name,created_at) VALUES(?,?,?,?,?)");
+  for (const [name,u] of [["n1",owner],["n2",owner],["oculto",other]])
+    insert.run(name,u.id,name,"storage-"+name,new Date().toISOString());
+  const folder=id=>db.prepare("SELECT folder FROM files WHERE id=?").get(id).folder;
+  const proposal=async moves=>{
+    intercept=res=>res.end(JSON.stringify({choices:[{message:{content:JSON.stringify({moves})}}]}));
+    try {return await run(owner,"organize",{save:true});}
+    finally {intercept=null;}
+  };
+  const accept=(actor,planId,selected,confirm=true)=>request("assistant/organize",actor.token,{planId,selected,confirm});
+  assert.equal((await proposal([])).status,400);
+  for (const name of ["A","B"])
+    assert.equal((await request("library/folders",owner.token,{folder:name})).status,201);
+  assert.equal((await proposal([[0,97]])).status,503);
+  assert.equal((await proposal([["oculto","outra"]])).status,503);
+  const create=async()=>{
+    const result=await proposal([[0,0],[1,1]]);
+    assert.equal(result.status,200);
+    assert.equal(result.data.moves.length,2);
+    return result.data;
+  };
+  const first=await create();
+  assert.doesNotMatch(JSON.stringify(context()),/oculto|storage-/);
+  assert.equal(folder("n1")+folder("n2"),"");
+  assert.equal((await accept(other,first.planId,[0])).status,409);
+  assert.equal((await accept(owner,first.planId,[0],false)).status,400);
+  assert.equal((await accept(owner,first.planId,[2])).status,400);
+  assert.equal((await accept(owner,first.planId,[0,0])).status,400);
+  const changed=first.moves[1].name;
+  db.prepare("UPDATE files SET tags='alteradas' WHERE id=?").run(changed);
+  assert.equal((await accept(owner,first.planId,[0,1])).status,409);
+  assert.equal(folder("n1")+folder("n2"),"");
+  const second=await create();
+  assert.equal((await request("library/grants",owner.token,{username:"alheio",folder:"B",mode:"read"})).status,204);
+  assert.equal((await accept(owner,second.planId,[0,1])).status,409);
+  assert.equal(folder("n1")+folder("n2"),"");
+  const {data:last}=await proposal([[0,0],[1,0]]);
+  assert.deepEqual(context().pastas,[[0,"A"]]);
+  const statuses=await Promise.all([0,1].map(()=>accept(owner,last.planId,[1])));
+  assert.deepEqual(statuses.map(r=>r.status).sort(),[200,409]);
+  assert.equal(folder(last.moves[1].name),"A");
+  assert.equal(folder(last.moves[0].name),"");
+  assert.equal(folder("oculto"),"");
+  assert.deepEqual((await config(owner)).history,[]);
 });

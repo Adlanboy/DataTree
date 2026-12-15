@@ -1,6 +1,7 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { installAutomaticCaptions } from './video-captions.js';
+import { organizeTask, installOrganizer } from "./organizer.js";
 import { connections, networkTask } from "./network.js";
 import { createProvider } from './provider.js';
 import { limiter } from '../security/transport.js';
@@ -14,7 +15,7 @@ const tasks={
   spelling:['Revisar texto','Corrija ortografia e gramática sem alterar o sentido.'],
   translate:['Traduzir','Traduza o conteúdo para o idioma pedido.'],
   caption:['Criar legenda','Escreva uma legenda curta para a descrição.'],
-  organize:['Organizar biblioteca','Sugira um plano de organização por pasta para estes arquivos.'],
+  organize:['Organizar biblioteca',organizeTask],
   network:['Conexões profissionais',networkTask],
   spam:['Analisar spam','Aponte sinais de spam e risco de falsos positivos, sem punir ninguém.'],
   moderation:['Apoiar revisão humana','Explique pontos para revisão humana. Não decida punições.'],
@@ -26,7 +27,8 @@ const tasks={
 };
 const dialogTasks=new Set(['conversation','reply']);
 const base='/api/assistant';
-export function installAssistant(app,{db,auth,vault,invalid,text,uploadDir,identity,accounts}) {
+export function installAssistant(app,{db,auth,vault,invalid,text,uploadDir,identity,accounts,moveOwnedFiles}) {
+  const organize=installOrganizer(app,{db,auth,invalid,moveOwnedFiles});
   const provider=createProvider(process.env);
   const daily=Number(process.env.ROOT_AI_DAILY || 20);
   if (!Number.isInteger(daily)||daily<1||daily>500) throw Error('ROOT_AI_DAILY inválido');
@@ -108,7 +110,7 @@ export function installAssistant(app,{db,auth,vault,invalid,text,uploadDir,ident
       return res.status(403).json({error:'Confirme a operação e o provedor.'});
     if (active.has(user) || active.size>=8) return res.status(429).json({error:'Há solicitações em andamento.'});
     const question=text(req.body.question??'','Solicitação',3000);
-    let context=null,audio,source;
+    let context=null,audio,source,proposal;
     const dialog=dialogTasks.has(operation)||(operation==='translate'&&contactId);
     if (dialog) {
       if (typeof contactId!=='string'||!hasPair(user,contactId)||!consent(user,contactId)||!consent(contactId,user))
@@ -140,7 +142,10 @@ export function installAssistant(app,{db,auth,vault,invalid,text,uploadDir,ident
         if (!context) throw invalid('Indexe o documento na biblioteca ou use texto simples de até 512 KB.');
       }
       if (res.destroyed||!accounts.valid(req.user)||!source()) return res.sendStatus(403);
-    } else if (['find','organize'].includes(operation)) {
+    } else if (operation==='organize') {
+      proposal=organize(user);
+      context=proposal.context;
+    } else if (operation==='find') {
       context=files.all(user).map(({name,folder,tags})=>[name.slice(0,90),folder.slice(0,50),tags.slice(0,50)]);
     } else if (operation==='posts') {
       context=db.prepare(`SELECT substr(content,1,400) AS texto FROM posts WHERE author_id=? AND removed_at IS NULL
@@ -151,11 +156,12 @@ export function installAssistant(app,{db,auth,vault,invalid,text,uploadDir,ident
     const row=reserve.immediate(user,operation);
     if (!row) return res.status(429).json({error:'Cota das últimas 24 horas atingida.'});
     active.add(user);
-    if (save===true && !source && operation!=='image') saving.add(user);
+    if (save===true && !proposal && !source && operation!=='image') saving.add(user);
     try {
       let result=await provider.generate({task:tasks[operation][1],question,context,audio,image:operation==='image'});
       if (res.destroyed || !accounts.valid(req.user) || (source&&!source()))
         return res.status(403).json({error:'A sessão, a permissão ou o conteúdo mudou. Confira os dados antes de tentar novamente.'});
+      if (proposal) result=proposal.review(result.answer);
       if (operation==='network') result=connections(db,user,result.answer);
       if (saving.has(user) && result.answer)
         db.prepare('UPDATE root_usage SET result=? WHERE rowid=? AND user_id=?').run(vault.seal(result.answer,'ai:'+user),row,user);

@@ -1657,7 +1657,7 @@ app.post("/api/notifications/read", auth, (req, res) => {
   liveEvents.signal(req.user.id, "notifications");
   res.json({ ok: true });
 });
-installAssistant(app,{db,auth,vault:fields,invalid,text,uploadDir:UPLOAD_DIR,identity,accounts});
+installAssistant(app,{db,auth,moveOwnedFiles,vault:fields,invalid,text,uploadDir:UPLOAD_DIR,identity,accounts});
 installSpaces(app, {db,auth,accounts,repetitionDelay,canAccessFile,canSendMessage,notify:createNotification,invalid,text,uploadDir:UPLOAD_DIR});
 installErasure(app,{db,auth,accounts,uploadDir:UPLOAD_DIR});
 installNearby(app, { db, auth, invalid, restriction });

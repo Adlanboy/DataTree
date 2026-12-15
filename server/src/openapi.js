@@ -6,6 +6,7 @@ const schemas={
   '/api/auth/register':[{...login,name:id,username:id},{inviteCode:id}],
   '/api/messages':[{to:id},{text:{type:'string'},replyToId:id,attachmentFileId:id,ttl:{type:'integer'}}],
   '/api/files/upload':[{file:{type:'string',format:'binary'}},{visibility:{enum:['private','public','followers']}}],
+  '/api/assistant/organize':[{planId:id,confirm:{const:true},selected:{type:'array',minItems:1,maxItems:20,uniqueItems:true,items:{type:'integer',minimum:0,maximum:19}}}],
   '/api/assistant':[{operation:id,provider:{type:'string',format:'uri'},consent:{type:'boolean'}},{contactId:id,fileId:id,question:{type:'string',maxLength:3000},save:{type:'boolean'}}],
 };
 

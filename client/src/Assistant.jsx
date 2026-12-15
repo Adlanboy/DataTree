@@ -7,11 +7,29 @@ const path="/assistant";
 const scopes={
   network:"Somente sua solicitação vai ao provedor. O DataTree usa as profissões e competências sugeridas para buscar perfis públicos localmente.",
   find:"Nomes, pastas e etiquetas de até 80 arquivos recentes.",
-  organize:"Nomes, pastas e etiquetas de até 80 arquivos. As sugestões não movem arquivos.",
+  organize:"Nomes, pastas e etiquetas de até 80 arquivos e nomes de até 40 pastas de destino. Pastas compartilhadas ficam de fora. Você revisa e escolhe o que mover.",
   document:"Até 12 mil caracteres do arquivo de texto ou documento indexado escolhido.",
   transcribe:"Todo o áudio selecionado na sua biblioteca, até 8 MB.",
   posts:"Até 400 caracteres de cada um dos seus 30 posts recentes, inclusive os privados."
 };
+
+function ReviewMoves({plan,busy,apply,cancel}) {
+  const [selected,setSelected]=useState([]);
+  if (!plan.moves.length) return <p>Nenhuma mudança sugerida para estas pastas.</p>;
+  return <fieldset disabled={busy} className="root-moves">
+    <legend>Revise as sugestões</legend>
+    <p>Marque os arquivos que deseja mover. A proposta vale por 10 minutos e só pode ser aplicada uma vez.</p>
+    {plan.moves.map(({name,bytes,from,to},i)=><label className="check" key={i}>
+      <input type="checkbox" checked={selected.includes(i)}
+        onChange={e=>setSelected(e.target.checked?[...selected,i]:selected.filter(n=>n!==i))}/>
+      <span><strong>{name}</strong> · {bytes.toLocaleString("pt-BR")} bytes<br/>
+        De <bdi>{from||"Sem pasta"}</bdi> para <bdi>{to}</bdi></span>
+    </label>)}
+    <button type="button" disabled={!selected.length} className="primary"
+      onClick={()=>apply({planId:plan.planId,selected,confirm:true})}>Confirmar movimentação ({selected.length})</button>
+    <button type="button" className="secondary" onClick={cancel}>Descartar proposta</button>
+  </fieldset>;
+}
 
 export default function Assistant({contactId,onOpenProfile}) {
   const [config,setConfig]=useState(null),[error,setError]=useState("");
@@ -40,6 +58,18 @@ export default function Assistant({contactId,onOpenProfile}) {
       if (e.status===403||e.status===429) await refresh().catch(()=>{});
     }
     finally {setBusy(false);}
+  }
+  function applyProposal(body) {
+    run(async()=>{
+      try {
+        const {moved}=await api(path+"/organize",{method:"POST",body:JSON.stringify(body)});
+        setResult({moved});
+      } catch(e) {
+        if (e.status===409||!e.status) setResult(null);
+        if (!e.status) throw Object.assign(new Error("Conexão interrompida. Confira as pastas na biblioteca antes de tentar de novo."),{status:503});
+        throw e;
+      }
+    });
   }
   function submit(event) {
     event.preventDefault();
@@ -79,15 +109,17 @@ export default function Assistant({contactId,onOpenProfile}) {
         </>}
         {scopes[operation] && <p>{scopes[operation]}</p>}
         <label>{operation==="translate"?"Texto ou idioma de destino":"Sua solicitação"}
-          <textarea rows={5} maxLength={3000} value={question} onChange={e=>{setQuestion(e.target.value);setAccepted(false);}} placeholder="Escreva aqui. Evite senhas e dados de terceiros."/>
+          <textarea rows={5} maxLength={3000} value={question} onChange={e=>{setQuestion(e.target.value);setAccepted(false);if(result?.moves)setResult(null);}} placeholder="Escreva aqui. Evite senhas e dados de terceiros."/>
         </label>
-        {!upload&&!dialog&&operation!=="image" && <label className="check"><input type="checkbox" checked={save} onChange={e=>{setSave(e.target.checked);setAccepted(false);}}/>Guardar resposta por até 30 dias nesta conta</label>}
+        {!upload&&!dialog&&operation!=="image"&&operation!=="organize" && <label className="check"><input type="checkbox" checked={save} onChange={e=>{setSave(e.target.checked);setAccepted(false);}}/>Guardar resposta por até 30 dias nesta conta</label>}
         <label className="check"><input type="checkbox" required checked={accepted} onChange={e=>setAccepted(e.target.checked)}/>Autorizo enviar a solicitação e os dados selecionados a {config.origin}.</label>
         <button className="primary" disabled={!accepted||config.used>=config.daily||(dialog&&(!other?.allowed||!other?.approved))}>{busy?"Aguardando…":"Enviar ao ROOT AI"}</button>
       </fieldset>
     </form>}
     <div aria-live="polite">{result && <article className="card">
-      <h2>Resposta</h2><p>Confira as informações antes de usá-las.</p>
+      {result.moves ? <ReviewMoves plan={result} busy={busy} apply={applyProposal} cancel={()=>setResult(null)}/>
+        : result.moved ? <p role="status">Arquivos movidos na biblioteca · {result.moved}</p>
+        : <><h2>Resposta</h2><p>Confira as informações antes de usá-las.</p></>}
       {result.answer && <div className="root-result">{result.answer}</div>}
       {result.ageRequired && <p>A sugestão de perfis só está disponível para adultos. Confira a faixa etária em Privacidade e perfil.</p>}
       {result.people && <>

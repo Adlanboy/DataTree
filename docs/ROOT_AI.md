@@ -29,13 +29,24 @@ As opções de imagem e áudio usam o protocolo OpenAI compatível. Os limites s
 | Operação | Dados e limites |
 | --- | --- |
 | `ask`, `spelling`, `caption`, `profile`, `service`, `spam`, `moderation`, `image` | Somente texto digitado. Moderação reservada a Staff e Dev. Não há punição automática. |
-| `find`, `organize` | Nomes, pastas e etiquetas de até 80 arquivos próprios recentes. Organização é uma sugestão, sem movimentação automática. |
+| `find` | Nomes, pastas e etiquetas de até 80 arquivos próprios recentes. |
+| `organize` | Metadados dos arquivos próprios e nomes de até 40 pastas existentes. O provedor sugere movimentações por índice. Confira o fluxo de aprovação abaixo. |
 | `document`, `transcribe` | Até 12 mil caracteres do texto indexado ou de texto simples de até 512 KB, ou áudio de até 8 MB. Apenas arquivos próprios. |
 | `conversation`, `reply`, `translate` | Até 20 mensagens diretas, 500 caracteres por texto. Exclui mensagens ocultas por qualquer participante, apagadas, temporárias, de uso único e criptografadas de ponta a ponta. Tradução sem contato usa o texto digitado. |
 | `network` | Apenas a solicitação vai ao provedor. O modelo retorna JSON com `advice` e até seis competências em `terms`. A busca local classifica até 1.500 perfis públicos adultos por profissão e competências e mostra até cinco perfis. Exclui seguidos, suspensos, banidos, bloqueios e restrições. Menores ou usuários sem idade declarada recebem só a orientação textual. |
 | `posts` | Busca guiada pelo modelo nos 30 posts próprios recentes, até 400 caracteres por publicação. Exclui stories, agendamentos futuros e removidos. |
 
-Com `save: true` o servidor salva apenas o texto da resposta, exceto em conversas, resumos de arquivo e transcrições. A lista de pessoas sugeridas fica fora do histórico. O contexto é tratado como dado não confiável. O modelo não recebe ferramentas para executar ações. A interface mostra texto simples e imagens PNG recodificadas. Revogar acesso pode invalidar a resposta local, mas não desfaz dados já enviados. Evite inserir segredos e dados de terceiros na solicitação.
+Com `save: true` o servidor salva apenas o texto da resposta, exceto em conversas, propostas de organização, resumos de arquivo e transcrições. A lista de pessoas sugeridas fica fora do histórico. O contexto é tratado como dado não confiável. O modelo não recebe ferramentas para executar ações. A interface mostra texto simples e imagens PNG recodificadas. Revogar acesso pode invalidar a resposta local, mas não desfaz dados já enviados. Evite inserir segredos e dados de terceiros na solicitação.
+
+## Organização com revisão
+
+Crie pelo menos uma pasta de destino na biblioteca. Em **ROOT AI → Organizar biblioteca**, confira os dados que serão enviados e autorize a solicitação. O servidor considera até 80 arquivos recentes e seleciona até 40 destinos dentre as 80 primeiras pastas em ordem de nome. Pastas compartilhadas e subpastas ficam de fora. O provedor recebe os nomes, pastas e etiquetas numerados, sem conteúdo ou identificadores internos.
+
+A resposta esperada do modelo é JSON com a lista `moves` de até 20 pares de índices inteiros de arquivo e destino. O servidor rejeita índices inexistentes e arquivos repetidos. Os nomes exibidos na revisão vêm da biblioteca do titular. A proposta não executa nenhuma mudança. A tela começa sem itens marcados e permite descartar a proposta ou confirmar só os selecionados.
+
+A confirmação usa `POST /api/assistant/organize` com `planId`, `confirm: true` e `selected`, uma lista de posições distintas na proposta, numeradas a partir de zero. O servidor recupera os arquivos e destinos pelo plano daquela conta, revalida titularidade, metadados, pasta e compartilhamentos e aplica a seleção em uma transação SQLite. Qualquer conflito impede todo o lote. A confirmação não consome outra unidade da cota de IA. Em caso de desconexão, confira a biblioteca antes de solicitar uma nova proposta.
+
+A proposta é de uso único e fica em memória por até dez minutos. Uma instância mantém até 512 propostas, uma por conta. Reinício ou troca de instância pode invalidar uma revisão aberta. A movimentação preserva a visibilidade e permissões diretas de cada arquivo.
 
 ## Verificação
 

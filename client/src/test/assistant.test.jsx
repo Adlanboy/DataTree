@@ -8,7 +8,7 @@ import Assistant from "../Assistant.jsx";
 
 const model={
   enabled:true,origin:"https://example.org",model:"modelo",used:0,daily:10,contacts:[],files:[],history:[],
-  tasks:["ask","network","conversation","document","image"].map(key=>({key,label:key}))
+  tasks:["ask","network","conversation","document","image","organize"].map(key=>({key,label:key}))
 };
 const send=()=>screen.getByRole("button",{name:"Enviar ao ROOT AI"});
 const consent=()=>fireEvent.click(screen.getByLabelText(/Autorizo enviar/));
@@ -91,4 +91,44 @@ it("servidor sem provedor oculta o formulário e permite remover respostas anter
   fireEvent.click(screen.getByText("Apagar respostas salvas"));
   await waitFor(()=>assert(!screen.queryByText("registro")));
   assert.equal(history.length,0);
+});
+
+it("proposta inicia sem seleção, requer revisão e trata mudanças concorrentes sem repetir o envio",async()=>{
+  const moves=[{name:"Um.txt",from:"",to:"Projetos",bytes:12},{name:"Dois.txt",from:"Hoje",to:"Notas",bytes:25}];
+  const applications=[];
+  vi.stubGlobal("fetch",async (url,options)=>{
+    if (url==="/api/assistant/organize") {
+      applications.push(JSON.parse(options.body));
+      if (applications.length===1) return Response.json({error:"Proposta expirada."},{status:409});
+      return Response.json({moved:1});
+    }
+    if (options.method==="POST") return Response.json({moves,planId:"aprovacao"});
+    return Response.json(model);
+  });
+  render(<Assistant/>);
+  change(await screen.findByLabelText(/Como posso ajudar/),"organize");
+  const confirm=()=>screen.getByRole("button",{name:/Confirmar movimentação/});
+  const prepare=async()=>{
+    await waitFor(()=>assert(!screen.getByLabelText(/Autorizo enviar/).disabled));
+    consent();
+    fireEvent.click(send());
+    await screen.findByText("Revise as sugestões");
+    await waitFor(()=>assert(!screen.getByRole("button",{name:"Descartar proposta"}).matches(":disabled")));
+    assert(confirm().disabled);
+    assert(screen.getByText("Projetos"));
+    assert(screen.getByText("Sem pasta"));
+  };
+  await prepare();
+  fireEvent.click(screen.getByText("Descartar proposta"));
+  assert.equal(applications.length,0);
+  await prepare();
+  fireEvent.click(screen.getByLabelText(/Um.txt/));
+  fireEvent.click(confirm());
+  assert.match((await screen.findByRole("alert")).textContent,/expirada/);
+  assert(!screen.queryByText("Revise as sugestões"));
+  await prepare();
+  fireEvent.click(screen.getByLabelText(/Dois.txt/));
+  fireEvent.click(confirm());
+  assert(await screen.findByText(/Arquivos movidos na biblioteca/));
+  assert.deepEqual(applications,[0,1].map(i=>({planId:"aprovacao",selected:[i],confirm:true})));
 });
