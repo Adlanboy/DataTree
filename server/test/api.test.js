@@ -127,6 +127,9 @@ test("login normalizes email and rejects malformed credentials", async () => {
   });
   assert.equal(response.status, 200);
   assert.equal(response.data.user.email, "owner@example.com");
+  assert.deepEqual(response.data.user, owner.user, "credential login and registration return the same profile");
+  assert.notEqual(response.data.token, owner.token, "each login receives a new session");
+  assert.equal(Object.hasOwn(response.data.user, "password_hash"), false);
   for (const password of [{}, 123456, "wrong", "a".repeat(73)])
     assert.equal(
       (
