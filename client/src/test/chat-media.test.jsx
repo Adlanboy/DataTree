@@ -75,7 +75,12 @@ it("alterna câmera, revisa a galeria e descarta sem enviar",async () => {
   chat();
   fireEvent.click(await button("Câmera e galeria"));
   fireEvent.click(await button("Alternar câmera"));
-  await button("Fotografar");
+  const shutter=await button("Fotografar");
+  assert.equal(shutter.disabled,true);
+  const preview=screen.getByLabelText("Câmera");
+  Object.defineProperties(preview,{videoWidth:{value:640},videoHeight:{value:480}});
+  fireEvent.loadedData(preview);
+  assert.equal(shutter.disabled,false);
   assert.equal(navigator.mediaDevices.getUserMedia.mock.calls[1][0].video.facingMode.ideal,"user");
   fireEvent.change(screen.getByLabelText("Escolher da galeria"),{
     target:{files:[new File(["imagem"],"foto.png",{type:"image/png"})]},

@@ -14,7 +14,7 @@
 .session-item{display:grid;gap:6px;justify-items:start;border-bottom:1px solid var(--line);padding:10px 0}
 .session-item small{color:var(--muted)}
 .sidebar i{display:inline-grid;place-items:center}
-.shell button{transition:color var(--motion),background-color var(--motion),transform var(--motion)}
+.shell button{transition:transform var(--motion)}
 .shell button:active:not(:disabled){transform:scale(.97)}
 .shell :focus-visible,.auth :focus-visible{outline:2px solid currentColor;outline-offset:3px}
 .shell .eyebrow,.auth .eyebrow{color:var(--muted)}

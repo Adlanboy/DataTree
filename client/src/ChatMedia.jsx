@@ -137,6 +137,7 @@ export function ChatStudio({ ModeModal, mode, text, onClose, onRecord, onSend })
   const video = useRef(null), photo = useRef(null), stream = useRef(null), recorder = useRef(null);
   const active = useRef(0);
   const [phase,setPhase] = useState("opening");
+  const [frameReady,setFrameReady] = useState(false);
   const [facing,setFacing] = useState("environment");
   const [duration,setDuration] = useState(0);
   const [media,setMedia] = useState(null);
@@ -189,6 +190,7 @@ export function ChatStudio({ ModeModal, mode, text, onClose, onRecord, onSend })
     closeDevice();
     setMedia(null);
     setSrc("");
+    setFrameReady(false);
     setPhase("opening");
     setError("");
     setDuration(0);
@@ -270,10 +272,14 @@ export function ChatStudio({ ModeModal, mode, text, onClose, onRecord, onSend })
   return <ModeModal title={camera ? "Câmera e galeria" : "Mensagem de voz"} onClose={onClose} className="chat-studio">
     {error && <p role="alert">{error}</p>}
     {phase === "opening" && <p role="status">Aguardando acesso ao dispositivo…</p>}
-    {camera && !media && phase !== "error" && <video muted playsInline autoPlay ref={video} aria-label="Câmera" />}
+    {camera && !media && phase !== "error" && <video muted playsInline autoPlay ref={video} aria-label="Câmera"
+      onLoadedData={({currentTarget: el}) => {
+        if (stream.current && el.srcObject === stream.current && el.videoWidth && el.videoHeight)
+          setFrameReady(true);
+      }} />}
     {phase === "camera" && <div className="chat-tool-row">
       <button type="button" className="secondary" onClick={() => start("photo",facing === "environment" ? "user" : "environment")}>Alternar câmera</button>
-      <button type="button" className="primary" onClick={() => snapshot(false)}>Fotografar</button>
+      <button type="button" className="primary" disabled={!frameReady} onClick={() => snapshot(false)}>Fotografar</button>
       <button type="button" className="secondary" onClick={() => start("video",facing)}>Gravar vídeo com som</button>
     </div>}
     {recording && <div className="chat-tool-row">
