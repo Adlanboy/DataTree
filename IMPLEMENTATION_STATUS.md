@@ -2,7 +2,7 @@
 
 Base 86538dc com atualização do piloto bd4dce1 · branch codex/datatree-integracao. Inclui os recursos herdados do piloto. Em desenvolvimento inclui entregas parciais. Implementada indica código disponível com validação incompleta. Validada exige evidência de teste no escopo indicado no relatório. Dependências externas em BLOCKERS.md.
 
-pendente 0 · em desenvolvimento 8 · implementada 105 · validada 184 · bloqueada 3
+pendente 0 · em desenvolvimento 8 · implementada 95 · validada 194 · bloqueada 3
 
 |ID|Módulo|Requisito|Estado|
 |---:|:---:|---|---|
@@ -120,7 +120,7 @@ pendente 0 · em desenvolvimento 8 · implementada 105 · validada 184 · bloque
 |112|D|Post fixado|validada|
 |113|D|Temas de perfil|validada|
 |114|D|Status|validada|
-|115|D|Alternar contas|implementada|
+|115|D|Alternar contas|validada|
 |116|D|Página pública|validada|
 |117|D|URL personalizada|validada|
 |118|E|Cartografia|implementada|
@@ -179,24 +179,24 @@ pendente 0 · em desenvolvimento 8 · implementada 105 · validada 184 · bloque
 |171|G|Skeleton|implementada|
 |172|G|Barra Android|implementada|
 |173|G|Gestos|implementada|
-|174|G|Puxar para atualizar|implementada|
-|175|G|AMOLED|implementada|
+|174|G|Puxar para atualizar|validada|
+|175|G|AMOLED|validada|
 |176|G|Tema automático|validada|
-|177|G|Fonte|implementada|
+|177|G|Fonte|validada|
 |178|G|Acessibilidade|implementada|
 |179|G|Leitores de tela|implementada|
-|180|G|Atalhos|implementada|
-|181|G|Tablets|implementada|
-|182|G|Desktop compacto|implementada|
+|180|G|Atalhos|validada|
+|181|G|Tablets|validada|
+|182|G|Desktop compacto|validada|
 |183|G|Tutorial|validada|
 |184|G|Splash|implementada|
 |185|G|Perda de conexão|validada|
 |186|G|Recuperar sessão|validada|
-|187|G|Toque prolongado|implementada|
+|187|G|Toque prolongado|validada|
 |188|G|Busca global|validada|
-|189|G|Buscas recentes|implementada|
+|189|G|Buscas recentes|validada|
 |190|G|Internacionalização|em desenvolvimento|
-|191|G|Personalizar navegação|implementada|
+|191|G|Personalizar navegação|validada|
 |192|H|Verificar email|implementada|
 |193|H|Recuperar senha|implementada|
 |194|H|Dois fatores|validada|
