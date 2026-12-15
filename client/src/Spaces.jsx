@@ -228,7 +228,7 @@ function Room(props) {
 
 export default function Spaces({ user, onOpenProfile, onMessage, onFlash, live, initialSpace }) {
   const { t } = useSpaceLanguage();
-  const initial = initialSpace === "new" || /^[0-9a-f-]{36}$/.test(initialSpace) ? initialSpace : home;
+  const initial = ["new","account"].includes(initialSpace) || /^[0-9a-f-]{36}$/.test(initialSpace) ? initialSpace : home;
   const [view, setView] = useState(initial);
   const [account, setAccount] = useState(null);
   const [groups, setGroups] = useState(null);
@@ -275,11 +275,12 @@ export default function Spaces({ user, onOpenProfile, onMessage, onFlash, live, 
       },
     });
   }, [view, refresh, before, query, filter, live]);
-  async function run(path, method, data) {
+  async function run(path, method, data, receive) {
     if (busy) return false;
     setBusy(true);
     try {
       const result = await api(base + path, { method, body: data && JSON.stringify(data) });
+      if (receive) receive(result);
       if (path === "") open(result.id);
       if (path.endsWith("/entries")) { setFilter(""); setBefore(""); }
       setRefresh((n) => n + 1);

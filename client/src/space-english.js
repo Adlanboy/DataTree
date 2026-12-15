@@ -2,6 +2,16 @@ import { useLanguage } from "./Locale.jsx";
 
 // Loaded with Spaces. Only interface labels and trusted catalog strings belong here.
 const labels = {
+  "Teste ativo até": "Test active until",
+  "Pedido de teste válido até": "Test order valid until",
+  "O Stripe receberá um código aleatório e os detalhes deste pedido. Use apenas dados de teste. Após concluir, volte e verifique o pagamento.": "Stripe will receive a random reference and the order details. Use test data only. When done, return here to verify the payment.",
+  "Abrir Stripe em modo de teste": "Open Stripe in test mode",
+  "Verificar pagamento de teste": "Verify test payment",
+  "Gerar link no Stripe de teste": "Create a Stripe test link",
+  "Encerrar teste e voltar ao gratuito": "End test and return to the free plan",
+  "Cancelar pedido no DataTree": "Cancel order in DataTree",
+  "Teste via Stripe por 30 dias, sem cobrança real. Confira os valores antes de gerar o link.": "Test via Stripe for 30 days, no real charges. Review the amounts before generating the link.",
+  "Revisar pedido de teste": "Review test order",
   "A transmissão foi interrompida.": "The stream was interrupted.",
   "Não foi possível estabelecer a conexão direta.": "Unable to establish a direct connection.",
   "A transmissão não conectou. Verifique a rede e tente entrar novamente.": "Could not connect to the stream. Check your connection and try joining again.",

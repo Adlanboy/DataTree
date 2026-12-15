@@ -1,7 +1,7 @@
 // Entitlements from the local checkout never apply outside an explicit test environment.
-export const commerceSandbox = () =>
-  ["development", "test"].includes(process.env.NODE_ENV) &&
-  process.env.DATATREE_COMMERCE_SANDBOX === "1";
+export const commerceSandbox = (env = process.env) =>
+  ["development", "test"].includes(env.NODE_ENV) &&
+  env.DATATREE_COMMERCE_SANDBOX === "1";
 
 const GiB = 1024 ** 3;
 export const plans = Object.freeze({
@@ -16,11 +16,19 @@ export function migratePlans(db) {
     plan TEXT NOT NULL CHECK(plan IN ('free','plus','business')),
     extra_gib INTEGER NOT NULL CHECK(extra_gib IN (0,5,20)),
     changed_at TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS stripe_test_orders (
+    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    id TEXT UNIQUE NOT NULL, plan TEXT NOT NULL CHECK(plan IN ('free','plus','business')),
+    extra_gib INTEGER NOT NULL CHECK(extra_gib IN (0,5,20)), cents INTEGER NOT NULL,
+    deadline INTEGER NOT NULL, session TEXT UNIQUE, paid INTEGER NOT NULL DEFAULT 0
   )`);
 }
 
 export function accountPlan(db, userId) {
-  const row = commerceSandbox() && db.prepare("SELECT * FROM test_plans WHERE user_id=?").get(userId);
+  const row = commerceSandbox() && (process.env.DATATREE_STRIPE_TEST_KEY
+    ? db.prepare("SELECT plan,extra_gib FROM stripe_test_orders WHERE user_id=? AND paid=1 AND deadline>?").get(userId,Date.now())
+    : db.prepare("SELECT * FROM test_plans WHERE user_id=?").get(userId));
   const plan = row?.plan || "free";
   const extraGiB = row?.extra_gib || 0;
   return { plan, extraGiB, limit: plans[plan].bytes + extraGiB * GiB };

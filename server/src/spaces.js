@@ -150,7 +150,7 @@ export function installSpaces(app, {
   const limitWrites = limiter(60, 60000, (req) => req.user.id);
   app.use(root, noStore, auth, (req, res, next) =>
     ["GET", "HEAD"].includes(req.method) ? next() : limitWrites(req, res, next));
-  installSpaceTools(app, { db, root, scoped, locate, members, owners, invalid, text, summary, creator,
+  installSpaceTools(app, { db, valid: claims => accounts.valid(claims) && !!contact(claims.id, claims.id), root, scoped, locate, members, owners, invalid, text, summary, creator,
     contact, named, now, sandbox, accountPlan, plans, commerceSandbox, canUseLocation });
 
   const panels = installSpaceExtensions(app, { db, scoped, locate, owners, members, now });

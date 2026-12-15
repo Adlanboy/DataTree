@@ -50,7 +50,7 @@ As notificações usam a preferência de mensagens e o destino `space`. A aplica
 
 ## Ambiente de testes comerciais
 
-Produção e piloto usam o plano gratuito de 1 GiB. Para testar em uma instalação de desenvolvimento com banco e arquivos descartáveis, defina `NODE_ENV=development` e `DATATREE_COMMERCE_SANDBOX=1` no servidor. O modo `test` também aceita a mesma flag. O piloto força produção.
+Produção e piloto usam o plano gratuito de 1 GiB. Para testar em uma instalação de desenvolvimento com banco e arquivos descartáveis, defina `NODE_ENV=development` e `DATATREE_COMMERCE_SANDBOX=1` no servidor. O modo `test` também aceita a mesma flag. O piloto força produção. O [checkout Stripe de teste](COMMERCE.md) é opcional para planos e cotas. Quando habilitado, substitui a aplicação direta de plano, sem afetar as demais simulações locais.
 
 - O painel aplica cotas de 10 GiB para Plus e de 50 GiB para empresas. O adicional pode ser de 5 ou 20 GiB. O servidor reavalia a cota da biblioteca em cada envio. Reduzir a cota preserva os arquivos existentes.
 - A assinatura de teste libera conteúdo exclusivo de um canal por 30 dias. Cancelar a assinatura ou retirar o criador do programa revoga o acesso do assinante.

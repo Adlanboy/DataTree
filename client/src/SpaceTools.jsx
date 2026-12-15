@@ -44,9 +44,40 @@ export function SpaceForm({ initial, parent, onSave, busy }) {
   </form>;
 }
 
+function TestOrder({ order, plans, run, busy }) {
+  const { t, locale } = useSpaceLanguage();
+  const [link,setLink] = useState(null);
+  const path = "/account/checkout/" + order.id;
+  const verify = () => {
+    setLink(null);
+    run(path + "/verify","POST",undefined,(result) => {
+      if (result?.id === order.id && result.url?.startsWith("https://checkout.stripe.com/c/pay/cs_test_"))
+        setLink(result.url);
+    });
+  };
+  return <div className="sp-stack">
+    <p>{t(plans[order.plan].name)} + {order.extraGiB} GiB · {price(order.cents,locale)}</p>
+    <small>{order.paid ? t("Teste ativo até") : t("Pedido de teste válido até")} {formatDate(order.deadline,locale)}</small>
+    {!order.paid && <>
+      <small>{t("O Stripe receberá um código aleatório e os detalhes deste pedido. Use apenas dados de teste. Após concluir, volte e verifique o pagamento.")}</small>
+      {link && <a href={link} target="_blank" rel="noopener noreferrer">{t("Abrir Stripe em modo de teste")}</a>}
+      <button type="button" disabled={busy} className="primary" onClick={verify}>
+        {order.started ? t("Verificar pagamento de teste") : t("Gerar link no Stripe de teste")}
+      </button>
+    </>}
+    <button type="button" className="secondary" disabled={busy} onClick={()=>run(path,"DELETE")}>
+      {order.paid ? t("Encerrar teste e voltar ao gratuito") : t("Cancelar pedido no DataTree")}
+    </button>
+  </div>;
+}
+
+function price(cents, locale) {
+  return (cents / 100).toLocaleString(locale, {style:"currency", currency:"BRL"});
+}
+
 export function CreatorPanel({ account, run, busy, user }) {
-  const { t } = useSpaceLanguage();
-  const { stats, sandbox, plans, plan, extraGiB, referred, creator } = account;
+  const { t, locale } = useSpaceLanguage();
+  const { stats, sandbox, checkout, plans, plan, extraGiB, referred, creator } = account;
   const change = (key, data, remove) => run("/account/" + key, remove ? "DELETE" : "PUT", data);
   return <div className="sp-stack">
     <section className="card sp-stack">
@@ -73,20 +104,23 @@ export function CreatorPanel({ account, run, busy, user }) {
     </section>
     <section className="card sp-stack">
       <h2>{t(plans[plan].name)} · {account.limit / 1024 ** 3} GiB</h2>
-      {sandbox ? <form className="sp-form" key={plan + extraGiB} onSubmit={(event) => {
+      {sandbox && checkout?.order ? <TestOrder key={checkout.order.id} order={checkout.order} plans={plans} run={run} busy={busy} />
+        : sandbox ? <form className="sp-form" key={plan + extraGiB} onSubmit={(event) => {
         event.preventDefault();
         const next = fields(event.currentTarget);
-        change("plan", { ...next, extraGiB: Number(next.extraGiB) });
+        const data = { ...next, extraGiB: Number(next.extraGiB) };
+        if (checkout) run("/account/checkout","POST",data);
+        else change("plan", data);
       }}>
-        <small>{t("Ambiente de teste. A cota é aplicada sem cobrança.")}</small>
-        <label>{t("Plano")}<select name="plan" defaultValue={plan}>
+        <small>{checkout ? t("Teste via Stripe por 30 dias, sem cobrança real. Confira os valores antes de gerar o link.") : t("Ambiente de teste. A cota é aplicada sem cobrança.")}</small>
+        <label>{t("Plano")}<select name="plan" defaultValue={checkout ? "plus" : plan}>
           {Object.entries(plans).map(([id, row]) =>
-            <option value={id} key={id}>{t(row.name)} · {row.bytes / 1024 ** 3} GiB</option>)}
+            <option value={id} key={id}>{t(row.name)} · {row.bytes / 1024 ** 3} GiB{checkout && " · " + price(checkout.prices[id],locale)}</option>)}
         </select></label>
         <label>{t("Armazenamento adicional")}<select name="extraGiB" defaultValue={extraGiB}>
-          {[0, 5, 20].map((size) => <option key={size} value={size}>{size} GiB</option>)}
+          {[0, 5, 20].map((size) => <option key={size} value={size}>{size} GiB{checkout && " · " + price(checkout.prices.unit * size / 5,locale)}</option>)}
         </select></label>
-        <button className="secondary" disabled={busy}>{t("Aplicar cota de teste")}</button>
+        <button className="secondary" disabled={busy}>{checkout ? t("Revisar pedido de teste") : t("Aplicar cota de teste")}</button>
       </form> : <small>{t("Planos pagos e compras indisponíveis.")}</small>}
     </section>
   </div>;

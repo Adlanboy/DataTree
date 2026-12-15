@@ -1,3 +1,4 @@
+import { installTestCheckout } from "./stripe-checkout.js";
 import { limiter } from "./security/transport.js";
 
 const repositoryName = /^[a-z0-9][a-z0-9-]{0,38}\/[a-z0-9_.-]{1,100}$/i;
@@ -5,10 +6,11 @@ const publicRepository = (path) => repositoryName.test(path) && ![".", ".."].inc
 const cityKey = (value) => value.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
 
 export function installSpaceTools(app, {
-  db, root, scoped, locate, members, owners, invalid, text, summary, creator,
+  db, valid, root, scoped, locate, members, owners, invalid, text, summary, creator,
   contact, named, now, sandbox, accountPlan, plans, commerceSandbox, canUseLocation,
 }) {
   const update = root + "/account";
+  const checkout = installTestCheckout(app, {db, path:update+"/checkout", sandbox, valid, invalid});
 
   app.get(update, (req, res) => {
     const me = req.user.id;
@@ -27,9 +29,10 @@ export function installSpaceTools(app, {
       stats.testSubscriptions = db.prepare(`SELECT COUNT(*) n FROM space_test_subscriptions s
         JOIN spaces g ON g.id=s.space_id WHERE g.owner_id=? AND s.expires_at>?`).get(me, now()).n;
     }
-    res.json({ stats, sandbox: commerceSandbox(), creator: !!creator.get(me), referred, plans, ...accountPlan(db, me) });
+    res.json({ stats, checkout:checkout(me), sandbox: commerceSandbox(), creator: !!creator.get(me), referred, plans, ...accountPlan(db, me) });
   });
   app.put(update + "/plan", sandbox, (req, res) => {
+    if (checkout(req.user.id)) return res.status(409).json({error:"Use o checkout de teste."});
     const { plan, extraGiB } = req.body || {};
     if (typeof plan !== "string" || !Object.hasOwn(plans, plan) || ![0, 5, 20].includes(extraGiB))
       throw invalid("Plano de teste inválido.");
