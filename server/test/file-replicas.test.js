@@ -62,7 +62,10 @@ test("S3 local exige consentimento, verifica integridade e remove a cópia ao re
   await assert.rejects(replicas.restore("a","f"),/divergente/);
   await assert.rejects(fs.access(file));
   stored = Buffer.from("test");
-  assert.equal(await replicas.restore("a","f"),true);
+  const before=requests;
+  const restores=await Promise.all(Array.from({length:8},()=>replicas.restore("a","f")));
+  assert.ok(restores.every(Boolean));
+  assert.equal(requests,before+1);
   assert.equal(await fs.readFile(file,"utf8"),"test");
   replicas.setEnabled("a",false);
   await replicas.drain();
@@ -73,4 +76,74 @@ test("S3 local exige consentimento, verifica integridade e remove a cópia ao re
   db.prepare("DELETE FROM files WHERE id='f'").run();
   await replicas.drain();
   assert(!stored);
+});
+
+test("prévia e download recuperam só para o titular e respeitam revogação em curso",async t=>{
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),"dt-api-replica-"));
+  const uploads=path.join(root,"files");
+  let object, reads=0, onRead;
+  const storage=createServer(async(req,res)=>{
+    if(req.method==="PUT") {
+      const parts=[];
+      for await(const part of req) parts.push(part);
+      object=Buffer.concat(parts);
+    } else if(req.method==="GET"){
+      reads++;
+      await onRead?.();
+      return res.end(object);
+    }
+    res.end();
+  });
+  storage.listen(0,"127.0.0.1");
+  await once(storage,"listening");
+  t.after(async()=>{storage.close(); await fs.rm(root,{recursive:true,force:true});});
+  Object.assign(process.env,{SEED_DEMO:"false",DATATREE_USE_LOCAL_ENV:"false",DATA_DIR:path.join(root,"data"),
+    UPLOAD_DIR:uploads,JWT_SECRET:randomBytes(32).toString("hex"),DATATREE_S3_ENABLED:"1",REDIS_URL:"",
+    DATATREE_S3_ENDPOINT:"http://127.0.0.1:"+storage.address().port,DATATREE_S3_REGION:"us-east-1",
+    DATATREE_S3_PROVIDER:"Local",DATATREE_S3_BUCKET:"test-objects",DATATREE_S3_ACCESS_KEY_ID:randomBytes(16).toString("hex"),
+    DATATREE_S3_SECRET_ACCESS_KEY:randomBytes(24).toString("hex")});
+  const {app,db,closeEvents}=await import("../src/server.js");
+  const api=app.listen(0,"127.0.0.1");
+  await once(api,"listening");
+  t.after(()=>{closeEvents();api.close();db.close();});
+  const call=(route,user,method="GET",body)=>{
+    const json=body && !(body instanceof FormData);
+    return fetch("http://127.0.0.1:"+api.address().port+"/api"+route,{method,
+      headers:{...(user?{authorization:"Bearer "+user.token}:{}),...(json?{"content-type":"application/json"}:{})},
+      body:json?JSON.stringify(body):body});
+  };
+  const register=async username=>(await call("/auth/register",null,"POST",{
+    username,name:username,email:username+"@example.org",password:randomBytes(24).toString("hex")
+  })).json();
+  const owner=await register("ownerbackup"), outsider=await register("guestbackup");
+  const form=new FormData();
+  form.append("file",new Blob(["texto privado"],{type:"text/plain"}),"notas.txt");
+  form.append("visibility","private");
+  const {id}=await (await call("/files/upload",owner,"POST",form)).json();
+  const local=path.join(uploads,db.prepare("SELECT stored_name FROM files WHERE id=?").get(id).stored_name);
+  const opt=enabled=>call("/library/replicas",owner,"PUT",{enabled});
+  assert.equal((await opt(true)).status,204);
+  const state=db.prepare("SELECT operation FROM replica_jobs WHERE file_id=?");
+  const deadline=Date.now()+12000;
+  while (state.get(id)?.operation==="put" && Date.now()<deadline)
+    await new Promise(resolve=>setTimeout(resolve,100));
+  assert.equal(state.get(id)?.operation,"ready");
+  const route="/files/"+id;
+  await fs.unlink(local);
+  assert.equal((await call(route+"/preview",outsider)).status,403);
+  assert.equal(reads,0);
+  assert.equal((await (await call(route+"/preview",owner)).json()).text,"texto privado");
+  assert.equal(reads,1);
+  assert.equal(await (await call(route+"/download",owner)).text(),"texto privado");
+  assert.equal(reads,1);
+  await fs.unlink(local);
+  const valid=object;
+  object=Buffer.alloc(valid.length);
+  assert.equal((await call(route+"/download",owner)).status,503);
+  await assert.rejects(fs.access(local));
+  object=valid;
+  onRead=()=>opt(false);
+  assert.equal((await call(route+"/download",owner)).status,404);
+  await assert.rejects(fs.access(local));
+  assert.equal(reads,3);
 });

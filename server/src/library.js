@@ -308,7 +308,7 @@ export function installLibrary(app, { db, auth, invalid, text, now, id, uploadDi
       res.status(422).json({ error: "Não foi possível ler o documento. Confira o formato e as ferramentas de conversão." });
     } finally { running--; }
   });
-  return { ensureFolder, rename, checkCapacity, record, trash };
+  return { ensureFolder, rename, checkCapacity, record, trash, restoreReplica: replicas.restore };
 }
 
 async function extractText(file,uploadDir) {

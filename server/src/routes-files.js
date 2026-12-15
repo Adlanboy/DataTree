@@ -168,7 +168,20 @@ export function installFileRoutes(app, {
   });
   installFileShares(app, { db, auth, invalid, now, uploadDir: UPLOAD_DIR, restriction });
   const textPreviewBytes = 64 * 1024;
-  app.get("/api/files/:id/preview", auth, async (req, res) => {
+  // Only an owner can cause a remote read. Re-check session and permissions after I/O.
+  async function recoverMissing(req,res,next) {
+    const file=db.prepare("SELECT * FROM files WHERE id=? AND owner_id=?").get(req.params.id,req.user.id);
+    if (!file || !canAccessFile(req.user.id,file) || fs.existsSync(path.join(UPLOAD_DIR,file.stored_name)))
+      return next();
+    try {
+      await library.restoreReplica(req.user.id,file.id);
+    } catch {
+      return res.set({"Cache-Control":"private, no-store","Retry-After":"30"}).status(503)
+        .json({error:"Cópia indisponível ou inválida. Tente novamente em instantes."});
+    }
+    if (!res.destroyed) auth(req,res,next);
+  }
+  app.get("/api/files/:id/preview", auth, recoverMissing, async (req, res) => {
     const f = db.prepare("SELECT * FROM files WHERE id=?").get(req.params.id);
     res.set("Cache-Control", "private, no-store");
     if (!f || !canAccessFile(req.user.id, f))
@@ -209,7 +222,7 @@ export function installFileRoutes(app, {
     edgeEligibility(res,f);
     res.sendFile(absolute);
   });
-  app.get("/api/files/:id/download", auth, (req, res) => {
+  app.get("/api/files/:id/download", auth, recoverMissing, (req, res) => {
     const f = db.prepare("SELECT * FROM files WHERE id=?").get(req.params.id);
     if (!f || !canAccessFile(req.user.id, f))
       return res

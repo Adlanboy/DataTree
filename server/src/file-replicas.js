@@ -126,7 +126,17 @@ export function createReplicas(db, uploadDir, config = replicaConfig()) {
     }, 2000);
     timer.unref();
   }
-  async function restore(owner, fileId) {
+  const restoring = new Map();
+  async function restore(owner,fileId) {
+    const key=JSON.stringify([owner,fileId]);
+    if (restoring.has(key)) return restoring.get(key);
+    if (restoring.size>=4) throw new Error("Ocupado. Tente novamente em instantes.");
+    const task=restoreOne(owner,fileId);
+    restoring.set(key,task);
+    try { return await task; }
+    finally { restoring.delete(key); }
+  }
+  async function restoreOne(owner, fileId) {
     if (!enabled(owner)) return false;
     const job = db.prepare(`SELECT * FROM replica_jobs WHERE scope=? AND owner_id=? AND file_id=?
       AND operation='ready'`).get(config.scope,owner,fileId);
@@ -141,7 +151,8 @@ export function createReplicas(db, uploadDir, config = replicaConfig()) {
       if (ContentLength !== file.size_bytes) throw new Error("Tamanho incorreto.");
       await pipeline(Body, createWriteStream(temporary,{flags:"wx", mode:0o600}));
       if (await sha256File(temporary) !== job.sha256) throw new Error("Conteúdo divergente.");
-      if (!db.open || jobFor.get(job.object_id)?.operation !== "ready") return false;
+      if (!db.open || !enabled(owner) || jobFor.get(job.object_id)?.operation !== "ready"
+        || fileFor.get(fileId,owner)?.stored_name!==file.stored_name) return false;
       // A hard link never replaces an existing local original.
       await fs.link(temporary,local);
       return true;

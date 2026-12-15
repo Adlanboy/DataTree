@@ -2,7 +2,7 @@
 
 Base 86538dc com atualização do piloto bd4dce1 · branch codex/datatree-integracao. Inclui os recursos herdados do piloto. Em desenvolvimento inclui entregas parciais. Implementada indica código disponível com validação incompleta. Validada exige evidência de teste no escopo indicado no relatório. Dependências externas em BLOCKERS.md.
 
-pendente 0 · em desenvolvimento 8 · implementada 125 · validada 164 · bloqueada 3
+pendente 0 · em desenvolvimento 8 · implementada 117 · validada 172 · bloqueada 3
 
 |ID|Módulo|Requisito|Estado|
 |---:|:---:|---|---|
@@ -46,7 +46,7 @@ pendente 0 · em desenvolvimento 8 · implementada 125 · validada 164 · bloque
 |38|A|Enquetes em grupos|validada|
 |39|A|Voz|validada|
 |40|A|Videochamada|validada|
-|41|A|Compartilhar tela|implementada|
+|41|A|Compartilhar tela|validada|
 |42|A|Criptografia ponta a ponta|em desenvolvimento|
 |43|A|Transcrever|implementada|
 |44|A|Traduzir mensagens|implementada|
@@ -61,7 +61,7 @@ pendente 0 · em desenvolvimento 8 · implementada 125 · validada 164 · bloque
 |53|B|Posts para amigos|validada|
 |54|B|Coleções|validada|
 |55|B|Enquetes públicas|validada|
-|56|B|Agendar publicação|implementada|
+|56|B|Agendar publicação|validada|
 |57|B|Rascunho automático|validada|
 |58|B|Respostas|validada|
 |59|B|Curtir comentário|validada|
@@ -75,9 +75,9 @@ pendente 0 · em desenvolvimento 8 · implementada 125 · validada 164 · bloque
 |67|B|Ocultar posts|validada|
 |68|B|Conteúdo sensível|validada|
 |69|B|Coautoria|validada|
-|70|B|Alcance|implementada|
+|70|B|Alcance|validada|
 |71|B|Texto alternativo|validada|
-|72|B|Histórico de posts|implementada|
+|72|B|Histórico de posts|validada|
 |73|C|Streaming progressivo|validada|
 |74|C|Compressão de vídeo|implementada|
 |75|C|Qualidade|implementada|
@@ -143,15 +143,15 @@ pendente 0 · em desenvolvimento 8 · implementada 125 · validada 164 · bloque
 |135|E|Página de evento|implementada|
 |136|E|Cidade ou região|validada|
 |137|E|Horários|validada|
-|138|F|Pastas hierárquicas|implementada|
+|138|F|Pastas hierárquicas|validada|
 |139|F|Upload simultâneo|validada|
 |140|F|Arrastar e soltar|validada|
 |141|F|Progresso|validada|
 |142|F|Pausar e retomar uploads|validada|
 |143|F|Renomear pastas|validada|
-|144|F|Mover e copiar|implementada|
+|144|F|Mover e copiar|validada|
 |145|F|Favoritos|validada|
-|146|F|Lixeira|implementada|
+|146|F|Lixeira|validada|
 |147|F|PDF|validada|
 |148|F|Office|implementada|
 |149|F|Áudio|implementada|
@@ -262,7 +262,7 @@ pendente 0 · em desenvolvimento 8 · implementada 125 · validada 164 · bloque
 |254|J|TypeScript|implementada|
 |255|J|PostgreSQL|em desenvolvimento|
 |256|J|Redis|implementada|
-|257|J|S3|implementada|
+|257|J|S3|validada|
 |258|J|CDN|implementada|
 |259|J|Filas|implementada|
 |260|J|Docker|validada|
