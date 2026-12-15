@@ -1,3 +1,4 @@
+import { useLanguage } from "./Locale.jsx";
 import React, { useState, useEffect } from "react";
 import { api, request } from "./api.js";
 import "./identity.css";
@@ -34,6 +35,7 @@ export async function prepareProfilePhoto(file, cover = false) {
 }
 
 export function Cover({ identity, owner = false }) {
+  const { t } = useLanguage();
   const [state, setState] = useState(null);
   const path = identity?.cover;
   useEffect(() => {
@@ -53,48 +55,50 @@ export function Cover({ identity, owner = false }) {
   if (!owner && !path && (!identity || identity.theme === "mono")) return null;
   return <div className="profile-cover identity-cover" data-look={identity?.theme}>
     {path && state?.path === path && (state.src
-      ? <img src={state.src} alt="Capa do perfil" /> : <span role="status">Capa indisponível</span>)}
+      ? <img src={state.src} alt={t("Capa do perfil")} /> : <span role="status">{t("Capa indisponível")}</span>)}
   </div>;
 }
 
 export function Resume({ profile }) {
+  const { t } = useLanguage();
   const data = profile?.identity;
   if (!data) return null;
-  return <section className="resume" aria-label="Identidade profissional" data-look={data.theme}>
+  return <section className="resume" aria-label={t("Identidade profissional")} data-look={data.theme}>
     <div className="resume-badges">
-      <span>{kinds[data.kind]}</span>
-      {data.verified && <span>✓ Nome verificado</span>}
-      {data.friends && <span>Amigos · Seguem um ao outro</span>}
+      <span>{t(kinds[data.kind])}</span>
+      {data.verified && <span>{t("✓ Nome verificado")}</span>}
+      {data.friends && <span>{t("Amigos · Seguem um ao outro")}</span>}
       {data.badges?.map(badge => <span key={badge}>{badge}</span>)}
-      {data.card && <a href={`/?card=${encodeURIComponent(profile.username)}`}>Cartão público ↗</a>}
+      {data.card && <a href={`/?card=${encodeURIComponent(profile.username)}`}>{t("Cartão público ↗")}</a>}
     </div>
-    {fields.map(([key,label]) => data[key] ? <div key={key}><h3>{label}</h3><p>{data[key]}</p></div> : null)}
+    {fields.map(([key,label]) => data[key] ? <div key={key}><h3>{t(label)}</h3><p>{data[key]}</p></div> : null)}
   </section>;
 }
 
 export function ResumeFields({ form, setForm, disabled }) {
+  const { t } = useLanguage();
   const data = form.identity || {};
   const edit = patch => setForm(current => ({ ...current, identity: { ...current.identity, ...patch } }));
   return <fieldset disabled={disabled}>
-    <legend>Identidade profissional</legend>
+    <legend>{t("Identidade profissional")}</legend>
     <div className="profile-editor-fields">
-      <label>Tipo de perfil
+      <label>{t("Tipo de perfil")}
         <select value={data.kind || "personal"} onChange={e => edit({ kind: e.target.value })}>
-          {Object.entries(kinds).map(([value,label]) => <option key={value} value={value}>{label}</option>)}
+          {Object.entries(kinds).map(([value,label]) => <option key={value} value={value}>{t(label)}</option>)}
         </select>
       </label>
-      <label>Tema do perfil
+      <label>{t("Tema do perfil")}
         <select value={data.theme || "mono"} onChange={e => edit({ theme: e.target.value })}>
-          <option value="mono">Monocromático</option><option value="ink">Tinta</option><option value="paper">Papel</option>
+          <option value="mono">{t("Monocromático")}</option><option value="ink">{t("Tinta")}</option><option value="paper">{t("Papel")}</option>
         </select>
       </label>
-      {fields.map(([key,label,maxLength]) => <label key={key} className={maxLength > 320 ? "profile-editor-wide" : ""}>{label}
+      {fields.map(([key,label,maxLength]) => <label key={key} className={maxLength > 320 ? "profile-editor-wide" : ""}>{t(label)}
         {React.createElement(maxLength > 320 ? "textarea" : "input", {
-          maxLength, value: data[key] || "", placeholder: key === "interests" ? "Separe com vírgulas" : undefined,
+          maxLength, value: data[key] || "", placeholder: key === "interests" ? t("Separe com vírgulas") : undefined,
           onChange: event => edit({ [key]: event.target.value }),
         })}
       </label>)}
-      <small className="profile-editor-wide">O tipo de perfil é autodeclarado e não concede permissões administrativas.</small>
+      <small className="profile-editor-wide">{t("O tipo de perfil é autodeclarado e não concede permissões administrativas.")}</small>
     </div>
   </fieldset>;
 }
@@ -106,48 +110,50 @@ function localTime(value) {
 }
 
 export function VisibilityFields({ user, form, setForm }) {
+  const { t } = useLanguage();
   const policy = form.identity?.location || {};
   const edit = (patch, other = {}) => setForm(current => ({ ...current, ...other, identity: {
     ...current.identity, location: { ...current.identity?.location, ...patch },
   }}));
   return <>
-    <label className="profile-editor-wide">Proteção por faixa etária
+    <label className="profile-editor-wide">{t("Proteção por faixa etária")}
       <select value={policy.age || "unknown"} disabled={user.identity?.location?.age === "minor"}
         onChange={e => edit({ age: e.target.value, marker: false }, e.target.value === "minor"
           ? { showOnMap: false, latitude: null, longitude: null } : {})}>
-        <option value="unknown">Não informada · Sem marcador</option>
-        <option value="adult">Declaro ter 18 anos ou mais</option>
-        <option value="minor">Menor de 18 anos · Bloquear localização</option>
+        <option value="unknown">{t("Não informada · Sem marcador")}</option>
+        <option value="adult">{t("Declaro ter 18 anos ou mais")}</option>
+        <option value="minor">{t("Menor de 18 anos · Bloquear localização")}</option>
       </select>
     </label>
-    {policy.age === "minor" && <small className="profile-editor-wide">Ao salvar, a região será apagada. Mensagens diretas ficam restritas a amigos mútuos, sem presença, recibos ou análise da conversa por IA. Só uma revisão poderá liberar a proteção.</small>}
+    {policy.age === "minor" && <small className="profile-editor-wide">{t("Ao salvar, a região será apagada. Mensagens diretas ficam restritas a amigos mútuos, sem presença, recibos ou análise da conversa por IA. Só uma revisão poderá liberar a proteção.")}</small>}
     {form.showOnMap && <>
-      <label className="profile-editor-wide">Quem pode ver minha região
+      <label className="profile-editor-wide">{t("Quem pode ver minha região")}
         <select value={policy.audience || "everyone"} onChange={e => edit({ audience: e.target.value })}>
-          <option value="everyone">Qualquer pessoa com conta</option><option value="friends">Só amigos que sigo e que me seguem</option>
+          <option value="everyone">{t("Qualquer pessoa com conta")}</option><option value="friends">{t("Só amigos que sigo e que me seguem")}</option>
         </select>
       </label>
       {policy.age === "adult" && <label className="check profile-editor-wide">
         <input type="checkbox" checked={!!policy.marker} onChange={e => edit({ marker: e.target.checked })} />
-        Autorizar marcador da minha região e descoberta por cidade
+        {t("Autorizar marcador da minha região e descoberta por cidade")}
       </label>}
-      <label>Início diário (UTC)
+      <label>{t("Início diário (UTC)")}
         <input type="time" value={policy.from || ""} onChange={e => edit({ from: e.target.value })} />
       </label>
-      <label>Fim diário (UTC)
+      <label>{t("Fim diário (UTC)")}
         <input type="time" value={policy.to || ""} onChange={e => edit({ to: e.target.value })} />
       </label>
-      <label className="profile-editor-wide">Parar de compartilhar em (hora local)
+      <label className="profile-editor-wide">{t("Parar de compartilhar em (hora local)")}
         <input type="datetime-local" value={localTime(policy.until)} onChange={e =>
           edit({ until: e.target.value ? new Date(e.target.value).toISOString() : null })} />
       </label>
       {policy.until && Date.parse(policy.until) <= Date.now() &&
-        <small className="profile-editor-wide">Compartilhamento expirado. Atualize ou limpe a data para reativar.</small>}
+        <small className="profile-editor-wide">{t("Compartilhamento expirado. Atualize ou limpe a data para reativar.")}</small>}
     </>}
   </>;
 }
 
 export function FollowRequests({ user, onUser, onOpenProfile }) {
+  const { t } = useLanguage();
   const [opened, setOpened] = useState(false);
   const [rows, setRows] = useState([]);
   const [username, setUsername] = useState("");
@@ -163,12 +169,12 @@ export function FollowRequests({ user, onUser, onOpenProfile }) {
       else if (action === "send") {
         await api(base,{ method: "POST", body: JSON.stringify({ username }) });
         setUsername("");
-        setNotice("Se o perfil aceitar solicitações, receberá seu pedido.");
+        setNotice(t("Se o perfil aceitar solicitações, receberá seu pedido."));
       } else {
         const result = await api(`${base}/${encodeURIComponent(viewer)}`,{ method: "PATCH", body: JSON.stringify({ action }) });
         onUser(current => ({ ...current, followers: result.followers }));
         setRows(await api(base));
-        setNotice("Acesso atualizado.");
+        setNotice(t("Acesso atualizado."));
       }
     } catch (error) { setNotice(error.message); }
     finally { setBusy(false); }
@@ -177,33 +183,34 @@ export function FollowRequests({ user, onUser, onOpenProfile }) {
     <button className="secondary" aria-expanded={opened} onClick={() => {
       if (!opened) update("refresh");
       setOpened(!opened);
-    }}>Solicitações para seguir</button>
+    }}>{t("Solicitações para seguir")}</button>
     {opened && <section className="card">
       <form className="discover-city" onSubmit={event => { event.preventDefault(); update("send"); }}>
-        <input value={username} aria-label="Usuário do perfil privado" placeholder="@usuário de perfil privado"
+        <input value={username} aria-label={t("Usuário do perfil privado")} placeholder={t("@usuário de perfil privado")}
           onChange={event => setUsername(event.target.value)} maxLength={31} required />
-        <button className="primary" disabled={busy}>Pedir para seguir</button>
+        <button className="primary" disabled={busy}>{t("Pedir para seguir")}</button>
       </form>
       {!user.publicProfile && <>
-        <h3>Pedidos e acessos autorizados</h3>
-        {!rows.length && !busy && <p>Nenhum pedido ou acesso autorizado.</p>}
+        <h3>{t("Pedidos e acessos autorizados")}</h3>
+        {!rows.length && !busy && <p>{t("Nenhum pedido ou acesso autorizado.")}</p>}
         {rows.map(row => <div className="access-row" key={row.id}>
           <strong>@{row.username}</strong>
           {row.approved
-            ? <button className="secondary" disabled={busy} onClick={() => update("revoke",row.id)}>Revogar</button>
+            ? <button className="secondary" disabled={busy} onClick={() => update("revoke",row.id)}>{t("Revogar")}</button>
             : <>
-              <button className="primary" disabled={busy} onClick={() => update("approve",row.id)}>Aceitar</button>
-              <button className="secondary" disabled={busy} onClick={() => update("deny",row.id)}>Recusar</button>
+              <button className="primary" disabled={busy} onClick={() => update("approve",row.id)}>{t("Aceitar")}</button>
+              <button className="secondary" disabled={busy} onClick={() => update("deny",row.id)}>{t("Recusar")}</button>
             </>}
         </div>)}
       </>}
-      <button className="secondary" disabled={busy} onClick={() => update("refresh")}>Atualizar lista</button>
+      <button className="secondary" disabled={busy} onClick={() => update("refresh")}>{t("Atualizar lista")}</button>
       {notice && <p role="status">{notice}</p>}
     </section>}
   </div>;
 }
 
 export function Proof({ user, onUser }) {
+  const { t } = useLanguage();
   const [consent, setConsent] = useState(false);
   const [proof,setProof] = useState("");
   const [url,setUrl] = useState("");
@@ -223,27 +230,27 @@ export function Proof({ user, onUser }) {
         setConsent(false);
         setProof("");
         onUser(current => ({ ...current, identity: { ...current.identity, verified: data.verified } }));
-        setMessage(data.verified ? "Nome verificado por 90 dias." : "Verificação removida.");
+        setMessage(data.verified ? t("Nome verificado por 90 dias.") : t("Verificação removida."));
       }
     } catch (error) { setMessage(error.message); }
     finally { setBusy(false); }
   }
   return <details className="identity-proof">
-    <summary>Verificação de identidade</summary>
-    <p>O verificador externo valida o seu nome. O DataTree só recebe o comprovante assinado e não guarda documentos. Alterar seu nome cancela o selo.</p>
+    <summary>{t("Verificação de identidade")}</summary>
+    <p>{t("O verificador externo valida o seu nome. O DataTree só recebe o comprovante assinado e não guarda documentos. Alterar seu nome cancela o selo.")}</p>
     {user.identity?.verified
-      ? <button className="secondary" disabled={busy} onClick={() => submit("DELETE")}>Remover verificação</button>
+      ? <button className="secondary" disabled={busy} onClick={() => submit("DELETE")}>{t("Remover verificação")}</button>
       : <>
         <label><input type="checkbox" checked={consent} onChange={event => {
           setConsent(event.target.checked); setUrl(""); setProof("");
-        }} /> Autorizo o uso de um código temporário pelo verificador.</label>
-        <button className="secondary" disabled={!consent || busy} onClick={() => submit("POST")}>Gerar código de verificação</button>
+        }} /> {t("Autorizo o uso de um código temporário pelo verificador.")}</label>
+        <button className="secondary" disabled={!consent || busy} onClick={() => submit("POST")}>{t("Gerar código de verificação")}</button>
         {consent && url && <>
-          <a href={url} target="_blank" rel="noopener noreferrer">Validar nome em {new URL(url).hostname} ↗</a>
-          <label>Comprovante assinado (válido por 10 minutos)
+          <a href={url} target="_blank" rel="noopener noreferrer">{t("Validar nome em")} {new URL(url).hostname} ↗</a>
+          <label>{t("Comprovante assinado (válido por 10 minutos)")}
             <input autoComplete="off" type="password" value={proof} maxLength={4096} onChange={e => setProof(e.target.value)} />
           </label>
-          <button className="primary" disabled={busy || !proof} onClick={() => submit("PUT")}>Confirmar verificação</button>
+          <button className="primary" disabled={busy || !proof} onClick={() => submit("PUT")}>{t("Confirmar verificação")}</button>
         </>}
       </>}
     {message && <p role="status">{message}</p>}

@@ -23,6 +23,10 @@ Em `client`, execute `node --loader ./src/test/jsx-loader.js --test src/test/int
 
 Os catálogos `space-english.js` e `media-english.js` complementam a navegação em espaços, transmissões, catálogo, biblioteca, prévias de documentos, envios e vídeo. A troca mantém o rascunho do espaço e preserva nomes de arquivos. `module-language.test.jsx` verifica inclusive nomes iguais aos de botões traduzíveis. Diálogos de revisão de texto e parte das respostas especializadas ainda exigem tradução.
 
+O catálogo principal também cobre a ajuda de acesso, recuperação por email, segundo fator, passkeys, sessões, perfil profissional, solicitações de seguidores, declarações de idade, visibilidade no mapa e privacidade do chat. Os campos de perfil, nomes de conta, mensagens de erro vindas do servidor e textos de recursos continuam na forma original. Para excluir uma conta, a palavra exigida pela API é sempre `EXCLUIR`, inclusive quando o restante da instrução está em inglês.
+
+Em `client`, execute `node --loader ./src/test/jsx-loader.js src/test/module-language.test.jsx`. Os testes verificam a mudança de idioma com um código de recuperação já preenchido, a preservação das restrições de menores e do texto de confirmação de exclusão. O teste do botão Google usa um substituto local do SDK e verifica que alternar o idioma mantém uma única inicialização. A integração com o provedor real depende da configuração OAuth.
+
 Ao trocar o tema, as cores do texto e do fundo mudam juntas para manter o contraste. A transformação de botões ainda pode ser animada. O teste de câmera espera um quadro com dimensões válidas antes de permitir fotografar.
 
 ## Acessibilidade das áreas principais
