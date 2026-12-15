@@ -75,3 +75,9 @@ Aponte `PILOT_DATA_DIR` e `PILOT_UPLOAD_DIR` para os subdiretórios data e uploa
 - **Serviço opcional indisponível** — Confira [dependências externas](BLOCKERS.md) e [limitações](KNOWN_ISSUES.md). Não envie segredos em relatórios de erro.
 
 Consulte [arquitetura](ARCHITECTURE.md), [API](API_DOCUMENTATION.md), [segurança](SECURITY.md), [mudanças](CHANGELOG.md), [roteiro](ROADMAP.md) e [licença](LICENSE). O [manual original do piloto](https://github.com/Adlanboy/DataTree/blob/bd4dce1/README.md) permanece disponível como referência histórica.
+
+## Acompanhar a integração
+
+Use `npm run status` para verificar a ordem, o módulo e os totais dos 300 requisitos. Depois de registrar no arquivo de controle as evidências de uma alteração, use `npm run status -- --write` para recalcular a linha de totais. Esse comando não muda a classificação de nenhuma funcionalidade. A verificação também faz parte de `npm test`.
+
+Consulte o [relatório de testes](TEST_REPORT.md) para reproduzir os ensaios e distinguir equipamentos virtuais, serviços locais e integrações que ainda dependem de validação externa.

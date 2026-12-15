@@ -58,3 +58,5 @@ A sincronização do Capacitor, cinco testes do módulo móvel, quatro testes de
 ## Evidência de integração
 
 A [execução 49113570500](https://github.com/Adlanboy/DataTree/actions/runs/49113570500) do PR 2 passou no lint, na montagem e na inspeção dos dois pacotes de teste da revisão 99886c8. O [artefato temporário](https://github.com/Adlanboy/DataTree/actions/runs/49113570500/artifacts/16675843478) tem 10.873.597 bytes e retenção de sete dias. Após a expiração, gere novos pacotes pelo workflow. A confirmação do build não cobre instalação, acesso ao servidor, consumo de bateria ou distribuição.
+
+A revisão `83c8f3f` também passou no [build Android 49669029776](https://github.com/Adlanboy/DataTree/actions/runs/49669029776). O [artefato de depuração](https://github.com/Adlanboy/DataTree/actions/runs/49669029776/artifacts/16940012360) contém APK e AAB e tem retenção limitada. Esses pacotes servem para instalação de teste. A conexão com um ambiente real depende do domínio escolhido no build. Não houve assinatura comercial ou envio à Play Store.

@@ -15,3 +15,12 @@ Base auditada em 12/12/2026. O piloto avança sobre main e contém os recursos m
 ## Recuperação
 
 Antes de migrar, parar o piloto e copiar os dois diretórios com npm run backup:pilot para armazenamento privado externo. Testar em cópia isolada. Se necessário, voltar ao commit da versão anterior em outra árvore de trabalho e apontar para uma restauração íntegra correspondente, sem sobrescrever o estado mais recente. Conciliar escritas posteriores antes da reabertura. Não reaplicar versões antigas a uma base migrada sem verificar compatibilidade. Em desenvolvimento, consultar o histórico da branch e IMPLEMENTATION_STATUS.md para retomar.
+
+## Retomada da integração
+
+O código funcional de referência é `83c8f3f`, com testes adicionais de mídia em `892681f`. Verifique a ponta da branch antes de continuar. A contagem é derivada exclusivamente das linhas individuais de `IMPLEMENTATION_STATUS.md`. Mudanças de documentação posteriores ao checkpoint não modificam os binários já gerados.
+
+- Concluir o escopo interno dos itens 42, 161, 190, 217 e 255. Manter interoperabilidade de chaves, autorização dos objetos, localização de erros, rotação das chaves de campos e testes de equivalência transacional na troca de banco.
+- Para 221, manter a opção de menor restritiva e definir junto à governança a comprovação de idade e o atendimento a responsáveis. Para 297 e 298, validar ciclo de assinatura em provedor de teste autorizado antes de oferecer integração comercial.
+- Retomar 109, 270 e 274 somente com autoridade de identidade, configuração Firebase e aparelho de baixo desempenho, respectivamente. As demais verificações podem continuar em paralelo.
+- Nos itens implementados, registrar evidências da interface, serviço, autorização, persistência, recuperação e compatibilidade antes de promovê-los. Os ambientes de teste não autorizam a publicação.

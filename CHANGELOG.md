@@ -1,0 +1,35 @@
+# Registro de alterações
+
+## Integração sobre o piloto bd4dce1
+
+Versão de desenvolvimento. A atualização requer cópia verificada dos dados e dos segredos antes de iniciar. Para recuar, restaure a cópia na versão correspondente em um diretório separado. Consulte [implantação](DEPLOYMENT.md) e [arquitetura](ARCHITECTURE.md).
+
+### Conversas, perfil e conteúdo
+
+- O chat reúne captura de voz, câmera, prévia, consumo único transacional, reações, envio agendado, solicitações, presença e chamadas WebRTC. Adicionado painel de texto e anexos pequenos protegidos com OpenPGP. [Limites e chaves](docs/CHAT.md).
+- Contas autodeclaradas de menores exigem amizade mútua nas mensagens diretas e perdem consentimentos de conversa, presença e recibos. A localização permanece restrita.
+- Identidade profissional, cartão e QR, rede privada, busca por região aproximada e descoberta de eventos. Feed com enquetes, carrossel, histórias, rascunhos, edição compartilhada, tópicos, interesses e ocultação.
+- Mídia autenticada com requisições parciais, legendas, histórico, playlists e processamento opcional por FFmpeg. A retomada separa o estado dos vídeos e a janela flutuante pode permanecer ativa quando a guia fica oculta.
+
+### Biblioteca, espaços e assistente
+
+- Biblioteca com pastas, versões, lixeira, compartilhamentos revogáveis, prévias, uploads retomáveis, cópias locais protegidas e réplica S3 opcional. Prévia e download do titular recuperam originais ausentes mediante verificação.
+- Grupos, canais, comunidades, projetos, calendário, tarefas, eventos, catálogo, transmissão e extensões. Cotas e assinaturas de canal com aceite, validade e revogação em teste. Nenhuma cobrança ou distribuição comercial.
+- ROOT AI com adaptadores configuráveis, consentimento, contexto autorizado, limites e histórico protegido. Sem provedor, a interface informa indisponibilidade.
+
+### Plataforma e compatibilidade
+
+- Separação de páginas React e rotas Express, verificações TypeScript incrementais, comunicação por eventos e WebSocket, SQLite com migrações, backup verificado e exportação SQL para homologação.
+- Sessões revogáveis, TOTP, passkeys, limites de uso, validação de upload e auditoria administrativa. Conversão em lotes dos dados de dispositivo e de rascunhos com proteção autenticada.
+- Design monocromático, temas, atalhos, personalização de navegação, tradução inglesa parcial, PWA e empacotamento Android pelo Capacitor. Build e verificações no GitHub Actions.
+- O [relatório de testes](TEST_REPORT.md), a [matriz individual](IMPLEMENTATION_STATUS.md), as [limitações](KNOWN_ISSUES.md) e os [impedimentos externos](BLOCKERS.md) separam o que pode ser reproduzido localmente das pendências de lançamento.
+
+### Rastreabilidade
+
+O [histórico de commits do PR 2](https://github.com/Adlanboy/DataTree/pull/2/commits) e os [arquivos alterados](https://github.com/Adlanboy/DataTree/pull/2/files) acompanham a branch. Para reproduzir a relação completa em uma cópia local com histórico do piloto, execute na raiz
+
+```sh
+git log --reverse --oneline bd4dce1..HEAD
+git diff --name-status bd4dce1..HEAD
+git diff --check bd4dce1..HEAD
+```
