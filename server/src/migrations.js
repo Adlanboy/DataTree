@@ -37,7 +37,11 @@ const migrations = [
       message TEXT NOT NULL, created_at INTEGER NOT NULL, reviewed_at INTEGER,
       reviewer TEXT, decision TEXT
     );
-    CREATE UNIQUE INDEX appeal_open ON appeals(user_id) WHERE reviewed_at IS NULL;`]
+    CREATE UNIQUE INDEX appeal_open ON appeals(user_id) WHERE reviewed_at IS NULL;`],
+  [3, 'erasure_queue', `
+    CREATE TABLE IF NOT EXISTS erasure_queue(
+      name TEXT NOT NULL, temporary INTEGER NOT NULL, PRIMARY KEY(name,temporary)
+    );`]
 ];
 
 export function migrate(db) {

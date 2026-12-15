@@ -21,9 +21,9 @@ try {
     if (db.pragma("integrity_check",{simple:true})!=="ok"||db.pragma("foreign_key_check").length)
       throw Error("Banco restaurado inconsistente.");
     const has=name=>db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(name);
-    const inventory=has("file_snapshots")
-      ? "SELECT stored_name FROM files UNION ALL SELECT stored_name FROM file_snapshots"
-      : "SELECT stored_name FROM files";
+    const inventory=["files","file_snapshots","text_edits"].filter(has)
+      .map(table=>"SELECT stored_name FROM "+table).join(" UNION ALL ");
+    if(!has("files")) throw Error("Biblioteca ausente.");
     for (const {stored_name} of db.prepare(inventory).iterate()) {
       if (path.basename(stored_name)!==stored_name || !(await stat(path.join(destination,"uploads",stored_name))).isFile())
         throw Error("Biblioteca incompleta.");

@@ -4,9 +4,6 @@ import { unlink } from "node:fs/promises";
 // Enqueue and detach in one transaction. Only server-generated storage names
 // are used, never request paths. Interrupted unlinks resume on the next start.
 export function installErasure(app,{db,auth,accounts,uploadDir}) {
-  db.exec(`CREATE TABLE IF NOT EXISTS erasure_queue(
-    name TEXT NOT NULL, temporary INTEGER NOT NULL, PRIMARY KEY(name,temporary)
-  )`);
   const queue=db.prepare("INSERT OR IGNORE INTO erasure_queue VALUES (?,?)");
   const batch=db.prepare("SELECT name,temporary FROM erasure_queue LIMIT 100");
   const done=db.prepare("DELETE FROM erasure_queue WHERE name=? AND temporary=?");
