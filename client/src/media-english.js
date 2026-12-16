@@ -3,6 +3,10 @@ import { useLanguage } from "./Locale.jsx";
 // Keys are static interface copy. Never look up document contents, filenames,
 // folder names, playlist names or messages returned by the API.
 const translations = {
+  "Prévia do áudio": "Audio preview",
+  "Voltar aos arquivos": "Back to files",
+  "Carregando áudio…": "Loading audio…",
+  "O navegador não conseguiu reproduzir este áudio. Você ainda pode baixar o arquivo.": "This browser could not play the audio. You can still download the file.",
   "Você pode selecionar até 10 arquivos por envio. Escolha um grupo menor.": "Select up to 10 files per upload. Choose a smaller batch.",
   "Arquivos com mais de 50 MB ou nome muito longo não foram adicionados.": "Files larger than 50 MB or with very long names were left out.",
   "A sessão mudou. Abra a biblioteca novamente.": "Your session changed. Reopen your library.",
