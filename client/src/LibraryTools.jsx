@@ -2,7 +2,7 @@ import DocumentScan from "./DocumentScan.jsx";
 import { useMediaLanguage } from "./media-english.js";
 import React, { useEffect, useRef, useState } from "react";
 import { api, token } from "./api.js";
-import { partBytes, sendParts } from "./upload-parts.js";
+import { partBytes, sendParts } from "./upload-parts.ts";
 
 import { usePoster } from "./media-stream.js";
 

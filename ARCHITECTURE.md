@@ -26,3 +26,5 @@ O DataTree roda como monólito modular. Um processo Node serve a API e, no pilot
 ## Evolução segura
 
 Partes da navegação e da API ainda concentram várias responsabilidades. Para extrair um módulo, preserve rotas, contratos de erro, controles de sessão, restrições e testes de integração. Acrescente migrações numeradas para alterações dependentes de ordem. Antes de escalar horizontalmente, externalize limites, comprovantes temporários de streaming, uploads ativos, registro de tarefas e distribuição de eventos. Valide restauração e compatibilidade em uma cópia isolada. A exportação SQL atual não serve requisições da aplicação.
+
+A migração gradual de TypeScript inclui o transporte HTTP e o cliente de uploads em partes. O cliente verifica tipos de entrada, formato do recibo e a posição confirmada antes de continuar. A resposta final precisa identificar o arquivo salvo. Os demais componentes React ainda usam JavaScript. Execute `npm --prefix client run typecheck` para os módulos incluídos no modo estrito.

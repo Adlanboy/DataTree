@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { vi } from "./mocks.js";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { UploadBatch } from "../LibraryTools.jsx";
-import { partBytes } from "../upload-parts.js";
+import { partBytes } from "../upload-parts.ts";
 
 const Modal = ({children}) => <div>{children}</div>;
 
@@ -47,4 +47,23 @@ it("pausa dentro do arquivo e retoma pela posição confirmada mesmo após perde
   assert.equal(published.folder,"Estudos");
   assert.equal(published.visibility,"private");
   assert.deepEqual(uploaded.mock.calls.at(-1)[0],{sent:1,remaining:0});
+});
+
+it("só conclui o envio em partes após recibo válido da API", async () => {
+  const {sendParts}=await import("../upload-parts.ts");
+  const file=new File(["dados"],"dados.txt");
+  const options={session:null,signal:new AbortController().signal,progress:()=>{},paused:()=>false};
+  const send=()=>sendParts({file,key:"a".repeat(32)}, {}, options);
+  for(const [replies,reason] of [
+    [[{done:"true"}],/Posição/],
+    [[{offset:"1"}],/Posição/],
+    [[{offset:0},{offset:file.size+1}],/Parte não confirmada/],
+    [[{offset:file.size},{}],/Envio não confirmado/],
+  ]){
+    vi.stubGlobal("fetch",async()=>Response.json(replies.shift()));
+    await assert.rejects(send(),reason);
+    assert.equal(replies.length,0);
+  }
+  vi.stubGlobal("fetch",async()=>Response.json({done:true}));
+  assert.equal(await send(),true);
 });
