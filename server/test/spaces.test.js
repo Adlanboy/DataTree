@@ -356,3 +356,26 @@ test("preço de teste exige aceite, preserva vigência e revoga acesso ao sair o
   await call(owner,panel+"/creator","PUT");
   assert.equal((await call(owner,channel)).subscriptionCents,0);
 });
+
+test("agenda compartilhada pagina por início e ID sem perder empates, revoga acesso entre páginas",async()=>{
+  const space=await create("community",{public:true});
+  const insert=db.prepare("INSERT INTO space_entries(id,space_id,author_id,kind,body,starts_at,created_at) VALUES (?,?,?,'event',?,?,?)");
+  const ids=[];
+  for(let i=0;i<65;i++){
+    const id="agenda-"+String(i).padStart(2,"0");
+    ids.push(id);
+    const date="2099-05-"+(i<59?"01":"02")+"T09:00:00.000Z";
+    insert.run(id,space.split("/").pop(),owner.user.id,id,date,"2026-02-10T10:00:00.000Z");
+  }
+  const url=space+"?kind=event";
+  const first=await call(other,url);
+  assert.equal(first.next,ids[59]);
+  const next=url+"&before="+first.next;
+  const last=await call(other,next);
+  assert.equal(last.next,null);
+  assert.deepEqual([...first.entries,...last.entries].map(row=>row.id),ids);
+  const otherKind=await add(space,"job",{sharePublicly:true});
+  await call(other,url+"&before="+otherKind.id,"GET",undefined,404);
+  await call(owner,space,"PATCH",{name:"agenda",public:false});
+  await call(other,next,"GET",undefined,404);
+});

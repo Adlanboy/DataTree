@@ -105,3 +105,32 @@ test("loja pública, diretório opcional, avaliação e indicações sem cobran�
     await expect(page.getByRole("button", { name: "Sair do programa" })).toBeVisible();
   } finally { await mobile.close(); }
 });
+
+test("participante exporta a página da agenda em ordem de início, sem mensagens",async({page,request})=>{
+  const {account}=await import("./fixtures.js");
+  const {headers}=await account(request), viewer=await account(request);
+  const group=await request.post("/api/spaces",{headers,data:{name:"Cineclube",kind:"community",public:true}});
+  expect(group.status()).toBe(201);
+  const {id}=await group.json();
+  const add=async data=>{
+    const r=await request.post("/api/spaces/"+id+"/entries",{headers,data});
+    expect(r.status()).toBe(201);
+  };
+  for(const day of [12,13,11]) await add({kind:"event",text:"Dia "+day,sharePublicly:true,startsAt:"2099-04-"+day+"T12:00:00Z"});
+  await add({kind:"message",text:"Conteúdo interno"});
+  await page.addInitScript(token=>localStorage.setItem("datatree_token",token),viewer.token);
+  await page.goto("/?space="+id);
+  const response=page.waitForResponse(r=>r.url().includes("kind=event"));
+  await page.getByLabel("Ver no espaço").selectOption("event");
+  expect((await response).ok()).toBe(true);
+  const link=page.getByRole("link",{name:"Exportar eventos desta página"});
+  await expect.poll(async()=>decodeURIComponent(await link.getAttribute("href")).match(/SUMMARY:.+/g))
+    .toEqual(["SUMMARY:Dia 11","SUMMARY:Dia 12","SUMMARY:Dia 13"]);
+  const download=page.waitForEvent("download");
+  await link.click();
+  const file=await download;
+  expect(file.suggestedFilename()).toBe("agenda.ics");
+  const calendar=await (await import("node:fs/promises")).readFile(await file.path(),"utf8");
+  expect(calendar.match(/BEGIN:VEVENT/g)).toHaveLength(3);
+  expect(calendar).not.toContain("Conteúdo interno");
+});

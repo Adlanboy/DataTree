@@ -28,6 +28,7 @@ Envie JSON com `Content-Type: application/json` e, para operações privadas, `A
 | POST /api/messages/once/:id/consume | Só o destinatário, após confirmação. Consumo irreversível mesmo se a rede cair. Não repetir automaticamente. |
 | GET /api/notifications e PUT /api/notifications/:id/read | Lista da sessão e leitura individual. Os destinos internos mantêm a autorização do recurso. |
 | GET /api/spaces | Participações e convites. Veja [rotas dos espaços](docs/SPACES.md) e [extensões](docs/EXTENSIONS.md). |
+| GET /api/spaces/:id?kind=event | Agenda por data de início UTC e ID crescentes. Passe `next` em `before` para avançar. A exportação iCalendar cobre os eventos visíveis da página atual. |
 | GET /api/v1/spaces | Diretório público optativo com até 50 espaços por página. Use `next` como parâmetro `before` na página seguinte. |
 | GET e POST /api/assistant | Disponibilidade e tarefa consentida. Consulte [ROOT AI](docs/ROOT_AI.md) antes de implementar um consumidor. |
 

@@ -230,18 +230,23 @@ export function installSpaces(app, {
     const anchor = before && entry.get(before, current.id);
     if (before && (!anchor || !serialize(anchor, current, viewer))) return missing(res);
     const kind = text(req.query.kind ?? "", "Filtro", 20);
+    const calendar = kind === "event";
+    if (calendar && anchor && anchor.kind !== "event") return missing(res);
+    // Both the page boundary and the sort must use the start time, including ties.
+    const order = calendar ? "starts_at ASC,id ASC" : "created_at DESC,id DESC";
+    const boundary = calendar ? "(starts_at,id)>(@date,@before)" : "(created_at,id)<(@date,@before)";
     const eligible = db.prepare(`SELECT * FROM space_entries WHERE space_id=@id
       AND (@member OR kind IN ('event','job','product','service'))
       AND (kind=@kind OR @kind='')
-      AND (@before='' OR (created_at,id)<(@date,@before))
+      AND (@before='' OR ${boundary})
       AND (kind<>'premium' OR @sub)
       AND NOT EXISTS (SELECT 1 FROM message_blocks WHERE
         (blocker_id=author_id AND blocked_id=@viewer) OR (blocker_id=@viewer AND blocked_id=author_id))
-      ORDER BY created_at DESC,id DESC LIMIT ${limit + 1}`);
+      ORDER BY ${order} LIMIT ${limit + 1}`);
     const enrolled = !!creator.get(current.owner.id);
     const offersPass = commerceSandbox() && current.member && current.kind === "channel" && enrolled;
     const subscription = offersPass && subscriber.get(current.id, viewer, now());
-    const entries = eligible.all({ id: current.id, member: +current.member, before, date: anchor?.created_at ?? "",
+    const entries = eligible.all({ id: current.id, member: +current.member, before, date: (calendar ? anchor?.starts_at : anchor?.created_at) ?? "",
       viewer, kind, sub: +(commerceSandbox() && (current.mine || !!subscription)) });
     const results = entries.slice(0, limit).map((row) => serialize(row, current, viewer)).filter(Boolean);
     const participants = current.member ? people.all(current.id).map((p) => contact(viewer, p.user_id)).filter(Boolean) : [];

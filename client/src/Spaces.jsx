@@ -2,7 +2,7 @@ import { useSpaceLanguage } from "./space-english.js";
 import React, { useEffect, useRef, useState } from "react";
 import { api, downloadFile } from "./api.js";
 import { refreshOnEvents } from "./live.js";
-import { fields, groupKinds, entryKinds, formatDate, SpaceForm, CreatorPanel, ChannelPass, Marketplace, Ownership, spaceExtensions } from "./SpaceTools.jsx";
+import { calendarFile, fields, groupKinds, entryKinds, formatDate, SpaceForm, CreatorPanel, ChannelPass, Marketplace, Ownership, spaceExtensions } from "./SpaceTools.jsx";
 import SpaceExtensions from "./SpaceExtensions.jsx";
 import SpaceLive from "./SpaceLive.jsx";
 import "./spaces.css";
@@ -212,14 +212,16 @@ function Room(props) {
         return true;
       }).map(([id, label]) => <option value={id} key={id}>{t(label)}</option>)}
     </select></label>
-    {(filter === "event" ? [...detail.entries].sort((a, b) => (a.startsAt || "").localeCompare(b.startsAt || "")) : detail.entries)
+    {filter === "event" && detail.entries.length > 0 && detail.entries.every(row => row.kind === "event") &&
+      <a href={calendarFile(detail.entries)} download="agenda.ics">{t("Exportar eventos desta página")}</a>}
+    {detail.entries
       .map((row) => <Entry key={row.id} {...props} row={row} onTask={(source) => {
         setOrigin(source);
         compose.current?.scrollIntoView?.({ block: "center" });
       }} />)}
     {!detail.entries.length && <p role="status">{t("Nenhuma atividade para exibir.")}</p>}
-    {detail.next && <button className="secondary" onClick={() => props.page(detail.next)}>{t("Mais antigas")}</button>}
-    {props.before && <button className="secondary" onClick={() => props.page("")}>{t("Voltar às recentes")}</button>}
+    {detail.next && <button className="secondary" onClick={() => props.page(detail.next)}>{t(filter === "event" ? "Próximas datas" : "Mais antigas")}</button>}
+    {props.before && <button className="secondary" onClick={() => props.page("")}>{t(filter === "event" ? "Primeiras datas" : "Voltar às recentes")}</button>}
   </div>;
 }
 

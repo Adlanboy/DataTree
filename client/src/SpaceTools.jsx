@@ -186,12 +186,16 @@ function Repository({ detail, run, busy, onFlash }) {
   </section>;
 }
 
-export function calendarFile(event) {
+export function calendarFile(input) {
   const instant = (date) => date.replaceAll(/[-:]/g, "").replace(/\.\d{3}/, "");
-  const title = event.text.replaceAll("\\", "\\\\").replaceAll(/[;,]/g, "\\$&").replaceAll(/\r\n|[\n\r]/g, "\\n");
-  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//DataTree//Agenda//PT", "BEGIN:VEVENT",
-    "UID:" + event.id + "@datatree", "DTSTAMP:" + instant(event.createdAt), "DTSTART:" + instant(event.startsAt),
-    "SUMMARY:" + title, "END:VEVENT", "END:VCALENDAR", ""];
+  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//DataTree//Agenda//PT"];
+  for (const event of Array.isArray(input) ? input : [input]) {
+    const title = event.text.replaceAll("\\", "\\\\").replaceAll(/[;,]/g, "\\$&").replaceAll(/\r\n|[\n\r]/g, "\\n");
+    lines.push("BEGIN:VEVENT", "UID:" + event.id + "@datatree",
+      "DTSTAMP:" + instant(event.createdAt), "DTSTART:" + instant(event.startsAt),
+      "SUMMARY:" + title, "END:VEVENT");
+  }
+  lines.push("END:VCALENDAR", "");
   const encoder = new TextEncoder();
   const fold = (line) => {
     let size = 0, result = "";
