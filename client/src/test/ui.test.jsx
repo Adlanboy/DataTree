@@ -470,7 +470,7 @@ it("keeps the new file list when an older refresh finishes later", async () => {
   );
   render(<Files onFlash={vi.fn()} refresh={0} />);
   fireEvent.click(screen.getByRole("button", { name: "＋ Enviar arquivos" }));
-  const input = document.querySelector('input[type="file"]');
+  const input = screen.getByLabelText("Selecionar arquivos");
   fireEvent.change(input, {
     target: {
       files: [new File(["test"], "Novo arquivo.txt", { type: "text/plain" })],
