@@ -68,7 +68,7 @@ Produção e piloto usam o plano gratuito de 1 GiB. Para testar em uma instalaç
 | 276 | Implementada | Plus com cota de teste. |
 | 277 | Implementada | Empresarial com cota de teste. |
 | 278 | Implementada | Adicional de teste integrado à cota. |
-| 279 | Implementada | Estatísticas de autoria e indicadores no painel. |
+| 279 | Validada | Alcance distinto, agendamentos e remoção de visitas no painel do autor. |
 | 280 | Validada | Participação, bloqueios e comunidades públicas ou privadas. |
 | 281 | Validada | Canal de transmissão controlado pelo proprietário. |
 | 282 | Validada | Evento, cidade, detalhe e exportação. |
@@ -77,7 +77,7 @@ Produção e piloto usam o plano gratuito de 1 GiB. Para testar em uma instalaç
 | 285 | Validada | Notas dos participantes com escopo de teste separado. |
 | 286 | Validada | Produtos e serviços por loja e no catálogo. |
 | 287 | Implementada | Busca, licença e entrega digital de teste. Sem liquidação financeira. |
-| 288 | Implementada | Perfil de equipe ou projeto com membros, descrição e repositório. |
+| 288 | Validada | Perfil de equipe ou projeto com membros, descrição e repositório. |
 | 289 | Validada | Colaboração em duas sessões e controle de acesso na API. |
 | 290 | Validada | Criação a partir de mensagens, atribuição na API, conclusão e recarga no navegador. |
 | 291 | Validada | Agenda compartilhada e exportação iCalendar. |
@@ -105,3 +105,5 @@ npm --prefix client run e2e -- spaces.spec.js commerce.spec.js geo.spec.js
 O teste de comércio inicia, em loopback, um processo separado com dados descartáveis e sem credenciais de pagamentos. Os testes de espaços e região usam o piloto com as restrições de produção. Os resultados atuais estão em [TEST_REPORT.md](../TEST_REPORT.md).
 
 A busca por cidade mostra a comunidade e os anúncios locais. A abertura da vaga ou do evento recarrega o conteúdo mediante autorização. Em Ver no espaço, escolha Evento para ordenar toda a agenda pela data de início. Use Exportar eventos desta página para obter um arquivo iCalendar em UTC. Ao abrir um evento pelo mapa também é possível salvar apenas aquela data. Arquivos já baixados não são revogados remotamente.
+
+O painel distingue posts publicados e agendados. Contas alcançadas inclui uma vez cada visitante nos registros de visualização das publicações do titular, excluindo a própria conta e itens removidos ou ainda agendados. O número pode diminuir ao apagar históricos. O painel não divulga uma lista de visitantes.

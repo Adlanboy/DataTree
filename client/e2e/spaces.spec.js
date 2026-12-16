@@ -94,6 +94,8 @@ test("loja pública, diretório opcional, avaliação e indicações sem cobran�
     await expect(mobile.getByText(/5.0 de 5/)).toBeVisible();
     await page.goto(path);
     await expect(page.getByText(/5.0 de 5/)).toBeVisible();
+    await submit(mobile, "Retirar avaliação");
+    await expect(mobile.getByText(/5.0 de 5/)).toHaveCount(0);
     await submit(mobile, "Meu painel");
     await mobile.getByLabel(/Quem indicou/).fill(owner.user.username);
     await submit(mobile, "Registrar indicação");
@@ -102,7 +104,13 @@ test("loja pública, diretório opcional, avaliação e indicações sem cobran�
     await expect(page.getByText("Indicações", { exact: true }).locator("..").filter({ has: page.locator("dd") })
       .locator("dd")).toHaveText("1");
     await submit(page, "Participar do programa");
-    await expect(page.getByRole("button", { name: "Sair do programa" })).toBeVisible();
+    await submit(page,"Sair do programa");
+    await expect(page.getByRole("button",{name:"Participar do programa"})).toBeVisible();
+    await submit(mobile,"Remover indicação");
+    await expect(mobile.getByRole("button",{name:"Registrar indicação"})).toBeVisible();
+    await page.goto("/?space=account");
+    await expect(page.getByText("Indicações",{exact:true}).locator("..").filter({has:page.locator("dd")})
+      .locator("dd")).toHaveText("0");
   } finally { await mobile.close(); }
 });
 
@@ -133,4 +141,34 @@ test("participante exporta a página da agenda em ordem de início, sem mensagen
   const calendar=await (await import("node:fs/promises")).readFile(await file.path(),"utf8");
   expect(calendar.match(/BEGIN:VEVENT/g)).toHaveLength(3);
   expect(calendar).not.toContain("Conteúdo interno");
+});
+
+test("perfil de equipe exige consentimento e preserva a edição exclusiva do proprietário",async({page,request,browser,baseURL})=>{
+  const {owner,member,login,mobile,submit,input}=await setup({browser,request,baseURL});
+  try {
+    await login(page,owner,"/?space=new");
+    await page.locator(".space-hub select[name=kind]").selectOption("team");
+    await input(page,"Nome").fill("Equipe de tradução");
+    await input(page,"Descrição").fill("Revisão de legendas");
+    await submit(page,"Criar espaço");
+    const path=await page.getByRole("link",{name:"Link do espaço"}).getAttribute("href");
+    const url="/api/spaces/"+path.split("=")[1];
+    const headers={Authorization:"Bearer "+member.token};
+    expect((await request.get(url,{headers})).status()).toBe(404);
+    await page.getByText(/Participantes ·/).click();
+    await input(page,"Convidar por nome de usuário").fill(member.user.username);
+    await submit(page,"Enviar convite");
+    await expect(page.getByText("Convite enviado.")).toBeVisible();
+    await login(mobile,member,path);
+    await submit(mobile,"Aceitar convite");
+    await expect(mobile.getByText(/Participantes · 2/)).toBeVisible();
+    expect((await request.patch(url,{headers,data:{name:"Não autorizado"}})).status()).toBe(403);
+    await page.getByText("Editar perfil do espaço").click();
+    await page.getByRole("textbox",{name:"Descrição",exact:true}).fill("Tradução e acessibilidade");
+    await submit(page,"Salvar perfil");
+    await expect(page.locator(".space-hub p").filter({hasText:"Tradução e acessibilidade"})).toBeVisible();
+    await mobile.reload();
+    await expect(mobile.getByText("Tradução e acessibilidade",{exact:true})).toBeVisible();
+    await expect(mobile.getByText("Editar perfil do espaço")).toHaveCount(0);
+  } finally {await mobile.close();}
 });
