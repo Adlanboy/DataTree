@@ -67,3 +67,5 @@ node --test server/test/assistant.test.js server/test/security.test.js
 ```
 
 Os testes usam contas temporárias, SQLite, provedores HTTP controlados em loopback e DOM simulado. Exercitam autorização, cotas, isolamento, revogação, histórico, indisponibilidade, imagens e despacho de tarefas. A qualidade linguística, a compatibilidade de modelos reais e os termos comerciais de provedores externos precisam de validação específica.
+
+Para documentos que dependem da indexação, a API abre o texto do titular somente na operação autorizada e confere a revisão após o retorno do provedor. Remover ou refazer o índice enquanto o pedido estiver em trânsito invalida a resposta. Isso não recupera conteúdo já enviado com consentimento. O titular ainda pode autorizar o uso direto do original de texto simples de até 512 KB sem indexação.

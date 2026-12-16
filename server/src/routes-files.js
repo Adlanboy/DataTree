@@ -10,7 +10,7 @@ import { installMedia } from "./media.js";
 
 export function installFileRoutes(app, {
   UPLOAD_DIR, liveEvents, db, invalid, text, bodyText, now, id, getUser,
-  canSeeUser, canAccessFile, auth, upload, accounts, serializeFile
+  canSeeUser, canAccessFile, auth, upload, accounts, vault, serializeFile
 }) {
   // ---------- Files ----------
   app.use(["/api/files","/api/library","/api/messages/upload"],(req,res,next) => {
@@ -39,7 +39,7 @@ export function installFileRoutes(app, {
     if (key) db.prepare("INSERT INTO upload_receipts(owner_id,upload_key,file_id) VALUES (?,?,?)")
       .run(f.owner_id, key, f.id);
   });
-  const library = installLibrary(app, { db, auth, invalid, text, now, id, uploadDir: UPLOAD_DIR, insertFile, mediaWorker,
+  const library = installLibrary(app, { db, auth, vault, accounts, invalid, text, now, id, uploadDir: UPLOAD_DIR, insertFile, mediaWorker,
     serializeFile, getUser, restriction });
   const validUpload = claims => accounts.valid(claims) && !restriction(getUser(claims.id));
   installUploadParts(app, { auth, valid:validUpload, getUser, db, uploadDir:UPLOAD_DIR,
@@ -250,5 +250,5 @@ export function installFileRoutes(app, {
       .filter((f) => canAccessFile(req.user.id, f));
     res.set("Cache-Control", "private, no-store").json(rows.map(serializeFile));
   });
-  return { insertFile, moveOwnedFiles };
+  return { insertFile, moveOwnedFiles, documents:library.documents };
 }

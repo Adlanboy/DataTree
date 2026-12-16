@@ -267,3 +267,38 @@ test("busca semântica expande a consulta, respeita a visibilidade atual e não 
   assert.equal((await query(undefined,Array(9).fill("teste"))).status,503);
   assert.equal((await run(reader,"feed",{consent:false})).status,403);
 });
+
+test("índice privado preserva caixa, exige titular e invalida resumo em trânsito ao ser removido",async()=>{
+  const owner=await user("indiceprivado"),other=await user("outraindice");
+  const id=randomUUID();
+  const route="library/"+id;
+  const content="Reunião com a equipe ROOT";
+  const data=Buffer.from(content.padEnd(530000," "));
+  writeFileSync(path.join(uploads,id),data);
+  db.prepare("INSERT INTO files(id,owner_id,original_name,stored_name,mime_type,size_bytes,created_at) VALUES(?,?,?,?,?,?,?)")
+    .run(id,owner.id,"privado.txt",id,"text/plain",data.length,new Date().toISOString());
+  const search=()=>request("library/search",owner.token,{query:"NIÃO com"});
+  assert.equal((await request(route+"/extract",owner.token,{})).status,200);
+  assert.deepEqual((await search()).data,[{id,name:"privado.txt"}]);
+  assert.equal((await request(route+"/index",other.token,null,"DELETE")).status,404);
+  const count=seen.length;
+  assert.equal((await run(other,"document",{fileId:id})).status,404);
+  assert.equal(seen.length,count);
+  const deferred=Promise.withResolvers();
+  intercept=deferred.resolve;
+  const pending=run(owner,"document",{fileId:id,save:true});
+  const remoteResponse=await Promise.race([deferred.promise,pending]);
+  try {
+    assert.ok(remoteResponse.end);
+    assert.equal(context().trim(),content);
+    assert.equal((await request(route+"/index",owner.token,null,"DELETE")).status,204);
+  } finally {
+    intercept=null;
+    remoteResponse.end?.(JSON.stringify({choices:[{message:{content:"não publicar"}}]}));
+  }
+  assert.equal((await pending).status,403);
+  assert.deepEqual((await search()).data,[]);
+  assert.equal((await run(owner,"document",{fileId:id})).status,400);
+  assert.deepEqual((await config(owner)).history,[]);
+  assert.equal(db.prepare("SELECT 1 FROM files WHERE id=?").pluck().get(id),1);
+});

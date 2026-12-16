@@ -91,3 +91,5 @@ O comando `DATATREE_TEST_CLAMAV=1 node --test server/test/antivirus.test.js` exe
 A troca de arquivo reinicializa a posição, o aviso e a velocidade locais, e usa a posição autorizada para o próximo vídeo. A troca de qualidade do mesmo arquivo conserva o ponto da reprodução. A página em segundo plano pausa o vídeo, exceto quando ele ocupa a janela flutuante do navegador. A disponibilidade do recurso depende da implementação do dispositivo.
 
 Em uma instalação com Tesseract e dados de idioma instalados, a indexação de imagem é solicitada pelo titular. Para português, configure `DATATREE_OCR_LANGUAGE=por` após instalar o respectivo pacote. O ensaio opcional `DATATREE_TEST_OCR=1` usa uma imagem sintética de alto contraste e o pacote inglês. A cópia gzip cria um arquivo privado separado e conta na cota. Revise as permissões da pasta de destino antes de copiar.
+
+Em **Organizar biblioteca**, o titular pode escolher **Remover do índice** para descartar o texto extraído sem excluir o documento. O texto deixa de aparecer nas próximas pesquisas. A indexação é cifrada por arquivo e versão. Uma nova leitura pode ser solicitada enquanto o arquivo original estiver acessível.

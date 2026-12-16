@@ -1,3 +1,5 @@
+import { installDocumentIndex } from "./security/document-index.js";
+import { limiter } from "./security/transport.js";
 import { installTextEdits, editableText } from "./text-edits.js";
 import { installSnapshots } from "./file-snapshots.js";
 import { promises as fs } from "node:fs";
@@ -17,7 +19,7 @@ const run = promisify(execFile);
 const missing = (res) => res.status(404).json({ error: "Arquivo não encontrado." });
 const inside = (name, parent) => name === parent || name.startsWith(parent + "/");
 
-export function installLibrary(app, { db, auth, invalid, text, now, id, uploadDir, insertFile, serializeFile, getUser, restriction, mediaWorker }) {
+export function installLibrary(app, { db, auth, vault, accounts, invalid, text, now, id, uploadDir, insertFile, serializeFile, getUser, restriction, mediaWorker }) {
   db.exec(`CREATE TABLE IF NOT EXISTS file_details (
     file_id TEXT PRIMARY KEY REFERENCES files(id) ON DELETE CASCADE,
     sha256 TEXT, favorite INTEGER NOT NULL DEFAULT 0, indexed_text TEXT NOT NULL DEFAULT ''
@@ -135,6 +137,7 @@ export function installLibrary(app, { db, auth, invalid, text, now, id, uploadDi
     res.json({
       replicas: replicas.status(user), videoEditing: mediaWorker.editing,
       limit: storageLimit(db, user), used: used.get(user, user, user, user).bytes,
+      indexed: db.prepare("SELECT file_id FROM document_index WHERE owner_id=?").pluck().all(user),
       favorites: rows.filter((f) => f.favorite).map((f) => f.id),
       duplicates: rows.filter((f) => hashes.get(f.sha256) > 1).map((f) => f.id),
       folders: foldersFor.all(user).map((row) => row.name),
@@ -266,10 +269,24 @@ export function installLibrary(app, { db, auth, invalid, text, now, id, uploadDi
     res.status(201).json(serializeFile(copy));
   });
 
-  app.post("/api/library/search", (req,res) => {
-    const needle = text(req.body?.query, "Pesquisa", 128, { required: true });
-    res.json(db.prepare(`SELECT f.id,f.original_name AS name FROM files f JOIN file_details d ON f.id=d.file_id
-      WHERE f.owner_id=? AND instr(d.indexed_text,?) > 0 LIMIT 100`).all(req.user.id, needle.toLowerCase()));
+  const documents=installDocumentIndex(db,vault);
+  const searching=new Set(), extracting=new Map();
+  app.post("/api/library/search",limiter(30,60000,req=>req.user.id),async (req,res)=>{
+    const owner=req.user.id;
+    const needle=text(req.body?.query,"Pesquisa",128,{required:true}).toLowerCase();
+    if(searching.has(owner) || searching.size>=4) return res.status(429).json({error:"Busca ocupada. Tente novamente."});
+    searching.add(owner);
+    try {
+      const rows=await documents.search(owner,needle,()=>!res.destroyed && db.open && accounts.valid(req.user));
+      if (!res.destroyed) auth(req,res,()=>res.json(rows));
+    } finally {searching.delete(owner);}
+  });
+  app.delete("/api/library/:id/index",(req,res)=>{
+    const file=owned.get(req.params.id,req.user.id);
+    if(!file) return missing(res);
+    extracting.delete(file.id);
+    documents.remove(req.user.id,file.id);
+    res.sendStatus(204);
   });
 
   let running = 0;
@@ -298,17 +315,26 @@ export function installLibrary(app, { db, auth, invalid, text, now, id, uploadDi
     const file = owned.get(req.params.id,req.user.id);
     if (!file) return missing(res);
     if (running >= 2) return res.status(429).json({ error: "Conversões ocupadas. Tente novamente em instantes." });
+    if(extracting.has(file.id)) return res.status(409).json({error:"Documento já está sendo indexado."});
+    const task=Symbol();
+    extracting.set(file.id,task);
     running++;
     try {
       const result = (await extractText(file,uploadDir)).slice(0,64 * 1024);
       if (owned.get(file.id,req.user.id)?.stored_name !== file.stored_name) return missing(res);
-      db.prepare("UPDATE file_details SET indexed_text=? WHERE file_id=?").run(result.toLowerCase(),file.id);
-      res.json({ text: result });
+      if(extracting.get(file.id)!==task) return res.status(409).json({error:"Indexação cancelada."});
+      if(!res.destroyed) auth(req,res,()=>{
+        documents.save(req.user.id,file.id,result);
+        res.json({text:result});
+      });
     } catch {
       res.status(422).json({ error: "Não foi possível ler o documento. Confira o formato e as ferramentas de conversão." });
-    } finally { running--; }
+    } finally {
+      if(extracting.get(file.id)===task) extracting.delete(file.id);
+      running--;
+    }
   });
-  return { ensureFolder, rename, checkCapacity, record, trash, restoreReplica: replicas.restore };
+  return { documents, ensureFolder, rename, checkCapacity, record, trash, restoreReplica: replicas.restore };
 }
 
 async function extractText(file,uploadDir) {

@@ -30,7 +30,7 @@ const tasks={
 };
 const dialogTasks=new Set(['conversation','reply']);
 const base='/api/assistant';
-export function installAssistant(app,{db,auth,vault,invalid,text,uploadDir,identity,accounts,moveOwnedFiles}) {
+export function installAssistant(app,{db,auth,documents,vault,invalid,text,uploadDir,identity,accounts,moveOwnedFiles}) {
   const organize=installOrganizer(app,{db,auth,invalid,moveOwnedFiles});
   const provider=createProvider(process.env);
   const daily=Number(process.env.ROOT_AI_DAILY || 20);
@@ -132,7 +132,7 @@ export function installAssistant(app,{db,auth,vault,invalid,text,uploadDir,ident
       source=()=>consent(user,contactId) && consent(contactId,user) && hasPair(user,contactId)
         && JSON.stringify(context)===JSON.stringify(dialogue());
     } else if (operation==='document'||operation==='transcribe') {
-      const file=typeof fileId==='string' && db.prepare(`SELECT f.*,substr(d.indexed_text,1,12000) AS indexed FROM files f LEFT JOIN file_details d ON d.file_id=f.id
+      const file=typeof fileId==='string' && db.prepare(`SELECT f.* FROM files f
         WHERE f.owner_id=? AND f.id=?`).get(user,fileId);
       if (!file||path.basename(file.stored_name)!==file.stored_name) return res.sendStatus(404);
       source=()=>db.prepare('SELECT 1 FROM files WHERE id=? AND owner_id=? AND stored_name=?').get(file.id,user,file.stored_name);
@@ -141,9 +141,13 @@ export function installAssistant(app,{db,auth,vault,invalid,text,uploadDir,ident
         if (!file.mime_type.startsWith('audio/')||file.size_bytes>8*1024*1024) throw invalid('Escolha um áudio de até 8 MB.');
         audio=new Blob([await fs.readFile(location)],{type:file.mime_type});
       } else {
-        context=file.indexed;
         if (file.mime_type==='text/plain'&&file.size_bytes<=512*1024)
           context=(await fs.readFile(location,'utf8')).slice(0,12000);
+        else {
+          const indexed=documents.read(user,file.id);
+          context=indexed?.text.slice(0,12000);
+          if(indexed) source=indexed.valid;
+        }
         if (!context) throw invalid('Indexe o documento na biblioteca ou use texto simples de até 512 KB.');
       }
       if (res.destroyed||!accounts.valid(req.user)||!source()) return res.sendStatus(403);

@@ -192,7 +192,12 @@ export default function LibraryPanel({ username: ownerUsername, files, fmtSize, 
           {(file.type === "application/pdf" || supportsOffice(file)) &&
             <button className="secondary" onClick={() => setDocument(true)}>{supportsOffice(file) ? t("Ver documento") : t("Ver PDF")}</button>}
           {extractable.test(file.type) && <button className="secondary" onClick={() => run(async () =>
-            setPreview((await send(current + "/extract", {})).text))}>{t("Ler e indexar texto")}</button>}
+            setPreview((await send(current + "/extract", {})).text),t("Índice atualizado."))}>{t("Ler e indexar texto")}</button>}
+          {data.indexed?.includes(selectedId) && <button className="secondary" type="button" onClick={()=>run(async()=>{
+            await api(current+"/index",{method:"DELETE"});
+            setPreview(null);
+            setResult(null);
+          },t("Texto removido do índice. O arquivo foi mantido."))}>{t("Remover do índice")}</button>}
         </div>
         {preview !== null && <pre>{preview || t("Nenhum texto identificado.")}</pre>}
         {revisions && (revisions.length ? revisions.map((row) => <div key={row.id}>

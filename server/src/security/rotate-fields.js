@@ -1,3 +1,4 @@
+import {indexContext} from "./document-index.js";
 import { vault } from "./vault.js";
 
 const markerContext="datatree/field-key/v1";
@@ -19,6 +20,7 @@ export function rotateFields(db,previous,next) {
   const from=vault(previous), to=vault(next);
   verifyFieldKey(db,from);
   const operations=[
+    ["document_index","sealed",indexContext],
     ["account_security","totp",row=>"otp:"+row.user_id],
     ["account_security","pending",row=>"otp:"+row.user_id],
     ["root_usage","result",row=>"ai:"+row.user_id],
@@ -30,7 +32,7 @@ export function rotateFields(db,previous,next) {
     let total=0;
     for (const [table,column,context] of operations) {
       // Pre-encryption pilot backups have no sealed drafts or protected device labels.
-      if (table==="post_drafts" && !db.prepare("PRAGMA table_info(post_drafts)").all().some(c=>c.name==="sealed")) continue;
+      if (column==="sealed" && !db.prepare("PRAGMA table_info("+table+")").all().some(c=>c.name==="sealed")) continue;
       const guard=column==="device" ? " AND device_protected=1" : "";
       const read=db.prepare(`SELECT rowid AS rid,* FROM ${table}
         WHERE ${column} IS NOT NULL${guard} AND rowid>=? ORDER BY rowid LIMIT 64`).safeIntegers();

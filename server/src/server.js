@@ -475,9 +475,9 @@ const { readProfilePin, readPostDraft } = installPostRoutes(app, {
   feed, canViewPost, vault:fields
 });
 
-const { insertFile, moveOwnedFiles } = installFileRoutes(app, {
+const { insertFile, moveOwnedFiles, documents } = installFileRoutes(app, {
   UPLOAD_DIR, liveEvents, db, invalid, text, bodyText, now, id, getUser,
-  canSeeUser, canAccessFile, auth, upload, accounts, serializeFile
+  canSeeUser, canAccessFile, auth, upload, accounts, vault:fields, serializeFile
 });
 
 const { canSendMessage } = installMessageRoutes(app, {
@@ -486,7 +486,7 @@ const { canSendMessage } = installMessageRoutes(app, {
 });
 
 installNotificationInbox(app, { db, auth, now, liveEvents, invalid });
-installAssistant(app,{db,auth,moveOwnedFiles,vault:fields,invalid,text,uploadDir:UPLOAD_DIR,identity,accounts});
+installAssistant(app,{db,auth,documents,moveOwnedFiles,vault:fields,invalid,text,uploadDir:UPLOAD_DIR,identity,accounts});
 installSpaces(app, {db,auth,accounts,repetitionDelay,canAccessFile,canSendMessage,notify:createNotification,invalid,text,uploadDir:UPLOAD_DIR});
 installErasure(app,{db,auth,accounts,uploadDir:UPLOAD_DIR});
 installNearby(app, { db, auth, invalid, restriction });
