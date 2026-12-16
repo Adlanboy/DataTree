@@ -50,11 +50,14 @@ function verifySignature(bytes, mime) {
     ? mime : "application/octet-stream";
 }
 
-async function sanitizeImage(file, type) {
+async function sanitizeImage(file, type, gifHeader) {
   const tmp = file.path + ".clean";
   try {
     const options = { animated: true, limitInputPixels: 32_000_000, failOn: "error" };
-    const image = sharp(file.path, options);
+    // libvips may retain a mapped GIF after toFile, blocking replacement on Windows.
+    // Also cover GIFs declared as another image type. Multer caps inputs at 50 MiB.
+    const input = process.platform === "win32" && gifHeader ? await fs.readFile(file.path) : file.path;
+    const image = sharp(input, options);
     const meta = await image.metadata();
     if (meta.format !== formats[type] || (meta.pages || 1) > 300 ||
         meta.width * meta.height > 32_000_000) throw invalid("Imagem inválida.");
@@ -101,6 +104,6 @@ export async function verifyUpload(file) {
   finally { await handle.close(); }
   const base = file.mimetype.split(";")[0].trim().toLowerCase();
   const mimetype = verifySignature(bytes.subarray(0, bytesRead), aliases.get(base) || base);
-  if (formats[mimetype]) await sanitizeImage(file, mimetype);
+  if (formats[mimetype]) await sanitizeImage(file, mimetype, bytes.toString("ascii", 0, 3) === "GIF");
   return { mimetype, size: (await fs.stat(file.path)).size, sha256: await sha256File(file.path) };
 }
