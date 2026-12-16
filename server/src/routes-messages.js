@@ -12,7 +12,7 @@ import { installChatActions } from "./message-actions.js";
 
 export function installMessageRoutes(app, {
   UPLOAD_DIR, liveEvents, db, invalid, text, bodyText, now, id, getUser,
-  createNotification, repetitionDelay, auth, upload, insertFile
+  createNotification, repetitionDelay, auth, upload, insertFile, vault
 }) {
   // ---------- Messages ----------
   db.exec("CREATE INDEX IF NOT EXISTS idx_messages_unread_inbox ON messages(receiver_id,sender_id) WHERE read_at IS NULL");
@@ -103,7 +103,7 @@ export function installMessageRoutes(app, {
     db, auth, getUser, restriction, invalid, now,
     onChange: (userId) => liveEvents.signal(userId, "messages"),
   });
-  const chatActions = installChatActions(app, { db, auth, uploadDir: UPLOAD_DIR, liveEvents, text, invalid, getUser,
+  const chatActions = installChatActions(app, { vault, db, auth, uploadDir: UPLOAD_DIR, liveEvents, text, invalid, getUser,
     canSendMessage, now, id, restriction, serializeMessage, saveMessage: (...args) => sendChatMessage(...args), notify: notifyChat });
   const messageReplies = createMessageReplies(db);
 

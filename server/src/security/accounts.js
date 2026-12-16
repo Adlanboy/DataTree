@@ -1,3 +1,4 @@
+import { installAppeals } from "./appeals.js";
 import { protectDevices } from "./devices.js";
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import bcrypt from 'bcryptjs';
@@ -98,7 +99,7 @@ export function installAccounts(app,{db,auth,secret,vault,getUser,restriction,in
   app.get(prefix,auth,(req,res)=>{
     const id = req.user.id, data=security(id);
     res.json({
-      verified:!!data.verified_at,email:!!mailer,totp:!!data.totp,google:clientId||null,linked:!!data.google_id,
+      appeal:appealStatus(id),verified:!!data.verified_at,email:!!mailer,totp:!!data.totp,google:clientId||null,linked:!!data.google_id,
       passkeys:process.env.WEBAUTHN_ORIGIN ? db.prepare('SELECT id,created_at FROM passkeys WHERE user_id=?').all(id) : null,
       sessions:db.prepare('SELECT id,device,created_at,last_seen FROM sessions WHERE user_id=? AND expires_at>? AND revoked_at IS NULL ORDER BY last_seen DESC').all(id,Date.now()).map(row=>({...row,device:devices.openSession(id,row),current:row.id===req.user.jti})),
       events:db.prepare('SELECT action,device,at FROM security_events WHERE user_id=? ORDER BY at DESC LIMIT 50').all(id).map(row=>({...row,device:devices.openEvent(id,row)}))
@@ -204,24 +205,6 @@ export function installAccounts(app,{db,auth,secret,vault,getUser,restriction,in
     });
   }
   if (process.env.WEBAUTHN_ORIGIN) installPasskeys(app,{db,auth,strict,confirm,login,getUser,invalid,valid,log});
-  app.post('/api/auth/appeal',async(req,res)=>{
-    const user=byEmail(req);
-    const {password,message,otp:code}=req.body||{};
-    if (!user||!restriction(user)||typeof password!=='string'||Buffer.byteLength(password)>72||!await bcrypt.compare(password,user.password_hash)||!otp(user.id,code))
-      return res.status(403).json({error:'Conta ou credenciais inválidas.'});
-    if (typeof message!=='string'||!message.trim()||message.length>1500) throw invalid('Explique o recurso em até 1500 caracteres.');
-    if (!db.prepare('INSERT OR IGNORE INTO appeals(id,user_id,message,created_at) VALUES(?,?,?,?)').run(randomUUID(),user.id,message.trim(),Date.now()).changes)
-      throw invalid('Já existe um recurso aberto.');
-    res.sendStatus(204);
-  });
-  const dev=(req,res,next)=>req.account.account_role==='dev'?next():res.sendStatus(403);
-  app.get('/api/appeals',auth,dev,(_req,res)=>res.json(db.prepare('SELECT a.*,u.username FROM appeals a JOIN users u ON u.id=a.user_id ORDER BY created_at DESC LIMIT 100').all()));
-  app.patch('/api/appeals/:id',auth,dev,(req,res)=>{
-    const decision=req.body?.decision;
-    if (typeof decision!=='string'||!decision.trim()||decision.length>500) throw invalid('Registre a decisão em até 500 caracteres.');
-    if (!db.prepare('UPDATE appeals SET reviewed_at=?,reviewer=?,decision=? WHERE id=? AND user_id<>? AND reviewed_at IS NULL')
-      .run(Date.now(),req.user.id,decision.trim(),req.params.id,req.user.id).changes) return res.sendStatus(404);
-    res.sendStatus(204);
-  });
+  const appealStatus=installAppeals(app,{db,vault,auth,otp,byEmail,getUser,restriction,invalid});
   return {issue,check,valid,login,confirm,strict};
 }

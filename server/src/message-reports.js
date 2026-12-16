@@ -1,11 +1,13 @@
+import { protectCases } from "./security/case-fields.js";
 import { permissions, canModerate } from "./moderation.js";
 
-export function installMessageReports(app,{db,auth,invalid,text,id,now,getUser},redact) {
+export function installMessageReports(app,{db,vault,auth,invalid,text,id,now,getUser},redact) {
   db.exec(`CREATE TABLE IF NOT EXISTS chat_reports (
     id TEXT PRIMARY KEY, message_id TEXT UNIQUE REFERENCES messages(id) ON DELETE CASCADE,
     details TEXT NOT NULL, excerpt TEXT, created_at TEXT NOT NULL, reviewed_at TEXT
   );
   CREATE INDEX IF NOT EXISTS idx_chat_reports_open ON chat_reports(created_at) WHERE reviewed_at IS NULL`);
+  const fields=protectCases(db,vault,"chat_reports");
   const privateRoute=(_req,res,next) => { res.set("Cache-Control","private, no-store"); next(); };
   const missing=(res) => res.status(404).json({error:"Mensagem indisponível."});
   const moderator=(req,res,next) => permissions(req.account).moderatePosts ? next()
@@ -24,16 +26,18 @@ export function installMessageReports(app,{db,auth,invalid,text,id,now,getUser},
       WHERE m.receiver_id=? AND r.created_at>?`).get(me,new Date(Date.now()-86400000).toISOString());
     if (count.n>=12) return res.status(429).json({error:"Limite diário de denúncias atingido."});
     const excerpt=req.body.includeText && !row.expires_at && row.text ? row.text.slice(0,500) : null;
-    db.prepare("INSERT INTO chat_reports(id,message_id,details,excerpt,created_at) VALUES (?,?,?,?,?)")
-      .run(id(),row.id,details,excerpt,now());
+    const report={id:id(),message_id:row.id};
+    db.prepare("INSERT INTO chat_reports(id,message_id,details,created_at,sealed) VALUES (?,?,'',?,?)")
+      .run(report.id,row.id,now(),fields.seal(report,{details,excerpt}));
     res.sendStatus(204);
   });
   app.get("/api/moderation/chat-reports",auth,privateRoute,moderator,(req,res) => {
-    res.json(db.prepare(`SELECT r.id,r.details,r.excerpt,r.created_at,u.username
+    res.json(db.prepare(`SELECT r.id,r.sealed,r.message_id,r.created_at,u.username
       FROM chat_reports r JOIN messages m ON m.id=r.message_id JOIN users u ON u.id=m.sender_id
       WHERE r.reviewed_at IS NULL AND u.id<>? AND m.receiver_id<>?
       AND (u.account_role='usuario' OR (u.account_role='staff' AND ?='dev'))
-      ORDER BY r.created_at LIMIT 50`).all(req.user.id,req.user.id,req.account.account_role));
+      ORDER BY r.created_at LIMIT 50`).all(req.user.id,req.user.id,req.account.account_role)
+      .map(row=>({id:row.id,created_at:row.created_at,username:row.username,...fields.open(row)})));
   });
   app.post("/api/moderation/chat-reports/:id",auth,privateRoute,moderator,(req,res) => {
     const row=db.prepare(`SELECT m.* FROM chat_reports r JOIN messages m ON m.id=r.message_id
@@ -43,7 +47,7 @@ export function installMessageReports(app,{db,auth,invalid,text,id,now,getUser},
     const action=req.body.action;
     if (!["close","remove"].includes(action)) throw invalid("Ação inválida.");
     const done=db.transaction(() => {
-      if (!db.prepare(`UPDATE chat_reports SET reviewed_at=?,excerpt=NULL,details=''
+      if (!db.prepare(`UPDATE chat_reports SET reviewed_at=?,sealed=NULL,excerpt=NULL,details=''
         WHERE id=? AND reviewed_at IS NULL`).run(now(),req.params.id).changes) return false;
       if (action==="remove" && !row.deleted_at) redact(row);
       db.prepare(`INSERT INTO moderation_log(id,actor_id,target_id,action,reason,created_at)

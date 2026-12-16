@@ -1,3 +1,4 @@
+import {appealContext,reportContext} from "./case-fields.js";
 import {indexContext} from "./document-index.js";
 import { vault } from "./vault.js";
 
@@ -20,6 +21,8 @@ export function rotateFields(db,previous,next) {
   const from=vault(previous), to=vault(next);
   verifyFieldKey(db,from);
   const operations=[
+    ["appeals","sealed",appealContext],
+    ["chat_reports","sealed",reportContext],
     ["document_index","sealed",indexContext],
     ["account_security","totp",row=>"otp:"+row.user_id],
     ["account_security","pending",row=>"otp:"+row.user_id],

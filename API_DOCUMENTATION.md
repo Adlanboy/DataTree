@@ -50,3 +50,9 @@ Para encaminhar uma mensagem comum, envie a `POST /api/messages` o destinatário
 ### Índice de documentos
 
 `GET /api/library` inclui `indexed`, uma lista de IDs do titular. `POST /api/library/:id/extract` processa o documento, protege o texto e devolve a prévia. `POST /api/library/search` recebe `query` e devolve até cem nomes e identificadores do titular. `DELETE /api/library/:id/index` requer a mesma sessão autenticada do titular, responde 204 inclusive se não houver texto e 404 para arquivo indisponível ou de terceiros. Remove o índice, preserva o arquivo e impede a conclusão de uma extração concorrente.
+
+## Recursos de punições
+
+- `POST /api/auth/appeal` recebe email, password, otp quando habilitado e message de até 1500 caracteres. Só uma conta restrita com credenciais válidas pode abrir seu próprio recurso. Há um recurso aberto por conta.
+- `POST /api/auth/appeal/status` exige nova prova da conta restrita, sem o campo message. Retorna appeal nulo ou o último registro com createdAt, reviewedAt e decision. Após a liberação, o titular consulta o mesmo resultado em `GET /api/me/security`. Os horários são em milissegundos desde a época Unix.
+- `GET /api/appeals` lista até 100 recursos para Dev com prioridade aos abertos. `PATCH /api/appeals/:id` registra uma única decisão de até 500 caracteres. Apenas `shareDecision: true` autoriza exibir o texto ao titular. A interface atual envia esse sinal e avisa o revisor. A medida aplicada continua sob controle da Moderação.

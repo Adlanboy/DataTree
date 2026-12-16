@@ -35,3 +35,9 @@ O escopo não inclui a chave JWT, tokens de push, cache externo, arquivos, texto
 A primeira inicialização converte o índice de documentos legado em lotes de 16 registros. A transação cifra o texto e limpa o campo antigo em conjunto. AES-256-GCM autentica o titular, o arquivo e a revisão aleatória de cada indexação. A pesquisa só abre trechos de arquivos indexados pelo titular na memória do servidor. Há uma consulta simultânea por conta, quatro por processo e até 30 por minuto por conta. As buscas usam comparação literal e limitam a lista a 100 resultados. Esse modelo tem custo proporcional ao conteúdo indexado por conta.
 
 Não há remoção garantida de versões anteriores de páginas SQLite, WAL ou backups. Mantenha a criptografia de volume. O texto de um índice legado já havia sido convertido para minúsculas. Indexar o original novamente recupera a capitalização. Versões anteriores do servidor não compreendem a nova tabela. Restaure uma cópia compatível antes de recuar.
+
+### Recursos e denúncias de chat
+
+A migração 5 e a inicialização do chat convertem os registros antigos em lotes de 64. A cifra de campos protege o recurso e sua decisão por conta e identificador, e o motivo e trecho autorizado da denúncia por mensagem e identificador. A conclusão da denúncia descarta sua cópia cifrada. A decisão e a entrada no histórico administrativo são atômicas. O histórico contém a referência do recurso, sem texto livre. Decisões antigas ficam restritas a Dev. A interface nova avisa que o titular lerá a resposta antes do envio.
+
+Use armazenamento cifrado também para arquivos, SQLite, WAL e backups. A migração não elimina vestígios de páginas antigas. A proteção das denúncias não cifra as mensagens de origem. Valide a chave com uma restauração isolada antes de substituir a instalação.

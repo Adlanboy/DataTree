@@ -46,7 +46,10 @@ const migrations = [
     ALTER TABLE sessions ADD COLUMN device_protected INTEGER NOT NULL DEFAULT 0;
     ALTER TABLE security_events ADD COLUMN device_protected INTEGER NOT NULL DEFAULT 0;
     CREATE INDEX legacy_devices ON sessions(device_protected) WHERE device_protected=0;
-    CREATE INDEX legacy_events ON security_events(device_protected) WHERE device_protected=0;`]
+    CREATE INDEX legacy_events ON security_events(device_protected) WHERE device_protected=0;`],
+  [5, 'protected_appeals', `
+    ALTER TABLE appeals ADD COLUMN sealed TEXT;
+    CREATE INDEX appeal_history ON appeals(user_id,created_at DESC);`]
 ];
 
 export function migrate(db) {

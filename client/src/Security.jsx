@@ -35,10 +35,27 @@ function Google({clientId,onCredential}) {
   return active ? <div ref={ref}>{failed && t("Não foi possível acessar o Google.")}</div> : <button type="button" className="secondary" onClick={()=>setActive(true)}>{t("Carregar login Google")}</button>;
 }
 
+function AppealStatus({appeal}) {
+  const { t, locale } = useLanguage();
+  return <div role="status">
+    {!appeal ? t("Nenhum recurso encontrado.") : <>
+      <strong>{t("Último recurso")} · {new Date(appeal.createdAt).toLocaleString(locale)}</strong>
+      <p>{appeal.reviewedAt ? (appeal.decision || t("Análise concluída.")) : t("Aguardando análise da equipe.")}</p>
+    </>}
+  </div>;
+}
+
 export function LoginHelp({form,otp,setOtp,onLogin,penalty}) {
   const { t } = useLanguage();
   const [options,setOptions]=useState(null);
   const [code,setCode]=useState(""), [password,setPassword]=useState(""), [appeal,setAppeal]=useState("");
+  const [result,setResult]=useState(null);
+  const generation=useRef(0);
+  useEffect(()=>{
+    generation.current++;
+    setResult(null);
+    setAppeal("");
+  },[form.email,form.password,penalty]);
   const [busy,setBusy]=useState(false), [notice,setNotice]=useState("");
   async function run(action) {
     setNotice(""); setBusy(true);
@@ -49,6 +66,7 @@ export function LoginHelp({form,otp,setOtp,onLogin,penalty}) {
     } catch(e) { setNotice(e.message); } finally { setBusy(false); }
   }
   return <details className="security-panel" open={penalty || undefined} onToggle={e=>{
+    if (!e.currentTarget.open) { generation.current++; setResult(null); }
     if (e.currentTarget.open && !options) run(async()=>setOptions(await api("/auth/methods")));
   }}>
     <summary>{t("Outras formas de acesso e ajuda")}</summary>
@@ -74,9 +92,17 @@ export function LoginHelp({form,otp,setOtp,onLogin,penalty}) {
       {penalty && <>
         <label>{t("Recorrer da punição")}<textarea maxLength={1500} value={appeal} onChange={e=>setAppeal(e.target.value)}/></label>
         <button className="secondary" onClick={()=>run(async()=>{
+          setResult(null);
           await send("/auth/appeal",{email:form.email,password:form.password,otp,message:appeal});
           setAppeal(""); return t("Recurso enviado à equipe.");
         })}>{t("Enviar recurso")}</button>
+        <button className="secondary" type="button" onClick={()=>run(async()=>{
+          setResult(null);
+          const current=generation.current;
+          const response=await send("/auth/appeal/status",{email:form.email,password:form.password,otp});
+          if (generation.current===current) setResult(response);
+        })}>{t("Consultar último recurso")}</button>
+        {result && <AppealStatus appeal={result.appeal}/>}
       </>}
       {notice && <p role="status">{notice}</p>}
     </fieldset>
@@ -104,12 +130,13 @@ export function Security({user,onLogout}) {
   return <details className="settings card security-panel" onToggle={e=>{
     if (e.target!==e.currentTarget) return;
     if (e.currentTarget.open) run();
-    else {setPassword("");setOtp("");setSetup(null);setCode("");}
+    else {setPassword("");setOtp("");setSetup(null);setCode("");setAppeals([]);setData(null);}
   }}>
     <summary>{t("Segurança e dispositivos")}</summary>
     {notice && <p role="status">{notice}</p>}
     {busy && <p role="status">{t("Consultando conta…")}</p>}
     {data && <fieldset disabled={busy}>
+      {data.appeal && <AppealStatus appeal={data.appeal}/>}
       <h3>{t("Sessões ativas")}</h3>
       {data.sessions.map(row=><div key={row.id} className="session-item">
         <strong>{row.current?t("Este dispositivo"):t("Outro acesso")} · {date(row.last_seen)}</strong>
@@ -162,9 +189,10 @@ export function Security({user,onLogout}) {
           }}>{t("Excluir definitivamente")}</button>
       </details>
       {appeals.length>0 && <details><summary>{t("Recursos de punições")}</summary>
+        <p>{t("A pessoa que recorreu poderá ler a decisão.")}</p>
         <p>{t("Registre a decisão aqui. A reversão da punição é feita na Moderação.")}</p>
         {appeals.map(a=><div key={a.id}><p>@{a.username} · {a.message}</p>
-          {a.decision || <form onSubmit={e=>{e.preventDefault(); const decision=e.target.elements.decision.value;run(()=>send("/appeals/"+a.id,{decision},"PATCH"));}}>
+          {a.decision || <form onSubmit={e=>{e.preventDefault(); const decision=e.target.elements.decision.value;run(()=>send("/appeals/"+a.id,{decision,shareDecision:true},"PATCH"));}}>
             <input required aria-label={t("Decisão")} name="decision" maxLength={500}/><button className="secondary">{t("Registrar decisão")}</button></form>}
         </div>)}
       </details>}

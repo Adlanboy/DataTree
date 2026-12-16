@@ -252,6 +252,11 @@ test("denúncia depende do destinatário, não expõe conversa e gera ação aud
   const {data:rows}=await call(staff,queue);
   assert.equal(rows.length,1);
   assert.equal(rows[0].excerpt,null);
+  assert.equal(rows[0].details,"Spam");
+  assert.equal(rows[0].sealed,undefined);
+  const stored=()=>db.prepare("SELECT * FROM chat_reports WHERE message_id=?").get(id);
+  assert.equal(stored().details,"");
+  assert.ok(stored().sealed);
   assert.ok(!JSON.stringify(rows).includes(b.id));
   const resolve=queue+"/"+rows[0].id;
   assert.equal((await call(staff,resolve,"POST",{action:"remove",reason:""})).status,400);
@@ -259,6 +264,7 @@ test("denúncia depende do destinatário, não expõe conversa e gera ação aud
   assert.equal((await history(b,a)).at(-1).removed,true);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM moderation_log WHERE actor_id=? AND action='remove-chat-report'").get(staff.id).n,1);
   assert.deepEqual((await call(staff,queue)).data,[]);
+  assert.equal(stored().sealed,null);
 });
 
 test("anexo protegido exige o par autorizado, respeita bloqueio, ocultação, exclusão e cota", async () => {

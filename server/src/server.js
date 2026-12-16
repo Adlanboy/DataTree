@@ -482,7 +482,7 @@ const { insertFile, moveOwnedFiles, documents } = installFileRoutes(app, {
 
 const { canSendMessage } = installMessageRoutes(app, {
   UPLOAD_DIR, liveEvents, db, invalid, text, bodyText, now, id, getUser,
-  createNotification, repetitionDelay, auth, upload, insertFile
+  createNotification, repetitionDelay, auth, upload, insertFile, vault:fields
 });
 
 installNotificationInbox(app, { db, auth, now, liveEvents, invalid });

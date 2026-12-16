@@ -90,3 +90,28 @@ test("restauração troca a chave somente na pasta nova e não imprime segredos"
     assert.ok(copy.prepare("SELECT revoked_at FROM sessions").get().revoked_at);
   } finally {copy.close();}
 });
+
+test("migra recursos e denúncias antigos, separa contextos e roda a chave dos dois",async t=>{
+  const {protectCases}=await import("../src/security/case-fields.js");
+  const db=new Database(":memory:"), old=secret(), next=secret();
+  t.after(()=>db.close());
+  prepare(db,old);
+  db.exec(`INSERT INTO appeals(id,user_id,message,decision,created_at,reviewed_at) VALUES('a','u','recurso','resultado',1,2);
+    CREATE TABLE chat_reports(id TEXT,message_id TEXT,details TEXT,excerpt TEXT,reviewed_at TEXT);
+    INSERT INTO chat_reports VALUES ('b','m','motivo','trecho',NULL);`);
+  for (const key of [old,next]) {
+    const a=protectCases(db,vault(key),"appeals");
+    const b=protectCases(db,vault(key),"chat_reports");
+    const appeal=db.prepare("SELECT * FROM appeals").get(), report=db.prepare("SELECT * FROM chat_reports").get();
+    assert.equal(appeal.message,"");
+    assert.equal(appeal.decision,null);
+    assert.equal(report.details,"");
+    assert.equal(report.excerpt,null);
+    assert.deepEqual(a.open(appeal),{message:"recurso",decision:"resultado"});
+    assert.deepEqual(b.open(report),{details:"motivo",excerpt:"trecho"});
+    assert.throws(()=>a.open({...appeal,user_id:"z"}));
+    assert.throws(()=>b.open({...report,message_id:"outra"}));
+    assert.throws(()=>a.open({...appeal,sealed:report.sealed}));
+    if (key===old) assert.equal(rotateFields(db,old,next),138);
+  }
+});

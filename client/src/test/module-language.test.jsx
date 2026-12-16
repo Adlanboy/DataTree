@@ -94,3 +94,27 @@ test("a ação irreversível mantém a palavra de confirmação literal exigida 
   fireEvent.change(confirmation,{target:{value:"EXCLUIR @Papel"}});
   assert(!button.disabled);
 });
+
+test("consulta de recurso mostra a decisão do titular e descarta resposta ao mudar de conta",async()=>{
+  let finish,query=0;
+  const reply=()=>Response.json({appeal:{createdAt:100,reviewedAt:200,decision:"Decisão particular"}});
+  vi.stubGlobal("fetch",async(url,options)=>{
+    if (url==="/api/auth/methods") return Response.json({});
+    assert.equal(url,"/api/auth/appeal/status");
+    assert.deepEqual(JSON.parse(options.body),{email:"a@example.org",password:"test",otp:"123456"});
+    if (++query===1) return reply();
+    return new Promise(resolve=>{finish=()=>resolve(reply());});
+  });
+  const help=email=><LoginHelp form={{email,password:"test"}} penalty otp="123456"/>;
+  const {rerender}=render(help("a@example.org"));
+  const button=screen.getByRole("button",{name:"Consultar último recurso"});
+  fireEvent.click(button);
+  assert(await screen.findByText("Decisão particular"));
+  fireEvent.click(button);
+  assert(!screen.queryByText("Decisão particular"));
+  rerender(help("b@example.org"));
+  finish();
+  const {waitFor}=await import("@testing-library/react");
+  await waitFor(()=>assert(!button.matches(":disabled")));
+  assert(!screen.queryByText("Decisão particular"));
+});

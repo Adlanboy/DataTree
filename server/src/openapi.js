@@ -2,6 +2,9 @@ const anonymous=/^\/api\/(health$|ready$|auth\/|public\/|avatars\/|shared-files\
 const id = {type:'string',minLength:1,maxLength:100};
 const login = {email:{type:'string',format:'email'},password:{type:'string',format:'password',writeOnly:true}};
 const schemas={
+  '/api/auth/appeal':[{...login,message:{type:'string',maxLength:1500}},{otp:{type:'string',writeOnly:true}}],
+  '/api/auth/appeal/status':[login,{otp:{type:'string',writeOnly:true}}],
+  '/api/appeals/{id}':[{decision:{type:'string',maxLength:500}},{shareDecision:{type:'boolean',default:false}}],
   '/api/auth/login':[login,{otp:{type:'string',pattern:'^[0-9]{6}$'}}],
   '/api/auth/register':[{...login,name:id,username:id},{inviteCode:id}],
   '/api/messages':[{to:id},{text:{type:'string'},replyToId:id,attachmentFileId:id,ttl:{type:'integer'}}],
@@ -25,7 +28,7 @@ export function openapi(app) {
         parameters,responses:{'2XX':{description:'Operação aceita'},default:{description:'Requisição recusada ou serviço indisponível'}}
       };
       if(stream) operation.parameters=parameters.concat({name:'Range',in:'header',schema:{type:'string'}});
-      if (method==='post' && schemas[url]) {
+      if (['post','patch'].includes(method) && schemas[url]) {
         const [required,optional]=schemas[url];
         const type=required.file?'multipart/form-data':'application/json';
         operation.requestBody={required:true,content:{[type]:{schema:{type:'object',required:Object.keys(required),properties:{...required,...optional}}}}};
