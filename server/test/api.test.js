@@ -1095,7 +1095,10 @@ test("feed Seguindo mostra os próprios posts e as contas seguidas, sem expor pe
 test("cursor do feed carrega a próxima página sem duplicar após uma nova publicação", async () => {
   const session = await register("feed-paginacao");
   const insert = db.prepare("INSERT INTO posts(id,author_id,content,created_at) VALUES (?,?,?,?)");
-  for (let i = 0; i < 53; i++) insert.run(`feed-test-${String(i).padStart(2,"0")}`, session.user.id, "Teste de página", "2026-04-01T15:00:00.000Z");
+  // One fixture transaction avoids blocking the HTTP event loop for 53 disk flushes.
+  db.transaction(() => {
+    for (let i = 0; i < 53; i++) insert.run(`feed-test-${String(i).padStart(2,"0")}`, session.user.id, "Teste de página", "2026-04-01T15:00:00.000Z");
+  })();
   const first = await call("/feed?scope=following", { session });
   assert.equal(first.status, 200);
   assert.equal(first.data.length, 50);
