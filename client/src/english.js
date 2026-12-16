@@ -1,5 +1,7 @@
 // The Portuguese source copy is the fallback key for each message.
 export const english = {
+  "Não foi possível abrir esta área. Verifique a conexão e salve os rascunhos antes de recarregar.": "This section could not load. Check your connection and save your drafts before reloading.",
+  "Recarregar o DataTree": "Reload DataTree",
   "@usuário de perfil privado": "@private profile username",
   "Aceitar": "Accept",
   "Acesso atualizado.": "Access updated.",

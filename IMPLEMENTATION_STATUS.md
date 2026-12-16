@@ -2,7 +2,7 @@
 
 Base 86538dc com atualização do piloto bd4dce1 · branch codex/datatree-integracao. Inclui os recursos herdados do piloto. Em desenvolvimento inclui entregas parciais. Implementada indica código disponível com validação incompleta. Validada exige evidência de teste no escopo indicado no relatório. Evidências em [TEST_REPORT.md](TEST_REPORT.md) e dependências externas em [BLOCKERS.md](BLOCKERS.md). O item 217 inclui índice de documentos, recursos e denúncias de chat cifrados e rotação de campos na restauração do piloto e continua parcial para outros dados em repouso.
 
-pendente 0 · em desenvolvimento 8 · implementada 48 · validada 241 · bloqueada 3
+pendente 0 · em desenvolvimento 8 · implementada 45 · validada 244 · bloqueada 3
 
 |ID|Módulo|Requisito|Estado|
 |---:|:---:|---|---|
@@ -270,13 +270,13 @@ pendente 0 · em desenvolvimento 8 · implementada 48 · validada 241 · bloquea
 |262|J|Ponta a ponta|validada|
 |263|J|Segurança automatizada|validada|
 |264|J|Backup e restauração|validada|
-|265|J|Cache|implementada|
+|265|J|Cache|validada|
 |266|J|Compressão|validada|
-|267|J|Lazy loading|implementada|
+|267|J|Lazy loading|validada|
 |268|J|Disponibilidade|validada|
 |269|J|Feature flags|validada|
 |270|J|Push|bloqueada|
-|271|J|PWA|implementada|
+|271|J|PWA|validada|
 |272|J|Android|implementada|
 |273|J|Pipeline Android|validada|
 |274|J|Baixo desempenho|bloqueada|

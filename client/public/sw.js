@@ -1,7 +1,8 @@
 const offlinePage = "/offline.html";
-const cacheName = "datatree-offline-v3";
+const cacheName = "datatree-offline-v4";
 
-const offlineFiles = [offlinePage, "/offline-retry.js", "/offline-reader.js", "/offline-store.js"];
+const offlineFiles = [offlinePage, "/offline-retry.js", "/offline-reader.js", "/offline-store.js",
+  "/manifest.webmanifest", "/datatree-192.png", "/datatree-512.png"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(cacheName).then((cache) => cache.addAll(offlineFiles.map((file) => new Request(file, { cache: "reload" })))));
@@ -18,7 +19,7 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   // No caching of API responses, profiles, messages, uploads, or credentials.
   if (request.method !== "GET" || url.origin !== self.location.origin) return;
-  if (offlineFiles.includes(url.pathname)) {
+  if (offlineFiles.includes(url.pathname) && !url.search) {
     event.respondWith(caches.open(cacheName).then(async (cache) => (await cache.match(url.pathname)) || fetch(request)));
     return;
   }

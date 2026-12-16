@@ -31,9 +31,20 @@ import { Settings } from "./pages/Settings.jsx";
 import { Notifications } from "./pages/Notifications.jsx";
 import { Auth } from "./pages/Account.jsx";
 
-const Spaces = React.lazy(() => import("./Spaces.jsx"));
+function ModuleUnavailable() {
+  const {t}=useLanguage();
+  return <section className="card">
+    <p role="alert">{t("Não foi possível abrir esta área. Verifique a conexão e salve os rascunhos antes de recarregar.")}</p>
+    <button className="secondary" type="button" onClick={()=>window.location.reload()}>{t("Recarregar o DataTree")}</button>
+  </section>;
+}
 
-const Assistant = React.lazy(() => import("./Assistant.jsx"));
+// A failed chunk stays rejected in the browser module map. Keep other tabs usable
+// and let the user reload the current deployment explicitly.
+const unavailable=()=>({default:ModuleUnavailable});
+const Spaces = React.lazy(() => import("./Spaces.jsx").catch(unavailable));
+
+const Assistant = React.lazy(() => import("./Assistant.jsx").catch(unavailable));
 
 function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
   const { t } = useLanguage();

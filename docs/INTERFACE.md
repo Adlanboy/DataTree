@@ -36,3 +36,7 @@ Com as dependências instaladas e o Chromium disponível, execute `npm run build
 O Chromium percorreu Feed, Mensagens, Arquivos, Espaços, Mapa e Meu perfil a 360 × 780 pixels CSS nos temas claro, escuro e AMOLED. O axe-core verificou as regras automatizáveis marcadas WCAG 2.0 e 2.1 nos níveis A e AA. Foram corrigidos o contraste do texto secundário, os nomes dos contadores de rede e a leitura das ações de curtir e comentar. A contagem de curtidas também é exposta como descrição acessível.
 
 Esses testes cobrem 18 combinações de tela e tema. Ainda é preciso avaliar a leitura com TalkBack e leitores de desktop, a ordem de navegação por gestos, a ampliação de fontes e a compreensão das indicações sonoras com usuários reais.
+
+## Instalação e carregamento
+
+O service worker guarda uma lista fixa de sete recursos públicos, incluindo manifesto, ícones e leitor offline. Os downloads privados para uso offline são voluntários e cifrados em armazenamento separado. A instalação depende das opções do navegador. Espaços e ROOT AI carregam sob demanda. Se o navegador perder um pacote de código, as outras áreas permanecem acessíveis. Salve rascunhos antes de usar Recarregar o DataTree.
