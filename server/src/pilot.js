@@ -2,6 +2,7 @@ import express from "express";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { snapshotBeforeStartup } from "./pilot-snapshot.js";
 import { lockStorage, pilotStorage } from "./pilot-config.js";
 
 const dist = fileURLToPath(new URL("../../client/dist/", import.meta.url));
@@ -21,6 +22,8 @@ try {
   // The pilot must not fall back to the development database or demo accounts.
   const { data, uploads } = pilotStorage({ create: true });
   lock = lockStorage(data);
+  if (await snapshotBeforeStartup({data,uploads},lock,process.env.PILOT_BACKUP_DIR))
+    console.log("Cópia automática do piloto verificada antes da inicialização.");
   process.env.DATA_DIR = data;
   process.env.UPLOAD_DIR = uploads;
   process.env.DATATREE_USE_LOCAL_ENV = "false";

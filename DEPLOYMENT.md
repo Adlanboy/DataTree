@@ -91,6 +91,14 @@ docker compose -p datatree-local up -d --wait
 
 Mantenha cópia cifrada fora do host e preserve os segredos correspondentes separadamente. A área de mídia de consumo único é excluída. A verificação de hash detecta divergências no conjunto copiado. Não há garantia de autenticidade sem um manifesto guardado separadamente.
 
+### Backup automático antes de migrar
+
+Defina `PILOT_BACKUP_DIR` no ambiente do piloto ou `PILOT_BACKUP_DIR=/backups` em `deploy/.env.runtime` no Compose. Use um volume privado, cifrado e gravável pelo serviço, separado do código e das origens. O diretório precisa existir. A cópia pode incluir o segredo JWT local. Guarde as chaves externas separadamente. A integridade por manifesto não cifra os dados.
+
+Na primeira partida com banco existente em cada dia UTC, o piloto mantém a trava exclusiva e copia o banco e os uploads antes das migrações. Exclui a trava, arquivos em trânsito e mídias de uso único. Reinícios verificam a cópia desse dia para o mesmo par de caminhos. Se estiver danificada, o piloto preserva a anterior e cria outra. Falhas ao criar ou verificar a nova cópia impedem a partida. Verifique espaço e permissões. A verificação e a cópia aumentam o tempo de início.
+
+Sem reinício não há nova cópia. Para periodicidade garantida, agende externamente o procedimento com parada acima. Monitore espaço e retenção, transfira as cópias verificadas para local seguro e teste a recuperação. O aplicativo não remove cópias antigas automaticamente.
+
 Para testar uma restauração local sem sobrescrever a instalação, execute `npm run restore:pilot -- /caminho/copia /caminho/restauracao-nova` na raiz com as dependências instaladas. O diretório de destino deve ser novo e externo ao projeto. O utilitário confere o inventário antes da restauração, verifica o SQLite e os arquivos, invalida sessões e remove autorizações temporárias da cópia. Conserva o inventário original em source-manifest.json e recalcula backup.json após a recuperação. Confira este último antes de iniciar a cópia. O primeiro acesso de escrita modifica o SQLite.
 
 Para reverter, restaure `data` e `uploads` da mesma cópia validada em volumes novos e exclusivos, com acesso para o usuário `node`. Use a imagem da revisão correspondente e as chaves originais. Verifique integridade, login de uma conta de teste e acesso autorizado aos arquivos antes de apontar tráfego para a cópia. Conserve os volumes anteriores durante a investigação. Se o piloto detectar diretório ocupado, identifique o processo detentor antes de intervir. Não abra a mesma base com um servidor anterior às migrações.

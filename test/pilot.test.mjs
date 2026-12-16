@@ -9,10 +9,10 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-async function launch(t, directory, inviteOnly = false, fieldKey = "") {
+async function launch(t, directory, inviteOnly = false, fieldKey = "", backupRoot = "") {
   const child = spawn(process.execPath, [fileURLToPath(new URL("../server/src/pilot.js", import.meta.url))], {
     env: {
-      ...process.env, PORT: "0", PILOT_HOST: "127.0.0.1", JWT_SECRET: "", FIELD_SECRET:fieldKey,
+      ...process.env, PORT: "0", PILOT_HOST: "127.0.0.1", JWT_SECRET: "", FIELD_SECRET:fieldKey, PILOT_BACKUP_DIR:backupRoot,
       PILOT_INVITE_ONLY: inviteOnly ? "1" : "0",
       PILOT_DATA_DIR: path.join(directory, "data"),
       PILOT_UPLOAD_DIR: path.join(directory, "uploads"),
@@ -314,5 +314,45 @@ test("piloto recusa pastas do desenvolvimento antes de criar ou alterar dados", 
   assert.deepEqual(await fs.readdir(root), ["atalho"], "não cria nenhuma pasta se a configuração for inválida");
   for (const area of ["data", "uploads"]) {
     await assert.rejects(fs.stat(path.join(serverDir, area, path.basename(root))), { code: "ENOENT" });
+  }
+});
+
+test("piloto cria cópia automática verificável antes de migrar e não duplica nem sobrescreve",async t=>{
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),"dt-auto-"));
+  const destination=path.join(root,"backups");
+  await fs.mkdir(destination,{mode:0o700});
+  const start=()=>launch(t,root,false,"",destination);
+  let server;
+  try {
+    server=await start();
+    assert.deepEqual(await fs.readdir(destination),[]);
+    await server.stop();
+    for(const name of [".chat-once",".incoming"]){
+      const dir=path.join(root,"uploads",name);
+      await fs.mkdir(dir,{recursive:true});
+      await fs.writeFile(path.join(dir,"private"),"fixture");
+    }
+    server=await start();
+    const list=await fs.readdir(destination);
+    assert.equal(list.length,1);
+    const archive=path.join(destination,list[0]);
+    assert.equal(verifyPilotBackup(archive).status,0);
+    assert.ok(!(await fs.readdir(path.join(archive,"data"))).includes(".pilot-lock"));
+    assert.deepEqual(await fs.readdir(path.join(archive,"uploads")),[]);
+    await server.stop();
+    server=await start();
+    assert.deepEqual(await fs.readdir(destination),list);
+    await server.stop();
+    await fs.writeFile(path.join(archive,"data","extra"),"invalid");
+    server=await start();
+    const archives=await fs.readdir(destination);
+    assert.equal(archives.length,2);
+    assert.equal(verifyPilotBackup(archive).status,1);
+    assert.equal(verifyPilotBackup(path.join(destination,archives.find(item=>item!==list[0]))).status,0);
+    await server.stop();
+    await assert.rejects(launch(t,root,false,"",path.join(root,"uploads")),/fora do repositório/);
+  } finally {
+    await server?.stop();
+    await fs.rm(root,{recursive:true,force:true});
   }
 });
