@@ -1,15 +1,10 @@
 import {test,expect} from "@playwright/test";
-import {randomUUID} from "node:crypto";
+import {readFile} from "node:fs/promises";
+import {account} from "./fixtures.js";
 import {mediaBytes} from "../../server/test-helpers/media.js";
 
 test("mapa usa região arredondada, exige abertura explícita e respeita revogação",async({page,request,context})=>{
-  async function register(){
-    const username="geo"+randomUUID().slice(0,7);
-    const result=await request.post("/api/auth/register",{data:{username,name:username,email:username+"@example.org",password:randomUUID()}});
-    expect(result.status()).toBe(201);
-    return result.json();
-  }
-  const owner=await register(), viewer=await register();
+  const owner=await account(request), viewer=await account(request);
   const update=async data=>{
     const result=await request.patch("/api/me/profile",{data,headers:{Authorization:"Bearer "+owner.token}});
     expect(result.status(),result.ok() ? "" : await result.text()).toBe(200);
@@ -61,4 +56,53 @@ test("mapa usa região arredondada, exige abertura explícita e respeita revoga�
   await button("Usar localização uma vez").click();
   await expect(page.getByText("Nenhum perfil encontrado com estes filtros.")).toBeVisible();
   await expect(marker).toHaveCount(0);
+});
+
+test("busca por cidade abre vagas e eventos, exporta horário UTC e respeita retirada do diretório",async({page,request})=>{
+  const {headers}=await account(request), viewer=await account(request);
+  const name="Clube de cinema";
+  const create=async (url,data)=>{
+    const response=await request.post(url,{headers,data});
+    expect(response.status(),response.ok()?"":await response.text()).toBe(201);
+    return (await response.json()).id;
+  };
+  const id=await create("/api/spaces",{kind:"community",name,public:true,directory:true,city:"São Luís"});
+  const path="/api/spaces/"+id;
+  const event=await create(path+"/entries",{kind:"event",text:"Sessão, debate",startsAt:"2100-01-21T12:30:00Z",sharePublicly:true});
+  const jobText="Projeção e som. "+"Atuação no cinema local. ".repeat(5)+"Fim do anúncio.";
+  await create(path+"/entries",{kind:"job",text:jobText,sharePublicly:true});
+  const directory=async()=> (await (await request.get("/api/v1/spaces")).json()).items.find(row=>row.id===id);
+  expect(await directory()).toEqual({id,kind:"community",name,description:expect.any(String)});
+  await page.addInitScript(token=>localStorage.setItem("datatree_token",token),viewer.token);
+  await page.goto("/");
+  const click=name=>page.getByRole("button",{name,exact:true}).click();
+  await click("Mapa");
+  await page.getByLabel("Cidade ou região").fill("sao luis");
+  await click("Buscar na cidade");
+  const community=page.getByRole("link",{name:"Comunidade · "+name});
+  await expect(community).toHaveAttribute("href","/?space="+id);
+  await click("Detalhes da vaga");
+  await expect(page.getByText(jobText,{exact:true})).toBeVisible();
+  await expect(page.getByRole("link",{name:"Salvar na agenda"})).toHaveCount(0);
+  await click("Voltar à região");
+  await click("Detalhes do evento");
+  await expect(page.getByRole("heading",{name})).toBeVisible();
+  const download=page.waitForEvent("download");
+  await page.getByRole("link",{name:"Salvar na agenda"}).click();
+  const calendar=await readFile(await (await download).path(),"utf8");
+  expect(calendar).toContain("DTSTART:21000121T123000Z\r\nSUMMARY:Sessão\\, debate");
+  expect(calendar).toContain("UID:"+event+"@datatree");
+  await click("Voltar à região");
+  expect((await request.patch(path,{headers,data:{name,public:false}})).ok()).toBe(true);
+  expect(await directory()).toBeUndefined();
+  const denied=page.waitForResponse(r=>r.url().endsWith(path+"/entries/"+event));
+  await click("Detalhes do evento");
+  expect((await denied).status()).toBe(404);
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("link",{name:"Salvar na agenda"})).toHaveCount(0);
+  await click("Voltar à região");
+  const refresh=page.waitForResponse(r=>r.url().includes("/api/spaces/local?"));
+  await click("Buscar na cidade");
+  expect(await (await refresh).json()).toEqual([]);
+  await expect(community).toHaveCount(0);
 });

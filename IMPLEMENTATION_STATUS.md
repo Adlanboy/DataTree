@@ -2,7 +2,7 @@
 
 Base 86538dc com atualização do piloto bd4dce1 · branch codex/datatree-integracao. Inclui os recursos herdados do piloto. Em desenvolvimento inclui entregas parciais. Implementada indica código disponível com validação incompleta. Validada exige evidência de teste no escopo indicado no relatório. Evidências em [TEST_REPORT.md](TEST_REPORT.md) e dependências externas em [BLOCKERS.md](BLOCKERS.md). O item 217 inclui índice de documentos cifrado e rotação de campos na restauração do piloto e continua parcial para outros dados em repouso.
 
-pendente 0 · em desenvolvimento 8 · implementada 74 · validada 215 · bloqueada 3
+pendente 0 · em desenvolvimento 8 · implementada 67 · validada 222 · bloqueada 3
 
 |ID|Módulo|Requisito|Estado|
 |---:|:---:|---|---|
@@ -131,8 +131,8 @@ pendente 0 · em desenvolvimento 8 · implementada 74 · validada 215 · bloquea
 |123|E|Profissão|validada|
 |124|E|Interesses|validada|
 |125|E|Estabelecimentos|validada|
-|126|E|Eventos próximos|implementada|
-|127|E|Comunidades|implementada|
+|126|E|Eventos próximos|validada|
+|127|E|Comunidades|validada|
 |128|E|Agrupar marcadores|validada|
 |129|E|Localização aproximada|validada|
 |130|E|Invisível|validada|
@@ -140,7 +140,7 @@ pendente 0 · em desenvolvimento 8 · implementada 74 · validada 215 · bloquea
 |132|E|Localização temporária|validada|
 |133|E|Conexões locais|validada|
 |134|E|Lugares em posts|validada|
-|135|E|Página de evento|implementada|
+|135|E|Página de evento|validada|
 |136|E|Cidade ou região|validada|
 |137|E|Horários|validada|
 |138|F|Pastas hierárquicas|validada|
@@ -285,10 +285,10 @@ pendente 0 · em desenvolvimento 8 · implementada 74 · validada 215 · bloquea
 |277|K|Empresarial|implementada|
 |278|K|Armazenamento adicional|implementada|
 |279|K|Estatísticas|implementada|
-|280|K|Comunidades|implementada|
+|280|K|Comunidades|validada|
 |281|K|Canais|implementada|
-|282|K|Eventos|implementada|
-|283|K|Empregos|implementada|
+|282|K|Eventos|validada|
+|283|K|Empregos|validada|
 |284|K|Profissionais próximos|validada|
 |285|K|Avaliações|implementada|
 |286|K|Catálogo|implementada|
@@ -298,7 +298,7 @@ pendente 0 · em desenvolvimento 8 · implementada 74 · validada 215 · bloquea
 |290|K|Tarefas|validada|
 |291|K|Calendário|implementada|
 |292|K|GitHub|implementada|
-|293|K|API pública|implementada|
+|293|K|API pública|validada|
 |294|K|Serviços externos|implementada|
 |295|K|Indicações|implementada|
 |296|K|Programa de criadores|implementada|

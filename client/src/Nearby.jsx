@@ -177,6 +177,7 @@ export default function MapView({ user, onOpenProfile, onOpenSettings, onMessage
             {nearbyKinds[space.kind]} · {space.name} {space.startsAt && <time>{new Date(space.startsAt).toLocaleString("pt-BR")}</time>}
           </a>
           {space.kind === "event" && <button className="secondary" onClick={() => setEvent(space)}>Detalhes do evento</button>}
+          {space.kind === "job" && <button className="secondary" onClick={() => setEvent(space)}>Detalhes da vaga</button>}
           </div>)}
         </section>}
         {!!result.places?.length && <section className="region-places card"><h2>Publicações da região</h2>
