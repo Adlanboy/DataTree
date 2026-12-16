@@ -118,3 +118,27 @@ test("consulta de recurso mostra a decisão do titular e descarta resposta ao mu
   await waitFor(()=>assert(!button.matches(":disabled")));
   assert(!screen.queryByText("Decisão particular"));
 });
+
+test("painel Dev só consulta métricas ao abrir e permite recuperar uma falha de rede",async()=>{
+  let count=0;
+  vi.stubGlobal("fetch",async url=>{
+    if (url==="/api/appeals") return Response.json([]);
+    if (url==="/api/operations") {
+      if (!count++) throw Error("Sem rede");
+      return Response.json({uptimeSeconds:90,requests:101,pending:2,serverErrors:1,interrupted:0,limited:0,
+        rssBytes:10485760,loopP99ms:50,flags:{assistant:false,calls:true,signup:false},
+        recent:[{id:"ref-unica",status:503,method:"GET",route:"/api/assistant",at:1000,ms:1}]});
+    }
+    return Response.json({sessions:[],events:[],verified:true});
+  });
+  render(<Security user={{title:"dev",username:"admin"}}/>);
+  fireEvent.click(screen.getByText("Segurança e dispositivos"));
+  const button=await screen.findByText("Operação do servidor");
+  assert.equal(count,0);
+  fireEvent.click(button);
+  await screen.findByText("Sem rede");
+  fireEvent.click(screen.getByText("Atualizar métricas"));
+  await screen.findByText("ref-unica");
+  assert(screen.getByText("10 MiB"));
+  assert(screen.getByText("503 · GET /api/assistant"));
+});

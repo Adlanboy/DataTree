@@ -29,3 +29,6 @@
 @media(min-width:951px){[data-compact=true] .shell{grid-template-columns:202px minmax(0,1fr)}[data-compact=true] :is(.post,.card,.composer,.page){padding:12px}[data-compact=true] .topbar{height:56px}[data-compact=true] .sidebar nav button{padding:7px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
 .mini-user .avatar[data-initials]::before{content:attr(data-initials)}
+.operation-metrics { margin: .7rem 0; }
+.operation-metrics div { display: flex; gap: .6rem; justify-content: space-between; padding: .35rem 0; border-bottom: 1px solid var(--line); }
+.operation-metrics dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }

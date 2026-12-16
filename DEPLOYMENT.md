@@ -129,3 +129,9 @@ Para arquivos com réplica privada e consentimento ativo, a prévia e o download
 3. Execute `npm run restore:pilot -- ../copia-antes ../copia-nova --rotate-fields`. O destino deve ser novo. A cópia de origem é somente leitura. Em caso de erro, preserve a origem e não use a pasta incompleta. Um destino que não passou pela verificação não serve como backup.
 4. Execute `npm run verify:backup:pilot -- ../copia-nova`. Inicie uma instância isolada com a nova chave em `FIELD_SECRET`, sem `NEXT_FIELD_SECRET`, e com as pastas `data` e `uploads` dessa nova cópia. Verifique login, TOTP, rascunhos, histórico e arquivos. A restauração invalida sessões e autorizações temporárias. A opção de rotação não muda a chave JWT.
 5. Para reverter antes de novas escritas, use outra restauração do backup anterior com a chave antiga. Se já houver escritas, concilie-as antes de qualquer troca. Proteja também as cópias antigas e siga a política local de retenção.
+
+### Métricas e triagem
+
+Em Segurança e dispositivos, a opção Operação do servidor consulta as métricas com uma conta Dev. O processo mantém os 20 erros HTTP 5xx ou encerramentos antecipados mais recentes a partir do middleware de operações. O histórico zera no reinício. Atraso p99 se refere ao loop do Node, em milissegundos. Memória residente inclui buffers e código nativo. Interrupções também podem ocorrer por cancelamento voluntário de um download.
+
+Correlacione o identificador de uma falha com `X-Request-ID` e a linha JSON `api_request` na saída do serviço. `ACCESS_LOG=1` também habilita registros para requisições concluídas com êxito. Use retenção restrita no coletor externo. As rotas são modelos sem valores dos parâmetros. A presença de uma opção habilitada no painel indica a configuração do servidor, sem atestar disponibilidade do provedor.

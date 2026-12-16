@@ -1,3 +1,4 @@
+import Operations from "./Operations.jsx";
 import { useLanguage } from "./Locale.jsx";
 import React, { useEffect, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
@@ -188,6 +189,7 @@ export function Security({user,onLogout}) {
             } catch(e){setBusy(false);setNotice(e.message);}
           }}>{t("Excluir definitivamente")}</button>
       </details>
+      {user.title==="dev" && <Operations/>}
       {appeals.length>0 && <details><summary>{t("Recursos de punições")}</summary>
         <p>{t("A pessoa que recorreu poderá ler a decisão.")}</p>
         <p>{t("Registre a decisão aqui. A reversão da punição é feita na Moderação.")}</p>

@@ -39,9 +39,11 @@ export function installTransport(app) {
     if (req.path.startsWith('/api/')) {
       const id = randomUUID();
       res.set({'Cache-Control':'private, no-store','X-Request-ID':id});
-      res.on('finish',()=>{
-        if (process.env.ACCESS_LOG === '1' || res.statusCode >= 500)
-          console.log(JSON.stringify({id,method:req.method,route:req.route?.path,status:res.statusCode,ms:Date.now()-started}));
+      res.once('close',()=>{
+        if (process.env.ACCESS_LOG === '1' || res.statusCode >= 500 || !res.writableFinished)
+          console.log(JSON.stringify({event:'api_request',at:new Date().toISOString(),id,method:req.method,
+            route:req.route?.path ?? res.locals.featureRoute ?? null,
+            status:res.writableFinished ? res.statusCode : null,ms:Date.now()-started}));
       });
     }
     next();

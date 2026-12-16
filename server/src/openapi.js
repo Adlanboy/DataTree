@@ -13,11 +13,14 @@ const schemas={
   '/api/assistant':[{operation:id,provider:{type:'string',format:'uri'},consent:{type:'boolean'}},{contactId:id,fileId:id,question:{type:'string',maxLength:3000},save:{type:'boolean'}}],
 };
 
-export function openapi(app) {
+export function openapi(app,flags={}) {
   const paths={};
   for(const {route} of app.router.stack) {
     if (typeof route?.path!=='string' || !route.path.startsWith('/api/')) continue;
     const url=route.path.replace(/:(\w+)/g,'{$1}');
+    if ((flags.signup===false && url==='/api/auth/register') ||
+        (flags.assistant===false && /^\/api\/assistant(?:\/|$)/.test(url)) ||
+        (flags.calls===false && /^\/api\/calls(?:\/|$)/.test(url))) continue;
     const parameters=Array.from(url.matchAll(/\{(\w+)\}/g),m=>({name:m[1],in:'path',required:true,schema:id}));
     const operations=paths[url]??={};
     for (const method of Object.keys(route.methods)) {
