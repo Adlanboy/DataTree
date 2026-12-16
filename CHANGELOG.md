@@ -1,5 +1,12 @@
 # Registro de alterações
 
+## Atualizações após dd8a3bb
+
+- A consulta do mapa descarta respostas tardias do GPS. A busca local abre vagas completas e eventos, com verificação de visibilidade e exportação iCalendar por página.
+- O player de mensagens usa amostras reais para desenhar as ondas. O envio preserva animações GIF também no Windows. A biblioteca inclui ajuste da velocidade de áudio e revisão local da digitalização.
+- O índice de documentos, os recursos e as denúncias do chat passam a usar campos cifrados com rotação em restauração isolada. Remover o índice cancela o uso do texto em análises pendentes. A consulta de decisões respeita a privacidade dos registros antigos.
+- O piloto oferece backup verificado antes de migrar, mediante configuração. O painel Dev mostra falhas recentes com o identificador da requisição. Testes de comércio usam processo temporário isolado.
+
 ## Integração sobre o piloto bd4dce1
 
 Versão de desenvolvimento. A atualização requer cópia verificada dos dados e dos segredos antes de iniciar. Para recuar, restaure a cópia na versão correspondente em um diretório separado. Consulte [implantação](DEPLOYMENT.md) e [arquitetura](ARCHITECTURE.md).

@@ -36,10 +36,12 @@ Para criar um administrador **somente em desenvolvimento**, use `npm run create-
 | [Conversas](docs/CHAT.md) | Gravação, câmera, arquivos, respostas, reações, uso único, notas, texto protegido opcional e chamadas. |
 | [Feed](docs/FEED.md) | Publicações, enquetes, stories, comentários, privacidade e descoberta. |
 | [Perfil e mapa](docs/IDENTITY.md) | Cartão digital, experiência profissional, QR, consentimento e localização aproximada. |
-| [Arquivos e vídeos](docs/MEDIA.md) | Pastas, cotas, compartilhamento, reprodução por intervalos, edição e cópias offline. |
-| [Espaços](docs/SPACES.md) | Comunidades, grupos, tarefas, eventos, transmissões, lojas e extensões. [Planos e checkout](docs/COMMERCE.md) ficam restritos a teste. |
+| [Arquivos e vídeos](docs/MEDIA.md) | Pastas, digitalização local com revisão, índice cifrado removível, áudio com velocidade ajustável, playlists, compartilhamento e cópias offline. |
+| [Espaços](docs/SPACES.md) | Comunidades, grupos, tarefas, agenda iCalendar, vagas por cidade, transmissões, lojas e extensões. [Planos e checkout](docs/COMMERCE.md) ficam restritos a teste. |
 | [Interface](docs/INTERFACE.md) | Temas, acessibilidade, idiomas, atalhos e gestos. |
 | [ROOT AI](docs/ROOT_AI.md) | Opcional. Sem provedor configurado o assistente informa indisponibilidade. Conteúdo de conversas exige autorização bilateral. |
+
+Uma conta suspensa pode recorrer e consultar a análise pela ajuda na entrada. Use a senha atual e, quando habilitado, um código novo do autenticador. Após recuperar acesso, consulte o resultado em **Segurança e dispositivos**. Contas Dev também encontram ali o [painel de operação](DEPLOYMENT.md).
 
 ## Testar e gerar pacotes
 

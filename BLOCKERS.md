@@ -20,3 +20,5 @@ Os bloqueios externos não impedem o piloto local. As limitações técnicas int
 ## Verificações recentes
 
 A instalação dos pacotes opcionais de mídia na imagem Docker completa esgotou o armazenamento temporário do executor. A variante com `MEDIA_TOOLS=0` foi construída e inicializada em ambiente isolado, com resposta 200 na rota de prontidão. A conversão de vídeo, OCR e PDF podem ser testados separadamente no host. O checkout opcional de planos e armazenamento foi verificado com respostas controladas, sem comunicação com o Stripe. O teste de CPU limitada no Chromium complementa a validação em hardware, ainda pendente.
+
+Durante a retomada, o limite de execução de um agente auxiliar e reinícios do ambiente interromperam verificações em andamento. As alterações persistiram na branch. Os testes interrompidos foram reiniciados localmente. Os ensaios de câmera usam arquivos ou dispositivos virtuais. A comprovação de captura física, consumo e permissões do fabricante depende do aparelho.

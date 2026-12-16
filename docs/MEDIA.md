@@ -93,3 +93,9 @@ A troca de arquivo reinicializa a posição, o aviso e a velocidade locais, e us
 Em uma instalação com Tesseract e dados de idioma instalados, a indexação de imagem é solicitada pelo titular. Para português, configure `DATATREE_OCR_LANGUAGE=por` após instalar o respectivo pacote. O ensaio opcional `DATATREE_TEST_OCR=1` usa uma imagem sintética de alto contraste e o pacote inglês. A cópia gzip cria um arquivo privado separado e conta na cota. Revise as permissões da pasta de destino antes de copiar.
 
 Em **Organizar biblioteca**, o titular pode escolher **Remover do índice** para descartar o texto extraído sem excluir o documento. O texto deixa de aparecer nas próximas pesquisas. A indexação é cifrada por arquivo e versão. Uma nova leitura pode ser solicitada enquanto o arquivo original estiver acessível.
+
+## Digitalização e áudio
+
+Abra **Arquivos → Enviar arquivos → Digitalizar com a câmera**. O navegador solicita a câmera traseira ou abre o seletor do sistema. A revisão aceita fotos JPG, PNG ou WebP de até 20 MB e 50 megapixels. Gire a imagem, ajuste o corte simétrico e, nos navegadores compatíveis, realce texto em preto e branco. Adicionar ao envio cria uma cópia JPEG local de até 2000 pixels no lado maior. Descartar abandona a revisão. Confira a visibilidade do lote antes de enviar. O servidor verifica o conteúdo recebido. Para manter o original, use o seletor de arquivos comum.
+
+A prévia de áudio usa o fluxo autenticado da biblioteca, sem reprodução automática. É possível alterar a velocidade entre 0,5× e 2× e fechar para interromper a leitura. Em vídeo, abra Reprodução para salvar numa playlist privada ou usar a janela flutuante quando o navegador oferecer suporte.
