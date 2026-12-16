@@ -219,3 +219,22 @@ test("personal filters and restrictions affect timelines, comment counts, report
   await call(friend, "/me/feed-filters", "PUT", { terms: [] });
   assert.equal((await call(friend, route)).comments, 2);
 });
+
+test("painel do autor separa agendamentos e conta só visitantes distintos com histórico ativo",async()=>{
+  const author=await signup("autorpainel");
+  const publish=async body=>call(author,"/posts","POST",body,201);
+  const posts=[await publish({content:"Fotografia I"}),await publish({content:"Fotografia II"})];
+  await publish({content:"A publicar",publishAt:new Date(Date.now()+86400000).toISOString()});
+  const metrics=async()=> (await call(author,"/spaces/account")).stats;
+  for(const post of posts)
+    for(const visitor of [author,friend,other]) await call(visitor,"/posts/"+post.id+"/view","PUT",undefined,204);
+  const stats=await metrics();
+  assert.equal(stats.posts,2);
+  assert.equal(stats.scheduled,1);
+  assert.equal(stats.reach,2);
+  assert.ok(!JSON.stringify(stats).includes(other.user.id));
+  await call(other,"/me/post-history","DELETE",undefined,204);
+  assert.equal((await metrics()).reach,1);
+  db.prepare("UPDATE posts SET removed_at=? WHERE author_id=?").run(new Date().toISOString(),author.user.id);
+  assert.equal((await metrics()).reach,0);
+});

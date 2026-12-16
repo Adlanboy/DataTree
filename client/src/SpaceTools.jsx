@@ -112,11 +112,13 @@ export function CreatorPanel({ account, run, busy, user }) {
     <section className="card sp-stack">
       <h2>{t("Painel de criadores")}</h2>
       <dl className="sp-numbers">
-        {Object.entries({ followers: t("Seguidores"), posts: t("Publicações"), likes: t("Curtidas"), comments: t("Comentários"),
+        {Object.entries({ followers: t("Seguidores"), posts: t("Publicações"),
+          scheduled: t("Agendadas"), reach: t("Contas alcançadas"), likes: t("Curtidas"), comments: t("Comentários"),
           spaces: t("Espaços"), referrals: t("Indicações"), testOrders: t("Pedidos de teste"), testSubscriptions: t("Assinaturas de teste") })
           .filter(([key]) => key in stats).map(([key, title]) =>
             <div key={key}><dt>{title}</dt><dd>{stats[key]}</dd></div>)}
       </dl>
+      {"reach" in stats && <small>{t("Cada conta que viu suas publicações conta uma vez. O alcance diminui quando alguém limpa o histórico.")}</small>}
       {sandbox && creator && Number.isSafeInteger(stats.testSubscriptionCents) &&
         <p>{t("Total simulado das assinaturas ativas")} · {price(stats.testSubscriptionCents, locale)}</p>}
       <p>{creator ? t("Seus canais participam do programa de criadores.") : t("A adesão identifica seus canais como canais de criador.")}</p>

@@ -16,12 +16,17 @@ export function installSpaceTools(app, {
     const me = req.user.id;
     const stats = db.prepare(`SELECT
       (SELECT COUNT(*) FROM follows WHERE following_id=@me) followers,
-      (SELECT COUNT(*) FROM posts WHERE author_id=@me AND removed_at IS NULL) posts,
+      (SELECT COUNT(*) FROM posts WHERE author_id=@me AND removed_at IS NULL
+        AND (publish_at IS NULL OR publish_at<=@at)) posts,
+      (SELECT COUNT(*) FROM posts WHERE author_id=@me AND removed_at IS NULL AND publish_at>@at) scheduled,
+      (SELECT COUNT(DISTINCT v.user_id) FROM posts p JOIN post_visits v ON v.post_id=p.id
+        WHERE p.author_id=@me AND v.user_id<>@me AND p.removed_at IS NULL
+        AND (p.publish_at IS NULL OR p.publish_at<=@at)) reach,
       (SELECT COUNT(*) FROM likes l JOIN posts p ON p.id=l.post_id WHERE p.author_id=@me AND p.removed_at IS NULL) likes,
       (SELECT COUNT(*) FROM comments c JOIN posts p ON p.id=c.post_id WHERE p.author_id=@me
         AND p.removed_at IS NULL AND c.deleted_at IS NULL) comments,
       (SELECT COUNT(*) FROM spaces WHERE owner_id=@me) spaces,
-      (SELECT COUNT(*) FROM space_referrals WHERE sponsor_id=@me) referrals`).get({ me });
+      (SELECT COUNT(*) FROM space_referrals WHERE sponsor_id=@me) referrals`).get({ me, at:now() });
     const referred = !!db.prepare("SELECT 1 FROM space_referrals WHERE user_id=?").get(me);
     if (commerceSandbox()) {
       stats.testOrders = db.prepare(`SELECT COUNT(*) n FROM space_test_orders o
