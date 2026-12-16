@@ -2,7 +2,7 @@
 
 Base 86538dc com atualização do piloto bd4dce1 · branch codex/datatree-integracao. Inclui os recursos herdados do piloto. Em desenvolvimento inclui entregas parciais. Implementada indica código disponível com validação incompleta. Validada exige evidência de teste no escopo indicado no relatório. Evidências em [TEST_REPORT.md](TEST_REPORT.md) e dependências externas em [BLOCKERS.md](BLOCKERS.md). O item 217 inclui índice de documentos, recursos e denúncias de chat cifrados e rotação de campos na restauração do piloto e continua parcial para outros dados em repouso.
 
-pendente 0 · em desenvolvimento 8 · implementada 57 · validada 232 · bloqueada 3
+pendente 0 · em desenvolvimento 8 · implementada 51 · validada 238 · bloqueada 3
 
 |ID|Módulo|Requisito|Estado|
 |---:|:---:|---|---|
@@ -280,18 +280,18 @@ pendente 0 · em desenvolvimento 8 · implementada 57 · validada 232 · bloquea
 |272|J|Android|implementada|
 |273|J|Pipeline Android|validada|
 |274|J|Baixo desempenho|bloqueada|
-|275|K|Gratuito|implementada|
+|275|K|Gratuito|validada|
 |276|K|Plus|implementada|
 |277|K|Empresarial|implementada|
 |278|K|Armazenamento adicional|implementada|
 |279|K|Estatísticas|implementada|
 |280|K|Comunidades|validada|
-|281|K|Canais|implementada|
+|281|K|Canais|validada|
 |282|K|Eventos|validada|
 |283|K|Empregos|validada|
 |284|K|Profissionais próximos|validada|
-|285|K|Avaliações|implementada|
-|286|K|Catálogo|implementada|
+|285|K|Avaliações|validada|
+|286|K|Catálogo|validada|
 |287|K|Marketplace|implementada|
 |288|K|Equipes|implementada|
 |289|K|Colaboração|validada|
@@ -300,8 +300,8 @@ pendente 0 · em desenvolvimento 8 · implementada 57 · validada 232 · bloquea
 |292|K|GitHub|implementada|
 |293|K|API pública|validada|
 |294|K|Serviços externos|implementada|
-|295|K|Indicações|implementada|
-|296|K|Programa de criadores|implementada|
+|295|K|Indicações|validada|
+|296|K|Programa de criadores|validada|
 |297|K|Monetização|em desenvolvimento|
 |298|K|Assinaturas|em desenvolvimento|
 |299|K|Lojas|implementada|

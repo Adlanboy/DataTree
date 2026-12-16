@@ -64,32 +64,32 @@ Produção e piloto usam o plano gratuito de 1 GiB. Para testar em uma instalaç
 | --- | --- | --- |
 | 37 | Validada | Grupo privado com duas sessões, aceite e mensagem em Chromium. |
 | 38 | Validada | Votação concorrente na API, troca de voto e persistência no navegador. |
-| 275 | Implementada | Cota gratuita e isolamento de produção na API. |
-| 276 | Em desenvolvimento | Plus com cota de teste. |
-| 277 | Em desenvolvimento | Empresarial com cota de teste. |
-| 278 | Em desenvolvimento | Adicional de teste integrado à cota. |
+| 275 | Validada | Cota gratuita e isolamento de produção na API. |
+| 276 | Implementada | Plus com cota de teste. |
+| 277 | Implementada | Empresarial com cota de teste. |
+| 278 | Implementada | Adicional de teste integrado à cota. |
 | 279 | Implementada | Estatísticas de autoria e indicadores no painel. |
-| 280 | Implementada | Participação, bloqueios e comunidades públicas ou privadas. |
-| 281 | Implementada | Canal de transmissão controlado pelo proprietário. |
-| 282 | Implementada | Evento, cidade, detalhe e exportação. |
-| 283 | Implementada | Vagas publicadas com confirmação, busca e contato. |
-| 284 | Integração | Busca de profissionais descrita no módulo de identidade e mapa. |
-| 285 | Implementada | Notas dos participantes com escopo de teste separado. |
-| 286 | Implementada | Produtos e serviços por loja e no catálogo. |
-| 287 | Implementada em teste | Busca, licença e entrega digital de teste. Sem liquidação financeira. |
+| 280 | Validada | Participação, bloqueios e comunidades públicas ou privadas. |
+| 281 | Validada | Canal de transmissão controlado pelo proprietário. |
+| 282 | Validada | Evento, cidade, detalhe e exportação. |
+| 283 | Validada | Vagas publicadas com confirmação, busca e contato. |
+| 284 | Validada | Busca de profissionais descrita no módulo de identidade e mapa. |
+| 285 | Validada | Notas dos participantes com escopo de teste separado. |
+| 286 | Validada | Produtos e serviços por loja e no catálogo. |
+| 287 | Implementada | Busca, licença e entrega digital de teste. Sem liquidação financeira. |
 | 288 | Implementada | Perfil de equipe ou projeto com membros, descrição e repositório. |
 | 289 | Validada | Colaboração em duas sessões e controle de acesso na API. |
 | 290 | Validada | Criação a partir de mensagens, atribuição na API, conclusão e recarga no navegador. |
-| 291 | Implementada | Agenda compartilhada e exportação iCalendar. |
+| 291 | Validada | Agenda compartilhada e exportação iCalendar. |
 | 292 | Implementada | Consulta de repositório público com teste de resposta externa controlada. Sem validação contra o serviço real. |
-| 293 | Implementada | Diretório versionado, optativo e paginado. |
+| 293 | Validada | Diretório versionado, optativo e paginado. |
 | 294 | Implementada | GitHub e exportação para agendas externas. |
-| 295 | Implementada | Indicação única e revogável. |
-| 296 | Implementada | Adesão, identificação do canal e cancelamento. |
+| 295 | Validada | Indicação única e revogável. |
+| 296 | Validada | Adesão, identificação do canal e cancelamento. |
 | 297 | Em desenvolvimento | Conteúdo exclusivo com autorizações de teste. |
 | 298 | Em desenvolvimento | Assinaturas de teste com prazo e cancelamento. |
 | 299 | Implementada | Identidade da loja e personalização de ofertas. |
-| 300 | Validada localmente | Extensões declarativas com permissões do espaço, agenda e GitHub. |
+| 300 | Validada | Extensões declarativas com permissões do espaço, agenda e GitHub. |
 
 ## Verificação
 
@@ -99,7 +99,9 @@ Na raiz do repositório, execute os comandos abaixo. O último depende do Chromi
 node --test server/test/spaces.test.js
 (cd client && node --loader ./src/test/jsx-loader.js src/test/spaces.test.jsx)
 npm run build
-npm --prefix client run e2e -- spaces.spec.js
+npm --prefix client run e2e -- spaces.spec.js commerce.spec.js geo.spec.js
 ```
 
-Os testes usaram registros temporários. Passaram sete casos de API com SQLite, quatro casos de interface e calendário e um fluxo Playwright de duas sessões, incluindo largura de 360 px. O GitHub foi substituído por uma resposta controlada no teste de autorização. O teste de conexão interrompida usa a camada de rede simulada do cliente. O fluxo Playwright utiliza o piloto local sem simulação da API.
+O teste de comércio inicia, em loopback, um processo separado com dados descartáveis e sem credenciais de pagamentos. Os testes de espaços e região usam o piloto com as restrições de produção. Os resultados atuais estão em [TEST_REPORT.md](../TEST_REPORT.md).
+
+A busca por cidade mostra a comunidade e os anúncios locais. A abertura da vaga ou do evento recarrega o conteúdo mediante autorização. Em Ver no espaço, escolha Evento para ordenar toda a agenda pela data de início. Use Exportar eventos desta página para obter um arquivo iCalendar em UTC. Ao abrir um evento pelo mapa também é possível salvar apenas aquela data. Arquivos já baixados não são revogados remotamente.

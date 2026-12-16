@@ -1,0 +1,27 @@
+import {randomBytes} from "node:crypto";
+import {once} from "node:events";
+import {fileURLToPath} from "node:url";
+import {join} from "node:path";
+import {tmpdir} from "node:os";
+import {mkdtempSync,rmSync} from "node:fs";
+import express from "express";
+
+// Independent of the production pilot. Never accept a data path or payment key.
+if (!process.send || process.env.NODE_ENV!=="test") throw Error("Exige o executor de testes.");
+const directory=mkdtempSync(join(tmpdir(),"dt-commerce-"));
+process.on("exit",()=>rmSync(directory,{recursive:true,force:true,maxRetries:3}));
+Object.assign(process.env,{DATA_DIR:join(directory,"data"),UPLOAD_DIR:join(directory,"uploads"),
+  JWT_SECRET:randomBytes(48).toString("hex"),SEED_DEMO:"false",DATATREE_USE_LOCAL_ENV:"false",
+  DATATREE_COMMERCE_SANDBOX:"1"});
+const {app,db,bindLive,closeEvents}=await import("../src/server.js");
+const root=express();
+root.use(app,express.static(fileURLToPath(new URL("../../client/dist/",import.meta.url))));
+const server=root.listen(0,"127.0.0.1");
+bindLive(server);
+process.once("disconnect",()=>{
+  closeEvents();
+  server.closeAllConnections();
+  server.close(()=>{db.close();process.exit(0);});
+});
+await once(server,"listening");
+process.send("http://127.0.0.1:"+server.address().port);
