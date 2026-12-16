@@ -1,3 +1,4 @@
+import DocumentScan from "./DocumentScan.jsx";
 import { useMediaLanguage } from "./media-english.js";
 import React, { useEffect, useRef, useState } from "react";
 import { api, token } from "./api.js";
@@ -66,6 +67,7 @@ const newKey = () => Array.from(crypto.getRandomValues(new Uint8Array(16)),
 
 export function UploadBatch({ Modal, onClose, onUploaded, initialFolder, fmtSize, online = true }) {
   const { t } = useMediaLanguage();
+  const [scanning,setScanning]=useState(null);
   const [pending, setPending] = useState([]);
   const [meta, setMeta] = useState({ visibility: "private", folder: initialFolder, description: "", tags: "" });
   const [status, setStatus] = useState(null);
@@ -95,6 +97,9 @@ export function UploadBatch({ Modal, onClose, onUploaded, initialFolder, fmtSize
   function select(event) {
     const selected = Array.from(event.target.files || []);
     event.target.value = "";
+    addFiles(selected);
+  }
+  function addFiles(selected) {
     setError("");
     if (!selected.length) return;
     const valid = selected.filter((file) => file.size <= maxBytes && file.name.length <= 255);
@@ -108,7 +113,7 @@ export function UploadBatch({ Modal, onClose, onUploaded, initialFolder, fmtSize
 
   async function upload(event) {
     event.preventDefault();
-    if (sending.current || !pending.length || !online || navigator.onLine === false) return;
+    if (scanning || sending.current || !pending.length || !online || navigator.onLine === false) return;
     const controller = new AbortController();
     sending.current = controller;
     const { signal } = controller;
@@ -183,13 +188,21 @@ export function UploadBatch({ Modal, onClose, onUploaded, initialFolder, fmtSize
   return (
     <Modal title={t("Enviar arquivos")} onClose={close} busy={busy}>
       <form className="file-batch" onSubmit={upload}>
-        <fieldset disabled={busy}>
+        {scanning && <DocumentScan file={scanning} onCancel={()=>setScanning(null)} onAdd={file=>{
+          setScanning(null);
+          addFiles([file]);
+        }}/>}
+        <fieldset disabled={busy || !!scanning} hidden={!!scanning}>
           <div className="drop-files" onDragOver={(event) => event.preventDefault()} onDrop={(event) => {
             event.preventDefault();
-            if (!busy) select({ target: { files: event.dataTransfer.files } });
+            if (!scanning && !busy) select({ target: { files: event.dataTransfer.files } });
           }}>{t("Arraste arquivos para cá")}</div>
           <label>{t("Digitalizar com a câmera")}
-            <input type="file" accept="image/*" capture="environment" onChange={select} />
+            <input type="file" accept="image/*" capture="environment" disabled={pending.length>=maxFiles} onChange={e=>{
+              const file=e.target.files?.[0];
+              e.target.value="";
+              if (file) { setError(""); setScanning(file); }
+            }} />
           </label>
           <label className="check">
             <input style={{ width: "auto" }} type="checkbox" checked={parallel} onChange={(e) => setParallel(e.target.checked)} />
@@ -238,7 +251,7 @@ export function UploadBatch({ Modal, onClose, onUploaded, initialFolder, fmtSize
               pauseRequested.current = true;
               setPauseQueued(true);
             }}>{chunked ? t("Pausar envio") : t("Pausar após este arquivo")}</button>}
-          <button type="submit" className="primary" disabled={!pending.length || busy || !online}>
+          <button type="submit" className="primary" disabled={!!scanning || !pending.length || busy || !online}>
             {busy ? t("Enviando…") : pauseReason ? t("Continuar envio")
               : pending.some((item) => item.error) ? t("Tentar novamente") : t("Enviar arquivos")}
           </button>

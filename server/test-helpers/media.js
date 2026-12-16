@@ -1,4 +1,5 @@
 import sharp from "sharp";
+export { sharp };
 
 // Single-frame 16x16 clips produced by FFmpeg. Keep CI independent of codecs.
 const pixel = sharp({ create: { width: 2, height: 2, channels: 3, background: "white" } });

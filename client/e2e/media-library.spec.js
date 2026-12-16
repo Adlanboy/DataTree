@@ -1,6 +1,6 @@
 import {test,expect} from "@playwright/test";
 import {account,tone} from "./fixtures.js";
-import {mediaBytes} from "../../server/test-helpers/media.js";
+import {mediaBytes,sharp} from "../../server/test-helpers/media.js";
 
 async function openFile(page,request,file) {
   const owner=await account(request), visitor=await account(request);
@@ -67,4 +67,41 @@ test("janela flutuante abre e volta para o vídeo autorizado",async({page,reques
   await expect.poll(()=>video.evaluate(el=>document.pictureInPictureElement===el)).toBe(true);
   await toggle.click();
   await expect.poll(()=>page.evaluate(()=>document.pictureInPictureElement===null)).toBe(true);
+});
+
+test("digitalização revisada é enviada só depois da confirmação, sem o original nem metadados",async({page,request})=>{
+  const original=await sharp({create:{width:320,height:200,channels:3,background:"#b63000"}})
+    .withExif({IFD0:{Artist:"privado"}}).jpeg().toBuffer();
+  const {headers,token}=await account(request);
+  await page.addInitScript(value=>localStorage.setItem("datatree_token",value),token);
+  await page.goto("/");
+  await page.getByRole("button",{name:"Arquivos",exact:true}).first().click();
+  await page.getByRole("button",{name:/Enviar arquivos/}).first().click();
+  const modal=page.getByRole("dialog",{name:"Enviar arquivos"});
+  const input=modal.getByLabel("Digitalizar com a câmera");
+  await expect(input).toHaveAttribute("capture","environment");
+  const scan=buffer=>input.setInputFiles({name:"foto.jpg",mimeType:"image/jpeg",buffer});
+  const files=async()=> (await request.get("/api/files",{headers})).json();
+  await scan(Buffer.from("inválida"));
+  await expect(modal.getByRole("alert")).toContainText("Não foi possível ler");
+  await modal.getByText("Descartar digitalização").click();
+  await scan(original);
+  await modal.getByText("Girar 90°").click();
+  await modal.getByRole("slider").press("ArrowRight");
+  await modal.getByLabel("Realçar texto em preto e branco").check();
+  await modal.getByText("Adicionar ao envio").click();
+  await expect(modal.getByText(/^documento-\d+\.jpg$/)).toBeVisible();
+  expect(await files()).toEqual([]);
+  await modal.getByRole("button",{name:"Enviar arquivos"}).click();
+  await expect(modal).not.toBeVisible();
+  const [file]=await files();
+  expect(file.visibility).toBe("private");
+  const bytes=await (await request.get(file.downloadUrl,{headers})).body();
+  const image=sharp(bytes);
+  const meta=await image.metadata();
+  expect(meta.width).toBe(196);
+  expect(meta.height).toBe(314);
+  expect(meta.exif).toBeUndefined();
+  const channels=(await image.stats()).channels.map(c=>c.mean);
+  expect(Math.max(...channels)-Math.min(...channels)).toBeLessThan(2);
 });
