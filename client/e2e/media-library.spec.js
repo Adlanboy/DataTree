@@ -55,3 +55,16 @@ test("playlist particular guarda, reproduz e retira o vídeo sem mostrá-lo a ou
   await expect.poll(()=>list(owner)).toEqual([]);
   await expect(panel.locator("video")).toHaveCount(0);
 });
+
+test("janela flutuante abre e volta para o vídeo autorizado",async({page,request})=>{
+  const {button}=await openFile(page,request,{
+    name:"janela.webm",mimeType:"video/webm",buffer:mediaBytes["video/webm"]});
+  const video=page.locator("video");
+  await expect.poll(()=>video.evaluate(el=>el.readyState)).toBeGreaterThan(0);
+  await page.getByText("Reprodução",{exact:true}).click();
+  const toggle=button("Janela flutuante");
+  await toggle.click();
+  await expect.poll(()=>video.evaluate(el=>document.pictureInPictureElement===el)).toBe(true);
+  await toggle.click();
+  await expect.poll(()=>page.evaluate(()=>document.pictureInPictureElement===null)).toBe(true);
+});
