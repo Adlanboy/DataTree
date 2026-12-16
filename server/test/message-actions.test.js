@@ -345,3 +345,23 @@ test("encaminhar texto e documento próprio revalida origem, alvo e repetição"
   await update(author,id,"delete",true);
   assert.equal((await forward(author)).status,409);
 });
+
+test("GIF animado mantém os quadros apenas para os participantes autorizados",async()=>{
+  const {default:sharp}=await import("sharp");
+  const frames=Buffer.concat([Buffer.alloc(16*16*3,45),Buffer.alloc(16*16*3,200)]);
+  const gif=await sharp(frames,{raw:{width:16,height:32,channels:3,pageHeight:16}})
+    .gif({delay:[120,180]}).toBuffer();
+  const from=await register("gifenvio"),to=await register("gifdestino");
+  const form=new FormData();
+  form.set("to",to.id);
+  form.set("file",new Blob([gif],{type:"image/gif"}),"gif.gif");
+  const sent=await call(from,"/messages/upload","POST",form,{"X-Upload-Key":key()});
+  assert.equal(sent.status,201);
+  const path=sent.data.attachment.previewUrl.replace(/^\/api/,"");
+  assert.equal((await call(c,path)).status,404);
+  const preview=await call(to,path);
+  assert.equal(preview.status,200);
+  assert.equal((await sharp(preview.data,{animated:true}).metadata()).pages,2);
+  await update(from,sent.data.id,"delete",true);
+  assert.equal((await call(to,path)).status,404);
+});

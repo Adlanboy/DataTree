@@ -25,7 +25,7 @@ export default function ChatFilePicker({ Modal, onClose, onPick, onDeviceFile, f
   const matches = files?.filter((file) => normalize(file.name).includes(normalize(filter.trim())));
   return (
     <Modal title="Anexar dos meus arquivos" onClose={onClose} className="chat-file-picker">
-      <p>A pessoa na conversa poderá baixar o anexo. Um arquivo do aparelho só é enviado ao tocar em Enviar.</p>
+      <p>A pessoa na conversa poderá baixar o anexo. Escolha um GIF, uma foto ou um documento do aparelho. O arquivo só é enviado ao tocar em Enviar.</p>
       <label className="chat-device-picker">Escolher arquivo do aparelho
         <input type="file" onChange={(event) => {
           const file = event.currentTarget.files?.[0];

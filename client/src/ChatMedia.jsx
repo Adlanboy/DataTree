@@ -13,43 +13,57 @@ function AudioPlayer({ src, label, onError, onEnded }) {
   const [speed, setSpeed] = useState(1);
   const [playing, setPlaying] = useState(false);
   function play() {
-    if (window.AudioContext && !graph.current) {
-      // Use a real-time analyser instead of decoding the entire clip to PCM.
+    if (!window.AudioContext || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    if (!graph.current) {
+      let context;
       try {
-        const context = new window.AudioContext();
+        // Test canvas support before redirecting audio away from native playback.
+        const ctx = canvas.current.getContext("2d");
+        if (!ctx) return;
+        context = new window.AudioContext();
         const analyser = context.createAnalyser();
         analyser.fftSize = 256;
-        context.createMediaElementSource(node.current).connect(analyser).connect(context.destination);
-        graph.current = { analyser, context };
-      } catch { /* Native playback still works without a graph. */ }
+        const source = context.createMediaElementSource(node.current);
+        source.connect(context.destination);
+        source.connect(analyser);
+        graph.current = { analyser, context, ctx };
+      } catch {
+        context?.close().catch(() => {});
+        return;
+      }
     }
-    graph.current?.context.resume().catch(() => {});
+    graph.current.context.resume().catch(() => {});
     setPlaying(true);
   }
   useEffect(() => () => { graph.current?.context.close().catch(() => {}); }, []);
   useEffect(() => {
     if (!playing || !graph.current) return;
-    const { analyser } = graph.current;
+    const { analyser, ctx } = graph.current;
+    const { width, height } = canvas.current;
     const samples = new Uint8Array(analyser.fftSize);
-    const ctx = canvas.current.getContext("2d");
+    const color = window.getComputedStyle(canvas.current).color;
     let frame;
     function draw() {
       analyser.getByteTimeDomainData(samples);
-      ctx.clearRect(0,0,512,80);
+      ctx.clearRect(0,0,width,height);
       ctx.beginPath();
       ctx.lineWidth = 2;
-      ctx.strokeStyle = getComputedStyle(canvas.current).color;
-      samples.forEach((value, index) => ctx.lineTo(index*2,40+(value-128)*0.6));
+      ctx.strokeStyle = color;
+      samples.forEach((value,index) => {
+        const y = height / 2 + (value - 128) * (height - 4) / 256;
+        if (index === 0) ctx.moveTo(0,y);
+        else ctx.lineTo(index * width / (samples.length - 1),y);
+      });
       ctx.stroke();
-      frame = requestAnimationFrame(draw);
+      frame = window.requestAnimationFrame(draw);
     }
     draw();
-    return () => cancelAnimationFrame(frame);
+    return () => window.cancelAnimationFrame(frame);
   },[playing]);
   return <>
     <canvas width="512" height="80" className="voice-wave" aria-hidden="true" ref={canvas} />
     <audio aria-label={label} ref={node} controls src={src} onError={onError}
-      onPlay={play} onPause={() => setPlaying(false)} onEnded={onEnded} />
+      onPlay={play} onPause={() => setPlaying(false)} onEnded={() => { setPlaying(false); onEnded?.(); }} />
     <div role="group" aria-label="Velocidade" className="chat-tool-row">
       {[1,1.5,2].map((value) => <button className="secondary" type="button" key={value} aria-pressed={speed === value}
         onClick={() => { node.current.playbackRate = value; setSpeed(value); }}>{String(value).replace(".",",")}×</button>)}
@@ -292,7 +306,7 @@ export function ChatStudio({ ModeModal, mode, text, onClose, onRecord, onSend })
     </label>}
     {media && <>
       {src && <Preview key={src} src={src} kind={kind} label="Revisar gravação ou mídia" imageRef={photo} />}
-      {kind === "image" && <button type="button" className="secondary" onClick={() => snapshot(true)}>Recortar quadrado central</button>}
+      {kind === "image" && <button type="button" className="secondary" onClick={() => snapshot(true)}>{media.type === "image/gif" ? "Recortar como foto estática" : "Recortar quadrado central"}</button>}
       <label>Legenda<input maxLength={5000} value={caption} onChange={(e) => setCaption(e.target.value)}/></label>
       <label className="chat-option-check"><input type="checkbox" checked={once} onChange={(e) => setOnce(e.target.checked)}/>
         Visualização única</label>

@@ -115,3 +115,15 @@ it("edição atualiza a mensagem sem alterar o rascunho",async () => {
   await screen.findByText("Editada aqui");
   assert.equal(input.value,"Meu rascunho");
 });
+
+it("GIF da galeria mantém formato no envio e avisa que o recorte é estático",async()=>{
+  chat();
+  fireEvent.click(await button("Câmera e galeria"));
+  fireEvent.change(screen.getByLabelText("Escolher da galeria"),{target:{files:[
+    new File(["GIF89a"],"movimento.gif",{type:"image/gif"})
+  ]}});
+  await button("Recortar como foto estática");
+  fireEvent.click(await button("Enviar mídia"));
+  await waitFor(()=>assert.ok(requests.find(r=>r.url.endsWith("/upload"))));
+  assert.equal(requests.find(r=>r.url.endsWith("/upload")).opts.body.get("file").type,"image/gif");
+});
