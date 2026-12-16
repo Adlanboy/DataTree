@@ -89,3 +89,5 @@ Uma conta identificada como menor só inicia ou recebe mensagem direta de amigos
 ### Encaminhar
 
 Em **Opções da mensagem**, escolha uma conversa existente. Um texto comum pode ser encaminhado sem revelar a identificação do autor original. Se o documento for seu e tiver legenda, marque explicitamente a opção de incluí-lo. Se não tiver legenda, o arquivo é o conteúdo do envio. O destinatário de um arquivo não pode repassar a autorização dessa forma. Cada envio tem acesso próprio e pode ser revogado na conversa de destino. O servidor revalida o conteúdo, os participantes, o bloqueio, o direito sobre o arquivo e as preferências de destino. Não há encaminhamento direto de mensagens temporárias, protegidas, removidas ou de uso único.
+
+A localização só entra no rascunho após ação explícita, arredondada a duas casas decimais. Cancelar, fechar, mudar de conversa ou perder a permissão de envio invalida a solicitação pendente. A pessoa pode revisar o link antes de enviar. A aproximação ainda pode identificar uma área pequena. Para compartilhar GIF animado, mantenha o arquivo original na galeria. O recorte produz uma imagem estática.

@@ -1,5 +1,5 @@
 import { ChatReport } from "./ChatReports.jsx";
-import React, { useEffect, useState, useRef } from "react";
+import React, { useEffect, useState, useRef, useLayoutEffect } from "react";
 import { refreshOnEvents } from "./live.js";
 import { api } from "./api.js";
 import { uploadKey } from "./ChatMedia.jsx";
@@ -148,19 +148,51 @@ export function ChatMore({ conversation, contact, onClose, onFlash, onRefresh, o
       onClose();
     });
   }
+  // getCurrentPosition cannot be aborted. Invalidate its callbacks before a
+  // different conversation or a revoked permission can receive the result.
+  const canLocate = !!onLocation;
+  const pendingLocation = useRef(null);
+  const [locating,setLocating] = useState(false);
+  useLayoutEffect(() => {
+    setLocating(false);
+    return () => { pendingLocation.current = null; };
+  },[contact.id,canLocate]);
+  function cancelLocation() {
+    pendingLocation.current = null;
+    setLocating(false);
+  }
   function locate() {
-    run(async () => {
-      if (!navigator.geolocation) throw new Error("Localização indisponível neste aparelho.");
-      const {coords} = await new Promise((resolve,reject) => navigator.geolocation.getCurrentPosition(resolve,
-        () => reject(new Error("A localização não foi liberada.")),{timeout:10000,enableHighAccuracy:false}));
-      const lat=coords.latitude.toFixed(2), lon=coords.longitude.toFixed(2);
-      onLocation("Localização aproximada https://www.openstreetmap.org/?mlat="+lat+"&mlon="+lon+"#map=13/"+lat+"/"+lon);
-      onFlash("Confira o link de localização antes de enviar.");
-      onClose();
-    });
+    if (!canLocate || pendingLocation.current) return;
+    const job = {};
+    pendingLocation.current = job;
+    setError("");
+    setLocating(true);
+    const fail = (message) => {
+      if (pendingLocation.current !== job) return;
+      cancelLocation();
+      setError(message);
+    };
+    try {
+      if (!navigator.geolocation) return fail("Localização indisponível neste aparelho.");
+      navigator.geolocation.getCurrentPosition(({coords}) => {
+        if (pendingLocation.current !== job) return;
+        const {latitude,longitude} = coords;
+        if (!Number.isFinite(latitude) || !Number.isFinite(longitude) ||
+            Math.abs(latitude)>90 || Math.abs(longitude)>180) return fail("Localização inválida. Tente novamente.");
+        const lat=latitude.toFixed(2), lon=longitude.toFixed(2);
+        cancelLocation();
+        onLocation("Localização aproximada https://www.openstreetmap.org/?mlat="+lat+"&mlon="+lon+"#map=13/"+lat+"/"+lon);
+        onFlash("Confira o link de localização antes de enviar.");
+        onClose();
+      }, () => fail("A localização não foi liberada."), {timeout:10000,enableHighAccuracy:false});
+    } catch { fail("Localização indisponível neste aparelho."); }
   }
   return <section className="chat-studio" aria-label="Ferramentas da conversa">
     {error && <p role="alert">{error}</p>}
+    {locating && <div className="chat-tool-row">
+      <p role="status">Obtendo a localização aproximada…</p>
+      <button type="button" className="secondary" onClick={cancelLocation}>Cancelar localização</button>
+    </div>}
     {panel && <button type="button" className="secondary" onClick={() => setPanel(null)}>Voltar às opções</button>}
     {panel === "marked" && <>
       {!rows.length && <p>Não há mensagens marcadas.</p>}
@@ -184,7 +216,7 @@ export function ChatMore({ conversation, contact, onClose, onFlash, onRefresh, o
         })}>Cancelar agendamento</button>
       </div>)}
     </>}
-    {!panel && <>
+    {!panel && !locating && <>
       {onCall && <div className="chat-tool-row">
         <button className="secondary" type="button" onClick={() => onCall("audio")}>Chamada de voz</button>
         <button className="secondary" type="button" onClick={() => onCall("video")}>Videochamada</button>

@@ -2,7 +2,7 @@
 
 Base 86538dc com atualização do piloto bd4dce1 · branch codex/datatree-integracao. Inclui os recursos herdados do piloto. Em desenvolvimento inclui entregas parciais. Implementada indica código disponível com validação incompleta. Validada exige evidência de teste no escopo indicado no relatório. Evidências em [TEST_REPORT.md](TEST_REPORT.md) e dependências externas em [BLOCKERS.md](BLOCKERS.md). O item 217 inclui rotação de campos na restauração do piloto e continua parcial para outros dados em repouso.
 
-pendente 0 · em desenvolvimento 8 · implementada 81 · validada 208 · bloqueada 3
+pendente 0 · em desenvolvimento 8 · implementada 77 · validada 212 · bloqueada 3
 
 |ID|Módulo|Requisito|Estado|
 |---:|:---:|---|---|
@@ -35,7 +35,7 @@ pendente 0 · em desenvolvimento 8 · implementada 81 · validada 208 · bloquea
 |27|A|Tempo real|validada|
 |28|A|Figurinhas|validada|
 |29|A|GIF|implementada|
-|30|A|Localização no chat|implementada|
+|30|A|Localização no chat|validada|
 |31|A|Arquivar|validada|
 |32|A|Silenciar|validada|
 |33|A|Fixar conversa|validada|
@@ -123,10 +123,10 @@ pendente 0 · em desenvolvimento 8 · implementada 81 · validada 208 · bloquea
 |115|D|Alternar contas|validada|
 |116|D|Página pública|validada|
 |117|D|URL personalizada|validada|
-|118|E|Cartografia|implementada|
+|118|E|Cartografia|validada|
 |119|E|GPS|implementada|
-|120|E|Zoom e pan|implementada|
-|121|E|Avatares|implementada|
+|120|E|Zoom e pan|validada|
+|121|E|Avatares|validada|
 |122|E|Distância|validada|
 |123|E|Profissão|validada|
 |124|E|Interesses|validada|

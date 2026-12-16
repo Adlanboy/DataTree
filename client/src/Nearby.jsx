@@ -59,12 +59,22 @@ export default function MapView({ user, onOpenProfile, onOpenSettings, onMessage
     (!filters.common || person.common > 0)
   ) || [], [result,filters]);
 
+  const closeSearch = React.useCallback(() => {
+    current.current?.abort();
+    current.current = null;
+    setWorking(false);
+    setResult(null);
+    setLoadMap(false);
+    setEvent(null);
+  },[]);
   useEffect(() => () => current.current?.abort(), []);
   useEffect(() => {
-    if (!result) return;
+    if (user?.identity?.location?.age === "minor") closeSearch();
+  },[user?.identity?.location?.age,closeSearch]);
+  useEffect(() => {
+    if (!result && !working) return;
     function expire() {
-      setResult(null);
-      setEvent(null);
+      closeSearch();
       setError("Busca encerrada por privacidade. Faça uma nova consulta para atualizar.");
     }
     const timer = window.setTimeout(expire, 60000);
@@ -73,7 +83,7 @@ export default function MapView({ user, onOpenProfile, onOpenSettings, onMessage
       window.clearTimeout(timer);
       window.removeEventListener("pagehide",expire);
     };
-  },[result]);
+  },[result,working,closeSearch]);
 
   async function lookAround(mode) {
     if (working) return;
@@ -132,7 +142,10 @@ export default function MapView({ user, onOpenProfile, onOpenSettings, onMessage
         </div>
       </div>
 
-      {working && <p className="empty" role="status">Procurando pessoas próximas…</p>}
+      {working && <div className="empty">
+        <p role="status">Procurando pessoas próximas…</p>
+        <button className="secondary" onClick={closeSearch}>Cancelar consulta</button>
+      </div>}
       {error && <p className="error" role="alert">{error}</p>}
       {result && <>
         <h2>{result.city ? `Em ${result.city}` : "Até 50 km da região"}</h2>
@@ -156,7 +169,7 @@ export default function MapView({ user, onOpenProfile, onOpenSettings, onMessage
                 <p>Ao abrir o mapa, o provedor de mapas recebe seu IP, o domínio do app e a área visualizada.</p>
                 <button className="secondary" onClick={() => setLoadMap(true)}>Abrir mapa da região</button>
               </div>)}
-          <button className="secondary" onClick={() => setResult(null)}>Encerrar consulta</button>
+          <button className="secondary" onClick={closeSearch}>Encerrar consulta</button>
         </section>
         {result.spaces === null && <p role="status">Não foi possível consultar eventos e comunidades.</p>}
         {!!result.spaces?.length && <section className="region-places card"><h2>Na comunidade</h2>

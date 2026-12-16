@@ -7,9 +7,10 @@ const tiles = import.meta.env?.VITE_MAP_TILES || "https://tile.openstreetmap.org
 function markerNode(people) {
   const icon = document.createElement("span");
   const person = people[0];
-  if (people.length === 1 && person.avatarUrl) {
+  if (people.length === 1 && /^\/api\/avatars\/[a-f0-9]{32}$/.test(person.avatarUrl)) {
     const avatar = document.createElement("img");
     avatar.alt = "";
+    avatar.addEventListener("error",() => { icon.textContent = person.name.slice(0,2).toUpperCase(); },{once:true});
     avatar.src = person.avatarUrl;
     icon.append(avatar);
   } else icon.textContent = people.length > 1 ? String(people.length) : person.name.slice(0,2).toUpperCase();
@@ -19,17 +20,23 @@ function markerNode(people) {
 export default function RegionMap({ region, people, onOpenProfile }) {
   const holder = useRef(null);
   const mapRef = useRef(null);
+  const tileRef = useRef(null);
+  const openProfile = useRef(onOpenProfile);
+  useEffect(() => { openProfile.current = onOpenProfile; },[onOpenProfile]);
   const [fault, setFault] = useState(false);
   const [group, setGroup] = useState([]);
   useEffect(() => {
-    const map = L.map(holder.current, { scrollWheelZoom: false, minZoom: 2, maxZoom: 13 })
+    const map = L.map(holder.current, { scrollWheelZoom: false, zoomControl: false, minZoom: 2, maxZoom: 13 })
       .setView([region.latitude, region.longitude], 10);
+    L.control.zoom({zoomInTitle:"Aproximar mapa",zoomOutTitle:"Afastar mapa"}).addTo(map);
     mapRef.current = map;
+    setFault(false);
     const layer = L.tileLayer(tiles, {
       maxZoom: 13,
       referrerPolicy: "origin",
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" rel="noreferrer">OpenStreetMap</a>',
     });
+    tileRef.current = layer;
     layer.on("tileerror", () => setFault(true)).addTo(map);
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => map.invalidateSize());
     observer?.observe(holder.current);
@@ -38,6 +45,7 @@ export default function RegionMap({ region, people, onOpenProfile }) {
       layer.off("tileerror");
       map.remove();
       mapRef.current = null;
+      tileRef.current = null;
     };
   },[region]);
 
@@ -48,11 +56,11 @@ export default function RegionMap({ region, people, onOpenProfile }) {
       const raw = point.longitude - region.longitude;
       return L.latLng(point.latitude, point.longitude + (raw > 180 ? -360 : raw < -180 ? 360 : 0));
     };
-    setGroup([]);
     const marked = people.filter(person => person.region);
     if (marked.length) map.fitBounds([locate(region), ...marked.map(item => locate(item.region))], { padding: [38,38], maxZoom: 10 });
     function draw() {
       const clusters = [];
+      setGroup([]);
       layer.clearLayers();
       for (const person of marked) {
         const latLng = locate(person.region);
@@ -66,7 +74,7 @@ export default function RegionMap({ region, people, onOpenProfile }) {
         const label = rows.length > 1 ? `${rows.length} perfis nesta região` : `Perfil de ${rows[0].name} nesta região`;
         const icon = L.divIcon({ className: "region-marker", html: markerNode(rows), iconSize: [40,40] });
         const marker = L.marker(cluster.latLng, { icon, title: label });
-        marker.on("click", () => rows.length > 1 ? setGroup(rows) : onOpenProfile?.(rows[0]));
+        marker.on("click", () => rows.length > 1 ? setGroup(rows) : openProfile.current?.(rows[0]));
         marker.addTo(layer);
         marker.getElement()?.setAttribute("aria-label", label);
       }
@@ -77,11 +85,19 @@ export default function RegionMap({ region, people, onOpenProfile }) {
       map.off("zoomend", draw);
       layer.remove();
     };
-  }, [region, people, onOpenProfile]);
+  }, [region, people]);
 
   return <>
     <div className="region-map" ref={holder} role="region" aria-label="Mapa de áreas aproximadas" />
-    {fault && <p role="status">Algumas partes do mapa não carregaram. A lista continua disponível.</p>}
+    <button className="secondary" onClick={() => mapRef.current?.setView([region.latitude,region.longitude],10)}>
+      Voltar ao centro da região
+    </button>
+    {fault && <div>
+      <p role="status">Algumas partes do mapa não carregaram. A lista continua disponível.</p>
+      <button className="secondary" onClick={() => { setFault(false); tileRef.current?.redraw(); }}>
+        Tentar carregar o mapa novamente
+      </button>
+    </div>}
     {group.length > 0 && <section className="region-group">
       <h3>Na mesma região</h3>
       {group.map(person => <button key={person.id} className="secondary" onClick={() => onOpenProfile?.(person)}>@{person.username}</button>)}

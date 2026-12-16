@@ -588,7 +588,7 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
                   onClose={() => setOptionsOpen(false)}
                   onFlash={onFlash} onRefresh={loadConversations} ttl={ttl} setTtl={setTtl}
                   onOpen={(id) => { setOptionsOpen(false); setQuotedMessageId(id); }}
-                  onLocation={user.identity?.location?.age === "minor" ? null : (link) => {
+                  onLocation={!access.canSend || user.identity?.location?.age === "minor" ? null : (link) => {
                     if (selectedId.current === selected.id) session.update(selected.id,{text:[session.read(selected.id).text,link].filter(Boolean).join(" ")});
                   }}/>
               </ChatOptions>}

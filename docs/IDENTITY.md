@@ -48,3 +48,5 @@ O Leaflet só solicita imagens de mapa após consentimento separado. O provedor 
 ### Contas de menores
 
 A declaração de menor continua irreversível pelo aplicativo. Ao salvar o perfil, duas regras SQLite cobrem tanto a criação como a edição. Elas desativam presença, confirmações de leitura e pedidos de conversa e revogam os consentimentos de IA sobre conversas nos dois sentidos. A inicialização aplica as mesmas restrições a registros antigos. A condição de menor não é um atributo público do contato. A declaração não comprova idade e não substitui supervisão ou governança de privacidade.
+
+A consulta por localização pode ser cancelada enquanto o navegador aguarda a posição. Fechar a página, encerrar a busca ou ativar as restrições de menor invalida as respostas pendentes. O teste de navegador em `client/e2e/geo.spec.js` verifica a abertura explícita da camada cartográfica, deslocamento, zoom, avatar local e revogação da exibição pelo titular. Usa coordenadas sintéticas e substitui as imagens dos blocos no próprio navegador. GPS físico e qualidade dos mapas do provedor exigem homologação separada.
