@@ -71,3 +71,26 @@ Os testes usam contas temporárias, SQLite, provedores HTTP controlados em loopb
 Para documentos que dependem da indexação, a API abre o texto do titular somente na operação autorizada e confere a revisão após o retorno do provedor. Remover ou refazer o índice enquanto o pedido estiver em trânsito invalida a resposta. Isso não recupera conteúdo já enviado com consentimento. O titular ainda pode autorizar o uso direto do original de texto simples de até 512 KB sem indexação.
 
 Em `find` e `posts`, o servidor confere novamente os identificadores e os dados selecionados após a inferência. Uma alteração na seleção invalida a resposta com HTTP 403, inclusive em caso de remoção ou renomeação. Uma seleção vazia falha antes de consumir a cota. Os identificadores usados nessa verificação ficam no servidor.
+
+## Segurança de sugestões
+
+Para spam e revisão por Staff, o modelo escolhe uma categoria em JSON. A API valida a categoria e fornece o alerta correspondente, sem renderizar instruções livres do modelo, tomar decisões disciplinares nem gravar a resposta bruta. `ROOT_AI_STRUCTURED=1` ativa a restrição por esquema no provedor quando compatível com JSON Schema no protocolo OpenAI ou Ollama. A validação no servidor permanece obrigatória em ambos os modos. Provedores sem suporte ao formato solicitado podem devolver erro.
+
+Rascunhos de resposta e atendimento passam por um filtro de pedidos de senha, endereços web e números de três ou mais dígitos ausentes na entrada. Para conversas em português com destino explícito em inglês, um glossário de dias da semana ajuda a evitar a conversão indevida de um dia em um número. O servidor recusa uma resposta que omita um desses dias. Os filtros podem rejeitar texto legítimo e não cobrem toda fraude, erro de tradução ou informação inventada. Confira o texto antes de utilizá-lo.
+
+## Teste opcional de inferência local
+
+O ensaio usa a distribuição oficial de llama.cpp b13418 e Qwen2.5-0.5B-Instruct Q4_K_M. Os arquivos ficam fora do repositório. Confira a integridade antes de executar. O SHA-256 do modelo usado foi `74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db`.
+
+```sh
+llama-server --model qwen2.5-0.5b-instruct-q4_k_m.gguf --alias qwen-local --host 127.0.0.1 --port 18887 --ctx-size 4096 --threads 3 --parallel 1 --temp 0 --seed 42 --no-webui
+```
+
+Com o servidor em execução e o Chromium disponível para Playwright, use outro terminal na raiz.
+
+```sh
+npm run build
+npm --prefix client run e2e:root-local
+```
+
+O comando cria um piloto descartável em porta aleatória e usa dados sintéticos. Não requer credenciais nem acessa a base do operador. O teste imprime trechos para revisão qualitativa. A aprovação dos casos especificados não mede acurácia geral.

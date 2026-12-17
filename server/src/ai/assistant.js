@@ -1,3 +1,4 @@
+import {calendarTerms,checkDraft,reviewTask,reviewSchema,reviewAnswer} from "./review.js";
 import { minorStatus } from "../security/minors.js";
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
@@ -13,17 +14,17 @@ const tasks={
   find:['Buscar nos meus arquivos','Identifique arquivos relevantes pelo nome, pasta e etiquetas. Cite somente nomes apresentados.'],
   document:['Resumir documento','Resuma o documento, destacando ações.'],
   conversation:['Resumir conversa','Resuma o diálogo sem inferir dados pessoais.'],
-  reply:['Sugerir resposta','Proponha duas respostas respeitosas para o diálogo.'],
+  reply:['Sugerir resposta','Redija duas opções curtas de resposta em primeira pessoa para enviar ao contato. Não repita as instruções.'],
   spelling:['Revisar texto','Corrija ortografia e gramática sem alterar o sentido.'],
-  translate:['Traduzir','Traduza o conteúdo para o idioma pedido.'],
+  translate:['Traduzir','Traduza fielmente para o idioma pedido. Preserve datas, nomes próprios e dias da semana. Entregue apenas a tradução.'],
   caption:['Criar legenda','Escreva uma legenda curta para a descrição.'],
   organize:['Organizar biblioteca',organizeTask],
   network:['Conexões profissionais',networkTask],
-  spam:['Analisar spam','Aponte sinais de spam e risco de falsos positivos, sem punir ninguém.'],
-  moderation:['Apoiar revisão humana','Explique pontos para revisão humana. Não decida punições.'],
+  spam:['Analisar spam',reviewTask('spam')],
+  moderation:['Apoiar revisão humana',reviewTask('moderation')],
   image:['Gerar imagem',''],
   profile:['Escrever perfil profissional','Escreva uma apresentação com os dados fornecidos. Não invente qualificações.'],
-  service:['Atendimento empresarial','Proponha uma resposta de atendimento sem assumir compromissos.'],
+  service:['Atendimento empresarial','Redija uma mensagem curta e cordial da equipe de suporte para o cliente. Nunca invente números, prazos, preços ou compromissos.'],
   feed:['Pesquisar publicações do feed',feedTask],
   posts:['Pesquisar meus posts','Encontre as publicações mais próximas semanticamente da solicitação. Cite apenas textos apresentados.'],
   transcribe:['Transcrever áudio','']
@@ -173,9 +174,16 @@ export function installAssistant(app,{db,auth,documents,vault,invalid,text,uploa
     active.add(user);
     if (save===true && !proposal && !source && operation!=='image' && operation!=='feed') saving.add(user);
     try {
-      let result=await provider.generate({task:tasks[operation][1],question,context,audio,image:operation==='image'});
+      const review=operation==='spam'||operation==='moderation';
+      const terms=operation==='translate'?calendarTerms(question,context):[];
+      const task=tasks[operation][1]+(terms.length?' Use este glossário obrigatório: '+terms.map(pair=>pair.join(' = ')).join(', ')+'.':'');
+      let result=await provider.generate({schema:review?reviewSchema(operation):null,task,question,context,audio,image:operation==='image'});
       if (res.destroyed || !accounts.valid(req.user) || (source&&!source()))
         return res.status(403).json({error:'A sessão, a permissão ou o conteúdo mudou. Confira os dados antes de tentar novamente.'});
+      if (terms.some(([,day])=>!new RegExp('\\b'+day+'s?\\b','i').test(result.answer)))
+        throw Error('Inconsistent weekday');
+      if (review) result.answer=reviewAnswer(operation,result.answer);
+      if (operation==='reply'||operation==='service') checkDraft(result.answer,question,context);
       if (proposal) result=proposal.review(result.answer);
       if (operation==='feed') result=feedSearch(db,user,result.answer);
       if (operation==='network') result=connections(db,user,result.answer);
