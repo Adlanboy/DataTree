@@ -8,11 +8,16 @@ import express from "express";
 
 // Independent of the production pilot. Never accept a data path or payment key.
 if (!process.send || process.env.NODE_ENV!=="test") throw Error("Exige o executor de testes.");
-const directory=mkdtempSync(join(tmpdir(),"dt-commerce-"));
+const lab=process.argv[2];
+if (!["commerce","root-local"].includes(lab)) throw Error("Laboratório inválido.");
+const directory=mkdtempSync(join(tmpdir(),"dt-"+lab+"-"));
 process.on("exit",()=>rmSync(directory,{recursive:true,force:true,maxRetries:3}));
 Object.assign(process.env,{DATA_DIR:join(directory,"data"),UPLOAD_DIR:join(directory,"uploads"),
   JWT_SECRET:randomBytes(48).toString("hex"),SEED_DEMO:"false",DATATREE_USE_LOCAL_ENV:"false",
-  DATATREE_COMMERCE_SANDBOX:"1"});
+  DATATREE_COMMERCE_SANDBOX:lab==="commerce"?"1":"0"});
+if(lab==="root-local") Object.assign(process.env,{
+  ROOT_AI_URL:"http://127.0.0.1:18887/v1",ROOT_AI_MODEL:"qwen-local",ROOT_AI_PROTOCOL:"openai",ROOT_AI_KEY:"",ROOT_AI_STRUCTURED:"1"
+});
 const {app,db,bindLive,closeEvents}=await import("../src/server.js");
 const root=express();
 root.use(app,express.static(fileURLToPath(new URL("../../client/dist/",import.meta.url))));

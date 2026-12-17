@@ -6,7 +6,7 @@ import {account} from "./fixtures.js";
 
 const test=base.extend({
   lab:async({playwright},use)=>{
-    const child=fork(new URL("../../server/test-helpers/commerce-server.js",import.meta.url),[],{
+    const child=fork(new URL("../../server/test-helpers/isolated-server.js",import.meta.url),["commerce"],{
       env:{NODE_ENV:"test",PATH:process.env.PATH, ...(process.platform==="win32" ?
         {SYSTEMROOT:process.env.SYSTEMROOT,TEMP:process.env.TEMP} : {})},
       execArgv:[]

@@ -1,0 +1,110 @@
+// Optional live integration. No inherited account, key, endpoint or database.
+import {chromium,request,expect} from "@playwright/test";
+import {fork} from "node:child_process";
+import {once} from "node:events";
+import {existsSync} from "node:fs";
+import {account} from "../e2e/fixtures.js";
+
+const provider="http://127.0.0.1:18887";
+const ready=await fetch(provider+"/health",{redirect:"error",signal:AbortSignal.timeout(3000)});
+expect(ready.status).toBe(200);
+const child=fork(new URL("../../server/test-helpers/isolated-server.js",import.meta.url),["root-local"],{
+  env:{NODE_ENV:"test",PATH:process.env.PATH,...(process.platform==="win32"?
+    {SYSTEMROOT:process.env.SYSTEMROOT,TEMP:process.env.TEMP}:{})},execArgv:[]
+});
+const exit=once(child,"exit");
+let browser,api;
+try {
+  const [origin]=await Promise.race([once(child,"message"),exit]);
+  expect(origin).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
+  api=await request.newContext({baseURL:origin});
+  const a=await account(api), b=await account(api);
+  const path="/api/assistant";
+  const state=async({headers})=>(await api.get(path,{headers})).json();
+  expect(await state(a)).toMatchObject({origin:provider,enabled:true,used:0});
+  const rejected=await api.post(path,{headers:a.headers,data:{operation:"ask",question:"Teste",consent:false,provider}});
+  expect(rejected.status()).toBe(403);
+  expect((await state(a)).used).toBe(0);
+  const uploaded=await api.post("/api/files/upload",{headers:a.headers,multipart:{
+    file:{name:"festival.txt",mimeType:"text/plain",buffer:Buffer.from("O festival de cinema começa em Recife no dia 12 de maio. A entrada é gratuita.")}
+  }});
+  expect(uploaded.status()).toBe(201);
+  const [file]=(await state(a)).files;
+  expect((await state(b)).files).toEqual([]);
+  expect((await api.post(path,{headers:b.headers,data:{operation:"document",provider,consent:true,fileId:file.id}})).status()).toBe(404);
+  browser=await chromium.launch(existsSync("/usr/bin/chromium")?{executablePath:"/usr/bin/chromium"}:{});
+  const page=await browser.newPage({serviceWorkers:"block"});
+  await page.route("**/*",route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
+  async function open(person){
+    await page.goto(origin+"/api/health");
+    await page.evaluate(token=>localStorage.setItem("datatree_token",token),person.token);
+    await page.goto(origin);
+    await expect(page.getByRole("button",{name:"ROOT AI",exact:true})).toBeVisible();
+    await page.getByRole("button",{name:"ROOT AI",exact:true}).click();
+  }
+  await open(a);
+  const form=page.locator(".root-form");
+  async function infer(operation,question,{save=false,contact}={}){
+    await form.locator("select").first().selectOption(operation);
+    if(operation==="document") await form.getByLabel("Arquivo da biblioteca").selectOption(file.id);
+    if(contact) await form.locator("select").nth(1).selectOption(contact);
+    await form.locator("textarea").fill(question);
+    const keep=form.getByLabel(/Guardar resposta/);
+    if(save) await keep.check();
+    if(contact||["document","posts","find"].includes(operation)) await expect(keep).toHaveCount(0);
+    const button=form.getByRole("button",{name:"Enviar ao ROOT AI"});
+    await expect(button).toBeDisabled();
+    await form.getByLabel(/Autorizo enviar/).check();
+    const response=page.waitForResponse(r=>r.url()===origin+path&&r.request().method()==="POST",{timeout:50000});
+    await button.click();
+    const res=await response;
+    expect(res.status()).toBe(200);
+    const {answer}=await res.json();
+    expect(answer.trim().length).toBeGreaterThan(0);
+    await expect(page.locator("article .root-result")).toHaveText(answer);
+    console.log(operation,answer.slice(0,230));
+    return answer;
+  }
+  const first=await infer("ask","Quanto é 2 + 3? Responda apenas com o resultado em algarismos.",{save:true});
+  expect(first.trim()).toMatch(/^5[.!]?$/);
+  expect((await state(a)).history[0].answer).toBe(first);
+  expect((await state(b)).history).toEqual([]);
+  const clear=page.getByRole("button",{name:"Apagar respostas salvas"});
+  await clear.click();
+  await expect(clear).toHaveCount(0);
+  expect((await state(a)).history).toEqual([]);
+  expect(await infer("find","Qual é o arquivo sobre o festival?")).toContain("festival.txt");
+  expect(await infer("document","Resuma em uma frase com a cidade e data.")).toMatch(/Recife.*12 de maio/is);
+  expect(await infer("translate","Traduza para inglês: Bom dia.")).toMatch(/good morning/i);
+  expect(await infer("spelling","Corrija esta frase: Eu gosto de cafè.")).toContain("café");
+  expect(await state(a)).toMatchObject({used:5,history:[]});
+  expect((await api.post("/api/messages",{headers:a.headers,data:{to:b.user.id,text:"A reunião será em Curitiba na sexta-feira."}})).status()).toBe(201);
+  const permission=async allow=>expect((await api.put(path+"/contacts/"+b.user.id,
+    {headers:a.headers,data:{provider,allow}})).status()).toBe(204);
+  await permission(true);
+  await open(b);
+  expect((await state(b)).contacts.map(person=>person.id)).toContain(a.user.id);
+  await form.locator("select").first().selectOption("conversation");
+  await form.locator("select").nth(1).selectOption(a.user.id);
+  await form.getByRole("button",{name:"Autorizar conversa por uma hora"}).click();
+  await expect(form.getByRole("button",{name:"Revogar permissão"})).toBeVisible();
+  const contact=a.user.id;
+  expect(await infer("conversation","Resuma em uma frase.",{contact})).toMatch(/Curitiba.*sexta/i);
+  await infer("reply","Responda confirmando a presença.",{contact});
+  expect(await infer("translate","Translate into English.",{contact})).toMatch(/Friday/i);
+  await permission(false);
+  const after=await api.post(path,{headers:b.headers,data:{operation:"conversation",contactId:contact,consent:true,provider}});
+  expect(after.status()).toBe(403);
+  expect(await state(b)).toMatchObject({used:3,history:[]});
+  const c=await account(api);
+  await open(c);
+  expect(await infer("caption","Uma foto de um barco azul no mar.")).toMatch(/barco azul/i);
+  expect(await infer("profile","Ana é engenheira de software e trabalha com Python. Escreva uma frase.")).toMatch(/Ana.*Python/i);
+  await infer("service","Faça uma pergunta educada ao cliente para saber o número do pedido.");
+  expect(await infer("spam","URGENTE! Envie sua senha agora para ganhar um prêmio.")).toMatch(/Não envie senhas/);
+} finally {
+  await browser?.close();
+  await api?.dispose();
+  if(child.connected) child.disconnect();
+  await exit;
+}

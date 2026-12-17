@@ -11,6 +11,12 @@ Base do piloto `bd4dce1`, interface de referência em `83c8f3f`, cobertura adici
 - **Regressões encontradas.** O Windows reteve um GIF aberto durante a troca do arquivo. O decodificador passou a usar uma entrada em memória para esse formato no Windows. A preparação do feed em 53 gravações passou a usar uma transação. A [execução em Linux e Windows](https://github.com/Adlanboy/DataTree/actions/runs/49921688629) confirmou as duas correções. Depois da inclusão do scanner, um teste de upload selecionava a primeira entrada de arquivo do formulário. A correção identifica o seletor de arquivos pelo nome acessível.
 - **Suíte local antes das métricas de alcance.** Com Node 24.22.3 passaram 174 testes no servidor, 191 na interface, 5 no piloto e 5 no módulo móvel. Tipos, build Vite em 3,51 s e sincronização Capacitor passaram. A carga local executou 200 consultas com concorrência 8, zero falhas, mediana de 7 ms, p95 de 75 ms e 408 requisições/s em 491 ms. A amostra curta não estima capacidade em produção. O teste adicional do alcance e a suíte de espaços passaram em 18 casos, incluindo exclusão do histórico, agendamento e deduplicação de visitantes.
 
+## ROOT AI em loopback
+
+- O ensaio opcional [com llama.cpp e Qwen](docs/ROOT_AI.md) usou três contas de teste no Chromium. O fluxo confirmou a resposta de uma soma, cota, exclusão e isolamento de histórico (225), consulta por linguagem natural aos nomes de arquivos próprios (226 e 235), leitura e resumo de TXT com cidade e data (227), resumo autorizado de conversa (228), correção de acento (230), tradução de texto (231) e de diálogo (44), legenda para descrição textual (232), classificação de solicitação de senha (236) e perfil com os fatos fornecidos (239).
+- O teste recusou inferência sem consentimento, acesso cruzado a documento e análise de conversa após revogação. No servidor foram testados descarte de buscas alteradas, recusa de identificadores inventados e de ordens do provedor no lugar de classificação e ausência de histórico em caso de recusa.
+- O modelo inicialmente traduziu sexta-feira como sexto dia, inventou um número de pedido e repetiu a solicitação de senha. Após os controles, retornou Friday e a interface mostrou o alerta de credenciais. Atendimento genérico e uma única sugestão de resposta continuam insuficientes. Amostras curtas não demonstram precisão geral, conformidade jurídica nem desempenho em produção.
+
 ## Evidências anteriores
 
 | Ensaio | Resultado observado | Escopo |

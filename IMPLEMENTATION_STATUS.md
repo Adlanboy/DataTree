@@ -2,7 +2,7 @@
 
 Base 86538dc com atualização do piloto bd4dce1 · branch codex/datatree-integracao. Inclui os recursos herdados do piloto. Em desenvolvimento inclui entregas parciais. Implementada indica código disponível com validação incompleta. Validada exige evidência de teste no escopo indicado no relatório. Evidências em [TEST_REPORT.md](TEST_REPORT.md) e dependências externas em [BLOCKERS.md](BLOCKERS.md). O item 217 inclui índice de documentos, recursos e denúncias de chat cifrados e rotação de campos na restauração do piloto e continua parcial para outros dados em repouso.
 
-pendente 0 · em desenvolvimento 8 · implementada 41 · validada 248 · bloqueada 3
+pendente 0 · em desenvolvimento 8 · implementada 30 · validada 259 · bloqueada 3
 
 |ID|Módulo|Requisito|Estado|
 |---:|:---:|---|---|
@@ -49,7 +49,7 @@ pendente 0 · em desenvolvimento 8 · implementada 41 · validada 248 · bloquea
 |41|A|Compartilhar tela|validada|
 |42|A|Criptografia ponta a ponta|em desenvolvimento|
 |43|A|Transcrever|implementada|
-|44|A|Traduzir mensagens|implementada|
+|44|A|Traduzir mensagens|validada|
 |45|A|Papel de parede|validada|
 |46|B|Carrossel|validada|
 |47|B|Editar post|validada|
@@ -230,21 +230,21 @@ pendente 0 · em desenvolvimento 8 · implementada 41 · validada 248 · bloquea
 |222|H|Permissões administrativas|validada|
 |223|H|Revogar tokens|validada|
 |224|H|Sem demos em produção|validada|
-|225|I|ROOT AI|implementada|
-|226|I|Busca em arquivos|implementada|
-|227|I|Resumir documentos|implementada|
-|228|I|Resumir conversas|implementada|
+|225|I|ROOT AI|validada|
+|226|I|Busca em arquivos|validada|
+|227|I|Resumir documentos|validada|
+|228|I|Resumir conversas|validada|
 |229|I|Sugerir respostas|implementada|
-|230|I|Ortografia|implementada|
-|231|I|Tradução|implementada|
-|232|I|Legendas|implementada|
+|230|I|Ortografia|validada|
+|231|I|Tradução|validada|
+|232|I|Legendas|validada|
 |233|I|Organizar arquivos|implementada|
 |234|I|Conexões profissionais|implementada|
-|235|I|Pesquisa natural|implementada|
-|236|I|Spam|implementada|
+|235|I|Pesquisa natural|validada|
+|236|I|Spam|validada|
 |237|I|Moderação assistida|implementada|
 |238|I|Gerar imagens|implementada|
-|239|I|Perfil profissional|implementada|
+|239|I|Perfil profissional|validada|
 |240|I|Atendimento empresarial|implementada|
 |241|I|Busca semântica de posts|implementada|
 |242|J|Componentes React|validada|
