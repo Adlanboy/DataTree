@@ -96,3 +96,7 @@ Não houve uso de pagamentos reais ou serviços comerciais de IA. Os testes de c
 ## Integração externa de projetos
 
 Em um projeto privado temporário, o Chromium vinculou `octocat/Hello-World`, recarregou o projeto, leu branch e itens abertos pela API pública do GitHub e removeu o vínculo (292 e 294). A consulta sem participação foi recusada. A primeira execução devolveu 503 porque o Node não usava o proxy exigido pelo ambiente. Com `NODE_USE_ENV_PROXY=1` no Node 24.22.3, o fluxo passou em 6,1 s. Os 11 testes do módulo de espaços incluíram payload inválido e remoção do participante durante a consulta. O ensaio não utiliza token do GitHub nem publica dados no repositório.
+
+## Cache de mídia em borda
+
+O módulo real de distribuição de mídia rodou em Miniflare 4.20260730.0 com origem Express local, duas contas e uploads temporários (258). Para PNG e WebM, a primeira leitura usou HEAD e GET. O acerto de cache repetiu apenas HEAD, com os mesmos bytes e resposta privada. A requisição parcial retornou 206 com os cinco bytes pedidos. Acesso anônimo e leitura após a mudança para privado foram recusados. O teste cobre a lógica do Worker no runtime local. Não houve publicação em CDN externa nem medição de latência entre regiões.

@@ -135,3 +135,15 @@ Para arquivos com réplica privada e consentimento ativo, a prévia e o download
 Em Segurança e dispositivos, a opção Operação do servidor consulta as métricas com uma conta Dev. O processo mantém os 20 erros HTTP 5xx ou encerramentos antecipados mais recentes a partir do middleware de operações. O histórico zera no reinício. Atraso p99 se refere ao loop do Node, em milissegundos. Memória residente inclui buffers e código nativo. Interrupções também podem ocorrer por cancelamento voluntário de um download.
 
 Correlacione o identificador de uma falha com `X-Request-ID` e a linha JSON `api_request` na saída do serviço. `ACCESS_LOG=1` também habilita registros para requisições concluídas com êxito. Use retenção restrita no coletor externo. As rotas são modelos sem valores dos parâmetros. A presença de uma opção habilitada no painel indica a configuração do servidor, sem atestar disponibilidade do provedor.
+
+## Cache de mídia em borda
+
+A opção `DATATREE_PUBLIC_MEDIA_EDGE=1` permite usar [media-edge.mjs](deploy/media-edge.mjs) em um Worker compatível, somente na rota do mesmo domínio `/api/files/*`. Ative apenas após revisar a região de processamento e as políticas de retenção. A origem deve estar protegida por HTTPS e continuar conferindo credenciais, sessão e visibilidade em cada HEAD e GET. Desative o cache automático de respostas autenticadas do provedor. O Worker conserva apenas originais públicos elegíveis, por até 60 segundos, sem cookies ou autorização na chave. Exige nova autorização na origem a cada leitura. Parâmetros de consulta, condicionais, mídias privadas, variantes e uso único ficam fora desse cache. A chave de revisão muda com o objeto físico. A revogação impede o próximo acesso pelo serviço, sem recolher cópias já entregues.
+
+Para testar em Linux com o backend e dependências já instalados, instale o runtime de desenvolvimento numa pasta temporária. Nenhuma conta em nuvem é necessária.
+
+```sh
+edge_dir=$(mktemp -d)
+npm install --prefix "$edge_dir" --no-save --ignore-scripts miniflare@4.20260730.0
+NODE_PATH="$edge_dir/node_modules" npm --prefix client run e2e:edge
+```

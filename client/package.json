@@ -11,6 +11,7 @@
     "e2e": "playwright test",
     "e2e:root-local": "node e2e-tools/root-local.mjs",
     "e2e:mail": "node e2e-tools/mail.mjs",
+    "e2e:edge": "node e2e-tools/edge.mjs",
     "e2e:github": "playwright test --config=e2e-tools/github.config.js",
     "typecheck": "tsc --noEmit"
   },
