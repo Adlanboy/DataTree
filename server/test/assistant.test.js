@@ -340,3 +340,31 @@ test("rebaixamento durante análise administrativa impede a entrega e gravação
     assert.deepEqual((await config(reviewer)).history,[]);
   } finally {intercept=null;}
 });
+
+test("transcrição por mensagem só usa áudio próprio permanente e descarta uma revogação em trânsito",async()=>{
+  const sender=await user("locutora"),recipient=await user("ouvinte");
+  const fileId=randomUUID(),messageId=randomUUID();
+  writeFileSync(path.join(uploads,fileId),"som de teste");
+  db.prepare("INSERT INTO files(id,owner_id,original_name,stored_name,mime_type,size_bytes,created_at) VALUES(?,?,?,?,?,?,?)")
+    .run(fileId,sender.id,"som.mp3",fileId,"audio/mpeg",12,new Date().toISOString());
+  db.prepare("INSERT INTO messages(id,sender_id,receiver_id,text,created_at,expires_at) VALUES(?,?,?,?,?,?)")
+    .run(messageId,sender.id,recipient.id,"",new Date().toISOString(),"2099-01-01");
+  db.prepare("INSERT INTO message_attachments VALUES(?,?)").run(messageId,fileId);
+  const before=seen.length;
+  assert.equal((await run(sender,"transcribe",{messageId})).status,404);
+  const expires=value=>db.prepare("UPDATE messages SET expires_at=? WHERE id=?").run(value,messageId);
+  expires("2000-01-01");
+  assert.equal((await request("messages/attachments/"+messageId+"/preview",sender.token)).status,404);
+  expires(null);
+  assert.equal((await run(recipient,"transcribe",{messageId})).status,404);
+  assert.equal((await run(sender,"transcribe",{messageId,fileId})).status,400);
+  assert.equal(seen.length,before);
+  intercept=res=>{
+    db.prepare("UPDATE message_attachments SET file_id=NULL WHERE message_id=?").run(messageId);
+    res.end(JSON.stringify({text:"transcrição revogada"}));
+  };
+  try{
+    assert.equal((await run(sender,"transcribe",{messageId,save:true})).status,403);
+    assert.deepEqual((await config(sender)).history,[]);
+  }finally{intercept=null;}
+});

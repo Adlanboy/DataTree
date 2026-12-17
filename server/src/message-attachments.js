@@ -32,6 +32,7 @@ export function installMessageAttachments(app, { db, auth, uploadDir, liveEvents
     FROM message_attachments a JOIN messages m ON m.id=a.message_id
     JOIN files f ON f.id=a.file_id AND f.owner_id=m.sender_id
     WHERE m.id=? AND (m.sender_id=? OR m.receiver_id=?)
+    AND m.deleted_at IS NULL AND (m.expires_at IS NULL OR m.expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now'))
     AND NOT EXISTS (SELECT 1 FROM chat_marks k WHERE k.message_id=m.id AND k.owner_id=? AND k.hidden=1)
     AND (m.sender_id=? OR NOT EXISTS (SELECT 1 FROM message_blocks b WHERE
       (b.blocker_id=m.sender_id AND b.blocked_id=m.receiver_id) OR (b.blocker_id=m.receiver_id AND b.blocked_id=m.sender_id)))`);
@@ -56,6 +57,7 @@ export function installMessageAttachments(app, { db, auth, uploadDir, liveEvents
     JOIN message_attachments a ON a.message_id=m.id
     JOIN files f ON f.id=a.file_id AND f.owner_id=m.sender_id
     WHERE m.sender_id=? AND m.receiver_id=? AND m.rowid < ?
+    AND m.deleted_at IS NULL AND (m.expires_at IS NULL OR m.expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now'))
     AND NOT EXISTS (SELECT 1 FROM chat_marks k WHERE k.message_id=m.id AND k.owner_id=? AND k.hidden=1)
     AND (?='' OR instr(chat_attachment_name(f.original_name),?)>0)
     AND (?='all' OR f.mime_type GLOB ?)

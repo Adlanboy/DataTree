@@ -9,7 +9,8 @@ const endpoint = "/api/assistant/video-captions";
 function timecode(seconds) {
   return new Date(Math.round(seconds * 1000)).toISOString().slice(11,23);
 }
-export function toWebVtt(segments) {
+export function toWebVtt(segments,duration=600) {
+  if (!Number.isFinite(duration)||duration<=0||duration>600) throw Error("Duração inválida.");
   if (!Array.isArray(segments) || !segments.length || segments.length > 2000)
     throw new Error("A resposta não contém marcas de tempo.");
   let last = 0;
@@ -17,6 +18,8 @@ export function toWebVtt(segments) {
     if (!Number.isFinite(start) || !Number.isFinite(end) || start < last || end - start < 0.001
         || end > 601 || typeof text !== "string" || !text.trim())
       throw new Error("Trecho de legenda inválido.");
+    end=Math.min(end,duration);
+    if(end-start<0.001) throw new Error("Trecho fora da faixa de áudio.");
     last = start;
     return timecode(start) + " --> " + timecode(end) + "\n" +
       text.replace(/[<>\u0000-\u001f]/g," ").replace(/\s+/g," ").trim();
@@ -46,19 +49,21 @@ export function installAutomaticCaptions(app,{db,auth,provider,uploadDir,account
       return res.status(429).json({ error:"Processamento ocupado. Aguarde um instante." });
     active.add(user);
     try {
-      const { stdout } = await run("ffmpeg", ["-nostdin","-hide_banner","-loglevel","error","-protocol_whitelist","file",
+      const { stdout,stderr } = await run("ffmpeg", ["-nostats","-progress","pipe:2","-nostdin","-hide_banner","-loglevel","error","-protocol_whitelist","file",
         "-threads","1","-f",file.mime_type === "video/webm" ? "matroska" : "mov",
         "-i",path.join(uploadDir,file.stored_name),"-t","600","-map","0:a:0","-map_metadata","-1","-vn",
         "-ac","1","-ar","16000","-c:a","libmp3lame","-b:a","64k","-f","mp3","pipe:1"],
         { encoding:"buffer",maxBuffer:8*1024*1024,timeout:30000 });
-      if (!stdout.length) throw new Error("Sem áudio.");
+      const clocks=Array.from(stderr.toString("utf8").matchAll(/^out_time_us=(\d+)$/gm));
+      const duration=Math.min(600,Number(clocks.at(-1)?.[1])/1000000);
+      if (!stdout.length||!Number.isFinite(duration)||duration<=0) throw new Error("Sem áudio.");
       const stillAllowed = () => !res.destroyed && accounts.valid(req.user)
         && owned.get(fileId,user)?.stored_name === file.stored_name;
       if (!stillAllowed()) return res.sendStatus(403);
       if (!reserve.immediate(user,"video-captions")) return res.status(429).json({ error:"Cota de IA atingida." });
       const segments = await provider.videoCaptions(new Blob([stdout],{type:"audio/mpeg"}));
       if (!stillAllowed()) return res.sendStatus(403);
-      res.json({ captions: toWebVtt(segments) });
+      res.json({ captions: toWebVtt(segments,duration) });
     } catch {
       res.status(503).json({ error:"Não foi possível gerar as legendas. Confira a faixa de áudio e o suporte do provedor a marcas de tempo." });
     } finally { active.delete(user); }

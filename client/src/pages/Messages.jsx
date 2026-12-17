@@ -11,7 +11,7 @@ import { refreshOnEvents } from "../live.js";
 import { StickerImage } from "../ChatSticker.jsx";
 import ChatCall from "../ChatCall.jsx";
 import ChatSealed from "../ChatSealed.jsx";
-import { CaptureButton, ChatStudio, ChatPlayer, SingleView } from "../ChatMedia.jsx";
+import { TranscribeSentAudio, CaptureButton, ChatStudio, ChatPlayer, SingleView } from "../ChatMedia.jsx";
 import { ChatMore, ChatRequests, ChatText, Activity, MessageMenu, useChatStatus } from "../ChatTools.jsx";
 import { fmtSize, fmtDate, browserIsOnline, ProtectedImage, Avatar, PageTitle, Modal } from "./Shared.jsx";
 
@@ -687,6 +687,9 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
                                 onClick={() => setPreviewMessageId(m.id)}>
                                 {m.attachment.previewKind === "audio" ? "Ouvir áudio" : m.attachment.previewKind === "video" ? "Assistir vídeo" : "Visualizar foto"}
                               </button>}
+                              {m.sender_id===user.id && !m.expires_at && !m.once && !m.sealed &&
+                                m.attachment.previewKind==="audio" && m.attachment.size<=8*1024*1024 &&
+                                <TranscribeSentAudio key={m.id} messageId={m.id}/>}
                               {m.sender_id === user.id && <button type="button" className="chat-reply-button"
                                 disabled={attachmentWorking !== null} onClick={() => revokeAttachment(m)}>Retirar acesso ao anexo</button>}
                             </>}

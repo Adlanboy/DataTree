@@ -106,12 +106,14 @@ export function installAssistant(app,{db,auth,documents,vault,invalid,text,uploa
     return db.prepare('INSERT INTO root_usage(user_id,at,operation,provider) VALUES(?,?,?,?)')
       .run(user,Date.now(),operation,provider.origin).lastInsertRowid;
   });
+  app.get(base+'/audio',auth,(_req,res)=>res.set('Cache-Control','private, no-store')
+    .json({enabled:!!provider?.audio,origin:provider?.audio?provider.origin:undefined}));
   const active=new Set();
   installAutomaticCaptions(app,{db,auth,provider,uploadDir,accounts,reserve,active});
   app.post(base,auth,limiter(6,60000,req=>req.user.id),async(req,res)=>{
     if (!provider) return res.status(503).json({error:'Nenhum provedor configurado.'});
     const user=req.user.id;
-    const {operation,contactId,fileId,consent:accepted,provider:origin,save}=req.body||{};
+    const {operation,contactId,fileId,messageId,consent:accepted,provider:origin,save}=req.body||{};
     if (typeof operation!=='string'||!canUse(req.account,operation)||accepted!==true||origin!==provider.origin)
       return res.status(403).json({error:'Confirme a operação e o provedor.'});
     if (active.has(user) || active.size>=8) return res.status(429).json({error:'Há solicitações em andamento.'});
@@ -135,10 +137,19 @@ export function installAssistant(app,{db,auth,documents,vault,invalid,text,uploa
       source=()=>consent(user,contactId) && consent(contactId,user) && hasPair(user,contactId)
         && JSON.stringify(context)===JSON.stringify(dialogue());
     } else if (operation==='document'||operation==='transcribe') {
-      const file=typeof fileId==='string' && db.prepare(`SELECT f.* FROM files f
-        WHERE f.owner_id=? AND f.id=?`).get(user,fileId);
+      const chat=messageId!==undefined;
+      if (chat && (operation!=='transcribe'||typeof messageId!=='string'||fileId!=null))
+        throw invalid('Escolha uma única origem para o áudio.');
+      const locate=chat ? ()=>db.prepare(`SELECT f.* FROM messages m
+        JOIN message_attachments a ON m.id=a.message_id JOIN files f ON f.id=a.file_id AND f.owner_id=m.sender_id
+        WHERE m.sender_id=? AND m.id=? AND m.deleted_at IS NULL AND m.expires_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM chat_marks k WHERE k.owner_id=m.sender_id AND k.message_id=m.id AND k.hidden=1)
+        AND NOT EXISTS (SELECT 1 FROM chat_once o WHERE o.message_id=m.id)
+        AND NOT EXISTS (SELECT 1 FROM chat_sealed s WHERE s.message_id=m.id)`).get(user,messageId)
+        : ()=>typeof fileId==='string' && db.prepare('SELECT * FROM files WHERE owner_id=? AND id=?').get(user,fileId);
+      const file=locate();
       if (!file||path.basename(file.stored_name)!==file.stored_name) return res.sendStatus(404);
-      source=()=>db.prepare('SELECT 1 FROM files WHERE id=? AND owner_id=? AND stored_name=?').get(file.id,user,file.stored_name);
+      source=()=>locate()?.stored_name===file.stored_name;
       const location=path.join(uploadDir,file.stored_name);
       if (operation==='transcribe') {
         if (!file.mime_type.startsWith('audio/')||file.size_bytes>8*1024*1024) throw invalid('Escolha um áudio de até 8 MB.');

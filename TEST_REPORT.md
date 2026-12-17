@@ -100,3 +100,7 @@ Em um projeto privado temporário, o Chromium vinculou `octocat/Hello-World`, re
 ## Cache de mídia em borda
 
 O módulo real de distribuição de mídia rodou em Miniflare 4.20260730.0 com origem Express local, duas contas e uploads temporários (258). Para PNG e WebM, a primeira leitura usou HEAD e GET. O acerto de cache repetiu apenas HEAD, com os mesmos bytes e resposta privada. A requisição parcial retornou 206 com os cinco bytes pedidos. Acesso anônimo e leitura após a mudança para privado foram recusados. O teste cobre a lógica do Worker no runtime local. Não houve publicação em CDN externa nem medição de latência entre regiões.
+
+## Voz com inferência local
+
+Em Chromium, FFmpeg e whisper.cpp v1.8.3 com tiny.en, o ensaio de voz passou em chat e biblioteca (43 e 76). O destinatário não conseguiu enviar o áudio do remetente para análise. O remetente autorizou, obteve o trecho esperado sem gravá-lo no histórico e revogou o anexo. A última marca temporária da primeira tentativa extrapolava a amostra de aproximadamente 11 segundos. A correção limita o fim à duração de áudio reportada pelo FFmpeg. A segunda execução conferiu a frase entre blocos, a cota comum de duas operações, o rascunho, a confirmação pelo usuário e a leitura autenticada do WebVTT salvo. Os 15 testes dirigidos de assistente e legendas com FFmpeg habilitado passaram. Veja [instruções e limites](docs/ROOT_AI.md).

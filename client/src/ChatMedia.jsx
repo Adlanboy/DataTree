@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { request } from "./api.js";
+import { api, request } from "./api.js";
 import "./chat-media.css";
 
 const limit = 10 * 1024 ** 2;
@@ -320,4 +320,54 @@ export function ChatStudio({ ModeModal, mode, text, onClose, onRecord, onSend })
       onClick={() => start(camera ? "photo" : "audio", facing)}>Tentar novamente</button>}
     <button type="button" className="secondary" onClick={onClose}>Cancelar</button>
   </ModeModal>;
+}
+
+export function TranscribeSentAudio({messageId}) {
+  const [config,setConfig]=useState(null);
+  const [result,setResult]=useState("");
+  const [error,setError]=useState("");
+  const [busy,setBusy]=useState(false);
+  const active=useRef(null);
+  useEffect(()=>()=>active.current?.abort(),[]);
+  async function run(send){
+    if(active.current) return;
+    const controller=new AbortController();
+    active.current=controller;
+    setBusy(true);
+    setError("");
+    try {
+      const options={signal:controller.signal,cache:"no-store"};
+      if(send){
+        const data=await api("/assistant",{...options,method:"POST",
+          body:JSON.stringify({operation:"transcribe",messageId,provider:config.origin,consent:true})});
+        if(!controller.signal.aborted) setResult(data.answer);
+      }else{
+        const data=await api("/assistant/audio",options);
+        if(!controller.signal.aborted) setConfig(data);
+      }
+    }catch(e){
+      if(!controller.signal.aborted) setError(e.status?e.message:"Conexão interrompida. Confira a cota antes de reenviar.");
+    }finally{
+      if(!controller.signal.aborted){
+        active.current=null;
+        setBusy(false);
+        if(send) setConfig(null);
+      }
+    }
+  }
+  function close(){
+    active.current?.abort();
+    active.current=null;
+    setBusy(false);setResult("");setError("");setConfig(null);
+  }
+  return <details className="chat-transcription" onToggle={e=>e.currentTarget.open?run(false):close()}>
+    <summary>Transcrever meu áudio</summary>
+    {busy && <p role="status">Consultando ROOT AI…</p>}
+    {error && <p role="alert">{error}</p>}
+    {result && <p role="status">{result}</p>}
+    {!busy && config && (config.enabled ? <>
+      <p>O áudio completo será enviado a {config.origin}. Consome uma solicitação. A transcrição não fica no seu histórico.</p>
+      <button type="button" className="chat-attachment-download" onClick={()=>run(true)}>Autorizar e transcrever</button>
+    </> : <p>Transcrição indisponível neste servidor.</p>)}
+  </details>;
 }

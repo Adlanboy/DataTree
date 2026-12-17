@@ -31,7 +31,7 @@ const schemas={
   '/api/messages':[{to:id},{text:{type:'string'},replyToId:id,attachmentFileId:id,ttl:{type:'integer'}}],
   '/api/files/upload':[{file:{type:'string',format:'binary'}},{visibility:{enum:['private','public','followers']}}],
   '/api/assistant/organize':[{planId:id,confirm:{const:true},selected:{type:'array',minItems:1,maxItems:20,uniqueItems:true,items:{type:'integer',minimum:0,maximum:19}}}],
-  '/api/assistant':[{operation:id,provider,consent:{const:true}},{contactId:{anyOf:[id,{type:'null'}]},fileId:{anyOf:[id,{type:'null'}]},question:{type:'string',maxLength:3000},save:{type:'boolean'}}],
+  '/api/assistant':[{operation:id,provider,consent:{const:true}},{messageId:id,contactId:{anyOf:[id,{type:'null'}]},fileId:{anyOf:[id,{type:'null'}]},question:{type:'string',maxLength:3000},save:{type:'boolean'}}],
 };
 
 export function openapi(app,flags={}) {

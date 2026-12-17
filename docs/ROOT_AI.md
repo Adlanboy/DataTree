@@ -94,3 +94,17 @@ npm --prefix client run e2e:root-local
 ```
 
 O comando cria um piloto descartável em porta aleatória e usa dados sintéticos. Não requer credenciais nem acessa a base do operador. O teste imprime trechos para revisão qualitativa. A aprovação dos casos especificados não mede acurácia geral.
+
+## Voz e legendas em loopback
+
+No chat, **Transcrever meu áudio** permite ao remetente enviar um áudio próprio de até 8 MiB para o provedor exibido. Ao abrir, a interface consulta apenas a disponibilidade em `GET /api/assistant/audio`. O envio exige uma segunda ação. Em `POST /api/assistant`, use `operation=transcribe` e um único identificador, `messageId` para o anexo enviado ou `fileId` para a biblioteca própria. O servidor recusa por mensagem áudios recebidos de terceiros, temporários, de uso único, protegidos, ocultos e revogados. Os controles de leitura são repetidos antes e depois da inferência. A transcrição não fica no histórico. Fechar o painel cancela a espera local e não recolhe dados já enviados.
+
+O ensaio de voz usa [whisper.cpp v1.8.3](https://github.com/ggml-org/whisper.cpp/tree/v1.8.3), FFmpeg, Chromium e o modelo inglês `ggml-tiny.en.bin` de ggerganov/whisper.cpp, SHA-256 `921e4cf8686fdd993dcd081a5da5b6c365bfde1162e72b08d75ac75289920b1f`. Na pasta do whisper.cpp com o modelo em models, execute em ambiente de teste isolado.
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DWHISPER_BUILD_TESTS=OFF
+cmake --build build --target whisper-server -j 3
+build/bin/whisper-server -m models/ggml-tiny.en.bin --host 127.0.0.1 --port 18888 --inference-path /v1/audio/transcriptions --no-gpu --no-language-probabilities -t 3
+```
+
+Em outro terminal no DataTree, após o build, rode `npm --prefix client run e2e:speech -- /caminho/whisper.cpp/samples/jfk.wav`. O teste verifica o hash da amostra pública, cria um vídeo de fundo preto com a mesma fala e inicia um piloto temporário. Encerre o servidor de teste após o uso. Não o exponha publicamente. O modelo utilizado só processa inglês. Em operação, configure um provedor multilíngue compatível, com suporte aos formatos gravados pelos dispositivos e controle de acesso. O ensaio não atesta a qualidade em português.

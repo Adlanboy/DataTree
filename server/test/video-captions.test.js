@@ -10,6 +10,8 @@ import { toWebVtt } from "../src/ai/video-captions.js";
 
 test("legendas rejeitam tempos ausentes ou inválidos e não inserem marcação", () => {
   assert.throws(() => toWebVtt([]));
+  assert.match(toWebVtt([{start:0,end:12.48,text:"Fim"}],11),/--> 00:00:11.000/);
+  assert.throws(()=>toWebVtt([{start:12,end:13,text:"Fim"}],11));
   assert.throws(() => toWebVtt([{start:1,end:0,text:"Oi"}]));
   assert.throws(() => toWebVtt([{start:0,end:602,text:"Oi"}]));
   const cues = toWebVtt([{start:0,end:2.5,text:"<script>Alô</script>"}]);
