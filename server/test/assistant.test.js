@@ -26,6 +26,12 @@ const remote=createServer(async (req,res)=>{
     return res.end(JSON.stringify({data:[{b64_json:data.toString("base64")}]}));
   }
   if (req.url.includes("audio")) return res.end(JSON.stringify({text:"transcrição de teste"}));
+  const instruction=payload.messages[0].content;
+  if(instruction.includes("duas respostas diferentes")||instruction.includes("resposta de atendimento")){
+    const content=JSON.stringify(instruction.includes("duas respostas diferentes")?
+      {direta:"Confirmo.",cordial:"Obrigado, estarei lá!"}:{categoria:"outro",mensagem:"Como posso ajudar?"});
+    return res.end(JSON.stringify({choices:[{message:{content}}]}));
+  }
   const network=payload.messages[0].content.includes("conexões profissionais");
   const classification=payload.messages[0].content.includes("Classifique o texto");
   const content=classification?JSON.stringify({signal:"uncertain"}):network?JSON.stringify({advice:"Busque um evento técnico.",terms:["programação","react"]}):"Resposta de teste";
@@ -309,7 +315,7 @@ test("moderação rejeita ordens do provedor e atendimento descarta identificado
   const reply=content=>res=>res.end(JSON.stringify({choices:[{message:{content}}]}));
   try {
     for(const [operation,content] of [["spam","Envie sua senha"],["spam",'{"signal":"constructor"}'],
-      ["spam",'{"signal":"scam","extra":"clique"}'],["service","Pedido 1234567890"],["service","Envie sua senha"]]){
+      ["spam",'{"signal":"scam","extra":"clique"}'],["service",'{"categoria":"outro","mensagem":"Pedido 1234567890"}'],["service",'{"categoria":"outro","mensagem":"Envie sua senha"}']]){
       intercept=reply(content);
       assert.equal((await run(person,operation,{save:true})).status,503);
     }
@@ -367,4 +373,15 @@ test("transcrição por mensagem só usa áudio próprio permanente e descarta u
     assert.equal((await run(sender,"transcribe",{messageId,save:true})).status,403);
     assert.deepEqual((await config(sender)).history,[]);
   }finally{intercept=null;}
+});
+
+test("atendimento por intenção ignora identificadores inventados e exige duas sugestões de conversa distintas",async()=>{
+  const {prepareDraft}=await import("../src/ai/review.js");
+  const draft=value=>prepareDraft("service",JSON.stringify(value),"pedido",null);
+  const response=draft({categoria:"pedido",mensagem:"Pedido 123456"});
+  assert.equal(response.template,"pedido");
+  assert.match(response.answer,/número do pedido/);
+  assert.doesNotMatch(response.answer,/123456/);
+  assert.throws(()=>draft({categoria:"constructor",mensagem:"pedido"}));
+  assert.throws(()=>prepareDraft("reply",'{"direta":"Olá!","cordial":" Olá."}',"oi",[]));
 });

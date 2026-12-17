@@ -108,3 +108,7 @@ build/bin/whisper-server -m models/ggml-tiny.en.bin --host 127.0.0.1 --port 1888
 ```
 
 Em outro terminal no DataTree, após o build, rode `npm --prefix client run e2e:speech -- /caminho/whisper.cpp/samples/jfk.wav`. O teste verifica o hash da amostra pública, cria um vídeo de fundo preto com a mesma fala e inicia um piloto temporário. Encerre o servidor de teste após o uso. Não o exponha publicamente. O modelo utilizado só processa inglês. Em operação, configure um provedor multilíngue compatível, com suporte aos formatos gravados pelos dispositivos e controle de acesso. O ensaio não atesta a qualidade em português.
+
+### Rascunhos de conversa e atendimento
+
+`reply` exige dois textos distintos, em `direta` e `cordial`. A resposta para a interface continua em `answer`, com uma linha em branco entre as sugestões. `service` classifica a solicitação em `pedido`, `troca`, `pagamento`, `suporte` ou `outro`. Para as quatro primeiras categorias, o servidor descarta o texto livre do modelo e retorna uma mensagem revisada, indicada por `template`. Para outra intenção, o rascunho gerado passa pela validação textual. Nenhuma dessas operações envia mensagens automaticamente. Confira o sentido e a adequação ao contexto antes de usar. O provedor precisa retornar JSON mesmo quando não oferece decodificação restrita.

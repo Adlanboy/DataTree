@@ -95,7 +95,9 @@ try {
   await expect(form.getByRole("button",{name:"Revogar permissão"})).toBeVisible();
   const contact=a.user.id;
   expect(await infer("conversation","Resuma em uma frase.",{contact})).toMatch(/Curitiba.*sexta/i);
-  await infer("reply","Responda confirmando a presença.",{contact});
+  const suggestions=await infer("reply","Responda confirmando a presença.",{contact});
+  expect(suggestions.split("\n\n")).toHaveLength(2);
+  expect(suggestions).toMatch(/confirm/i);
   expect(await infer("translate","Translate into English.",{contact})).toMatch(/Friday/i);
   await permission(false);
   const after=await api.post(path,{headers:b.headers,data:{operation:"conversation",contactId:contact,consent:true,provider}});
@@ -105,7 +107,8 @@ try {
   await open(c);
   expect(await infer("caption","Uma foto de um barco azul no mar.")).toMatch(/barco azul/i);
   expect(await infer("profile","Ana é engenheira de software e trabalha com Python. Escreva uma frase.")).toMatch(/Ana.*Python/i);
-  await infer("service","Faça uma pergunta educada ao cliente para saber o número do pedido.");
+  expect(await infer("service","Faça uma pergunta educada ao cliente para saber o número do pedido.")).toMatch(/número do pedido/);
+  await expect(page.getByText(/Modelo de atendimento selecionado/)).toBeVisible();
   expect(await infer("spam","URGENTE! Envie sua senha agora para ganhar um prêmio.")).toMatch(/Não envie senhas/);
   expect((await api.post(path,{headers:c.headers,data:{operation:"moderation",consent:true,provider,question:"Teste"}})).status()).toBe(403);
   const review=once(child,"message");

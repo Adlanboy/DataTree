@@ -132,6 +132,7 @@ export default function Assistant({contactId,onOpenProfile}) {
           </a>)}
         </>
         : <><h2>Resposta</h2><p>Confira as informações antes de usá-las.</p></>}
+      {result.template && <p>Modelo de atendimento selecionado pela IA. Revise antes de enviar.</p>}
       {result.answer && <div className="root-result">{result.answer}</div>}
       {result.ageRequired && <p>A sugestão de perfis só está disponível para adultos. Confira a faixa etária em Privacidade e perfil.</p>}
       {result.people && <>

@@ -1,4 +1,4 @@
-import {calendarTerms,checkDraft,reviewTask,outputSchema,reviewAnswer} from "./review.js";
+import {calendarTerms,prepareDraft,replyTask,serviceTask,reviewTask,outputSchema,reviewAnswer} from "./review.js";
 import { minorStatus } from "../security/minors.js";
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
@@ -14,7 +14,7 @@ const tasks={
   find:['Buscar nos meus arquivos','Identifique arquivos relevantes pelo nome, pasta e etiquetas. Cite somente nomes apresentados.'],
   document:['Resumir documento','Resuma o documento, destacando ações.'],
   conversation:['Resumir conversa','Resuma o diálogo sem inferir dados pessoais.'],
-  reply:['Sugerir resposta','Redija duas opções curtas de resposta em primeira pessoa para enviar ao contato. Não repita as instruções.'],
+  reply:['Sugerir resposta',replyTask],
   spelling:['Revisar texto','Corrija ortografia e gramática sem alterar o sentido.'],
   translate:['Traduzir','Traduza fielmente para o idioma pedido. Preserve datas, nomes próprios e dias da semana. Entregue apenas a tradução.'],
   caption:['Criar legenda','Escreva uma legenda curta para a descrição.'],
@@ -24,7 +24,7 @@ const tasks={
   moderation:['Apoiar revisão humana',reviewTask('moderation')],
   image:['Gerar imagem',''],
   profile:['Escrever perfil profissional','Escreva uma apresentação com os dados fornecidos. Não invente qualificações.'],
-  service:['Atendimento empresarial','Redija uma mensagem curta e cordial da equipe de suporte para o cliente. Nunca invente números, prazos, preços ou compromissos.'],
+  service:['Atendimento empresarial',serviceTask],
   feed:['Pesquisar publicações do feed',feedTask],
   posts:['Pesquisar meus posts','Encontre as publicações mais próximas semanticamente da solicitação. Cite apenas textos apresentados.'],
   transcribe:['Transcrever áudio','']
@@ -196,7 +196,7 @@ export function installAssistant(app,{db,auth,documents,vault,invalid,text,uploa
       if (terms.some(([,day])=>!new RegExp('\\b'+day+'s?\\b','i').test(result.answer)))
         throw Error('Inconsistent weekday');
       if (review) result.answer=reviewAnswer(operation,result.answer);
-      if (operation==='reply'||operation==='service') checkDraft(result.answer,question,context);
+      if (operation==='reply'||operation==='service') result=prepareDraft(operation,result.answer,question,context);
       if (proposal) result=proposal.review(result.answer);
       if (operation==='feed') result=feedSearch(db,user,result.answer);
       if (operation==='network') result=connections(db,user,result.answer);

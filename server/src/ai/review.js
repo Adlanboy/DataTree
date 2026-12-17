@@ -54,6 +54,9 @@ export function calendarTerms(question,context) {
 export function outputSchema(operation,context){
   if(operation==="spam"||operation==="moderation") return reviewSchema(operation);
   const object=properties=>({type:"object",properties,required:Object.keys(properties),additionalProperties:false});
+  const draft={type:"string",maxLength:600};
+  if(operation==="reply") return object({direta:draft,cordial:draft});
+  if(operation==="service") return object({categoria:{type:"string",enum:[...Object.keys(serviceReplies),"outro"]},mensagem:draft});
   const list=(items,minItems,maxItems)=>({type:"array",items,minItems,maxItems});
   const terms=(length,count)=>list({type:"string",minLength:2,maxLength:length},1,count);
   if(operation==="feed") return object({terms:{...terms(48,8),minItems:3}});
@@ -63,4 +66,28 @@ export function outputSchema(operation,context){
     return object({moves:list(list({type:"integer",minimum:0,maximum:max},2,2),0,Math.min(context.arquivos.length,20))});
   }
   return null;
+}
+
+// Common service requests use reviewed wording. The provider selects an intent,
+// but cannot supply an order ID, refund decision or delivery promise.
+const serviceReplies={
+  pedido:"Olá! Poderia informar o número do pedido para verificarmos os detalhes da entrega?",
+  troca:"Olá! Qual produto você deseja trocar e qual é o motivo da troca?",
+  pagamento:"Olá! Qual forma de pagamento você usou e qual erro apareceu? Não envie dados do cartão.",
+  suporte:"Olá! Qual mensagem de erro aparece e em qual etapa isso acontece?"
+};
+export const serviceTask="Identifique qual resposta de atendimento o cliente precisa. Retorne um objeto JSON. Em categoria, use pedido para número ou entrega de pedido, troca para devoluções e trocas, pagamento para cobrança, suporte para problema técnico e outro para os demais casos. Em mensagem, escreva uma resposta curta ao cliente apenas para outro. Nas demais categorias, use uma string vazia. Não invente dados ou promessas.";
+export const replyTask="Retorne apenas JSON com duas respostas diferentes ao contato seguindo a solicitação. Em direta, use até quatro palavras. Em cordial, agradeça ao contato e escreva uma resposta mais completa. Nunca repita o texto do contato.";
+export function prepareDraft(operation,raw,question,context){
+  const result=JSON.parse(raw);
+  if(operation==="service" && typeof result?.categoria==="string" && Object.hasOwn(serviceReplies,result.categoria))
+    return {answer:serviceReplies[result.categoria],template:result.categoria};
+  const values=operation==="reply"?[result?.direta,result?.cordial]:[result?.mensagem];
+  if(operation==="service" && result?.categoria!=="outro") throw Error("Categoria inválida");
+  if(values.some(v=>typeof v!=="string"||!v.trim()||v.length>600)) throw Error("Rascunho inválido");
+  const drafts=values.map(v=>v.trim());
+  if(new Set(drafts.map(v=>v.toLowerCase().replace(/[\s\p{P}]/gu,""))).size!==values.length)
+    throw Error("Rascunhos repetidos");
+  for(const draft of drafts) checkDraft(draft,question,context);
+  return {answer:drafts.join("\n\n")};
 }
