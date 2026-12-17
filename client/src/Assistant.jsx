@@ -48,7 +48,7 @@ export default function Assistant({contactId,onOpenProfile}) {
   };
   useEffect(()=>{refresh().catch(e=>setError(e.message));},[]);
   useEffect(()=>{setAccepted(false);setResult(null);setSave(false);},[operation,contact,fileId]);
-  const canSave=!upload&&!dialog&&!["image","organize","feed","find","posts"].includes(operation);
+  const canSave=!upload&&!dialog&&!["image","organize","feed","find","posts","moderation"].includes(operation);
   async function run(action,update=true) {
     if (busy) return;
     setError("");setBusy(true);setAccepted(false);

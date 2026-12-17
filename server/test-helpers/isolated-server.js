@@ -24,6 +24,11 @@ if(lab==="mail") {
   Object.assign(process.env,{SMTP_URL:"smtps://127.0.0.1:"+port,MAIL_FROM:"datatree@example.invalid"});
 }
 const {app,db,bindLive,closeEvents}=await import("../src/server.js");
+// Only the parent test process can provision a reviewer in the disposable DB.
+if(lab==="root-local") process.once("message",({reviewer})=>{
+  const result=db.prepare("UPDATE users SET account_role='staff' WHERE id=?").run(reviewer);
+  process.send({reviewerCreated:result.changes===1});
+});
 const root=express();
 root.use(app,express.static(fileURLToPath(new URL("../../client/dist/",import.meta.url))));
 const server=root.listen(0,"127.0.0.1");

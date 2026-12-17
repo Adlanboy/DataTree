@@ -1,7 +1,7 @@
 import { foldTerm, unblocked } from "../feed-schema.js";
 
 // The provider only expands the request into skills. Identities stay in SQLite.
-export const networkTask = 'Sugira uma estratégia breve para fazer conexões profissionais. Não invente pessoas. Responda somente com um objeto JSON {"advice":"orientação","terms":["profissão","competência"]}. Use de um a seis termos curtos de até 40 caracteres, sem nomes próprios de pessoas.';
+export const networkTask = 'Extraia de solicitacao as habilidades e profissões citadas. Oriente a pessoa a fazer conexões profissionais. Retorne somente JSON. Em terms, liste primeiro as tecnologias citadas literalmente e depois competências relacionadas, de um a seis termos de até 40 caracteres. Em advice, escreva uma dica concreta para encontrar profissionais com essas habilidades. Não invente nomes nem pessoas.';
 
 export function connections(db, viewer, response) {
   const { advice, terms } = JSON.parse(response);

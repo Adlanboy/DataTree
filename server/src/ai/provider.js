@@ -58,7 +58,7 @@ export function createProvider(env) {
         const common={model:env.ROOT_AI_MODEL,messages,stream:false};
         if(schema && env.ROOT_AI_STRUCTURED==='1') {
           if(ollama) common.format=schema;
-          else common.response_format={type:'json_schema',json_schema:{name:'classification',strict:true,schema}};
+          else common.response_format={type:'json_schema',json_schema:{name:'datatree_result',strict:true,schema}};
         }
         answer=ollama ? (await call('api/chat',{...common,options:{num_predict:700}})).message?.content :
           (await call('chat/completions',{...common,max_tokens:700})).choices?.[0]?.message?.content;

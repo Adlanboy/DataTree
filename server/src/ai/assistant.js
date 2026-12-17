@@ -1,4 +1,4 @@
-import {calendarTerms,checkDraft,reviewTask,reviewSchema,reviewAnswer} from "./review.js";
+import {calendarTerms,checkDraft,reviewTask,outputSchema,reviewAnswer} from "./review.js";
 import { minorStatus } from "../security/minors.js";
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
@@ -118,7 +118,9 @@ export function installAssistant(app,{db,auth,documents,vault,invalid,text,uploa
     const question=text(req.body.question??'','Solicitação',3000);
     let context=null,audio,source,proposal;
     const dialog=dialogTasks.has(operation)||(operation==='translate'&&contactId);
-    if (dialog) {
+    if (operation==='moderation') {
+      source=()=>canUse(db.prepare('SELECT account_role FROM users WHERE id=?').get(user)||{},operation);
+    } else if (dialog) {
       if (typeof contactId!=='string'||!hasPair(user,contactId)||!consent(user,contactId)||!consent(contactId,user))
         return res.status(403).json({error:'Todos os participantes precisam autorizar o uso da conversa.'});
       const dialogue=()=>db.prepare(`SELECT CASE WHEN sender_id=@me THEN 'eu' ELSE 'contato' END AS pessoa,substr(text,1,500) AS texto
@@ -177,7 +179,7 @@ export function installAssistant(app,{db,auth,documents,vault,invalid,text,uploa
       const review=operation==='spam'||operation==='moderation';
       const terms=operation==='translate'?calendarTerms(question,context):[];
       const task=tasks[operation][1]+(terms.length?' Use este glossário obrigatório: '+terms.map(pair=>pair.join(' = ')).join(', ')+'.':'');
-      let result=await provider.generate({schema:review?reviewSchema(operation):null,task,question,context,audio,image:operation==='image'});
+      let result=await provider.generate({schema:outputSchema(operation,context),task,question,context,audio,image:operation==='image'});
       if (res.destroyed || !accounts.valid(req.user) || (source&&!source()))
         return res.status(403).json({error:'A sessão, a permissão ou o conteúdo mudou. Confira os dados antes de tentar novamente.'});
       if (terms.some(([,day])=>!new RegExp('\\b'+day+'s?\\b','i').test(result.answer)))

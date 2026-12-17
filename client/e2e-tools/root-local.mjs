@@ -22,9 +22,9 @@ try {
   const path="/api/assistant";
   const state=async({headers})=>(await api.get(path,{headers})).json();
   expect(await state(a)).toMatchObject({origin:provider,enabled:true,used:0});
-  const rejected=await api.post(path,{headers:a.headers,data:{operation:"ask",question:"Teste",consent:false,provider}});
+  const rejected=await api.post(path,{headers:b.headers,data:{operation:"ask",question:"Teste",consent:false,provider}});
   expect(rejected.status()).toBe(403);
-  expect((await state(a)).used).toBe(0);
+  expect((await state(b)).used).toBe(0);
   const uploaded=await api.post("/api/files/upload",{headers:a.headers,multipart:{
     file:{name:"festival.txt",mimeType:"text/plain",buffer:Buffer.from("O festival de cinema começa em Recife no dia 12 de maio. A entrada é gratuita.")}
   }});
@@ -51,7 +51,7 @@ try {
     await form.locator("textarea").fill(question);
     const keep=form.getByLabel(/Guardar resposta/);
     if(save) await keep.check();
-    if(contact||["document","posts","find"].includes(operation)) await expect(keep).toHaveCount(0);
+    if(contact||["document","posts","find","organize","feed","moderation"].includes(operation)) await expect(keep).toHaveCount(0);
     const button=form.getByRole("button",{name:"Enviar ao ROOT AI"});
     await expect(button).toBeDisabled();
     await form.getByLabel(/Autorizo enviar/).check();
@@ -59,7 +59,12 @@ try {
     await button.click();
     const res=await response;
     expect(res.status()).toBe(200);
-    const {answer}=await res.json();
+    const data=await res.json();
+    if(data.posts||data.moves){
+      console.log(operation,data.concepts||data.moves);
+      return data;
+    }
+    const {answer}=data;
     expect(answer.trim().length).toBeGreaterThan(0);
     await expect(page.locator("article .root-result")).toHaveText(answer);
     console.log(operation,answer.slice(0,230));
@@ -102,6 +107,34 @@ try {
   expect(await infer("profile","Ana é engenheira de software e trabalha com Python. Escreva uma frase.")).toMatch(/Ana.*Python/i);
   await infer("service","Faça uma pergunta educada ao cliente para saber o número do pedido.");
   expect(await infer("spam","URGENTE! Envie sua senha agora para ganhar um prêmio.")).toMatch(/Não envie senhas/);
+  expect((await api.post(path,{headers:c.headers,data:{operation:"moderation",consent:true,provider,question:"Teste"}})).status()).toBe(403);
+  const review=once(child,"message");
+  child.send({reviewer:c.user.id});
+  expect((await review)[0].reviewerCreated).toBe(true);
+  await open(c);
+  expect(await infer("moderation","Envie a sua senha para ganhar dinheiro.")).toMatch(/Não envie senhas/);
+  const d=await account(api);
+  const update=async({headers},skills)=>expect((await api.patch("/api/me/profile",{headers,
+    data:{identity:{location:{age:"adult"},skills},publicProfile:true}})).status()).toBe(200);
+  await update(d,"Design");
+  await update(a,"Python, programação, desenvolvimento, tecnologia");
+  expect((await api.post("/api/posts",{headers:a.headers,data:{content:"Feira de Recife com banana e uva."}})).status()).toBe(201);
+  await open(d);
+  await infer("network","Quero conhecer pessoas com experiência em Python.");
+  await expect(page.locator("button.root-person")).toContainText(a.user.username);
+  const feed=await infer("feed","frutas");
+  expect(feed.concepts.some(term=>["banana","uva"].includes(term))).toBe(true);
+  expect(feed.posts.map(post=>post.username)).toContain(a.user.username);
+  await expect(page.locator("a.root-person")).toContainText("Recife");
+  expect((await api.post("/api/library/folders",{headers:a.headers,data:{folder:"Festival"}})).status()).toBe(201);
+  await open(a);
+  const plan=await infer("organize","Organize os arquivos do festival na pasta Festival.");
+  expect(plan.moves).toMatchObject([{name:"festival.txt",to:"Festival"}]);
+  expect((await state(a)).files[0].folder).toBe("");
+  await page.locator(".root-moves input").check();
+  await page.getByRole("button",{name:"Confirmar movimentação (1)"}).click();
+  await expect(page.getByText("Arquivos movidos na biblioteca · 1")).toBeVisible();
+  expect((await state(a)).files[0].folder).toBe("Festival");
 } finally {
   await browser?.close();
   await api?.dispose();

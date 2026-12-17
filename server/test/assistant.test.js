@@ -326,3 +326,17 @@ test("glossário de dias da semana só usa termos de calendário e tradução pa
   assert.deepEqual(calendarTerms("Espanhol",messages),[]);
   assert.deepEqual(calendarTerms("English",null),[]);
 });
+
+test("rebaixamento durante análise administrativa impede a entrega e gravação",async()=>{
+  const reviewer=await user("revisor");
+  const role=db.prepare("UPDATE users SET account_role=? WHERE id=?");
+  role.run("staff",reviewer.id);
+  intercept=res=>{
+    role.run("usuario",reviewer.id);
+    res.end(JSON.stringify({choices:[{message:{content:JSON.stringify({signal:"privacy"})}}]}));
+  };
+  try {
+    assert.equal((await run(reviewer,"moderation",{save:true})).status,403);
+    assert.deepEqual((await config(reviewer)).history,[]);
+  } finally {intercept=null;}
+});

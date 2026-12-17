@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { limiter } from "../security/transport.js";
 
-export const organizeTask = 'Organize os arquivos em pastas existentes. Responda só com JSON como {"moves":[[0,1]]}. Cada par contém o índice do arquivo seguido pelo índice da pasta. Use apenas os índices inteiros fornecidos. Sugira até 20 mudanças, sem repetir arquivos. Omita itens ambíguos ou já organizados. Retorne moves vazio se necessário.';
+export const organizeTask = 'Organize os arquivos em pastas existentes. Retorne somente JSON com o campo moves, uma lista de pares de dois inteiros. Cada par contém primeiro o índice do arquivo e depois o índice da pasta. Os índices começam em zero. Use apenas os índices fornecidos. Sugira até 20 mudanças, sem repetir arquivos. Omita itens ambíguos ou já organizados. Retorne moves vazio se necessário.';
 
 export function installOrganizer(app,{db,auth,invalid,moveOwnedFiles}) {
   // The model gets numbered labels only. Both original and target must remain unshared.

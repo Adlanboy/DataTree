@@ -37,7 +37,7 @@ As opções de imagem e áudio usam o protocolo OpenAI compatível. Os limites s
 | `feed` | Busca no feed por expansão semântica. Só a consulta vai ao modelo. O aplicativo exibe até dez resultados clicáveis autorizados. |
 | `posts` | Busca guiada pelo modelo nos 30 posts próprios recentes, até 400 caracteres por publicação. Exclui stories, agendamentos futuros e removidos. |
 
-Com `save: true` o servidor salva apenas o texto da resposta, exceto em conversas, buscas no feed, nos arquivos e nas próprias publicações, propostas de organização, resumos de arquivo e transcrições. A lista de pessoas sugeridas fica fora do histórico. O contexto é tratado como dado não confiável. O modelo não recebe ferramentas para executar ações. A interface mostra texto simples e imagens PNG recodificadas. Revogar acesso pode invalidar a resposta local, mas não desfaz dados já enviados. Evite inserir segredos e dados de terceiros na solicitação.
+Com `save: true` o servidor salva apenas o texto da resposta, exceto em moderação, conversas, buscas no feed, nos arquivos e nas próprias publicações, propostas de organização, resumos de arquivo e transcrições. A lista de pessoas sugeridas fica fora do histórico. O contexto é tratado como dado não confiável. O modelo não recebe ferramentas para executar ações. A interface mostra texto simples e imagens PNG recodificadas. Revogar acesso pode invalidar a resposta local, mas não desfaz dados já enviados. Evite inserir segredos e dados de terceiros na solicitação.
 
 ## Organização com revisão
 
@@ -74,7 +74,7 @@ Em `find` e `posts`, o servidor confere novamente os identificadores e os dados 
 
 ## Segurança de sugestões
 
-Para spam e revisão por Staff, o modelo escolhe uma categoria em JSON. A API valida a categoria e fornece o alerta correspondente, sem renderizar instruções livres do modelo, tomar decisões disciplinares nem gravar a resposta bruta. `ROOT_AI_STRUCTURED=1` ativa a restrição por esquema no provedor quando compatível com JSON Schema no protocolo OpenAI ou Ollama. A validação no servidor permanece obrigatória em ambos os modos. Provedores sem suporte ao formato solicitado podem devolver erro.
+Para spam e revisão por Staff, o modelo escolhe uma categoria em JSON. A API valida a categoria e fornece o alerta correspondente, sem renderizar instruções livres do modelo, tomar decisões disciplinares nem gravar a resposta bruta. `ROOT_AI_STRUCTURED=1` ativa a restrição por esquema no provedor quando compatível com JSON Schema no protocolo OpenAI ou Ollama. A mesma opção restringe a estrutura de termos do feed, sugestões profissionais e propostas de organização. A validação no servidor permanece obrigatória em ambos os modos. A perda do papel de Staff ou Dev durante a revisão invalida a resposta. Provedores sem suporte ao formato solicitado podem devolver erro.
 
 Rascunhos de resposta e atendimento passam por um filtro de pedidos de senha, endereços web e números de três ou mais dígitos ausentes na entrada. Para conversas em português com destino explícito em inglês, um glossário de dias da semana ajuda a evitar a conversão indevida de um dia em um número. O servidor recusa uma resposta que omita um desses dias. Os filtros podem rejeitar texto legítimo e não cobrem toda fraude, erro de tradução ou informação inventada. Confira o texto antes de utilizá-lo.
 

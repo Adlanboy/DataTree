@@ -48,3 +48,19 @@ export function calendarTerms(question,context) {
   }
   return terms;
 }
+
+// Optional decoding constraints. Each consumer also validates the returned data
+// and resolves objects against the current viewer's permissions.
+export function outputSchema(operation,context){
+  if(operation==="spam"||operation==="moderation") return reviewSchema(operation);
+  const object=properties=>({type:"object",properties,required:Object.keys(properties),additionalProperties:false});
+  const list=(items,minItems,maxItems)=>({type:"array",items,minItems,maxItems});
+  const terms=(length,count)=>list({type:"string",minLength:2,maxLength:length},1,count);
+  if(operation==="feed") return object({terms:{...terms(48,8),minItems:3}});
+  if(operation==="network") return object({advice:{type:"string",minLength:1,maxLength:600},terms:terms(40,6)});
+  if(operation==="organize") {
+    const max=Math.max(context.arquivos.length,context.pastas.length)-1;
+    return object({moves:list(list({type:"integer",minimum:0,maximum:max},2,2),0,Math.min(context.arquivos.length,20))});
+  }
+  return null;
+}

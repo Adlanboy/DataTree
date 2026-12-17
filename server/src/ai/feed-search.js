@@ -1,6 +1,6 @@
 import { foldTerm, postVisibility } from "../feed-schema.js";
 
-export const feedTask = 'Reformule a consulta para busca semântica. Retorne apenas JSON, como {"terms":["transporte","mobilidade urbana","ônibus"]}. Inclua os principais termos originais e sinônimos pertinentes, em português ou no idioma da consulta. De um a oito termos ou frases curtas de até 48 caracteres cada, somente letras, números e espaços. Não adicione nomes de pessoas nem identificadores.';
+export const feedTask = 'Liste exemplos concretos da categoria ou sinônimos do assunto solicitado para uma busca semântica. Retorne somente JSON com um campo terms, uma lista de três a oito termos diferentes. Primeiro os exemplos e depois os termos da consulta. Use frases curtas de até 48 caracteres cada, somente letras, números e espaços. Não adicione nomes de pessoas nem identificadores.';
 
 // The provider never sees the index or its matches. It may only supply short,
 // quoted phrases. Fetch current rows after the round trip, never from a cache.
