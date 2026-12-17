@@ -17,6 +17,10 @@ Base do piloto `bd4dce1`, interface de referência em `83c8f3f`, cobertura adici
 - O teste recusou inferência sem consentimento, acesso cruzado a documento e análise de conversa após revogação. No servidor foram testados descarte de buscas alteradas, recusa de identificadores inventados e de ordens do provedor no lugar de classificação e ausência de histórico em caso de recusa.
 - O modelo inicialmente traduziu sexta-feira como sexto dia, inventou um número de pedido e repetiu a solicitação de senha. Após os controles, retornou Friday e a interface mostrou o alerta de credenciais. Atendimento genérico e uma única sugestão de resposta continuam insuficientes. Amostras curtas não demonstram precisão geral, conformidade jurídica nem desempenho em produção.
 
+## Verificação e recuperação por e-mail
+
+Para 192, 193 e 199, `npm --prefix client run e2e:mail` passou com o build de produção, Chromium e Nodemailer sobre TLS em loopback. O ensaio gera um certificado temporário com OpenSSL, restringe a confiança adicional ao processo isolado e recebe mensagens em memória. Exercita recusa SMTP, reenvio, confirmação, uso único, troca de senha, revogação do token anterior, login e alerta sem senha ou código. Entrega em domínio público, reputação do remetente e filtros antispam ficam fora desse escopo.
+
 ## Evidências anteriores
 
 | Ensaio | Resultado observado | Escopo |

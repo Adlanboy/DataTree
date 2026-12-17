@@ -11,7 +11,8 @@ import { OAuth2Client } from "google-auth-library";
 test("email, recuperação, alertas e vínculo Google sem tráfego externo",async t=>{
   const dir=mkdtempSync(path.join(tmpdir(),"dt-methods-"));
   const sent=[];
-  t.mock.method(nodemailer,"createTransport",()=>({sendMail:async mail=>{sent.push(mail);}}));
+  let deliveryFailure=true;
+  t.mock.method(nodemailer,"createTransport",()=>({sendMail:async mail=>{if(deliveryFailure) throw Error("Entrega recusada");sent.push(mail);}}));
   t.mock.method(OAuth2Client.prototype,"verifyIdToken",async options=>{
     if (options.audience!=="example"||options.idToken!=="test-only") throw Error();
     return {getPayload:()=>({sub:"test-subject",email_verified:true})};
@@ -30,6 +31,9 @@ test("email, recuperação, alertas e vínculo Google sem tráfego externo",asyn
   const data=await (await call("/auth/register",{email,password,name:"Account",username:"login-user"})).json();
   const verify="/me/security/verify";
   const code=()=>sent.at(-1).text.split("\n").at(-1);
+  assert.equal((await call(verify,{},data.token)).status,503);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM email_codes").get().n,0);
+  deliveryFailure=false;
   assert.equal((await call(verify,{},data.token)).status,204);
   const proof=code();
   assert.notEqual(db.prepare("SELECT hash FROM email_codes").get().hash,proof);

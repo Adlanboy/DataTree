@@ -23,3 +23,9 @@ jobs:
       - run: npm --prefix client ci
       - run: npm --prefix client run typecheck
       - run: npm test
+      - name: Verificar recuperação e alertas em SMTPS local
+        if: runner.os == 'Linux'
+        working-directory: client
+        run: |
+          npx --no-install playwright install --with-deps chromium
+          npm run e2e:mail

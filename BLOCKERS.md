@@ -5,7 +5,7 @@ Cada linha descreve o que falta para operar o recurso fora do ambiente de teste.
 | Área | Evidência disponível | Dependência para operação ou validação |
 |---|---|---|
 | 109, 221 | Desafio de uso único e assinatura de teste, proteção de menores no servidor | Autoridade de identidade e política de comprovação de idade, revogação e supervisão. O modo de menor é declaratório. |
-| 192, 193, 196, 199 | Teste de integração com substitutos de SMTP e verificador Google | Remetente e serviço SMTPS, cliente OAuth com origens verificadas e teste real de entrega e vínculo. |
+| 192, 193, 196, 199 | SMTPS verificado em loopback e navegador, verificador Google substituído em teste | Remetente e serviço SMTPS, cliente OAuth com origens verificadas e teste real de entrega e vínculo. |
 | 214 | ClamAV 1.4.6 testado com assinatura local inofensiva, recusa se o verificador falhar | Binário ClamAV e base de assinaturas atualizada pelo operador. O piloto básico não garante varredura. |
 | 39–41, 89, 90 | Sinalização, WebRTC e emissão de credenciais temporárias | Validar áudio, tela, NAT e interrupções entre redes físicas com TURN autorizado. |
 | 43, 44, 76, 225–241 | Qwen local em Chromium para texto, consentimento, isolamento e cotas | Avaliação de qualidade e privacidade, modelos de áudio e imagem e configuração operacional. O modelo pequeno respondeu de forma genérica no atendimento e sugeriu uma única resposta ao diálogo. Sem credenciais de produção. |

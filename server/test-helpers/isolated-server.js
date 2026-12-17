@@ -9,7 +9,7 @@ import express from "express";
 // Independent of the production pilot. Never accept a data path or payment key.
 if (!process.send || process.env.NODE_ENV!=="test") throw Error("Exige o executor de testes.");
 const lab=process.argv[2];
-if (!["commerce","root-local"].includes(lab)) throw Error("Laboratório inválido.");
+if (!["commerce","root-local","mail"].includes(lab)) throw Error("Laboratório inválido.");
 const directory=mkdtempSync(join(tmpdir(),"dt-"+lab+"-"));
 process.on("exit",()=>rmSync(directory,{recursive:true,force:true,maxRetries:3}));
 Object.assign(process.env,{DATA_DIR:join(directory,"data"),UPLOAD_DIR:join(directory,"uploads"),
@@ -18,6 +18,11 @@ Object.assign(process.env,{DATA_DIR:join(directory,"data"),UPLOAD_DIR:join(direc
 if(lab==="root-local") Object.assign(process.env,{
   ROOT_AI_URL:"http://127.0.0.1:18887/v1",ROOT_AI_MODEL:"qwen-local",ROOT_AI_PROTOCOL:"openai",ROOT_AI_KEY:"",ROOT_AI_STRUCTURED:"1"
 });
+if(lab==="mail") {
+  const port=Number(process.argv[3]);
+  if(!Number.isInteger(port)||port<1024||port>65535) throw Error("Porta local inválida.");
+  Object.assign(process.env,{SMTP_URL:"smtps://127.0.0.1:"+port,MAIL_FROM:"datatree@example.invalid"});
+}
 const {app,db,bindLive,closeEvents}=await import("../src/server.js");
 const root=express();
 root.use(app,express.static(fileURLToPath(new URL("../../client/dist/",import.meta.url))));

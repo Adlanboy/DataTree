@@ -137,11 +137,17 @@ export function installAccounts(app,{db,auth,secret,vault,getUser,restriction,in
     log(req,req.user.id,'Segundo fator desativado');
     res.sendStatus(204);
   });
-  function issueCode(user,purpose) {
+  async function issueCode(user,purpose) {
     const code=randomBytes(20).toString('base64url');
     db.prepare('INSERT OR REPLACE INTO email_codes VALUES(?,?,?,?)').run(user.id,purpose,digest(code),Date.now()+900000);
-    return send(user,purpose==='reset'?'Recuperar acesso':'Confirmar email no DataTree',
-      'Seu código expira em 15 minutos. Cole-o apenas no DataTree.\n\n'+code);
+    try {
+      await send(user,purpose==='reset'?'Recuperar acesso':'Confirmar email no DataTree',
+        'Seu código expira em 15 minutos. Cole-o apenas no DataTree.\n\n'+code);
+    } catch(error) {
+      // A later successful resend must survive the failure of an older delivery.
+      db.prepare('DELETE FROM email_codes WHERE user_id=? AND purpose=? AND hash=?').run(user.id,purpose,digest(code));
+      throw error;
+    }
   }
   function consume(id,purpose,code) {
     return typeof code==='string' && !!db.prepare('DELETE FROM email_codes WHERE user_id=? AND purpose=? AND hash=? AND expires>?').run(id,purpose,digest(code),Date.now()).changes;
@@ -172,9 +178,13 @@ export function installAccounts(app,{db,auth,secret,vault,getUser,restriction,in
     if (!mailer) return unavailable(res);
     if (typeof password!=='string'||password.length<10||Buffer.byteLength(password)>72) throw invalid('Use de 10 caracteres a 72 bytes.');
     if (!user||!consume(user.id,'reset',code)||!otp(user.id,token)) throw invalid('Código inválido. Solicite outro.');
+    const factor=security(user.id).totp;
     const hash=await bcrypt.hash(password,12);
     db.transaction(()=>{
-      db.prepare('UPDATE users SET password_hash=? WHERE id=?').run(hash,user.id);
+      if (security(user.id).totp!==factor ||
+          !db.prepare('UPDATE users SET password_hash=? WHERE id=? AND password_hash=? AND email=?')
+            .run(hash,user.id,user.password_hash,user.email).changes)
+        throw invalid('A conta mudou. Solicite outro código.');
       revokeOthers(user.id);
       db.prepare('DELETE FROM email_codes WHERE user_id=?').run(user.id);
       log(req,user.id,'Senha recuperada');
