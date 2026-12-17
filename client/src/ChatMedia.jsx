@@ -1,3 +1,4 @@
+import {useLanguage} from "./Locale.jsx";
 import React, { useEffect, useRef, useState } from "react";
 import { api, request } from "./api.js";
 import "./chat-media.css";
@@ -323,6 +324,7 @@ export function ChatStudio({ ModeModal, mode, text, onClose, onRecord, onSend })
 }
 
 export function TranscribeSentAudio({messageId}) {
+  const {t}=useLanguage();
   const [config,setConfig]=useState(null);
   const [result,setResult]=useState("");
   const [error,setError]=useState("");
@@ -346,7 +348,7 @@ export function TranscribeSentAudio({messageId}) {
         if(!controller.signal.aborted) setConfig(data);
       }
     }catch(e){
-      if(!controller.signal.aborted) setError(e.status?e.message:"Conexão interrompida. Confira a cota antes de reenviar.");
+      if(!controller.signal.aborted) setError(e.status?e.message:t("Conexão interrompida. Confira a cota antes de reenviar."));
     }finally{
       if(!controller.signal.aborted){
         active.current=null;
@@ -361,13 +363,13 @@ export function TranscribeSentAudio({messageId}) {
     setBusy(false);setResult("");setError("");setConfig(null);
   }
   return <details className="chat-transcription" onToggle={e=>e.currentTarget.open?run(false):close()}>
-    <summary>Transcrever meu áudio</summary>
-    {busy && <p role="status">Consultando ROOT AI…</p>}
+    <summary>{t("Transcrever meu áudio")}</summary>
+    {busy && <p role="status">{t("Consultando ROOT AI…")}</p>}
     {error && <p role="alert">{error}</p>}
     {result && <p role="status">{result}</p>}
     {!busy && config && (config.enabled ? <>
-      <p>O áudio completo será enviado a {config.origin}. Consome uma solicitação. A transcrição não fica no seu histórico.</p>
-      <button type="button" className="chat-attachment-download" onClick={()=>run(true)}>Autorizar e transcrever</button>
-    </> : <p>Transcrição indisponível neste servidor.</p>)}
+      <p>{t("O áudio completo será enviado a")} {config.origin}. {t("Consome uma solicitação. A transcrição não fica no seu histórico.")}</p>
+      <button type="button" className="chat-attachment-download" onClick={()=>run(true)}>{t("Autorizar e transcrever")}</button>
+    </> : <p>{t("Transcrição indisponível neste servidor.")}</p>)}
   </details>;
 }

@@ -165,3 +165,20 @@ it("não oferece retenção das buscas nos arquivos e publicações da conta",as
     assert.ok(screen.getByText(/não fica no histórico/));
   }
 });
+
+it("a interface em inglês mantém nomes, domínio do consentimento e respostas intactos",async()=>{
+  const {LocaleProvider}=await import("../Locale.jsx");
+  localStorage.setItem("datatree_language","en");
+  vi.stubGlobal("fetch",async()=>Response.json({...model,
+    tasks:[{key:"ask",label:"Assistente pessoal"},{key:"document",label:"Resumir documento"}],
+    files:[{id:"a",name:"Conversa",type:"text/plain"}],
+    history:[{rowid:42,answer:"Arquivo da biblioteca",at:Date.now(),provider:model.origin}]}));
+  render(<LocaleProvider><Assistant/></LocaleProvider>);
+  const select=await screen.findByLabelText(/How can I help/);
+  assert.ok(screen.getByRole("option",{name:"Personal assistant"}));
+  change(select,"document");
+  assert.ok(screen.getByRole("option",{name:"Conversa"}));
+  assert.ok(screen.getByText("Arquivo da biblioteca"));
+  assert.ok(screen.getByLabelText(/I agree to send.*example.org/));
+  assert.ok(screen.getByRole("button",{name:"Send to ROOT AI"}).disabled);
+});

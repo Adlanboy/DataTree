@@ -1,3 +1,4 @@
+import {useLanguage} from "./Locale.jsx";
 import React,{useEffect,useState} from "react";
 import { api } from "./api.js";
 import { Sparkles } from "lucide-react";
@@ -15,25 +16,27 @@ const scopes={
 };
 
 function ReviewMoves({plan,busy,apply,cancel}) {
+  const {t,locale}=useLanguage();
   const [selected,setSelected]=useState([]);
-  if (!plan.moves.length) return <p>Nenhuma mudança sugerida para estas pastas.</p>;
+  if (!plan.moves.length) return <p>{t("Nenhuma mudança sugerida para estas pastas.")}</p>;
   return <fieldset disabled={busy} className="root-moves">
-    <legend>Revise as sugestões</legend>
-    <p>Marque os arquivos que deseja mover. A proposta vale por 10 minutos e só pode ser aplicada uma vez.</p>
+    <legend>{t("Revise as sugestões")}</legend>
+    <p>{t("Marque os arquivos que deseja mover. A proposta vale por 10 minutos e só pode ser aplicada uma vez.")}</p>
     {plan.moves.map(({name,bytes,from,to},i)=><label className="check" key={i}>
       <input type="checkbox" checked={selected.includes(i)}
         onChange={e=>setSelected(e.target.checked?[...selected,i]:selected.filter(n=>n!==i))}/>
-      <span><strong>{name}</strong> · {bytes.toLocaleString("pt-BR")} bytes<br/>
-        De <bdi>{from||"Sem pasta"}</bdi> para <bdi>{to}</bdi></span>
+      <span><strong>{name}</strong> · {bytes.toLocaleString(locale)} bytes<br/>
+        {t("De")} <bdi>{from||t("Sem pasta")}</bdi> {t("para")} <bdi>{to}</bdi></span>
     </label>)}
     <button type="button" disabled={!selected.length} className="primary"
-      onClick={()=>apply({planId:plan.planId,selected,confirm:true})}>Confirmar movimentação ({selected.length})</button>
-    <button type="button" className="secondary" onClick={cancel}>Descartar proposta</button>
+      onClick={()=>apply({planId:plan.planId,selected,confirm:true})}>{t("Confirmar movimentação")} ({selected.length})</button>
+    <button type="button" className="secondary" onClick={cancel}>{t("Descartar proposta")}</button>
   </fieldset>;
 }
 
 export default function Assistant({contactId,onOpenProfile}) {
   const [config,setConfig]=useState(null),[error,setError]=useState("");
+  const {t,locale}=useLanguage();
   const [operation,setOperation]=useState(contactId?"conversation":"ask");
   const [contact,setContact]=useState(contactId||""), [fileId,setFile]=useState("");
   const [question,setQuestion]=useState(""), [accepted,setAccepted]=useState(false);
@@ -56,7 +59,7 @@ export default function Assistant({contactId,onOpenProfile}) {
       await action();
       if (update) await refresh();
     } catch(e) {
-      setError(e.status?e.message:"Conexão interrompida. Confira o histórico e a cota antes de reenviar.");
+      setError(e.status?e.message:t("Conexão interrompida. Confira o histórico e a cota antes de reenviar."));
       if (e.status===403||e.status===429) await refresh().catch(()=>{});
     }
     finally {setBusy(false);}
@@ -68,7 +71,7 @@ export default function Assistant({contactId,onOpenProfile}) {
         setResult({moved});
       } catch(e) {
         if (e.status===409||!e.status) setResult(null);
-        if (!e.status) throw Object.assign(new Error("Conexão interrompida. Confira as pastas na biblioteca antes de tentar de novo."),{status:503});
+        if (!e.status) throw Object.assign(new Error(t("Conexão interrompida. Confira as pastas na biblioteca antes de tentar de novo.")),{status:503});
         throw e;
       }
     });
@@ -81,75 +84,75 @@ export default function Assistant({contactId,onOpenProfile}) {
     run(async()=>{setResult(null);setResult(await api(path,{method:"POST",body:JSON.stringify(body)}));});
   }
   return <section className="root-ai">
-    <div className="page-title"><div><span className="eyebrow">ASSISTENTE</span><h1>ROOT AI</h1></div><Sparkles size={28}/></div>
+    <div className="page-title"><div><span className="eyebrow">{t("ASSISTENTE")}</span><h1>ROOT AI</h1></div><Sparkles size={28}/></div>
     {error && <p role="alert" className="error">{error}</p>}
-    {!config && !error && <p role="status">Consultando disponibilidade…</p>}
-    {config && !config.enabled && <div className="card"><h2>IA indisponível</h2><p>Este servidor ainda não tem um provedor configurado. Seus arquivos e conversas continuam no DataTree.</p></div>}
+    {!config && !error && <p role="status">{t("Consultando disponibilidade…")}</p>}
+    {config && !config.enabled && <div className="card"><h2>{t("IA indisponível")}</h2><p>{t("Este servidor ainda não tem um provedor configurado. Seus arquivos e conversas continuam no DataTree.")}</p></div>}
     {config?.enabled && <form className="card root-form" onSubmit={submit}>
-      <div><b>{config.model}</b><p>{config.used} de {config.daily} solicitações nas últimas 24 horas</p></div>
+      <div><b>{config.model}</b><p>{config.used} / {config.daily} {t("solicitações nas últimas 24 horas")}</p></div>
       <fieldset disabled={busy}>
-        <label>Como posso ajudar?
+        <label>{t("Como posso ajudar?")}
           <select value={operation} onChange={e=>{setOperation(e.target.value);setQuestion("");setContact("");setFile("");}}>
-            {config.tasks.map(t=><option key={t.key} value={t.key}>{t.label}</option>)}
+            {config.tasks.map(item=><option key={item.key} value={item.key}>{t(item.label)}</option>)}
           </select>
         </label>
-        {upload && <label>Arquivo da biblioteca<select required value={fileId} onChange={e=>{setFile(e.target.value);setQuestion("");}}>
-          <option value="">Escolher arquivo</option>
+        {upload && <label>{t("Arquivo da biblioteca")}<select required value={fileId} onChange={e=>{setFile(e.target.value);setQuestion("");}}>
+          <option value="">{t("Escolher arquivo")}</option>
           {config.files.filter(f=>operation==="transcribe"?f.type.startsWith("audio/"):!(/^(audio|image|video)\//.test(f.type))).map(f=><option key={f.id} value={f.id}>{f.name}</option>)}
         </select></label>}
         {(dialog||operation==="translate") && <>
-          <label>Conversa<select value={contact} onChange={e=>{setContact(e.target.value);setQuestion("");}}>
-            <option value="">{operation==="translate"?"Somente o texto abaixo":"Escolher conversa"}</option>
+          <label>{t("Conversa")}<select value={contact} onChange={e=>{setContact(e.target.value);setQuestion("");}}>
+            <option value="">{operation==="translate"?t("Somente o texto abaixo"):t("Escolher conversa")}</option>
             {config.contacts.map(row=><option key={row.id} value={row.id}>@{row.username}</option>)}
           </select></label>
           {dialog && <div>
-            <p>Com permissão de ambos, cada participante poderá enviar a {config.origin} os últimos 20 textos desta conversa por uma hora. Não inclui anexos nem mensagens temporárias, criptografadas ou ocultas.</p>
+            <p>{t("Com permissão de ambos, cada participante poderá enviar a")} {config.origin} {t("os últimos 20 textos desta conversa por uma hora. Não inclui anexos nem mensagens temporárias, criptografadas ou ocultas.")}</p>
             {other && <><button className="secondary" type="button" onClick={()=>run(()=>api(path+"/contacts/"+contact,{method:"PUT",body:JSON.stringify({provider:config.origin,allow:!other.allowed})}))}>
-              {other.allowed?"Revogar permissão":"Autorizar conversa por uma hora"}</button>
-              {!other.approved && <p>Falta autorização do contato.</p>}</>}
+              {other.allowed?t("Revogar permissão"):t("Autorizar conversa por uma hora")}</button>
+              {!other.approved && <p>{t("Falta autorização do contato.")}</p>}</>}
           </div>}
         </>}
-        {scopes[operation] && <p>{scopes[operation]}</p>}
-        <label>{operation==="translate"?"Texto ou idioma de destino":"Sua solicitação"}
-          <textarea rows={5} maxLength={3000} value={question} onChange={e=>{setQuestion(e.target.value);setAccepted(false);if(result?.moves||result?.posts)setResult(null);}} placeholder="Escreva aqui. Evite senhas e dados de terceiros."/>
+        {scopes[operation] && <p>{t(scopes[operation])}</p>}
+        <label>{operation==="translate"?t("Texto ou idioma de destino"):t("Sua solicitação")}
+          <textarea rows={5} maxLength={3000} value={question} onChange={e=>{setQuestion(e.target.value);setAccepted(false);if(result?.moves||result?.posts)setResult(null);}} placeholder={t("Escreva aqui. Evite senhas e dados de terceiros.")}/>
         </label>
-        {canSave && <label className="check"><input type="checkbox" checked={save} onChange={e=>{setSave(e.target.checked);setAccepted(false);}}/>Guardar resposta por até 30 dias nesta conta</label>}
-        <label className="check"><input type="checkbox" required checked={accepted} onChange={e=>setAccepted(e.target.checked)}/>Autorizo enviar a solicitação e os dados selecionados a {config.origin}.</label>
-        <button className="primary" disabled={!accepted||config.used>=config.daily||(dialog&&(!other?.allowed||!other?.approved))}>{busy?"Aguardando…":"Enviar ao ROOT AI"}</button>
+        {canSave && <label className="check"><input type="checkbox" checked={save} onChange={e=>{setSave(e.target.checked);setAccepted(false);}}/>{t("Guardar resposta por até 30 dias nesta conta")}</label>}
+        <label className="check"><input type="checkbox" required checked={accepted} onChange={e=>setAccepted(e.target.checked)}/>{t("Autorizo enviar a solicitação e os dados selecionados a")} {config.origin}.</label>
+        <button className="primary" disabled={!accepted||config.used>=config.daily||(dialog&&(!other?.allowed||!other?.approved))}>{busy?t("Aguardando…"):t("Enviar ao ROOT AI")}</button>
       </fieldset>
     </form>}
     <div aria-live="polite">{result && <article className="card">
       {result.moves ? <ReviewMoves plan={result} busy={busy} apply={applyProposal} cancel={()=>setResult(null)}/>
-        : result.moved ? <p role="status">Arquivos movidos na biblioteca · {result.moved}</p>
+        : result.moved ? <p role="status">{t("Arquivos movidos na biblioteca")} · {result.moved}</p>
         : result.posts ? <>
-          <h2>Publicações do feed</h2>
-          <p>Termos relacionados · {result.concepts.join(", ")}</p>
-          {!result.posts.length && <p>Nenhuma publicação visível corresponde a esses termos. Tente outra descrição.</p>}
+          <h2>{t("Publicações do feed")}</h2>
+          <p>{t("Termos relacionados")} · {result.concepts.join(", ")}</p>
+          {!result.posts.length && <p>{t("Nenhuma publicação visível corresponde a esses termos. Tente outra descrição.")}</p>}
           {result.posts.map(post=><a key={post.id} className="secondary root-person"
             href={"/?post="+encodeURIComponent(post.id)} target="_blank" rel="noopener noreferrer">
-            <strong>@{post.username} · Abrir publicação em nova aba</strong>
+            <strong>@{post.username} · {t("Abrir publicação em nova aba")}</strong>
             <span>{post.excerpt}</span>
           </a>)}
         </>
-        : <><h2>Resposta</h2><p>Confira as informações antes de usá-las.</p></>}
-      {result.template && <p>Modelo de atendimento selecionado pela IA. Revise antes de enviar.</p>}
+        : <><h2>{t("Resposta")}</h2><p>{t("Confira as informações antes de usá-las.")}</p></>}
+      {result.template && <p>{t("Modelo de atendimento selecionado pela IA. Revise antes de enviar.")}</p>}
       {result.answer && <div className="root-result">{result.answer}</div>}
-      {result.ageRequired && <p>A sugestão de perfis só está disponível para adultos. Confira a faixa etária em Privacidade e perfil.</p>}
+      {result.ageRequired && <p>{t("A sugestão de perfis só está disponível para adultos. Confira a faixa etária em Privacidade e perfil.")}</p>}
       {result.people && <>
-        <h3>Conexões no DataTree</h3>
-        {!result.people.length && <p>Nenhum perfil público compatível na busca atual.</p>}
+        <h3>{t("Conexões no DataTree")}</h3>
+        {!result.people.length && <p>{t("Nenhum perfil público compatível na busca atual.")}</p>}
         {result.people.map(person=><button key={person.id} className="secondary root-person" type="button" onClick={()=>onOpenProfile(person)}>
           <strong>{person.name} · @{person.username}</strong><span>{person.role} · {person.common.join(", ")}</span>
         </button>)}
       </>}
-      {result.image && <><img src={result.image} alt="Imagem gerada pelo assistente"/><a className="link" download="datatree.png" href={result.image}>Baixar imagem</a></>}
+      {result.image && <><img src={result.image} alt={t("Imagem gerada pelo assistente")}/><a className="link" download="datatree.png" href={result.image}>{t("Baixar imagem")}</a></>}
     </article>}</div>
-    <button className="secondary" disabled={busy} onClick={()=>run(refresh,false)}>Atualizar disponibilidade</button>
-    {!!config?.history?.length && <section className="card"><h2>Respostas salvas</h2>
-      {config.history.map(row=><details key={row.rowid}><summary>{new Date(row.at).toLocaleString("pt-BR")} · {row.provider}</summary><p className="root-result">{row.answer||"Chave indisponível"}</p></details>)}
+    <button className="secondary" disabled={busy} onClick={()=>run(refresh,false)}>{t("Atualizar disponibilidade")}</button>
+    {!!config?.history?.length && <section className="card"><h2>{t("Respostas salvas")}</h2>
+      {config.history.map(row=><details key={row.rowid}><summary>{new Date(row.at).toLocaleString(locale)} · {row.provider}</summary><p className="root-result">{row.answer||t("Chave indisponível")}</p></details>)}
       <button className="secondary" disabled={busy} onClick={()=>run(async()=>{
         await api(path+"/history",{method:"DELETE"});
         setConfig(current=>({...current,history:[]}));
-      })}>Apagar respostas salvas</button></section>}
+      })}>{t("Apagar respostas salvas")}</button></section>}
   </section>;
 }
