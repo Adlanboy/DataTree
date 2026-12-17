@@ -220,7 +220,7 @@ test("GitHub extension allows only the selected public repository and rechecks m
   await call(owner, group + "/github", "PUT", { repository: "Adlanboy/.." }, 400);
   await call(owner, group + "/github", "PUT", { repository: "Adlanboy/DataTree" });
   const original = globalThis.fetch;
-  let revoked = false;
+  let revoked = false, malformed = false;
   globalThis.fetch = (url, options) => {
     if (String(url).startsWith(origin)) return original(url, options);
     assert.equal(url, "https://api.github.com/repos/Adlanboy/DataTree");
@@ -229,11 +229,14 @@ test("GitHub extension allows only the selected public repository and rechecks m
     if (revoked) db.prepare("UPDATE space_people SET state='removed' WHERE space_id=? AND user_id=?")
       .run(group.split("/").at(-1), peer.user.id);
     return Promise.resolve(Response.json({
-      private: false, full_name: "Adlanboy/DataTree", default_branch: "main", open_issues_count: 0,
+      private: false, full_name: "Adlanboy/DataTree", default_branch: "main", open_issues_count: malformed ? -1 : 0,
     }));
   };
   try {
     assert.equal((await call(peer, group + "/github")).name, "Adlanboy/DataTree");
+    malformed = true;
+    await call(peer, group + "/github", "GET", undefined, 503);
+    malformed = false;
     revoked = true;
     await call(peer, group + "/github", "GET", undefined, 403);
   } finally { globalThis.fetch = original; }

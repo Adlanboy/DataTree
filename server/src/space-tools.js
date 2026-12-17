@@ -121,7 +121,11 @@ export function installSpaceTools(app, {
       });
       if (!result.ok) return failed();
       const data = await result.json();
-      if (data.private !== false || data.full_name?.toLowerCase() !== repo.toLowerCase()) return failed();
+      if (data.private !== false || data.full_name?.toLowerCase() !== repo.toLowerCase() ||
+          typeof data.default_branch !== "string" || !data.default_branch ||
+          !Number.isSafeInteger(data.open_issues_count) || data.open_issues_count < 0 ||
+          (data.pushed_at != null && (typeof data.pushed_at!=="string" || !Number.isFinite(Date.parse(data.pushed_at))))) return failed();
+      if (!valid(req.user)) return res.status(401).json({ error: "Sessão expirada." });
       // Membership and block status may have changed during the request.
       if (!summary(db.prepare("SELECT * FROM spaces WHERE id=? AND repository=?").get(req.space.id, repo), req.user.id)?.member)
         return res.status(403).json({ error: "Sem acesso." });

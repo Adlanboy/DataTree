@@ -165,6 +165,7 @@ function Repository({ detail, run, busy, onFlash }) {
   const [loading, setLoading] = useState(false);
   async function load() {
     setLoading(true);
+    setData(null);
     try { setData(await api("/spaces/" + detail.id + "/github")); }
     catch (error) { onFlash(error.message); }
     finally { setLoading(false); }

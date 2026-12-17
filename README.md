@@ -56,6 +56,12 @@ A suíte principal executa API, cliente, build e piloto. O teste de carga usa SQ
 
 Para Android use JDK 21, SDK 36 e [as instruções de build](ANDROID_BUILD.md). Com o cliente compilado, execute `npm ci --prefix mobile --ignore-scripts`, `npm test --prefix mobile` e `npm run debug --prefix mobile`. Configure o domínio HTTPS de homologação antes de testar o acesso à API. A automação produz APK e AAB de depuração.
 
+### Ensaios adicionais
+
+Use o build atualizado e Chromium. O ensaio `npm --prefix client run e2e:mail` precisa de OpenSSL e usa somente SMTPS local. Para inferência real isolada, siga o [teste da ROOT AI](docs/ROOT_AI.md). A extensão de projetos pode ser conferida com `npm --prefix client run e2e:github`. Esse ensaio faz uma consulta externa somente de leitura a `octocat/Hello-World`. Em redes com proxy, configure o proxy aprovado no Node, por exemplo com `NODE_USE_ENV_PROXY=1` nas versões compatíveis. Preserve a verificação TLS.
+
+O documento OpenAPI da instância está em **Configurações → Segurança e dispositivos → Referência da API**. Para consultar o contrato padrão sem iniciar um servidor, veja [API_DOCUMENTATION.md](API_DOCUMENTATION.md).
+
 ## Backup, atualização e recuperação
 
 Para uma cópia automática no primeiro reinício de cada dia UTC, configure `PILOT_BACKUP_DIR` com uma pasta absoluta privada e cifrada, já existente fora do projeto, dos dados e dos uploads. Consulte [operação e retenção](DEPLOYMENT.md).

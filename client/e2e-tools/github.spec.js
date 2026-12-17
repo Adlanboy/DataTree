@@ -1,0 +1,41 @@
+// Opt-in real request for a fixed public example. No tokens sent to GitHub.
+import {test,expect} from "@playwright/test";
+import {account} from "../e2e/fixtures.js";
+
+test("projeto privado consulta apenas o repositório público escolhido pelo responsável",async({page,request})=>{
+  page.setDefaultTimeout(9000);
+  const owner=await account(request),other=await account(request);
+  const created=await request.post("/api/spaces",{headers:owner.headers,data:{kind:"project",name:"Documentação",public:false}});
+  expect(created.status()).toBe(201);
+  const {id}=await created.json();
+  const endpoint="/api/spaces/"+id+"/github", repo="octocat/Hello-World";
+  await page.addInitScript(token=>localStorage.setItem("datatree_token",token),owner.token);
+  await page.goto("/?space="+id);
+  const extension=page.getByText("Extensão · GitHub",{exact:true});
+  await extension.click();
+  const repository=page.getByLabel("Repositório público",{exact:true});
+  await repository.fill(repo);
+  const save=page.getByRole("button",{name:"Salvar vínculo"});
+  const saved=page.waitForResponse(r=>r.url().endsWith(endpoint)&&r.request().method()==="PUT");
+  await save.click();
+  expect((await saved).status()).toBe(204);
+  expect([403,404]).toContain((await request.get(endpoint,{headers:other.headers})).status());
+  await page.reload();
+  await extension.click();
+  await expect(repository).toHaveValue(repo);
+  await expect(page.getByRole("link",{name:repo})).toHaveAttribute("href","https://github.com/"+repo);
+  const result=page.waitForResponse(r=>r.url().endsWith(endpoint));
+  const query=page.getByRole("button",{name:"Consultar GitHub"});
+  await query.click();
+  const response=await result;
+  expect(response.status()).toBe(200);
+  const data=await response.json();
+  expect(data.name).toBe(repo);
+  expect(data.branch).toBeTruthy();
+  expect(Number.isSafeInteger(data.issues)).toBe(true);
+  await expect(page.getByText(data.branch+" · "+data.issues+" itens abertos",{exact:false})).toBeVisible();
+  await repository.fill("");
+  await save.click();
+  await expect(query).toHaveCount(0);
+  expect((await request.get(endpoint,{headers:owner.headers})).status()).toBe(400);
+});
