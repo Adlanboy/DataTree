@@ -6,12 +6,12 @@ import "./assistant.css";
 const path="/assistant";
 const scopes={
   network:"Somente sua solicitação vai ao provedor. O DataTree usa as profissões e competências sugeridas para buscar perfis públicos localmente.",
-  find:"Nomes, pastas e etiquetas de até 80 arquivos recentes.",
+  find:"Nomes, pastas e etiquetas de até 80 arquivos recentes. Esta busca não fica no histórico.",
   organize:"Nomes, pastas e etiquetas de até 80 arquivos e nomes de até 40 pastas de destino. Pastas compartilhadas ficam de fora. Você revisa e escolhe o que mover.",
   document:"Até 12 mil caracteres do arquivo de texto ou documento indexado escolhido.",
   transcribe:"Todo o áudio selecionado na sua biblioteca, até 8 MB.",
   feed:"O provedor recebe apenas sua solicitação para sugerir termos relacionados. O DataTree busca as publicações localmente e não salva os resultados no histórico do assistente.",
-  posts:"Até 400 caracteres de cada um dos seus 30 posts recentes, inclusive os privados."
+  posts:"Até 400 caracteres de cada um dos seus 30 posts recentes, inclusive os privados. Esta busca não fica no histórico."
 };
 
 function ReviewMoves({plan,busy,apply,cancel}) {
@@ -48,6 +48,7 @@ export default function Assistant({contactId,onOpenProfile}) {
   };
   useEffect(()=>{refresh().catch(e=>setError(e.message));},[]);
   useEffect(()=>{setAccepted(false);setResult(null);setSave(false);},[operation,contact,fileId]);
+  const canSave=!upload&&!dialog&&!["image","organize","feed","find","posts"].includes(operation);
   async function run(action,update=true) {
     if (busy) return;
     setError("");setBusy(true);setAccepted(false);
@@ -76,7 +77,7 @@ export default function Assistant({contactId,onOpenProfile}) {
     event.preventDefault();
     if (!accepted || busy) return;
     const body={operation,contactId:dialog?contact:null,fileId:upload?fileId:null,
-      question,consent:accepted,provider:config.origin,save:!dialog&&!upload&&save};
+      question,consent:accepted,provider:config.origin,save:canSave&&save};
     run(async()=>{setResult(null);setResult(await api(path,{method:"POST",body:JSON.stringify(body)}));});
   }
   return <section className="root-ai">
@@ -112,7 +113,7 @@ export default function Assistant({contactId,onOpenProfile}) {
         <label>{operation==="translate"?"Texto ou idioma de destino":"Sua solicitação"}
           <textarea rows={5} maxLength={3000} value={question} onChange={e=>{setQuestion(e.target.value);setAccepted(false);if(result?.moves||result?.posts)setResult(null);}} placeholder="Escreva aqui. Evite senhas e dados de terceiros."/>
         </label>
-        {!upload&&!dialog&&operation!=="image"&&operation!=="organize"&&operation!=="feed" && <label className="check"><input type="checkbox" checked={save} onChange={e=>{setSave(e.target.checked);setAccepted(false);}}/>Guardar resposta por até 30 dias nesta conta</label>}
+        {canSave && <label className="check"><input type="checkbox" checked={save} onChange={e=>{setSave(e.target.checked);setAccepted(false);}}/>Guardar resposta por até 30 dias nesta conta</label>}
         <label className="check"><input type="checkbox" required checked={accepted} onChange={e=>setAccepted(e.target.checked)}/>Autorizo enviar a solicitação e os dados selecionados a {config.origin}.</label>
         <button className="primary" disabled={!accepted||config.used>=config.daily||(dialog&&(!other?.allowed||!other?.approved))}>{busy?"Aguardando…":"Enviar ao ROOT AI"}</button>
       </fieldset>

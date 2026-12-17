@@ -37,7 +37,7 @@ As opções de imagem e áudio usam o protocolo OpenAI compatível. Os limites s
 | `feed` | Busca no feed por expansão semântica. Só a consulta vai ao modelo. O aplicativo exibe até dez resultados clicáveis autorizados. |
 | `posts` | Busca guiada pelo modelo nos 30 posts próprios recentes, até 400 caracteres por publicação. Exclui stories, agendamentos futuros e removidos. |
 
-Com `save: true` o servidor salva apenas o texto da resposta, exceto em conversas, busca no feed, propostas de organização, resumos de arquivo e transcrições. A lista de pessoas sugeridas fica fora do histórico. O contexto é tratado como dado não confiável. O modelo não recebe ferramentas para executar ações. A interface mostra texto simples e imagens PNG recodificadas. Revogar acesso pode invalidar a resposta local, mas não desfaz dados já enviados. Evite inserir segredos e dados de terceiros na solicitação.
+Com `save: true` o servidor salva apenas o texto da resposta, exceto em conversas, buscas no feed, nos arquivos e nas próprias publicações, propostas de organização, resumos de arquivo e transcrições. A lista de pessoas sugeridas fica fora do histórico. O contexto é tratado como dado não confiável. O modelo não recebe ferramentas para executar ações. A interface mostra texto simples e imagens PNG recodificadas. Revogar acesso pode invalidar a resposta local, mas não desfaz dados já enviados. Evite inserir segredos e dados de terceiros na solicitação.
 
 ## Organização com revisão
 
@@ -69,3 +69,5 @@ node --test server/test/assistant.test.js server/test/security.test.js
 Os testes usam contas temporárias, SQLite, provedores HTTP controlados em loopback e DOM simulado. Exercitam autorização, cotas, isolamento, revogação, histórico, indisponibilidade, imagens e despacho de tarefas. A qualidade linguística, a compatibilidade de modelos reais e os termos comerciais de provedores externos precisam de validação específica.
 
 Para documentos que dependem da indexação, a API abre o texto do titular somente na operação autorizada e confere a revisão após o retorno do provedor. Remover ou refazer o índice enquanto o pedido estiver em trânsito invalida a resposta. Isso não recupera conteúdo já enviado com consentimento. O titular ainda pode autorizar o uso direto do original de texto simples de até 512 KB sem indexação.
+
+Em `find` e `posts`, o servidor confere novamente os identificadores e os dados selecionados após a inferência. Uma alteração na seleção invalida a resposta com HTTP 403, inclusive em caso de remoção ou renomeação. Uma seleção vazia falha antes de consumir a cota. Os identificadores usados nessa verificação ficam no servidor.

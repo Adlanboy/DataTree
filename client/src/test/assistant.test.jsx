@@ -8,7 +8,7 @@ import Assistant from "../Assistant.jsx";
 
 const model={
   enabled:true,origin:"https://example.org",model:"modelo",used:0,daily:10,contacts:[],files:[],history:[],
-  tasks:["ask","network","conversation","document","image","organize"].map(key=>({key,label:key}))
+  tasks:["ask","network","conversation","document","image","organize","find","posts"].map(key=>({key,label:key}))
 };
 const send=()=>screen.getByRole("button",{name:"Enviar ao ROOT AI"});
 const consent=()=>fireEvent.click(screen.getByLabelText(/Autorizo enviar/));
@@ -153,4 +153,15 @@ it("a busca no feed apresenta a evidência local e remove resultados quando muda
   change(screen.getByRole("textbox"),"outra busca");
   assert.equal(screen.queryByRole("link"),null);
   assert(send().disabled);
+});
+
+it("não oferece retenção das buscas nos arquivos e publicações da conta",async()=>{
+  vi.stubGlobal("fetch",async()=>Response.json(model));
+  render(<Assistant/>);
+  const select=await screen.findByLabelText(/Como posso ajudar/);
+  for(const key of ["find","posts"]){
+    change(select,key);
+    assert.equal(screen.queryByLabelText(/Guardar resposta/),null);
+    assert.ok(screen.getByText(/não fica no histórico/));
+  }
 });

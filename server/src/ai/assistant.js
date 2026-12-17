@@ -72,7 +72,7 @@ export function installAssistant(app,{db,auth,documents,vault,invalid,text,uploa
   const hasPair=(a,b)=>eligiblePair(a,b) && !!db.prepare(`SELECT 1 FROM messages
     WHERE (sender_id=? AND receiver_id=?) OR (sender_id=? AND receiver_id=?) LIMIT 1`).get(a,b,b,a);
   const files=db.prepare(`SELECT f.id,f.original_name AS name,f.mime_type AS type,f.size_bytes AS bytes,f.folder,f.tags
-    FROM files f WHERE owner_id=? ORDER BY created_at DESC LIMIT 80`);
+    FROM files f WHERE owner_id=? ORDER BY created_at DESC,f.id LIMIT 80`);
   app.get(base,auth,(req,res)=>{
     const user=req.user.id;
     const list=Object.keys(tasks).filter(k=>canUse(req.account,k)).map(key=>({key,label:tasks[key][0]}));
@@ -154,11 +154,17 @@ export function installAssistant(app,{db,auth,documents,vault,invalid,text,uploa
     } else if (operation==='organize') {
       proposal=organize(user);
       context=proposal.context;
-    } else if (operation==='find') {
-      context=files.all(user).map(({name,folder,tags})=>[name.slice(0,90),folder.slice(0,50),tags.slice(0,50)]);
-    } else if (operation==='posts') {
-      context=db.prepare(`SELECT substr(content,1,400) AS texto FROM posts WHERE author_id=? AND removed_at IS NULL
-        AND story_until IS NULL AND (publish_at IS NULL OR publish_at<=?) ORDER BY created_at DESC LIMIT 30`).all(user,new Date().toISOString());
+    } else if (operation==='find'||operation==='posts') {
+      // Keep identifiers local. A stale response must not outlive its source.
+      const search=operation==='find'
+        ? ()=>files.all(user).map(({id,name,folder,tags})=>({id,value:[name.slice(0,90),folder.slice(0,50),tags.slice(0,50)]}))
+        : ()=>db.prepare(`SELECT id,substr(content,1,400) AS texto FROM posts WHERE author_id=? AND removed_at IS NULL
+            AND story_until IS NULL AND (publish_at IS NULL OR publish_at<=?) ORDER BY created_at DESC,id LIMIT 30`)
+            .all(user,new Date().toISOString()).map(({id,texto})=>({id,value:{texto}}));
+      const rows=search();
+      if (!rows.length) throw invalid('Nenhum conteúdo disponível para esta busca.');
+      context=rows.map(row=>row.value);
+      source=()=>JSON.stringify(rows)===JSON.stringify(search());
     }
     if (!question && !context && !audio) throw invalid('Informe o texto para análise.');
     if (active.has(user)||active.size>=8) return res.sendStatus(429);

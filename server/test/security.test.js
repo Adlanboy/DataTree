@@ -12,10 +12,12 @@ import {migrate} from "../src/migrations.js";
 
 const root=mkdtempSync(path.join(tmpdir(),"dt-security-"));
 const seen=[];
+let onProviderRequest;
 const provider=createServer(async(req,res)=>{
   let body="";
   for await (const chunk of req) body+=chunk;
   seen.push(JSON.parse(body));
+  onProviderRequest?.();
   res.setHeader("Content-Type","application/json");
   res.end(JSON.stringify({choices:[{message:{content:"TEST RESPONSE"}}]}));
 });
@@ -116,6 +118,30 @@ test("ROOT AI requires bilateral consent and excludes ephemeral messages, histor
   await call(base+"/history",a.token,null,"DELETE");
   assert.equal((await call(base,a.token,single)).status,429);
   assert.equal((await call(base,a.token)).data.history.length,0);
+});
+test("ROOT AI discards stale private searches and never saves matches",async()=>{
+  for (const operation of ["posts","find"]) {
+    const a=await register("search"+operation);
+    const search=()=>call("/assistant",a.token,{operation,provider:process.env.ROOT_AI_URL,consent:true,save:true,question:"buscar"});
+    assert.equal((await search()).status,400);
+    if(operation==="posts"){
+      db.prepare("INSERT INTO posts(id,author_id,content,created_at) VALUES(?,?,?,?)")
+        .run("internal-post-id",a.user.id,"itemprivado",new Date().toISOString());
+    }else{
+      const form=new FormData();
+      form.set("file",new Blob(["confidencial"],{type:"text/plain"}),"itemprivado.txt");
+      assert.equal((await fetch(url+"/api/files/upload",{method:"POST",headers:{authorization:"Bearer "+a.token},body:form})).status,201);
+    }
+    assert.equal((await search()).status,200);
+    assert.match(JSON.stringify(seen.at(-1)),/itemprivado/);
+    assert.doesNotMatch(JSON.stringify(seen.at(-1)),/internal-post-id|confidencial/);
+    onProviderRequest=()=>db.prepare(operation==="posts" ?
+      "UPDATE posts SET removed_at='2025-01-01' WHERE author_id=?" :
+      "UPDATE files SET original_name='novo.txt' WHERE owner_id=?").run(a.user.id);
+    try {assert.equal((await search()).status,403);}
+    finally {onProviderRequest=undefined;}
+    assert.deepEqual((await call("/assistant",a.token)).data.history,[]);
+  }
 });
 test("self erasure requires proof and deletes only owned files and data",async()=>{
   const a=await register("erase"),b=await register("preserve");
