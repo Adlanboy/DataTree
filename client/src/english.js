@@ -1,5 +1,10 @@
 // The Portuguese source copy is the fallback key for each message.
 export const english = {
+  "Baixando…": "Downloading…",
+  "Baixar OpenAPI completo": "Download full OpenAPI document",
+  "Operações exibidas": "Operations shown",
+  "Buscar método ou rota": "Search by method or path",
+  "Referência da API": "API reference",
   "A localização do aparelho exige HTTPS ou acesso por localhost.": "Device location requires HTTPS or localhost.",
   "Permissão de localização não concedida. Você pode usar uma região salva.": "Location permission was denied. You can use a saved area.",
   "Não deu pra localizar o aparelho. Tente novamente ou use uma região salva.": "Could not locate your device. Try again or use a saved area.",

@@ -21,6 +21,10 @@ Base do piloto `bd4dce1`, interface de referência em `83c8f3f`, cobertura adici
 
 Para 192, 193 e 199, `npm --prefix client run e2e:mail` passou com o build de produção, Chromium e Nodemailer sobre TLS em loopback. O ensaio gera um certificado temporário com OpenSSL, restringe a confiança adicional ao processo isolado e recebe mensagens em memória. Exercita recusa SMTP, reenvio, confirmação, uso único, troca de senha, revogação do token anterior, login e alerta sem senha ou código. Entrega em domínio público, reputação do remetente e filtros antispam ficam fora desse escopo.
 
+## Contrato da API
+
+O documento exportado na configuração padrão passou pelo [esquema oficial OpenAPI 3.1 de 15/09/2025](https://spec.openapis.org/oas/3.1/schema/2025-09-15) com Draft202012Validator, zero erros, 210 caminhos, 261 operações e 21 corpos descritos. O teste do servidor confere identificadores únicos, parâmetros de caminho, esquemas de autenticação e upload, e exclusão de rotas desativadas. O Chromium em 360 px confirmou acesso autenticado, recuperação de queda, consulta por método, download sem token e leitura do JSON (253). Os detalhes de corpos e respostas continuam parciais.
+
 ## Evidências anteriores
 
 | Ensaio | Resultado observado | Escopo |

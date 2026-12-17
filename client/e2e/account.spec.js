@@ -53,3 +53,34 @@ test("passkey com autenticador virtual residente, logout e novo login",async({pa
   await page.getByRole("button",{name:"Usar chave de acesso",exact:true}).click();
   await expect(page.getByRole("heading",{name:"Seu feed"})).toBeVisible();
 });
+
+test("referência da API carrega sob demanda, recupera queda e exporta o contrato autenticado",async({page,request})=>{
+  page.setDefaultTimeout(7000);
+  const {account}=await import("./fixtures.js");
+  const {token}=await account(request);
+  expect((await request.get("/api/openapi.json")).status()).toBe(401);
+  await page.addInitScript(token=>localStorage.setItem("datatree_token",token),token);
+  await page.setViewportSize({width:360,height:720});
+  let requests=0;
+  await page.route("**/api/openapi.json",route=>++requests===1?route.abort():route.continue());
+  await page.goto("/");
+  await page.getByRole("button",{name:"Mais",exact:true}).click();
+  await page.getByRole("button",{name:"Configurações",exact:true}).click();
+  await page.getByText("Segurança e dispositivos",{exact:true}).click();
+  const panel=page.locator("details").filter({has:page.getByText("Referência da API",{exact:true})}).last();
+  await expect(panel).toBeVisible();
+  expect(requests).toBe(0);
+  await page.getByText("Referência da API",{exact:true}).click();
+  await panel.getByRole("button",{name:"Tentar novamente"}).click();
+  await panel.getByRole("searchbox").fill("PUT /api/upload-parts");
+  await panel.getByText("PUT /api/upload-parts/{key}/{offset}",{exact:true}).click();
+  await expect(panel.locator("pre")).toContainText("application/octet-stream");
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  const download=page.waitForEvent("download");
+  await panel.getByRole("button",{name:"Baixar OpenAPI completo"}).click();
+  const file=await download;
+  const {readFile}=await import("node:fs/promises");
+  const raw=await readFile(await file.path(),"utf8");
+  expect(raw.includes(token)).toBe(false);
+  expect(JSON.parse(raw).paths["/api/auth/reset"].post.operationId).toBe("post_auth_reset");
+});

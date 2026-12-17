@@ -2,6 +2,10 @@
 
 O piloto expõe a origem local `http://localhost:3001`. Use HTTPS fora de loopback. O contrato OpenAPI 3.1 autenticado de cada instância está em `GET /api/openapi.json`. O documento enumera rotas registradas por caminho textual e inclui os corpos principais. A documentação de payloads e respostas ainda é parcial. O contrato deve ser lido em conjunto com os controles de permissão dos módulos.
 
+Em **Configurações → Segurança e dispositivos → Referência da API**, busque por método e rota. A tela exibe até 12 resultados de cada vez e permite baixar o contrato inteiro da instância. Cada operação possui um `operationId` único. A resposta do endpoint reflete as opções de cadastro, chamadas e assistente. As permissões são verificadas em cada operação.
+
+Para obter uma referência da configuração padrão sem abrir um servidor, rode `npm --prefix server run --silent openapi > /tmp/datatree-openapi.json` em Linux. O comando usa armazenamento temporário e não acessa o banco do piloto. Rotas condicionadas à configuração de Google ou passkeys podem aparecer apenas no documento da instância configurada.
+
 ## Sessão
 
 Envie JSON com `Content-Type: application/json` e, para operações privadas, `Authorization: Bearer <token>`. Nunca inclua o token na URL. O limite JSON é 2 MiB. Arquivos usam multipart ou blocos binários. Em uma resposta 204 não há corpo para interpretar.

@@ -171,6 +171,22 @@ test("contrato OpenAPI descreve rotas reais e métricas são exclusivas de Dev",
   assert.equal((await call("/openapi.json")).status,401);
   const contract=(await call("/openapi.json",a.token)).data;
   assert.equal(contract.openapi,"3.1.0");
+  const ids=new Set();
+  for(const [path,route] of Object.entries(contract.paths)){
+    const params=Array.from(path.matchAll(/\{(\w+)\}/g),match=>match[1]);
+    for(const op of Object.values(route)){
+      assert.ok(op.operationId&&!ids.has(op.operationId),op.operationId);
+      ids.add(op.operationId);
+      assert.deepEqual(op.parameters.filter(p=>p.in==="path"&&p.required).map(p=>p.name),params);
+      assert.ok(op.responses["2XX"]);
+    }
+  }
+  const body=(path,method="post")=>contract.paths[path][method].requestBody.content;
+  assert.ok(body("/api/auth/reset")["application/json"].schema.properties.code.writeOnly);
+  assert.ok(body("/api/upload-parts/{key}/{offset}","put")["application/octet-stream"]);
+  assert.ok(body("/api/shared-files/{token}")["application/x-www-form-urlencoded"]);
+  assert.ok(body("/api/assistant/contacts/{id}","put")["application/json"].schema.properties.allow);
+  assert.ok(!contract.paths["/api/files/{id}/share"].delete.requestBody);
   assert.deepEqual(contract.paths["/api/me"].get.security,[{bearer:[]}]);
   assert.ok(contract.paths["/api/files/{id}/stream"].get.security[0].mediaCookie);
   assert.equal((await call("/operations",a.token)).status,403);
