@@ -40,3 +40,7 @@ Esses testes cobrem 18 combinações de tela e tema. Ainda é preciso avaliar a 
 ## Instalação e carregamento
 
 O service worker guarda uma lista fixa de sete recursos públicos, incluindo manifesto, ícones e leitor offline. Os downloads privados para uso offline são voluntários e cifrados em armazenamento separado. A instalação depende das opções do navegador. Espaços e ROOT AI carregam sob demanda. Se o navegador perder um pacote de código, as outras áreas permanecem acessíveis. Salve rascunhos antes de usar Recarregar o DataTree.
+
+Os controles da região e os detalhes de vaga e evento usam o idioma escolhido. Nomes de comunidades, cidades e anúncios são reproduzidos como escritos. A data usa o formato da localidade selecionada. A tradução do restante da plataforma permanece parcial.
+
+Com redução de movimento, os botões preservam a escala e os indicadores de espera e painéis ficam estáticos. O carregamento informa ao leitor de tela quando a espera supera três segundos. O aviso desaparece quando o conteúdo chega.

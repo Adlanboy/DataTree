@@ -106,3 +106,28 @@ test("busca por cidade abre vagas e eventos, exporta horário UTC e respeita ret
   expect(await (await refresh).json()).toEqual([]);
   await expect(community).toHaveCount(0);
 });
+
+test("mapa em inglês conserva nome e texto de anúncios escritos pelo autor",async({page,request})=>{
+  const {headers}=await account(request), visitor=await account(request);
+  const created=await request.post("/api/spaces",{headers,data:{name:"Espaços",kind:"community",city:"Fortaleza",public:true}});
+  expect(created.status()).toBe(201);
+  const {id}=await created.json();
+  const job=await request.post("/api/spaces/"+id+"/entries",{headers,data:{kind:"job",sharePublicly:true,text:"Pessoas por perto"}});
+  expect(job.status()).toBe(201);
+  await page.addInitScript(token=>{
+    localStorage.setItem("datatree_token",token);
+    localStorage.setItem("datatree_language","en");
+  },visitor.token);
+  await page.goto("/");
+  const click=name=>page.getByRole("button",{name,exact:true}).first().click();
+  await click("Map");
+  await page.getByLabel("City or region").fill("Fortaleza");
+  await click("Search city");
+  await expect(page.getByRole("link",{name:"Community · Espaços"})).toBeVisible();
+  await click("Job details");
+  await expect(page.getByRole("heading",{name:"Espaços",exact:true})).toBeVisible();
+  await expect(page.getByText("Pessoas por perto",{exact:true})).toBeVisible();
+  await click("Back to area");
+  await click("End search");
+  await expect(page.getByRole("link",{name:"Community · Espaços"})).toHaveCount(0);
+});

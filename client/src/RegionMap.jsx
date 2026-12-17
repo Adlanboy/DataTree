@@ -1,3 +1,4 @@
+import {useLanguage} from "./Locale.jsx";
 import React, { useEffect, useRef, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
@@ -18,6 +19,7 @@ function markerNode(people) {
 }
 
 export default function RegionMap({ region, people, onOpenProfile }) {
+  const {t}=useLanguage();
   const holder = useRef(null);
   const mapRef = useRef(null);
   const tileRef = useRef(null);
@@ -28,7 +30,7 @@ export default function RegionMap({ region, people, onOpenProfile }) {
   useEffect(() => {
     const map = L.map(holder.current, { scrollWheelZoom: false, zoomControl: false, minZoom: 2, maxZoom: 13 })
       .setView([region.latitude, region.longitude], 10);
-    L.control.zoom({zoomInTitle:"Aproximar mapa",zoomOutTitle:"Afastar mapa"}).addTo(map);
+    L.control.zoom({zoomInTitle:t("Aproximar mapa"),zoomOutTitle:t("Afastar mapa")}).addTo(map);
     mapRef.current = map;
     setFault(false);
     const layer = L.tileLayer(tiles, {
@@ -47,7 +49,7 @@ export default function RegionMap({ region, people, onOpenProfile }) {
       mapRef.current = null;
       tileRef.current = null;
     };
-  },[region]);
+  },[region,t]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -71,7 +73,7 @@ export default function RegionMap({ region, people, onOpenProfile }) {
       }
       for (const cluster of clusters) {
         const rows = cluster.people;
-        const label = rows.length > 1 ? `${rows.length} perfis nesta região` : `Perfil de ${rows[0].name} nesta região`;
+        const label = rows.length > 1 ? `${rows.length} ${t("perfis nesta região")}` : `${t("Perfil de")} ${rows[0].name} ${t("nesta região")}`;
         const icon = L.divIcon({ className: "region-marker", html: markerNode(rows), iconSize: [40,40] });
         const marker = L.marker(cluster.latLng, { icon, title: label });
         marker.on("click", () => rows.length > 1 ? setGroup(rows) : openProfile.current?.(rows[0]));
@@ -85,24 +87,24 @@ export default function RegionMap({ region, people, onOpenProfile }) {
       map.off("zoomend", draw);
       layer.remove();
     };
-  }, [region, people]);
+  }, [region, people,t]);
 
   return <>
-    <div className="region-map" ref={holder} role="region" aria-label="Mapa de áreas aproximadas" />
+    <div className="region-map" ref={holder} role="region" aria-label={t("Mapa de áreas aproximadas")} />
     <button className="secondary" onClick={() => mapRef.current?.setView([region.latitude,region.longitude],10)}>
-      Voltar ao centro da região
+      {t("Voltar ao centro da região")}
     </button>
     {fault && <div>
-      <p role="status">Algumas partes do mapa não carregaram. A lista continua disponível.</p>
+      <p role="status">{t("Algumas partes do mapa não carregaram. A lista continua disponível.")}</p>
       <button className="secondary" onClick={() => { setFault(false); tileRef.current?.redraw(); }}>
-        Tentar carregar o mapa novamente
+        {t("Tentar carregar o mapa novamente")}
       </button>
     </div>}
     {group.length > 0 && <section className="region-group">
-      <h3>Na mesma região</h3>
+      <h3>{t("Na mesma região")}</h3>
       {group.map(person => <button key={person.id} className="secondary" onClick={() => onOpenProfile?.(person)}>@{person.username}</button>)}
-      <button className="secondary" onClick={() => setGroup([])}>Fechar grupo</button>
+      <button className="secondary" onClick={() => setGroup([])}>{t("Fechar grupo")}</button>
     </section>}
-    <small>Somente participantes que autorizaram marcadores aparecem no mapa. A posição representa a região inteira.</small>
+    <small>{t("Somente participantes que autorizaram marcadores aparecem no mapa. A posição representa a região inteira.")}</small>
   </>;
 }

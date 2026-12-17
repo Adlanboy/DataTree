@@ -6,7 +6,15 @@ import { isUploadedAvatar } from "../avatar-image.js";
 
 function Loading() {
   const { t } = useLanguage();
-  return <div className="dt-skeleton" role="status" aria-label={t("Carregando")}><i/><i/><i/></div>;
+  const [slow,setSlow]=useState(false);
+  useEffect(()=>{
+    const timer=setTimeout(()=>setSlow(true),3000);
+    return ()=>clearTimeout(timer);
+  },[]);
+  return <div className="dt-skeleton" role="status" aria-live="polite" aria-atomic="true" aria-label={t("Carregando")}>
+    <i aria-hidden="true"/><i aria-hidden="true"/><i aria-hidden="true"/>
+    {slow && <p>{t("O carregamento está demorando. Verifique a conexão.")}</p>}
+  </div>;
 }
 
 const fmtSize = (b) =>

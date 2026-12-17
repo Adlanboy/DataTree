@@ -15,7 +15,7 @@
 .session-item small{color:var(--muted)}
 .sidebar i{display:inline-grid;place-items:center}
 .shell button{transition:transform var(--motion)}
-.shell button:active:not(:disabled){transform:scale(.97)}
+@media(prefers-reduced-motion:no-preference){.shell button:active:not(:disabled){transform:scale(.97)}}
 .shell :focus-visible,.auth :focus-visible{outline:2px solid currentColor;outline-offset:3px}
 .shell .eyebrow,.auth .eyebrow{color:var(--muted)}
 .page>.page-title,.page>section:first-of-type{animation:dt-arrive .2s ease}
@@ -32,3 +32,8 @@
 .operation-metrics { margin: .7rem 0; }
 .operation-metrics div { display: flex; gap: .6rem; justify-content: space-between; padding: .35rem 0; border-bottom: 1px solid var(--line); }
 .operation-metrics dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+@media(prefers-reduced-motion:reduce){
+  .page>.page-title,.page>section:first-of-type,.dt-skeleton i{animation:none}
+  .shell button{transition:none}
+}

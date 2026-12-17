@@ -2,7 +2,16 @@
 
 Base do piloto `bd4dce1`, interface de referência em `83c8f3f`, cobertura adicional de biblioteca em `892681f` e rotação de campos no servidor após `17f6fef`. Execução local com Node 24.22.3 e npm 11.19.1. Bancos, contas e uploads descartáveis. Sem escrita em dados reais, contato com clientes ou cobrança.
 
-## Evidências
+## Retomada após dd8a3bb
+
+- **Funcional.** Duas contas no Chromium confirmaram consentimento e revogação do mapa com coordenadas simuladas e blocos locais, detalhes de vagas e eventos por cidade e exportação de agenda em UTC. A API percorreu 65 eventos com horários repetidos e negou a página seguinte depois que o espaço se tornou privado. A câmera recebeu uma foto sintética com EXIF. O teste verificou os pixels, as dimensões, a ausência de EXIF no download e a biblioteca vazia antes da confirmação.
+- **Técnica.** Os testes de restauração e segurança cobriram conversão de dados legados, rotação de chaves, troca indevida de contexto, revogação do índice durante a análise pela IA e duas decisões concorrentes sobre o mesmo recurso. No piloto, a primeira partida com dados, o reinício, a corrupção da cópia e um destino inseguro foram exercitados. A API de operações limitou o histórico a 20 falhas, não expôs os valores da URL, omitiu rotas desativadas no contrato e comprimiu uma resposta grande sem comprimir a de autenticação.
+- **Experiência.** O navegador reproduziu um tom de 440 Hz, desenhou as ondas e respeitou a redução de movimento. Confirmou áudio a 1,5× e liberação ao fechar, lista privada e janela flutuante. O teste da interface de recursos ignorou um resultado tardio após a troca de conta. O painel Dev se recuperou de falha de rede.
+- **Comércio isolado.** Três testes em Chromium verificaram cotas de 1, 15 e 70 GiB com isolamento entre contas, assinatura de teste sem cobrança, retirada do acesso e entrega do arquivo privado após um pedido simulado. A loja manteve o original ao remover a oferta. A execução não usou Stripe, cartão, conta de recebimento nem pagamento real.
+- **Regressões encontradas.** O Windows reteve um GIF aberto durante a troca do arquivo. O decodificador passou a usar uma entrada em memória para esse formato no Windows. A preparação do feed em 53 gravações passou a usar uma transação. A [execução em Linux e Windows](https://github.com/Adlanboy/DataTree/actions/runs/49921688629) confirmou as duas correções. Depois da inclusão do scanner, um teste de upload selecionava a primeira entrada de arquivo do formulário. A correção identifica o seletor de arquivos pelo nome acessível.
+- **Suíte local antes das métricas de alcance.** Com Node 24.22.3 passaram 174 testes no servidor, 191 na interface, 5 no piloto e 5 no módulo móvel. Tipos, build Vite em 3,51 s e sincronização Capacitor passaram. A carga local executou 200 consultas com concorrência 8, zero falhas, mediana de 7 ms, p95 de 75 ms e 408 requisições/s em 491 ms. A amostra curta não estima capacidade em produção. O teste adicional do alcance e a suíte de espaços passaram em 18 casos, incluindo exclusão do histórico, agendamento e deduplicação de visitantes.
+
+## Evidências anteriores
 
 | Ensaio | Resultado observado | Escopo |
 |---|---|---|
@@ -61,3 +70,9 @@ npm audit --prefix mobile
 O relay temporário do teste usa somente loopback e credenciais descartáveis. Requer Chromium, Go e a porta 3197 disponível. O teste opcional de mídia precisa de FFmpeg com libx264, Tesseract, idioma inglês e fonte compatível. Consulte [presença](docs/PRESENCE.md), [PostgreSQL](docs/POSTGRES.md), [testes de tela](docs/CHAT_SCREEN.md), [Android](ANDROID_BUILD.md) e [limitações](KNOWN_ISSUES.md).
 
 Não houve uso de pagamentos reais ou serviços comerciais de IA. Os testes de contrato não avaliam a qualidade de modelos, entregas reais de email ou notificações push. [Impedimentos](BLOCKERS.md) detalha os recursos externos e revisões para o lançamento. Não há dados de volume ou preços suficientes para uma estimativa de custo.
+
+## Evidências complementares
+
+- Na revisão `df3b977` passaram o TypeScript, o build Vite em 4,14 s, 175 testes de servidor, 192 de interface, 5 do piloto, 5 móveis e 35 cenários Playwright com relay local. A sincronização Capacitor foi feita sem host configurado. O [CI Node 22](https://github.com/Adlanboy/DataTree/actions/runs/49924944618) e o [Android de teste](https://github.com/Adlanboy/DataTree/actions/runs/49924944773) passaram. No ensaio local com 200 consultas e concorrência de 8, houve zero falhas, mediana de 8 ms, p95 de 95 ms e 366 requisições/s em 546 ms. No Chromium com CPU limitada em 4× e tela de 320 × 640, o feed apareceu em 1074 ms. Não é um ensaio físico.
+- No Chromium o manifesto e os ícones continuaram disponíveis sem rede. O teste inspecionou os sete recursos públicos em Cache Storage, verificou o retorno online e interrompeu o download do módulo Espaços para conferir a navegação e a recuperação. Também verificou a edição do perfil de equipe por seu dono, recusa de outro membro, alcance após apagar histórico e retomada de upload com posição confirmada. O teste do perfil passou ao localizar a caixa de edição e o parágrafo salvo separadamente.
+- Nos quatro testes direcionados seguintes, o mapa manteve os nomes e anúncios originais em interface inglesa. A navegação exibiu ícones vetoriais com nomes acessíveis e aviso de espera lenta. O navegador mediu o estado do botão pressionado e conferiu ausência de movimento dos controles, da transição de seção e do indicador de espera com redução de movimento ativa.
