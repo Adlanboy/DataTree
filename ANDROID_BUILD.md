@@ -4,6 +4,8 @@ O diretório `mobile/` contém um projeto Capacitor 8.7.1 com código Java, Grad
 
 O [build 50364652110](https://github.com/Adlanboy/DataTree/actions/runs/50364652110) de `5765750` passou no GitHub Actions. O [arquivo com APK e AAB de depuração](https://github.com/Adlanboy/DataTree/actions/runs/50364652110/artifacts/17257596236) tem 10.938.564 bytes e retenção de sete dias. Ainda falta verificar em hardware o acesso ao servidor, as permissões e o desempenho.
 
+O [build 50365656152](https://github.com/Adlanboy/DataTree/actions/runs/50365656152) em `3690676` também inclui a navegação por gestos na barra inferior. O [pacote de depuração](https://github.com/Adlanboy/DataTree/actions/runs/50365656152/artifacts/17257616613) tem 10.939.738 bytes.
+
 ## Preparar e verificar
 
 Use Node 24, JDK 21, Android SDK Platform 36, Build Tools compatíveis com o Android Gradle Plugin 8.13, Android Platform Tools e o Android System WebView atualizado. Configure `JAVA_HOME`, `ANDROID_HOME` e `PATH` para essas instalações. O responsável pela conta deve revisar as licenças do SDK.

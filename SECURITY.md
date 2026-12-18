@@ -2,6 +2,10 @@
 
 Comunique problemas de forma privada aos mantenedores do projeto, com versão, área afetada e impacto observado em dados sintéticos. Não envie tokens, senhas, arquivos pessoais ou segredos do ambiente em issues ou comentários públicos.
 
+## Backup do piloto
+
+A opção v3 de [cópias cifradas](DEPLOYMENT.md#cópias-cifradas) autentica o inventário e os arquivos com uma chave externa independente. O formato v2 continua disponível para instalações antigas. O processo de restauração exige um destino privado, pois devolve arquivos legíveis. Proteja o diretório e o acesso ao ambiente do serviço e mantenha cópias imutáveis fora do host para evitar perda ou substituição por versões anteriores.
+
 ## Controles do piloto
 
 - Senhas com bcrypt. O servidor verifica JWT HS256, validade máxima de sete dias e sessão revogável. Privilégios são lidos da conta atual. Usuários de demonstração ficam desabilitados em produção. Dev é criado por ferramenta local. Ações de Staff e Dev estão sujeitas às permissões e à auditoria do módulo.
@@ -28,7 +32,7 @@ A inicialização converte conteúdo, descrição de imagem e opções antigas e
 
 O comando de restauração aceita `--rotate-fields` para converter, numa transação SQLite, os segredos de TOTP, os resultados privados da ROOT AI, as descrições cifradas de sessões e eventos, os rascunhos já protegidos e o índice de documentos. Lê até 64 registros por vez e testa a abertura de cada valor antes de confirmar. A cópia rotacionada contém um marcador autenticado. Se a chave configurada não abrir o marcador, a inicialização é interrompida antes das migrações. Bases antigas sem marcador continuam compatíveis.
 
-O escopo não inclui a chave JWT, tokens de push, cache externo, arquivos, textos comuns do chat ou cópias anteriores. Use criptografia do volume e dos backups e mantenha os segredos fora deles. O piloto sem `JWT_SECRET` explícito grava uma chave local em `.jwt-secret`, copiada no backup. Se também faltar `FIELD_SECRET`, quem possuir esse backup poderá obter a chave dos campos. Configure segredos independentes antes de usar dados sensíveis. Consulte a [operação de rotação](DEPLOYMENT.md).
+A rotação de campos não inclui a chave JWT, tokens de push, cache externo, arquivos, textos comuns do chat ou cópias anteriores. Use criptografia do volume e dos backups e mantenha os segredos fora deles. O piloto sem `JWT_SECRET` explícito grava uma chave local em `.jwt-secret`, copiada no backup. Se também faltar `FIELD_SECRET`, quem possuir esse backup poderá obter a chave dos campos. Configure segredos independentes antes de usar dados sensíveis. Consulte a [operação de rotação](DEPLOYMENT.md).
 
 ### Pesquisa na biblioteca
 

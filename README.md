@@ -66,7 +66,7 @@ O documento OpenAPI da instância está em **Configurações → Segurança e di
 
 Para uma cópia automática no primeiro reinício de cada dia UTC, configure `PILOT_BACKUP_DIR` com uma pasta absoluta privada e cifrada, já existente fora do projeto, dos dados e dos uploads. Consulte [operação e retenção](DEPLOYMENT.md).
 
-Pare a instância antes de copiar dados. Os dois destinos abaixo precisam ser diretórios novos fora do projeto. Os comandos verificam integridade, não cifram a cópia. Guarde-a em armazenamento privado e cifrado.
+Pare a instância antes de copiar dados. Os dois destinos abaixo precisam ser diretórios novos fora do projeto. Para cifrar também o conteúdo e o inventário, defina `PILOT_BACKUP_REQUIRE_ENCRYPTION=1` e forneça `PILOT_BACKUP_KEY` pelo gerenciador de segredos, conforme o [guia de recuperação](DEPLOYMENT.md#cópias-cifradas). Sem essas variáveis o formato padrão verifica somente a integridade. Use um volume privado cifrado para restaurar.
 
 ```sh
 npm run backup:pilot -- ../copia-datatree

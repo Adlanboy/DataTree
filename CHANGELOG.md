@@ -1,5 +1,10 @@
 # Registro de alterações
 
+## Navegação e recuperação
+
+- A barra inferior permite avançar e voltar por gesto, respeitando a escolha do atalho.
+- O piloto permite cifrar a cópia manual e a automática com uma chave independente. A restauração verifica o material antes de criar a pasta de trabalho e permanece compatível com cópias v2.
+
 ## Integrações e privacidade após 43ae735
 
 - A ROOT AI oferece respostas e propostas revisáveis, transcrição consentida e rascunhos de legendas com limites de duração. Os controles do assistente têm tradução inglesa.

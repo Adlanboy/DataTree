@@ -1,3 +1,4 @@
+import {backupKey,encryptSnapshot,verifySnapshot} from "./pilot-encrypted-backup.js";
 import fs from "node:fs";
 import path from "node:path";
 import { createHash,randomUUID } from "node:crypto";
@@ -6,13 +7,18 @@ import { resolveBackup } from "./pilot-config.js";
 
 // The caller holds the pilot lock. Never copy a running database or reuse a destination.
 export async function snapshot(storage,lock,target) {
+  const key=backupKey();
   const destination=resolveBackup(target,storage);
   if(!fs.lstatSync(path.join(storage.data,"datatree.sqlite")).isFile())
     throw new Error("O diretório não contém um banco do DataTree.");
   fs.mkdirSync(destination,{mode:0o700});
   const omitted=new Set([lock.lock,...[".chat-once",".incoming"].map(name=>path.join(storage.uploads,name))]);
-  for(const key of ["data","uploads"]){
-    fs.cpSync(storage[key],path.join(destination,key),{
+  if(key) {
+    await encryptSnapshot(storage,omitted,destination,key);
+    return destination;
+  }
+  for(const group of ["data","uploads"]){
+    fs.cpSync(storage[group],path.join(destination,group),{
       recursive:true,force:false,errorOnExist:true,
       filter:source=>{
         if (omitted.has(source)) return false;
@@ -35,6 +41,7 @@ export async function snapshot(storage,lock,target) {
 export async function snapshotBeforeStartup(storage,lock,root,now=new Date()) {
   if(!root) return;
   if(!path.isAbsolute(root)) throw new Error("PILOT_BACKUP_DIR precisa ser uma pasta absoluta fora do projeto.");
+  const key=backupKey();
   const target=fs.realpathSync(root);
   const instance=createHash("sha256").update(JSON.stringify([storage.data,storage.uploads])).digest("hex").slice(0,16);
   const prefix="datatree-"+instance+"-"+now.toISOString().slice(0,10)+"-";
@@ -43,7 +50,7 @@ export async function snapshotBeforeStartup(storage,lock,root,now=new Date()) {
   for(const item of fs.readdirSync(target,{withFileTypes:true})){
     if(!item.name.startsWith(prefix) || !item.isDirectory()) continue;
     try {
-      await verifyBackup(path.join(target,item.name));
+      await verifySnapshot(path.join(target,item.name),key);
       return;
     } catch {
       // Preserve incomplete archives for diagnosis, but do not count them.

@@ -1,3 +1,4 @@
+import {backupKey,verifySnapshot} from "./pilot-encrypted-backup.js";
 import {cp,mkdir,realpath,stat,rename,writeFile,readFile} from "node:fs/promises";
 import path from "node:path";
 import Database from "better-sqlite3";
@@ -11,10 +12,12 @@ try {
   if(extra.length || (option!==undefined && option!=="--rotate-fields")) throw Error("Opção de restauração inválida.");
   if(!source||!target) throw Error("Informe o backup e uma nova pasta externa.");
   const root=await realpath(source);
-  await verifyBackup(root);
+  const key=backupKey();
+  await verifySnapshot(root,key);
   const destination=resolveBackup(target,{data:root,uploads:root});
   await mkdir(destination,{mode:0o700});
-  for(const entry of ["data","uploads","backup.json"])
+  if(key) await verifySnapshot(root,key,destination);
+  else for(const entry of ["data","uploads","backup.json"])
     await cp(path.join(root,entry),path.join(destination,entry),{recursive:true,force:false,errorOnExist:true});
   await verifyBackup(destination);
   await rename(path.join(destination,"backup.json"),path.join(destination,"source-manifest.json"));

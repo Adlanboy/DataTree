@@ -2,6 +2,12 @@
 
 Base do piloto `bd4dce1`, interface de referência em `83c8f3f`, cobertura adicional de biblioteca em `892681f` e rotação de campos no servidor após `17f6fef`. Execução local com Node 24.22.3 e npm 11.19.1. Bancos, contas e uploads descartáveis. Sem escrita em dados reais, contato com clientes ou cobrança.
 
+## Barra inferior e recuperação de dados
+
+Em `3690676`, passaram 39 cenários Chromium em 2,3 min, 183 testes de servidor, 194 do cliente, 5 do piloto e 5 móveis, TypeScript, build (4,28 s), sincronização Android e [CI](https://github.com/Adlanboy/DataTree/actions/runs/50365656376). O cenário 173 usa eventos de toque em 360 × 720. Verifica o atalho Arquivos, a direção, o limite da primeira aba, cancelamento, dois dedos, deslocamentos curtos e verticais e o retorno por toque. Um arraste vertical seguido de outro horizontal inicialmente falhou por causa da rolagem nativa. A barra passou a reservar o gesto sem impedir zoom. Com CPU limitada em 4× o feed abriu em 726 ms e o cenário terminou em 1.474 ms. A carga local teve 200 respostas em 710 ms, 8 em paralelo, nenhuma falha, mediana de 11 ms e p95 de 73 ms.
+
+O sexto teste do piloto exercita backup cifrado, reinício, restauração e login após a rotação de campos. Cobriu arquivo vazio, arquivo com mais de 1 MiB, diretório aninhado, mídia de uso único excluída do backup, segredo ausente, inválido ou compartilhado com os campos, chave incorreta, bloco e inventário adulterados.
+
 ## Regressão em 5765750
 
 - Passaram a conferência da matriz, a verificação TypeScript, o build Vite (3,42 s), 183 testes do servidor, 194 do cliente, 5 do piloto e 5 do projeto móvel. A sincronização do Capacitor usou o destino de teste sem domínio de produção. As auditorias npm dos três pacotes não apontaram vulnerabilidades conhecidas na consulta. O [CI de Linux e Windows](https://github.com/Adlanboy/DataTree/actions/runs/50364652112) e o [build Android](https://github.com/Adlanboy/DataTree/actions/runs/50364652110) passaram.

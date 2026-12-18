@@ -103,6 +103,13 @@ Para testar uma restauração local sem sobrescrever a instalação, execute `np
 
 Para reverter, restaure `data` e `uploads` da mesma cópia validada em volumes novos e exclusivos, com acesso para o usuário `node`. Use a imagem da revisão correspondente e as chaves originais. Verifique integridade, login de uma conta de teste e acesso autorizado aos arquivos antes de apontar tráfego para a cópia. Conserve os volumes anteriores durante a investigação. Se o piloto detectar diretório ocupado, identifique o processo detentor antes de intervir. Não abra a mesma base com um servidor anterior às migrações.
 
+## Cópias cifradas
+
+1. Gere no gerenciador de segredos 32 bytes aleatórios e independentes, codificados em 64 caracteres hexadecimais. Injete o valor em `PILOT_BACKUP_KEY` no ambiente do processo. Mantenha `PILOT_BACKUP_REQUIRE_ENCRYPTION=1` na configuração para impedir a gravação de uma cópia aberta se a chave faltar. Para desativar essa exigência remova a variável. Não coloque o segredo em argumentos, histórico, repositório ou volume de cópia.
+2. Com a chave, `npm run backup:pilot -- /volume/copia-nova` e o backup automático usam o formato v3. Os arquivos são lidos em fluxo, com AES-256-GCM por arquivo e inventário cifrado. Não há estágio intermediário em claro no destino do backup. O tamanho dos arquivos e a quantidade permanecem observáveis. O inventário cifrado admite até 32 MiB. A cópia automática só reutiliza uma cópia verificável com a configuração atual.
+3. Use a mesma chave em `npm run verify:backup:pilot -- /volume/copia-nova` e `npm run restore:pilot -- /volume/copia-nova /volume-privado/restaurada`. Antes de criar o destino, o utilitário autentica o inventário e todos os arquivos. A restauração revalida os dados e produz **arquivos abertos** para uso do piloto. Use uma pasta nova em volume privado cifrado. Descarte qualquer restauração interrompida após a criação do destino. O argumento opcional `--rotate-fields` usa chaves independentes para os campos do banco.
+4. Para conferir o inventário v2 do diretório restaurado ou ler cópias antigas em aberto, use um processo de verificação sem as duas variáveis de backup. Não substitua a chave anterior antes de testar o novo arquivo e preserve cada chave enquanto houver cópias que dependam dela. Não há recuperação de uma cópia v3 sem a chave correspondente.
+
 ## Monitoramento
 
 Execute `node deploy/check.mjs http://localhost:3000` após o build local ou informe a origem HTTPS de uma implantação administrada por você. A verificação registra JSON com status e latência de cada rota e sai com código diferente de zero se a página inicial, a saúde da API ou o bloqueio de sessão ausente falharem. Pode ser executada por um monitor externo autorizado.

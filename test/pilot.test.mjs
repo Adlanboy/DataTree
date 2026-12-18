@@ -9,10 +9,11 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-async function launch(t, directory, inviteOnly = false, fieldKey = "", backupRoot = "") {
+async function launch(t, directory, inviteOnly = false, fieldKey = "", backupRoot = "", backupKey) {
   const child = spawn(process.execPath, [fileURLToPath(new URL("../server/src/pilot.js", import.meta.url))], {
     env: {
       ...process.env, PORT: "0", PILOT_HOST: "127.0.0.1", JWT_SECRET: "", FIELD_SECRET:fieldKey, PILOT_BACKUP_DIR:backupRoot,
+      PILOT_BACKUP_KEY:backupKey, PILOT_BACKUP_REQUIRE_ENCRYPTION:backupKey ? "1" : undefined,
       PILOT_INVITE_ONLY: inviteOnly ? "1" : "0",
       PILOT_DATA_DIR: path.join(directory, "data"),
       PILOT_UPLOAD_DIR: path.join(directory, "uploads"),
@@ -355,4 +356,77 @@ test("piloto cria cópia automática verificável antes de migrar e não duplica
     await server?.stop();
     await fs.rm(root,{recursive:true,force:true});
   }
+});
+
+test("cópia automática cifrada autentica banco, inventário e uploads antes de restaurar", async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "dt-sealed-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const backups = path.join(root, "snapshots");
+  await fs.mkdir(backups);
+  const key = randomBytes(32).toString("hex");
+  const next = randomBytes(32).toString("hex");
+  const start = () => launch(t, root, false, "", backups, key);
+  const command = (script, args, secret = key, env = {}) => spawnSync(process.execPath, [
+    fileURLToPath(new URL("../server/src/" + script + ".js", import.meta.url)), ...args,
+  ], { env: { ...process.env, PILOT_DATA_DIR: path.join(root, "data"), PILOT_UPLOAD_DIR: path.join(root, "uploads"),
+    JWT_SECRET: "", FIELD_SECRET: "", PILOT_BACKUP_KEY: secret, PILOT_BACKUP_REQUIRE_ENCRYPTION: "1", ...env },
+    encoding: "utf8", timeout: 10000 });
+  const pilot = await start();
+  const credentials = { name: "Conta sintética", username: "protegida", email: "backup@example.org",
+    password: randomBytes(32).toString("hex") };
+  const post = (server, action) => fetch(server.base + "/api/auth/" + action, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(credentials),
+  });
+  assert.equal((await post(pilot, "register")).status, 201);
+  await pilot.stop();
+  const original = randomBytes(1024 * 1024 + 5);
+  const dir = path.join(root, "uploads", "pasta");
+  await fs.mkdir(dir);
+  await fs.writeFile(path.join(dir, "relatório.bin"), original);
+  await fs.writeFile(path.join(dir, "vazio"), "");
+  await fs.mkdir(path.join(root, "uploads", ".chat-once"), { recursive: true });
+  await fs.writeFile(path.join(root, "uploads", ".chat-once", "descartar"), original);
+  const unsafe = path.join(root, "unsafe");
+  for (const secret of ["", "fraca", next, undefined]) {
+    const result = command("backup-pilot", [unsafe], secret, { PILOT_BACKUP_KEY: secret, FIELD_SECRET: next });
+    assert.equal(result.status, 1, result.stderr);
+    await assert.rejects(fs.stat(unsafe), { code: "ENOENT" });
+  }
+  await (await start()).stop();
+  await (await start()).stop();
+  const entries = await fs.readdir(backups);
+  assert.equal(entries.length, 1);
+  const archive = path.join(backups, entries[0]);
+  const verify = () => command("verify-backup-pilot", [archive]);
+  assert.equal(verify().status, 0);
+  const listing = await fs.readdir(archive);
+  for (const filename of listing) {
+    assert.match(filename, /^(backup\.json|\d+\.bin)$/);
+    const bytes = await fs.readFile(path.join(archive, filename));
+    for (const value of ["SQLite format 3", credentials.email, "relatório", original.subarray(0, 64), key])
+      assert.ok(!bytes.includes(value));
+  }
+  const restored = path.join(root, "recovered");
+  const restore = secret => command("restore-pilot", [archive, restored, "--rotate-fields"], secret,
+    { NEXT_FIELD_SECRET: next });
+  assert.equal(restore(randomBytes(32).toString("hex")).status, 1);
+  assert.equal(verifyPilotBackup(archive).status, 1);
+  for (const filename of ["0.bin", "backup.json"]) {
+    const location = path.join(archive, filename);
+    const bytes = await fs.readFile(location);
+    const broken = Buffer.from(bytes);
+    broken[Math.floor(broken.length / 2)] ^= 1;
+    await fs.writeFile(location, broken);
+    assert.equal(restore(key).status, 1);
+    await assert.rejects(fs.stat(restored), { code: "ENOENT" });
+    await fs.writeFile(location, bytes);
+  }
+  const result = restore(key);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(verifyPilotBackup(restored).status, 0);
+  assert.deepEqual(await fs.readFile(path.join(restored, "uploads", "pasta", "relatório.bin")), original);
+  assert.deepEqual(await fs.readdir(path.join(restored, "uploads")), ["pasta"]);
+  const recovered = await launch(t, restored, false, next);
+  assert.equal((await post(recovered, "login")).status, 200);
+  await recovered.stop();
 });

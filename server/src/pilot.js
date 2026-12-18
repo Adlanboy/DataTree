@@ -24,6 +24,8 @@ try {
   lock = lockStorage(data);
   if (await snapshotBeforeStartup({data,uploads},lock,process.env.PILOT_BACKUP_DIR))
     console.log("Cópia automática do piloto verificada antes da inicialização.");
+  // Media and notification subprocesses do not need the backup key.
+  delete process.env.PILOT_BACKUP_KEY;
   process.env.DATA_DIR = data;
   process.env.UPLOAD_DIR = uploads;
   process.env.DATATREE_USE_LOCAL_ENV = "false";
