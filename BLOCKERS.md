@@ -10,7 +10,7 @@ Cada linha descreve o que falta para operar o recurso fora do ambiente de teste.
 
 | 214 | ClamAV 1.4.6 testado com assinatura local inofensiva, recusa se o verificador falhar | Binário ClamAV e base de assinaturas atualizada pelo operador. O piloto básico não garante varredura. |
 | 39–41, 89, 90 | Sinalização, WebRTC e emissão de credenciais temporárias | Validar áudio, tela, NAT e interrupções entre redes físicas com TURN autorizado. |
-| 43, 44, 76, 225–241 | Qwen para texto, Whisper em inglês para áudio e legendas no Chromium, consentimento e isolamento | Avaliação de qualidade e privacidade, modelos de áudio em português e imagem e configuração operacional. As sugestões e a seleção de intenção do modelo pequeno variam conforme a formulação. Sem credenciais de produção. |
+| 43, 44, 76, 225–241 | Qwen para texto e ilustrações geométricas, Whisper em inglês para áudio e legendas no Chromium, consentimento e isolamento | Avaliação de qualidade e privacidade, modelos de áudio em português e provedor dedicado de imagens e configuração operacional. As sugestões e a seleção de intenção do modelo pequeno variam conforme a formulação. Sem credenciais de produção. |
 | 118–137 | Leaflet, posição aproximada e controles locais | Testes em GPS físico e provedor de blocos cartográficos adequado ao volume e à atribuição. |
 | 161, 255–259 | SQLite, exportação PostgreSQL, Redis local, réplica S3 e cache de borda testáveis isoladamente | Validar recuperação externa, infraestrutura de produção e revogação. O servidor ainda requer SQLite e uma réplica de aplicação por volume. |
 | 270, 272–274 | CI Android gerou APK e AAB debug | Configuração FCM, domínio HTTPS, App Links, assinatura de distribuição e dispositivo físico de baixa memória. Não há SDK 36 local. |

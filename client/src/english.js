@@ -69,6 +69,7 @@ export const english = {
   "Conexões profissionais": "Professional connections",
   "Analisar spam": "Analyze spam",
   "Apoiar revisão humana": "Assist human review",
+  "Criar ilustração geométrica": "Create a geometric illustration",
   "Gerar imagem": "Generate an image",
   "Escrever perfil profissional": "Write a professional profile",
   "Atendimento empresarial": "Customer service",

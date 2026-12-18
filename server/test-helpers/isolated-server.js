@@ -16,7 +16,7 @@ Object.assign(process.env,{DATA_DIR:join(directory,"data"),UPLOAD_DIR:join(direc
   JWT_SECRET:randomBytes(48).toString("hex"),SEED_DEMO:"false",DATATREE_USE_LOCAL_ENV:"false",
   DATATREE_COMMERCE_SANDBOX:lab==="commerce"?"1":"0"});
 if(lab==="root-local") Object.assign(process.env,{
-  ROOT_AI_URL:"http://127.0.0.1:18887/v1",ROOT_AI_MODEL:"qwen-local",ROOT_AI_PROTOCOL:"openai",ROOT_AI_KEY:"",ROOT_AI_STRUCTURED:"1"
+  ROOT_AI_URL:"http://127.0.0.1:18887/v1",ROOT_AI_MODEL:"qwen-local",ROOT_AI_PROTOCOL:"openai",ROOT_AI_KEY:"",ROOT_AI_STRUCTURED:"1",ROOT_AI_IMAGE_MODE:"geometry"
 });
 if(lab==="speech") Object.assign(process.env,{ROOT_AI_URL:"http://127.0.0.1:18888/v1",ROOT_AI_MODEL:"whisper",
   ROOT_AI_AUDIO_MODEL:"tiny.en",DATATREE_FFMPEG:"1"});

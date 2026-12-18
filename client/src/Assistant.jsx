@@ -114,7 +114,7 @@ export default function Assistant({contactId,onOpenProfile}) {
         </>}
         {scopes[operation] && <p>{t(scopes[operation])}</p>}
         <label>{operation==="translate"?t("Texto ou idioma de destino"):t("Sua solicitação")}
-          <textarea rows={5} maxLength={3000} value={question} onChange={e=>{setQuestion(e.target.value);setAccepted(false);if(result?.moves||result?.posts)setResult(null);}} placeholder={t("Escreva aqui. Evite senhas e dados de terceiros.")}/>
+          <textarea rows={5} maxLength={3000} value={question} onChange={e=>{setQuestion(e.target.value);setAccepted(false);if(result?.moves||result?.posts||result?.image)setResult(null);}} placeholder={t("Escreva aqui. Evite senhas e dados de terceiros.")}/>
         </label>
         {canSave && <label className="check"><input type="checkbox" checked={save} onChange={e=>{setSave(e.target.checked);setAccepted(false);}}/>{t("Guardar resposta por até 30 dias nesta conta")}</label>}
         <label className="check"><input type="checkbox" required checked={accepted} onChange={e=>setAccepted(e.target.checked)}/>{t("Autorizo enviar a solicitação e os dados selecionados a")} {config.origin}.</label>

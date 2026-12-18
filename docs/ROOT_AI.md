@@ -11,12 +11,13 @@ O assistente executa uma solicitação explícita de cada vez. O servidor contro
 | `ROOT_AI_PROTOCOL` | `ollama` usa `api/chat`. O padrão OpenAI compatível usa `chat/completions` sob a base indicada, normalmente terminada em `/v1`. |
 | `ROOT_AI_MODEL` | Nome real de um modelo já instalado ou autorizado. |
 | `ROOT_AI_KEY` | Chave Bearer do provedor, somente no ambiente do servidor, quando exigida. |
-| `ROOT_AI_IMAGE_MODEL` | Opcional. Requer `images/generations` com resposta base64. |
+| `ROOT_AI_IMAGE_MODEL` | Opcional. Requer `images/generations` com PNG, JPEG ou WebP estático em base64. |
+| `ROOT_AI_IMAGE_MODE` | `geometry` seleciona ilustrações com o modelo de conversa e saída JSON estruturada. Tem prioridade sobre `ROOT_AI_IMAGE_MODEL`. |
 | `ROOT_AI_AUDIO_MODEL` | Opcional. Requer `audio/transcriptions`. As legendas de vídeo também exigem segmentos com tempos e FFmpeg habilitado. |
 | `ROOT_AI_DAILY` | Limite móvel por conta em 24 h, padrão 20, valores inteiros de 1 a 500. |
 | `FIELD_SECRET` | Segredo persistente do cofre AES-256-GCM. Use uma chave separada do JWT em produção e preserve-a na restauração. |
 
-As opções de imagem e áudio usam o protocolo OpenAI compatível. Os limites são compartilhados com as legendas de vídeo. Cada chamada aceita reserva uma unidade em transação SQLite antes do acesso externo, inclusive em falha do provedor. O limite de solicitações do assistente é de seis por minuto por conta. Em cada processo, há uma chamada ativa por conta e até oito ao todo, com limite de 45 segundos na chamada ao provedor. Custos reais dependem dos modelos, do consumo e do contrato. Avalie a retenção e as condições do fornecedor antes de ativá-lo.
+As opções de imagem por modelo dedicado e de áudio usam o protocolo OpenAI compatível. Os limites são compartilhados com as legendas de vídeo. Cada chamada aceita reserva uma unidade em transação SQLite antes do acesso externo, inclusive em falha do provedor. O limite de solicitações do assistente é de seis por minuto por conta. Em cada processo, há uma chamada ativa por conta e até oito ao todo, com limite de 45 segundos na chamada ao provedor. Custos reais dependem dos modelos, do consumo e do contrato. Avalie a retenção e as condições do fornecedor antes de ativá-lo.
 
 ## Fluxo autenticado
 
@@ -94,6 +95,12 @@ npm --prefix client run e2e:root-local
 ```
 
 O comando cria um piloto descartável em porta aleatória e usa dados sintéticos. Não requer credenciais nem acessa a base do operador. O teste imprime trechos para revisão qualitativa. A aprovação dos casos especificados não mede acurácia geral.
+
+## Ilustrações no modelo local
+
+Com `ROOT_AI_IMAGE_MODE=geometry`, escolha **Criar ilustração geométrica**. Descreva as formas, cores e posições. Autorize a solicitação e confira a imagem antes de baixá-la. O modelo define a composição em JSON. O servidor permite até 12 formas (círculo, quadrado, triângulo ou losango), 12 cores e coordenadas inteiras de 0 a 100. O renderizador só aceita esses valores e devolve PNG de 512 × 512. Uma resposta inválida ou vazia resulta em indisponibilidade. Imagens não entram no histórico. O provedor recebe a solicitação e o uso consome uma unidade da cota.
+
+O teste `e2e:root-local` habilita esse modo no piloto de teste. Confere a cor, a forma pelos pixels e a integridade dos downloads em dois pedidos. O modelo pequeno pode interpretar mal a disposição e a cor. O modo geométrico é adequado para ícones e desenhos simples. A opção de modelo de imagem dedicado continua independente e requer validação com o fornecedor escolhido.
 
 ## Voz e legendas em loopback
 

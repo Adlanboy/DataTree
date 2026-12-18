@@ -385,3 +385,36 @@ test("atendimento por intenção ignora identificadores inventados e exige duas 
   assert.throws(()=>draft({categoria:"constructor",mensagem:"pedido"}));
   assert.throws(()=>prepareDraft("reply",'{"direta":"Olá!","cordial":" Olá."}',"oi",[]));
 });
+
+test("ilustrações limitam a entrada do modelo a geometria, cores e coordenadas válidas", async () => {
+  const provider = createProvider({ ROOT_AI_URL:origin, ROOT_AI_MODEL:"local", ROOT_AI_IMAGE_MODE:"geometry" });
+  const shape = {kind:"triangle", color:"red", x:50, y:50, size:80};
+  const generate = async shapes => {
+    const content = JSON.stringify({ background:"white", shapes });
+    intercept = res => res.end(JSON.stringify({ choices:[{message:{content}}] }));
+    try {
+      return await provider.generate({ image:true, question:"Um triângulo", context:"privado" });
+    } finally { intercept = null; }
+  };
+  const result = await generate([shape, {...shape, kind:"diamond", color:"black", size:10}]);
+  const {width, height, format} = await sharp(Buffer.from(result.image.split(",")[1],"base64")).metadata();
+  assert.deepEqual([width,height,format],[512,512,"png"]);
+  assert.equal(context(), null);
+  assert.equal(seen.at(-1).payload.response_format.json_schema.schema.properties.shapes.maxItems,12);
+  for (const bad of [[], Array(13).fill(shape), [{...shape,kind:"image"}], [{...shape,color:"url(x)"}],
+    [{...shape, x:'0"/>'}], [{...shape, size:101}], [{...shape,y:-1}], [{...shape,color:"white"}]])
+    await assert.rejects(generate(bad));
+});
+
+test("o provedor de imagens exige autorização, descarta SVG e não guarda a imagem no histórico",async()=>{
+  const person=await user("artista");
+  const count=seen.length;
+  assert.equal((await run(person,"image",{consent:false})).status,403);
+  assert.equal(seen.length,count);
+  const svg=Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>');
+  intercept=res=>res.end(JSON.stringify({data:[{b64_json:svg.toString("base64")}]}));
+  try { assert.equal((await run(person,"image")).status,503); }
+  finally {intercept=null;}
+  assert.equal((await run(person,"image",{save:true})).status,200);
+  assert.deepEqual((await config(person)).history,[]);
+});

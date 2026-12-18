@@ -2,6 +2,10 @@
 
 Base do piloto `bd4dce1`, interface de referência em `83c8f3f`, cobertura adicional de biblioteca em `892681f` e rotação de campos no servidor após `17f6fef`. Execução local com Node 24.22.3 e npm 11.19.1. Bancos, contas e uploads descartáveis. Sem escrita em dados reais, contato com clientes ou cobrança.
 
+## Ilustrações da ROOT AI
+
+O ensaio com Qwen em loopback passou no Chromium. A quinta conta de teste pediu um círculo vermelho e um quadrado azul. O cenário conferiu pixels de centro, fundo e canto interno dos dois PNGs de 512 × 512, os bytes de cada download, o consentimento, a ausência de histórico, a política de cache e o consumo separado de cota. Na primeira versão a forma quadrada cobria todo o fundo. O renderizador agora mantém uma margem. A execução repetida verificou também as tarefas textuais. Os 16 testes específicos do assistente passaram, incluindo a recusa de formas inválidas, coordenadas externas, SVG de provedor e pedido sem autorização. O teste do endpoint de modelo dedicado usou resposta controlada.
+
 ## Barra inferior e recuperação de dados
 
 Em `3690676`, passaram 39 cenários Chromium em 2,3 min, 183 testes de servidor, 194 do cliente, 5 do piloto e 5 móveis, TypeScript, build (4,28 s), sincronização Android e [CI](https://github.com/Adlanboy/DataTree/actions/runs/50365656376). O cenário 173 usa eventos de toque em 360 × 720. Verifica o atalho Arquivos, a direção, o limite da primeira aba, cancelamento, dois dedos, deslocamentos curtos e verticais e o retorno por toque. Um arraste vertical seguido de outro horizontal inicialmente falhou por causa da rolagem nativa. A barra passou a reservar o gesto sem impedir zoom. Com CPU limitada em 4× o feed abriu em 726 ms e o cenário terminou em 1.474 ms. A carga local teve 200 respostas em 710 ms, 8 em paralelo, nenhuma falha, mediana de 11 ms e p95 de 73 ms.

@@ -42,7 +42,6 @@ try {
     await expect(page.getByRole("button",{name:"ROOT AI",exact:true})).toBeVisible();
     await page.getByRole("button",{name:"ROOT AI",exact:true}).click();
   }
-  await open(a);
   const form=page.locator(".root-form");
   async function infer(operation,question,{save=false,contact}={}){
     await form.locator("select").first().selectOption(operation);
@@ -51,7 +50,7 @@ try {
     await form.locator("textarea").fill(question);
     const keep=form.getByLabel(/Guardar resposta/);
     if(save) await keep.check();
-    if(contact||["document","posts","find","organize","feed","moderation"].includes(operation)) await expect(keep).toHaveCount(0);
+    if(contact||["image","document","posts","find","organize","feed","moderation"].includes(operation)) await expect(keep).toHaveCount(0);
     const button=form.getByRole("button",{name:"Enviar ao ROOT AI"});
     await expect(button).toBeDisabled();
     await form.getByLabel(/Autorizo enviar/).check();
@@ -60,6 +59,30 @@ try {
     const res=await response;
     expect(res.status()).toBe(200);
     const data=await res.json();
+    if(operation==="image") {
+      expect(res.headers()["cache-control"]).toContain("no-store");
+      expect(data.image).toMatch(/^data:image\/png;base64,/);
+      const img=page.getByRole("img",{name:"Imagem gerada pelo assistente"});
+      await expect(img).toHaveAttribute("src",data.image);
+      const samples=await img.evaluate(async image=>{
+        await image.decode();
+        const canvas=document.createElement("canvas");
+        canvas.width=image.naturalWidth;
+        canvas.height=image.naturalHeight;
+        const ctx=canvas.getContext("2d");
+        ctx.drawImage(image,0,0);
+        return [canvas.width,canvas.height,...[[256,256],[4,4],[80,80]].map(([x,y])=>Array.from(ctx.getImageData(x,y,1,1).data))];
+      });
+      const download=page.waitForEvent("download");
+      await page.getByRole("link",{name:"Baixar imagem"}).click();
+      const png=await download;
+      expect(png.suggestedFilename()).toBe("datatree.png");
+      const bytes=[];
+      for await(const chunk of await png.createReadStream()) bytes.push(chunk);
+      expect(Buffer.concat(bytes).equals(Buffer.from(data.image.split(",")[1],"base64"))).toBe(true);
+      console.log("Ilustração",samples);
+      return samples;
+    }
     if(data.posts||data.moves){
       console.log(operation,data.concepts||data.moves);
       return data;
@@ -70,6 +93,17 @@ try {
     console.log(operation,answer.slice(0,230));
     return answer;
   }
+  const artist=await account(api);
+  await open(artist);
+  await expect(form.locator("option[value=image]")).toHaveText("Criar ilustração geométrica");
+  const white=[255,255,255,255],blue=[23,98,216,255];
+  expect(await infer("image","Desenhe um círculo vermelho grande no centro de um fundo branco."))
+    .toEqual([512,512,[229,57,53,255],white,white]);
+  expect(await infer("image","Draw a single large blue square in the middle of a white background."))
+    .toEqual([512,512,blue,white,blue]);
+  expect(await state(artist)).toMatchObject({used:2,history:[]});
+  expect(await state(a)).toMatchObject({used:0,history:[]});
+  await open(a);
   const first=await infer("ask","Quanto é 2 + 3? Responda apenas com o resultado em algarismos.",{save:true});
   expect(first.trim()).toMatch(/^5[.!]?$/);
   expect((await state(a)).history[0].answer).toBe(first);

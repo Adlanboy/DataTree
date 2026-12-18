@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Ilustração assistida
+
+- A ROOT AI usa um modelo com saída estruturada para compor ilustrações geométricas baixáveis. A integração com serviço de imagens aceita PNG, JPEG ou WebP estático. As respostas do assistente informam ao navegador que não devem ser armazenadas em cache.
+
 ## Navegação e recuperação
 
 - A barra inferior permite avançar e voltar por gesto, respeitando a escolha do atalho.

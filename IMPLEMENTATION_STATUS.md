@@ -1,8 +1,8 @@
 # Controle de implementação
 
-Base 86538dc com atualização do piloto bd4dce1 · branch codex/datatree-integracao. Inclui os recursos herdados do piloto. Em desenvolvimento inclui entregas parciais. Implementada indica código disponível com validação incompleta. Validada exige evidência de teste no escopo indicado no relatório. Evidências em [TEST_REPORT.md](TEST_REPORT.md) e dependências externas em [BLOCKERS.md](BLOCKERS.md). O item 42 aceita WAV PCM curto no painel de conversa direta. O item 190 inclui os controles da ROOT AI em inglês. O item 217 inclui índice de documentos, recursos e denúncias de chat, posts e comentários cifrados e cópias cifradas opcionais e rotação de campos na restauração do piloto e continua parcial para outros dados em repouso.
+Base 86538dc com atualização do piloto bd4dce1 · branch codex/datatree-integracao. Inclui os recursos herdados do piloto. Em desenvolvimento inclui entregas parciais. Implementada indica código disponível com validação incompleta. Validada exige evidência de teste no escopo indicado no relatório. Evidências em [TEST_REPORT.md](TEST_REPORT.md) e dependências externas em [BLOCKERS.md](BLOCKERS.md). O item 42 aceita WAV PCM curto no painel de conversa direta. O item 190 inclui os controles da ROOT AI em inglês. O item 217 abrange a cifra de índices, recursos e denúncias, a rotação de campos e as cópias cifradas opcionais. Outros dados em repouso ainda exigem proteção. O item 238 foi validado para ilustrações geométricas via modelo local.
 
-pendente 0 · em desenvolvimento 8 · implementada 14 · validada 275 · bloqueada 3
+pendente 0 · em desenvolvimento 8 · implementada 13 · validada 276 · bloqueada 3
 
 |ID|Módulo|Requisito|Estado|
 |---:|:---:|---|---|
@@ -243,7 +243,7 @@ pendente 0 · em desenvolvimento 8 · implementada 14 · validada 275 · bloquea
 |235|I|Pesquisa natural|validada|
 |236|I|Spam|validada|
 |237|I|Moderação assistida|validada|
-|238|I|Gerar imagens|implementada|
+|238|I|Gerar imagens|validada|
 |239|I|Perfil profissional|validada|
 |240|I|Atendimento empresarial|validada|
 |241|I|Busca semântica de posts|validada|

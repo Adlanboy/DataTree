@@ -32,6 +32,7 @@ const tasks={
 const dialogTasks=new Set(['conversation','reply']);
 const base='/api/assistant';
 export function installAssistant(app,{db,auth,documents,vault,invalid,text,uploadDir,identity,accounts,moveOwnedFiles}) {
+  app.use(base,(_req,res,next)=>{res.set('Cache-Control','private, no-store');next();});
   const organize=installOrganizer(app,{db,auth,invalid,moveOwnedFiles});
   const provider=createProvider(process.env);
   const daily=Number(process.env.ROOT_AI_DAILY || 20);
@@ -76,7 +77,7 @@ export function installAssistant(app,{db,auth,documents,vault,invalid,text,uploa
     FROM files f WHERE owner_id=? ORDER BY created_at DESC,f.id LIMIT 80`);
   app.get(base,auth,(req,res)=>{
     const user=req.user.id;
-    const list=Object.keys(tasks).filter(k=>canUse(req.account,k)).map(key=>({key,label:tasks[key][0]}));
+    const list=Object.keys(tasks).filter(k=>canUse(req.account,k)).map(key=>({key,label:key==='image' && provider?.geometric ? 'Criar ilustração geométrica' : tasks[key][0]}));
     const contacts=provider ? conversations.all(user,user).filter(c=>eligiblePair(user,c.id)).map(c=>({
       ...c,allowed:consent(user,c.id),approved:user===c.id||consent(c.id,user)
     })):[];
