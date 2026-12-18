@@ -53,8 +53,10 @@ function Settings({ appearanceState, user, onUser, onFlash, onLogout, theme, onT
       </section>
       <div className="settings card">
         <h2>{t("Privacidade e perfil")}</h2>
-        <p>{t("Você controla o que aparece na busca e no mapa.")}</p>
-        <button
+        <p>{user.identity?.location?.age === "minor"
+          ? t("Seu perfil é privado e a localização está desativada pela proteção de menores.")
+          : t("Você controla o que aparece na busca e no mapa.")}</p>
+        <button disabled={user.identity?.location?.age === "minor"}
           className="secondary"
           onClick={async () => {
             try {

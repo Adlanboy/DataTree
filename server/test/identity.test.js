@@ -1,3 +1,4 @@
+import { installMinorSafeguards } from "../src/security/minors.js";
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
@@ -211,11 +212,57 @@ test("proteção para menores revoga consentimentos e exige vínculo mútuo nos 
   assert.ok((await send(young,young)).ok);
   await follow(young,other);
   for (const [from,to] of [[other,young],[young,other]]) assert.equal((await send(from,to)).status,403);
-  await follow(other,young);
+  assert.equal((await call("/api/users/"+me+"/follow",other,"POST")).status,404);
+  await json("/api/me/follow-requests",other,"POST",{username:young.user.username});
+  await json("/api/me/follow-requests/"+contact,young,"PATCH",{action:"approve"});
   assert.ok((await send(other,young)).ok);
   await follow(other,young);
   assert.equal((await send(young,other)).status,403);
   await json(privacy,other,"PATCH",{policy:"none"});
   await patch(other,declare);
   assert.equal((await json(privacy,other)).policy,"none");
+});
+
+test("proteção torna perfil e cartão privados e exige nova aprovação de seguidores públicos",async()=>{
+  const owner=await register("protegido-qa"), viewer=await register("anterior-qa");
+  const profile="/api/users/"+owner.user.username, card="/api/public/cards/"+owner.user.username;
+  const requests="/api/me/follow-requests", review=requests+"/"+viewer.user.id;
+  const send=(a,b)=>call("/api/messages",a,"POST",{to:b.user.id,text:"Oi!"});
+  const draft={title:"Portfólio",description:"",theme:"claro",published:true,
+    links:[{label:"Página",url:"https://example.org/",icon:"link"}]};
+  await json("/api/me/card",owner,"PUT",draft);
+  assert.equal((await call(card,null)).status,200);
+  for (const [a,b] of [[owner,viewer],[viewer,owner]]) await json("/api/users/"+b.user.id+"/follow",a,"POST");
+  const saved=await patch(owner,{publicProfile:true,identity:{location:{age:"minor"}}});
+  assert.equal(saved.publicProfile,false);
+  assert.equal((await call(card,null)).status,404);
+  assert.equal((await json("/api/me/card",owner)).title,draft.title);
+  assert.equal((await call(profile,viewer)).status,404);
+  assert.equal((await call("/api/me/profile",owner,"PATCH",{publicProfile:true})).status,400);
+  assert.equal((await call("/api/me/card",owner,"PUT",draft)).status,409);
+  for (const [a,b] of [[owner,viewer],[viewer,owner]]) assert.equal((await send(a,b)).status,403);
+  await json(requests,viewer,"POST",{username:owner.user.username});
+  await json(review,owner,"PATCH",{action:"approve"});
+  assert.equal((await call(profile,viewer)).status,200);
+  assert.ok((await send(owner,viewer)).ok);
+  await json(review,owner,"PATCH",{action:"revoke"});
+  assert.equal((await send(viewer,owner)).status,403);
+});
+
+test("reinício protege declarações antigas sem remover o cartão salvo",async()=>{
+  const account=await register("anterior-menor");
+  const id=account.user.id;
+  await patch(account,{identity:{location:{age:"minor"}}});
+  db.prepare("UPDATE users SET public_profile=1,show_on_map=1,latitude=1,longitude=2 WHERE id=?").run(id);
+  db.prepare("INSERT INTO profile_cards VALUES(?, 'Anterior', '', 'claro', '[]', 1)").run(id);
+  installMinorSafeguards(db);
+  installMinorSafeguards(db);
+  const me=await json("/api/me",account);
+  assert.equal(me.latitude,null);
+  assert.equal(me.longitude,null);
+  assert.equal(me.publicProfile,false);
+  assert.equal(me.showOnMap,false);
+  const card=await json("/api/me/card",account);
+  assert.equal(card.title,"Anterior");
+  assert.equal(card.published,false);
 });

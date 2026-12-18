@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Privacidade de menores
+
+- Contas identificadas como menores permanecem privadas, com cartão despublicado e localização desativada. O conteúdo do cartão continua editável. Um antigo seguidor público precisa de aprovação para trocar novas mensagens.
+
 ## Ilustração assistida
 
 - A ROOT AI usa um modelo com saída estruturada para compor ilustrações geométricas baixáveis. A integração com serviço de imagens aceita PNG, JPEG ou WebP estático. As respostas do assistente informam ao navegador que não devem ser armazenadas em cache.

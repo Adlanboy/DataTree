@@ -2,6 +2,10 @@
 
 Base do piloto `bd4dce1`, interface de referência em `83c8f3f`, cobertura adicional de biblioteca em `892681f` e rotação de campos no servidor após `17f6fef`. Execução local com Node 24.22.3 e npm 11.19.1. Bancos, contas e uploads descartáveis. Sem escrita em dados reais, contato com clientes ou cobrança.
 
+## Proteção de menores
+
+Os nove testes de identidade e o cenário do Chromium passaram. Foram conferidos o perfil e o cartão antes e depois da declaração, a recarga, os controles de publicação no editor e nas configurações, o bloqueio pela API, a preservação do rascunho, a aprovação, o envio, a revogação de contato e dois reinícios da proteção em dados legados. A validação usa uma declaração de teste e não atesta a idade de uma pessoa.
+
 ## Ilustrações da ROOT AI
 
 O ensaio com Qwen em loopback passou no Chromium. A quinta conta de teste pediu um círculo vermelho e um quadrado azul. O cenário conferiu pixels de centro, fundo e canto interno dos dois PNGs de 512 × 512, os bytes de cada download, o consentimento, a ausência de histórico, a política de cache e o consumo separado de cota. Na primeira versão a forma quadrada cobria todo o fundo. O renderizador agora mantém uma margem. A execução repetida verificou também as tarefas textuais. Os 16 testes específicos do assistente passaram, incluindo a recusa de formas inválidas, coordenadas externas, SVG de provedor e pedido sem autorização. O teste do endpoint de modelo dedicado usou resposta controlada.

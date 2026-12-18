@@ -118,7 +118,11 @@ export function installIdentity(app, { db, auth, text, invalid, now, getUser, is
       throw invalid("A proteção para menores requer revisão antes de ser alterada.");
     if (!data.show_on_map) policy.marker = false;
     if (policy.age === "minor") {
-      if (data.show_on_map) throw invalid("A descoberta por localização fica desativada para menores.");
+      if (current.location.age === "minor" && data.public_profile)
+        throw invalid("O perfil protegido precisa permanecer privado.");
+      data.public_profile = 0;
+      data.show_on_map = 0;
+      policy.marker = false;
       data.latitude = data.longitude = null;
     }
     if (policy.marker && policy.age !== "adult") throw invalid("Confirme a maioridade para compartilhar a região no mapa.");

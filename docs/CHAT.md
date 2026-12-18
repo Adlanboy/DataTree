@@ -84,7 +84,7 @@ Execute `npm --prefix server test`, `npm --prefix client test`, `npm run build` 
 
 ### Contato de menores
 
-Uma conta identificada como menor só inicia ou recebe mensagem direta de amigos mútuos. “Ninguém” mantém a recusa de novos contatos recebidos. A conversa consigo segue disponível. O servidor verifica a relação novamente no envio, rejeita a reativação de presença e leitura e impede solicitações e uso da conversa pela ROOT AI. O atalho de GPS deixa de aparecer. Isso não impede o envio manual de texto ou imagens com informações pessoais. As restrições são de mensagens diretas e não constituem filtragem de todo conteúdo público ou de grupos.
+Uma conta identificada como menor fica com perfil privado e cartão fora do ar, preservando o rascunho. Só inicia ou recebe mensagem direta de amigos mútuos com acesso aprovado ao perfil protegido. Um vínculo de seguidor anterior à mudança de perfil público para privado não concede esse acesso. O titular pode aceitar ou revogar solicitações pelo perfil. “Ninguém” mantém a recusa de novos contatos recebidos. A conversa consigo segue disponível. O servidor verifica a relação novamente no envio, rejeita a reativação de presença e leitura e impede solicitações e uso da conversa pela ROOT AI. O atalho de GPS deixa de aparecer. Isso não impede o envio manual de texto ou imagens com informações pessoais. As restrições são de mensagens diretas e não constituem filtragem de todo conteúdo público ou de grupos.
 
 ### Encaminhar
 

@@ -6,6 +6,10 @@ Comunique problemas de forma privada aos mantenedores do projeto, com versão, �
 
 A opção v3 de [cópias cifradas](DEPLOYMENT.md#cópias-cifradas) autentica o inventário e os arquivos com uma chave externa independente. O formato v2 continua disponível para instalações antigas. O processo de restauração exige um destino privado, pois devolve arquivos legíveis. Proteja o diretório e o acesso ao ambiente do serviço e mantenha cópias imutáveis fora do host para evitar perda ou substituição por versões anteriores.
 
+## Contas declaradas como menores
+
+A declaração oculta o perfil da pesquisa pública, retira o cartão do ar e apaga a localização do mapa. A inicialização também aplica essas regras a declarações anteriores. A API exige aprovação de acesso ao perfil protegido além da amizade mútua para o envio de mensagens. Revogar o acesso interrompe novos envios. A idade declarada continua sem comprovação independente. O conteúdo já compartilhado, as interações em grupo e a foto de perfil podem continuar visíveis.
+
 ## Controles do piloto
 
 - Senhas com bcrypt. O servidor verifica JWT HS256, validade máxima de sete dias e sessão revogável. Privilégios são lidos da conta atual. Usuários de demonstração ficam desabilitados em produção. Dev é criado por ferramenta local. Ações de Staff e Dev estão sujeitas às permissões e à auditoria do módulo.

@@ -442,7 +442,7 @@ function Profile({ user, onUser, onFlash, onOpenProfile, onOpenCard }) {
                     <input
                       type="checkbox"
                       checked={Boolean(form[key])}
-                      disabled={key === "showOnMap" && (!form.publicProfile || form.identity?.location?.age === "minor")}
+                      disabled={form.identity?.location?.age === "minor" || (key === "showOnMap" && !form.publicProfile)}
                       onChange={(e) => {
                         const checked = e.target.checked;
                         setForm((prev) => ({ ...prev, [key]: checked, ...(key === "publicProfile" && !checked ? { showOnMap: false } : {}) }));

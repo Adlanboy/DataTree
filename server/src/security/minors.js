@@ -20,5 +20,9 @@ export function installMinorSafeguards(db) {
       BEGIN ${guard("=NEW.user_id")} END;`);
     const accounts="(SELECT user_id FROM profile_identity WHERE json_extract(policy,'$.age')='minor')";
     db.exec(guard("IN "+accounts));
+    // Apply the same privacy defaults to existing declarations. Keep card drafts.
+    db.exec(`UPDATE users SET public_profile=0,show_on_map=0,latitude=NULL,longitude=NULL
+      WHERE id IN ${accounts} AND (public_profile OR show_on_map OR latitude IS NOT NULL OR longitude IS NOT NULL);
+      UPDATE profile_cards SET published=0 WHERE published AND user_id IN ${accounts};`);
   }).immediate();
 }

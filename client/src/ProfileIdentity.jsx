@@ -119,13 +119,13 @@ export function VisibilityFields({ user, form, setForm }) {
     <label className="profile-editor-wide">{t("Proteção por faixa etária")}
       <select value={policy.age || "unknown"} disabled={user.identity?.location?.age === "minor"}
         onChange={e => edit({ age: e.target.value, marker: false }, e.target.value === "minor"
-          ? { showOnMap: false, latitude: null, longitude: null } : {})}>
+          ? { publicProfile: false, showOnMap: false, latitude: null, longitude: null } : {})}>
         <option value="unknown">{t("Não informada · Sem marcador")}</option>
         <option value="adult">{t("Declaro ter 18 anos ou mais")}</option>
         <option value="minor">{t("Menor de 18 anos · Bloquear localização")}</option>
       </select>
     </label>
-    {policy.age === "minor" && <small className="profile-editor-wide">{t("Ao salvar, a região será apagada. Mensagens diretas ficam restritas a amigos mútuos, sem presença, recibos ou análise da conversa por IA. Só uma revisão poderá liberar a proteção.")}</small>}
+    {policy.age === "minor" && <small className="profile-editor-wide">{t("Ao salvar, a região será apagada, o perfil ficará privado e o cartão sairá do ar. Mensagens diretas ficam restritas a amigos mútuos aprovados, sem presença, recibos ou análise da conversa por IA. Só uma revisão poderá liberar a proteção.")}</small>}
     {form.showOnMap && <>
       <label className="profile-editor-wide">{t("Quem pode ver minha região")}
         <select value={policy.audience || "everyone"} onChange={e => edit({ audience: e.target.value })}>
