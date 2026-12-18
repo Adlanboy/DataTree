@@ -2,7 +2,7 @@
 
 Base 86538dc com atualização do piloto bd4dce1 · branch codex/datatree-integracao. Inclui os recursos herdados do piloto. Em desenvolvimento inclui entregas parciais. Implementada indica código disponível com validação incompleta. Validada exige evidência de teste no escopo indicado no relatório. Evidências em [TEST_REPORT.md](TEST_REPORT.md) e dependências externas em [BLOCKERS.md](BLOCKERS.md). O item 42 aceita WAV PCM curto no painel de conversa direta. O item 190 inclui os controles da ROOT AI em inglês. O item 217 inclui índice de documentos, recursos e denúncias de chat, posts e comentários cifrados e rotação de campos na restauração do piloto e continua parcial para outros dados em repouso.
 
-pendente 0 · em desenvolvimento 8 · implementada 15 · validada 274 · bloqueada 3
+pendente 0 · em desenvolvimento 8 · implementada 14 · validada 275 · bloqueada 3
 
 |ID|Módulo|Requisito|Estado|
 |---:|:---:|---|---|
@@ -178,7 +178,7 @@ pendente 0 · em desenvolvimento 8 · implementada 15 · validada 274 · bloquea
 |170|G|Háptica|implementada|
 |171|G|Skeleton|validada|
 |172|G|Barra Android|implementada|
-|173|G|Gestos|implementada|
+|173|G|Gestos|validada|
 |174|G|Puxar para atualizar|validada|
 |175|G|AMOLED|validada|
 |176|G|Tema automático|validada|

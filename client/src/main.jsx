@@ -1,5 +1,5 @@
 import { LocaleProvider, useLanguage } from "./Locale.jsx";
-import { PullRefresh } from "./Gestures.jsx";
+import { PullRefresh, SwipeNavigation } from "./Gestures.jsx";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import "./style.css";
@@ -341,7 +341,7 @@ function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
           <img src={logo} alt="DataTree" />
           <span>data.tree</span>
         </div>
-        <nav aria-label={t("Navegação principal")}>
+        <SwipeNavigation aria-label={t("Navegação principal")} disabled={moreOpen}>
           {nav.map(([id, ic, label]) => (
             <button
               key={id}
@@ -362,7 +362,7 @@ function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
             aria-controls="mobile-more-panel" onClick={() => setMoreOpen((open) => !open)}>
             <i aria-hidden="true"><Glyph name="more"/></i>{t("Mais")}
           </button>
-        </nav>
+        </SwipeNavigation>
         {unreadConversations > 0 && <span id="nav-messages-description" className="conversation-badge-description">
           {unreadConversations === 1 ? t("1 conversa não lida") : `${unreadConversations} ${t("conversas não lidas")}`}
         </span>}

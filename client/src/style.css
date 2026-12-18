@@ -233,6 +233,7 @@
   }
   .sidebar nav button { min-height: 48px; min-width: 0; width: 100%; }
   .sidebar nav .desktop-nav-item, .sidebar .side-bottom { display: none; }
+  .sidebar nav.swipe-navigation { touch-action: pinch-zoom; }
   .sidebar nav .mobile-more-toggle { display: grid; font-weight: 800; }
   .mobile-more-toggle[aria-expanded="true"] { background: #111; color: #fff; }
   .sidebar .mobile-more-panel:not([hidden]) {

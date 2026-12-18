@@ -10,6 +10,7 @@ O requisito **190** está em desenvolvimento. Entrar, cadastro, guia inicial, na
 
 ## Gestos e acesso sem toque
 
+- **173.** Deslize um dedo pelo menos 50 pixels na barra inferior para avançar (esquerda) ou voltar (direita) entre as abas visíveis. O atalho personalizado participa da ordem. O gesto fica desativado com Mais aberto. Toques, teclado e ampliação com dois dedos continuam disponíveis.
 - **174.** No topo do feed, de Arquivos ou de Notificações, arraste um dedo para baixo e solte após aparecer o aviso. O limite de disparo é de 84 pixels CSS. A operação recarrega os dados do módulo. O editor do feed permanece montado. O gesto não é acionado sobre campos de edição, botões, outros controles, listas horizontais e diálogos. Múltiplos toques, perda de conexão e arrastes laterais cancelam a ação. O botão Atualizar Feed segue disponível.
 - **187.** Mantenha pressionada por 550 ms uma área livre da publicação, clique com o botão direito ou use Shift + F10 ao focar o artigo. O diálogo reúne perfil, salvar, compartilhar, editar ou denunciar conforme o autor. As ações reutilizam os controles e as permissões já existentes. Escape, Voltar no aplicativo e o botão Fechar dispensam o painel. Um movimento superior a 10 pixels cancela o toque demorado. O player vertical mantém seus gestos próprios.
 

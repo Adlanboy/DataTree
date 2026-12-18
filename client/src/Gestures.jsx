@@ -141,3 +141,60 @@ export function PostActions({ Modal, onClose, actions }) {
     </div>
   </Modal>, document.body);
 }
+
+// Restrict horizontal gestures to the bottom bar. The map, video player and
+// editors keep their own touch handling. Follow the actual shortcut order.
+export function SwipeNavigation({ disabled, ...props }) {
+  const bar = useRef(null);
+  useEffect(() => {
+    const node = bar.current;
+    if (disabled) return;
+    let origin;
+    const reset = () => { origin = null; };
+    const buttons = () => Array.from(node.querySelectorAll("button:not(.mobile-more-toggle)"))
+      .filter(button => button.getClientRects().length);
+    function start(event) {
+      reset();
+      if (event.touches.length !== 1 || !node.querySelector(".mobile-more-toggle")?.getClientRects().length) return;
+      const current = buttons().find(button => button.getAttribute("aria-current") === "page");
+      if (current) origin = { current, touch: event.touches[0] };
+    }
+    function move(event) {
+      if (!origin) return;
+      if (event.touches.length !== 1 || !event.cancelable) return reset();
+      const point = event.touches[0];
+      const dx = Math.abs(point.clientX - origin.touch.clientX);
+      const dy = Math.abs(point.clientY - origin.touch.clientY);
+      if (Math.max(dx, dy) < 10) return;
+      if (dx < 2 * dy) return reset();
+      event.preventDefault();
+      origin.horizontal = true;
+    }
+    function end(event) {
+      const swipe = origin;
+      reset();
+      if (!swipe?.horizontal || event.touches.length || !event.cancelable) return;
+      event.preventDefault();
+      const point = event.changedTouches[0];
+      if (point.identifier !== swipe.touch.identifier) return;
+      const dx = point.clientX - swipe.touch.clientX;
+      if (Math.abs(dx) < Math.max(50, 2 * Math.abs(point.clientY - swipe.touch.clientY))) return;
+      const tabs = buttons();
+      const index = tabs.indexOf(swipe.current);
+      if (index >= 0 && swipe.current.getAttribute("aria-current") === "page") {
+        tabs[index - Math.sign(dx)]?.click();
+      }
+    }
+    node.addEventListener("touchstart", start, { passive: true });
+    node.addEventListener("touchmove", move, { passive: false });
+    node.addEventListener("touchend", end, { passive: false });
+    node.addEventListener("touchcancel", reset);
+    return () => {
+      node.removeEventListener("touchstart", start);
+      node.removeEventListener("touchmove", move);
+      node.removeEventListener("touchend", end);
+      node.removeEventListener("touchcancel", reset);
+    };
+  }, [disabled]);
+  return <nav {...props} ref={bar} className="swipe-navigation" />;
+}
