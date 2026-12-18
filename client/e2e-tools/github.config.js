@@ -1,5 +1,5 @@
 import {fileURLToPath} from "node:url";
-import config from "../playwright.config.js";
+import config,{pilot} from "../playwright.config.js";
 
-export default {...config,testDir:".",testMatch:"github.spec.js",
-  webServer:{...config.webServer,cwd:fileURLToPath(new URL("..",import.meta.url))}};
+export default {...config,projects:[{name:"github",testMatch:"github.spec.js"}],testDir:".",
+  webServer:{...pilot(3197),cwd:fileURLToPath(new URL("..",import.meta.url))}};
