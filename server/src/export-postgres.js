@@ -31,32 +31,69 @@ function encode(value, type) {
   throw new Error("Valor incompatível com o tipo declarado. Corrija a cópia antes de exportar.");
 }
 
+// Translate typed constants only. Never copy expressions, collations or
+// predicate text from sqlite_schema into the generated PostgreSQL script.
+function defaultSQL(column, table, skipped) {
+  const value = column.dflt_value;
+  if (value == null || /^null$/i.test(value)) return "";
+  if (column.type === "TEXT" && /^'(?:[^']|'')*'$/.test(value))
+    return " DEFAULT " + encode(value.slice(1,-1).replaceAll("''", "'"), "TEXT");
+  if (column.type === "INTEGER" && /^-?\d{1,20}$/.test(value)) {
+    const n = BigInt(value);
+    if (BigInt.asIntN(64,n) === n) return " DEFAULT " + encode(n,"INTEGER");
+  }
+  if (column.type === "REAL" && /^-?\d+(?:\.\d+)?$/.test(value) && Number.isFinite(Number(value)))
+    return " DEFAULT " + encode(Number(value),"REAL");
+  skipped.push(table+"."+column.name);
+  return "";
+}
+
+function partialFilter(db, idx, columns) {
+  if (!idx.partial) return "";
+  const ddl = db.prepare("SELECT sql FROM sqlite_schema WHERE type='index' AND name=?").get(idx.name)?.sql;
+  const where = /\)\s+WHERE\s+([^()]+)$/i.exec(ddl)?.[1].trim();
+  if (!where) return null;
+  const conditions = [];
+  for (const part of where.split(/\s+AND\s+/i)) {
+    const match = /^([a-z_]\w*)\s*(IS\s+(NOT\s+)?NULL|=\s*([01]))$/i.exec(part);
+    if (!match || conditions.length >= 8) return null;
+    const col = columns.find(c => c.name === match[1]);
+    if (!col || (match[4] && col.type!=="INTEGER")) return null;
+    const condition = match[4] ? (match[4]==="1" ? " = 1" : " = 0") : match[3] ? " IS NOT NULL" : " IS NULL";
+    conditions.push(quote(col.name) + condition);
+  }
+  return " WHERE " + conditions.join(" AND ");
+}
+
 function describe(db, table) {
   const columns = db.prepare("SELECT * FROM pragma_table_xinfo(?) ORDER BY cid").all(table.name);
   const rowid = !table.wr;
   if (rowid && columns.some(col=>["rowid","_rowid_","oid"].includes(col.name.toLowerCase())))
     throw new Error("Coluna oculta rowid em conflito.");
   if (rowid) columns.unshift({ name:"rowid", type:"INTEGER", notnull:1 });
+  const skippedDefaults = [];
   const definition = columns.map(column => {
     if (!types.has(column.type) || column.hidden) throw new Error("Tipo ou coluna não suportada.");
-    return quote(column.name) + " " + types.get(column.type) + (column.notnull ? " NOT NULL" : "");
+    return quote(column.name) + " " + types.get(column.type) + defaultSQL(column,table.name,skippedDefaults) + (column.notnull ? " NOT NULL" : "");
   });
   if (rowid) definition.push('UNIQUE ("rowid")');
   const primary = columns.filter(col => col.pk).sort((a,b) => a.pk-b.pk).map(col=>col.name);
   if (primary.length) definition.push(`PRIMARY KEY (${list(primary)})`);
-  const skipped = [];
-  for (const idx of db.prepare("SELECT * FROM pragma_index_list(?)").all(table.name)) {
-    if (idx.origin === "pk" || !idx.unique) continue;
-    const keys = db.prepare("SELECT name FROM pragma_index_info(?) ORDER BY seqno").all(idx.name).map(col => col.name);
-    if (table.name === "appeals" && idx.name === "appeal_open" && idx.partial && keys.join() === "user_id") {
-      // A fixed translation of DataTree migration 2 avoids executing SQLite DDL in PostgreSQL.
+  const skipped = [], indexes = [], skippedIndexes = [];
+  for (const idx of db.prepare("SELECT * FROM pragma_index_list(?) ORDER BY name").all(table.name)) {
+    if (idx.origin === "pk") continue;
+    const keys = db.prepare('SELECT name, "desc", coll FROM pragma_index_xinfo(?) WHERE "key"=1 ORDER BY seqno').all(idx.name);
+    const filter = partialFilter(db,idx,columns);
+    if (filter === null || keys.length > 32 || keys.some(k => k.name === null || k.coll !== "BINARY")) {
+      (idx.unique ? skipped : skippedIndexes).push(idx.name);
       continue;
     }
-    if (idx.partial || keys.includes(null)) {
-      skipped.push(idx.name);
+    if (idx.unique && !idx.partial) {
+      definition.push(`UNIQUE (${list(keys.map(k=>k.name))})`);
       continue;
     }
-    definition.push(`UNIQUE (${list(keys)})`);
+    const order = keys.map(k => quote(k.name)+(k.desc ? " DESC NULLS LAST" : " ASC NULLS FIRST"));
+    indexes.push(`CREATE ${idx.unique ? "UNIQUE " : ""}INDEX ${quote(idx.name)} ON ${tableName(table.name)} (${order.join(", ")})${filter};`);
   }
   const foreign = db.prepare("SELECT * FROM pragma_foreign_key_list(?) ORDER BY id,seq").all(table.name);
   const links = Object.values(Object.groupBy(foreign, fk => fk.id)).map(parts => {
@@ -65,7 +102,7 @@ function describe(db, table) {
     const keys = parts.every(part => part.to === null) ? "" : "(" + list(parts.map(part=>part.to)) + ")";
     return `ALTER TABLE ${tableName(table.name)} ADD FOREIGN KEY (${list(parts.map(part=>part.from))}) REFERENCES ${tableName(fk.table)}${keys} ON UPDATE ${fk.on_update} ON DELETE ${fk.on_delete};`;
   });
-  return { name:table.name, columns, definition, links, skipped };
+  return { name:table.name, columns, definition, links, skipped, indexes, skippedIndexes, skippedDefaults };
 }
 
 export function exportSql(db, write) {
@@ -94,10 +131,12 @@ export function exportSql(db, write) {
     }
     // Defer foreign keys until all rows exist, including cycles and self references.
     for (const table of tables) for (const constraint of table.links) line(constraint);
-    if (tables.some(table=>table.name==="appeals"))
-      line("CREATE UNIQUE INDEX appeal_open ON datatree_import.appeals(user_id) WHERE reviewed_at IS NULL;");
+    for (const table of tables) for (const index of table.indexes) line(index);
     line("COMMIT;");
-    return { tables:tables.length, rows:total, omittedUniqueIndexes:tables.flatMap(table=>table.skipped) };
+    return { tables:tables.length, rows:total, omittedUniqueIndexes:tables.flatMap(table=>table.skipped),
+      indexes:tables.reduce((n,t)=>n+t.indexes.length,0),
+      omittedIndexes:tables.flatMap(table=>table.skippedIndexes),
+      omittedDefaults:tables.flatMap(table=>table.skippedDefaults) };
   })();
 }
 

@@ -23,6 +23,9 @@ jobs:
       - run: npm --prefix client ci
       - run: npm --prefix client run typecheck
       - run: npm test
+      - name: Conferir a importação em PostgreSQL local
+        if: runner.os == 'Linux'
+        run: DATATREE_PG_BIN="$(pg_config --bindir)" node server/scripts/check-postgres.mjs
       - name: Verificar recuperação e alertas em SMTPS local
         if: runner.os == 'Linux'
         working-directory: client

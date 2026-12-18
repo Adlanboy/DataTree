@@ -2,6 +2,12 @@
 
 Base do piloto `bd4dce1`, interface de referência em `83c8f3f`, cobertura adicional de biblioteca em `892681f` e rotação de campos no servidor após `17f6fef`. Execução local com Node 24.22.3 e npm 11.19.1. Bancos, contas e uploads descartáveis. Sem escrita em dados reais, contato com clientes ou cobrança.
 
+## Perfil em inglês e PostgreSQL
+
+Passaram os 41 cenários em Chromium com TURN local em 2,7 min, incluindo o novo fluxo de perfil e cartão em inglês, os 194 testes de cliente, 6 de piloto e 5 móveis. TypeScript, Vite (4,31 s) e sincronização do Capacitor passaram. O teste com CPU limitada em 4× mediu 971 ms até o feed e 1.778 ms no cenário. A carga de 200 requisições locais, com 8 em paralelo, teve zero falhas, mediana de 7 ms, p95 de 85 ms e 397 requisições por segundo em 503 ms. [CI da interface](https://github.com/Adlanboy/DataTree/actions/runs/50368846247) e [Android](https://github.com/Adlanboy/DataTree/actions/runs/50368846542) passaram.
+
+O ensaio específico com PGlite passou nos quatro casos. No PostgreSQL 17.12 nativo, 101 tabelas, oito linhas sintéticas e 64 índices foram importados. A restrição de recurso em aberto impediu duplicação e permitiu outro recurso após a decisão. A exclusão em cascata e o rollback foram verificados. O cluster isolado foi encerrado. A migração ainda não permite trocar o banco do servidor em execução.
+
 ## Regressão em c32c37e
 
 O build Vite durou 4,38 s. Passaram a conferência dos 300 itens, TypeScript, 188 testes do servidor, 194 do cliente, 6 do piloto e 5 do pacote Android. A sincronização do Capacitor usou o destino de instalação offline. Em Chromium com TURN local passaram 40 cenários em 2,4 min. O feed em 320 × 640 com CPU desacelerada em 4× apareceu em 850 ms. O cenário levou 1.608 ms. Na carga local houve 200 respostas em 530 ms, 8 requisições simultâneas, nenhuma falha, mediana de 8 ms e p95 de 87 ms. [CI](https://github.com/Adlanboy/DataTree/actions/runs/50368084397) e [Android](https://github.com/Adlanboy/DataTree/actions/runs/50368084390) passaram.

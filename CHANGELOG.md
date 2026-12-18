@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Homologação PostgreSQL
+
+- A exportação traduz padrões literais, índices de busca e filtros parciais compatíveis, com relatório de omissões. O fluxo Linux passa a verificar a importação em um cluster local temporário.
+
 ## Idioma do perfil
 
 - Os controles de edição, compartilhamento e rede de contatos e os cartões de links têm versão em inglês. Os dados pessoais e os rascunhos mantêm o conteúdo escolhido pelo titular.
