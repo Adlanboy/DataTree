@@ -2,6 +2,12 @@
 
 Base do piloto `bd4dce1`, interface de referência em `83c8f3f`, cobertura adicional de biblioteca em `892681f` e rotação de campos no servidor após `17f6fef`. Execução local com Node 24.22.3 e npm 11.19.1. Bancos, contas e uploads descartáveis. Sem escrita em dados reais, contato com clientes ou cobrança.
 
+## Regressão em c32c37e
+
+O build Vite durou 4,38 s. Passaram a conferência dos 300 itens, TypeScript, 188 testes do servidor, 194 do cliente, 6 do piloto e 5 do pacote Android. A sincronização do Capacitor usou o destino de instalação offline. Em Chromium com TURN local passaram 40 cenários em 2,4 min. O feed em 320 × 640 com CPU desacelerada em 4× apareceu em 850 ms. O cenário levou 1.608 ms. Na carga local houve 200 respostas em 530 ms, 8 requisições simultâneas, nenhuma falha, mediana de 8 ms e p95 de 87 ms. [CI](https://github.com/Adlanboy/DataTree/actions/runs/50368084397) e [Android](https://github.com/Adlanboy/DataTree/actions/runs/50368084390) passaram.
+
+O cenário adicional do perfil em inglês verificou edição, gravação na API, rede de contatos, link de perfil e cartão em rascunho. Os dados sintéticos incluíram textos iguais a nomes de controles traduzidos.
+
 ## Reprodução com réplica privada
 
 Passaram os dez testes de mídia e de réplicas em loopback. Uma conta autorizada reproduziu um WAV de mais de 1 MiB depois da retirada do original de teste. Foram conferidos os seis bytes na fronteira entre dois blocos, os três últimos bytes, a resposta completa, HEAD, erros 416, ausência de cookie, outra conta, servidor sem suporte a intervalo, corrupção em byte vizinho, revogação de sessão e retirada da permissão durante a leitura. O arquivo não foi rematerializado no disco. O servidor de objetos local implementa o subconjunto necessário da API S3. Não houve contato com serviço comercial.

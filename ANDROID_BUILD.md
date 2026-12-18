@@ -6,6 +6,8 @@ O [build 50364652110](https://github.com/Adlanboy/DataTree/actions/runs/50364652
 
 O [build 50365656152](https://github.com/Adlanboy/DataTree/actions/runs/50365656152) em `3690676` também inclui a navegação por gestos na barra inferior. O [pacote de depuração](https://github.com/Adlanboy/DataTree/actions/runs/50365656152/artifacts/17257616613) tem 10.939.738 bytes.
 
+Em `c32c37e`, o [build 50368084390](https://github.com/Adlanboy/DataTree/actions/runs/50368084390) inclui o modo geométrico da ROOT AI e as alterações de privacidade de menores. [Pacote de depuração com 10.940.380 bytes](https://github.com/Adlanboy/DataTree/actions/runs/50368084390/artifacts/17258781333).
+
 ## Preparar e verificar
 
 Use Node 24, JDK 21, Android SDK Platform 36, Build Tools compatíveis com o Android Gradle Plugin 8.13, Android Platform Tools e o Android System WebView atualizado. Configure `JAVA_HOME`, `ANDROID_HOME` e `PATH` para essas instalações. O responsável pela conta deve revisar as licenças do SDK.

@@ -67,7 +67,7 @@ function Settings({ appearanceState, user, onUser, onFlash, onLogout, theme, onT
                 }),
               });
               onUser(d);
-              onFlash("Privacidade atualizada.");
+              onFlash(t("Privacidade atualizada."));
             } catch (e) {
               onFlash(e.message);
             }
@@ -93,7 +93,7 @@ function Settings({ appearanceState, user, onUser, onFlash, onLogout, theme, onT
                 }),
               });
               onUser(d);
-              onFlash("Mapa atualizado.");
+              onFlash(t("Mapa atualizado."));
             } catch (e) {
               onFlash(e.message);
             }

@@ -1,3 +1,4 @@
+import { useLanguage } from "./Locale.jsx";
 import React, { useRef, useState } from "react";
 
 import { api } from "./api.js";
@@ -15,6 +16,7 @@ function profileLink(username) {
 }
 
 export default function ProfileShare({ username, Modal, onClose }) {
+  const { t } = useLanguage();
   const [status, setStatus] = useState("");
   const link = profileLink(username);
   const field = useRef(null);
@@ -27,7 +29,7 @@ export default function ProfileShare({ username, Modal, onClose }) {
     try {
       const person = await api(`/users/${encodeURIComponent(recipient.trim().replace(/^@/,""))}`);
       await api("/messages", { method: "POST", body: JSON.stringify({ to: person.id, text: `@${username}\n${link}` }) });
-      setStatus(`Perfil enviado para @${person.username}.`);
+      setStatus(`${t("Perfil enviado para")} @${person.username}.`);
       setRecipient("");
     } catch (error) {
       setStatus(error.message);
@@ -36,25 +38,25 @@ export default function ProfileShare({ username, Modal, onClose }) {
   async function copy() {
     try {
       await navigator.clipboard.writeText(link);
-      setStatus("Link copiado.");
+      setStatus(t("Link copiado."));
     } catch {
       field.current?.focus();
       field.current?.select();
-      setStatus("Link selecionado. Copie pelo menu do aparelho.");
+      setStatus(t("Link selecionado. Copie pelo menu do aparelho."));
     }
   }
   return (
-    <Modal title="Compartilhar perfil" className="profile-share" onClose={onClose}>
-      <p>Quem receber o link precisa entrar no DataTree. Se o perfil ficar privado, o link deixa de abrir para outras contas.</p>
-      <QRCodeSVG value={link} size={158} marginSize={4} className="profile-qr" title="QR Code do perfil" />
-      <label>Link do perfil
+    <Modal title={t("Compartilhar perfil")} className="profile-share" onClose={onClose}>
+      <p>{t("Quem receber o link precisa entrar no DataTree. Se o perfil ficar privado, o link deixa de abrir para outras contas.")}</p>
+      <QRCodeSVG value={link} size={158} marginSize={4} className="profile-qr" title={t("QR Code do perfil")} />
+      <label>{t("Link do perfil")}
         <input ref={field} type="url" readOnly value={link} onFocus={(event) => event.target.select()} />
       </label>
-      <button type="button" className="primary" onClick={copy}>Copiar link</button>
+      <button type="button" className="primary" onClick={copy}>{t("Copiar link")}</button>
       <form className="discover-city" onSubmit={send}>
-        <input aria-label="Enviar perfil para" placeholder="@destinatário" maxLength={31} required
+        <input aria-label={t("Enviar perfil para")} placeholder={t("@destinatário")} maxLength={31} required
           onChange={e => setRecipient(e.target.value)} value={recipient} />
-        <button className="secondary" disabled={busy}>Enviar pelo chat</button>
+        <button className="secondary" disabled={busy}>{t("Enviar pelo chat")}</button>
       </form>
       {status && <p role="status">{status}</p>}
     </Modal>

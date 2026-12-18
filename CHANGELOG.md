@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Idioma do perfil
+
+- Os controles de edição, compartilhamento e rede de contatos e os cartões de links têm versão em inglês. Os dados pessoais e os rascunhos mantêm o conteúdo escolhido pelo titular.
+
 ## Mídia na nuvem
 
 - A reprodução com arquivo local ausente usa intervalos da réplica privada do titular. A aplicação autentica a sessão, confere a integridade de cada bloco e interrompe a entrega após revogação.

@@ -18,7 +18,7 @@ Antes de migrar, parar o piloto e copiar os dois diretórios com npm run backup:
 
 ## Retomada da integração
 
-A regressão em `5765750` cobre os pilotos isolados, WAV no painel OpenPGP e rotação de denúncias do feed. Verifique a ponta da branch antes de continuar. A contagem é derivada exclusivamente das linhas individuais de `IMPLEMENTATION_STATUS.md`. Mudanças de documentação posteriores ao checkpoint não modificam os binários já gerados.
+A regressão em `c32c37e` cobre proteção de menores, gestos, cópias cifradas, ilustrações e reprodução da réplica S3. Consulte as execuções posteriores no relatório de testes. Verifique a ponta da branch antes de continuar. A contagem é derivada exclusivamente das linhas individuais de `IMPLEMENTATION_STATUS.md`. Mudanças de documentação posteriores ao checkpoint não modificam os binários já gerados.
 
 - Concluir o escopo interno dos itens 42, 161, 190, 217 e 255. Manter interoperabilidade de chaves, autorização dos objetos, localização de erros, proteção dos demais dados em repouso e testes de equivalência transacional na troca de banco.
 - Para 221, manter a opção de menor restritiva e definir junto à governança a comprovação de idade e o atendimento a responsáveis. Para 297 e 298, validar ciclo de assinatura em provedor de teste autorizado antes de oferecer integração comercial.

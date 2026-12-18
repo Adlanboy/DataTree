@@ -1,3 +1,4 @@
+import { useLanguage } from "../Locale.jsx";
 import React, { useEffect, useRef, useState } from "react";
 import { api, downloadFile } from "../api.js";
 import { TitleBadge } from "../Moderation.jsx";
@@ -19,6 +20,7 @@ function PublicProfile({
   onFollowChange,
   linked = false,
 }) {
+  const { t } = useLanguage();
   const [profile, setProfile] = useState(person),
     [posts, setPosts] = useState([]),
     [files, setFiles] = useState([]),
@@ -34,7 +36,7 @@ function PublicProfile({
     try {
       const change = await api(feedMutePath(profile.id), { method: profile.feedMuted ? "DELETE" : "PUT" });
       setProfile((value) => ({ ...value, feedMuted: change.feedMuted }));
-      onFlash(change.feedMuted ? "Perfil silenciado só no teu Feed." : "Perfil removido da lista de silenciados no Feed.");
+      onFlash(change.feedMuted ? t("Perfil silenciado só no teu Feed.") : t("Perfil removido da lista de silenciados no Feed."));
     } catch (reason) {
       onFlash(reason.message);
     } finally {
@@ -69,7 +71,7 @@ function PublicProfile({
       })
       .catch((e) => {
         if (active) {
-          setError(e.status === 404 && linked ? "Perfil não encontrado ou privado." : e.message);
+          setError(e.status === 404 && linked ? t("Perfil não encontrado ou privado.") : e.message);
           if (!linked) onFlash(e.message);
         }
       })
@@ -93,7 +95,7 @@ function PublicProfile({
         method: "POST",
       });
       if (!d.user) {
-        setError("Você deixou de seguir o perfil privado.");
+        setError(t("Você deixou de seguir o perfil privado."));
         onFollowChange?.(false);
         return;
       }
@@ -107,7 +109,7 @@ function PublicProfile({
       setFollowingBusy(false);
     }
   };
-  if (linked && loading && !error) return <div className="empty" role="status">Abrindo perfil compartilhado…</div>;
+  if (linked && loading && !error) return <div className="empty" role="status">{t("Abrindo perfil compartilhado…")}</div>;
   if (error)
     return (
       <div className="empty" role="alert">
@@ -118,10 +120,10 @@ function PublicProfile({
     <>
       <PageTitle kicker="PERFIL" title={profile.name}>
         {!loading && profile.publicProfile &&
-          <button className="secondary profile-link-share" onClick={() => setSharing(true)}>Compartilhar perfil</button>}
+          <button className="secondary profile-link-share" onClick={() => setSharing(true)}>{t("Compartilhar perfil")}</button>}
         {!loading && profile.id && profile.id !== currentUser.id && (
           <button className="secondary" onClick={() => onMessage(profile)}>
-            Enviar mensagem
+            {t("Enviar mensagem")}
           </button>
         )}
         {!loading && profile.id && profile.id !== currentUser.id && (
@@ -130,7 +132,7 @@ function PublicProfile({
             disabled={followingBusy}
             onClick={toggleFollow}
           >
-            {following ? "Deixar de seguir" : "Seguir"}
+            {following ? t("Deixar de seguir") : t("Seguir")}
           </button>
         )}
       </PageTitle>
@@ -142,7 +144,7 @@ function PublicProfile({
           <h1>{profile.name}</h1>
           <TitleBadge title={profile.title} />
           <span>@{profile.username}</span>
-          <p>{profile.bio || "Este usuário ainda não adicionou uma bio."}</p>
+          <p>{profile.bio || t("Este usuário ainda não adicionou uma bio.")}</p>
           <div className="profile-meta">
             {profile.role}
             {profile.city && ` · ${profile.city}`}
@@ -154,14 +156,14 @@ function PublicProfile({
       <NetworkStats Modal={Modal} Avatar={Avatar} profile={profile} postCount={profile.posts ?? posts.length} enabled={!loading} onOpenProfile={onOpenProfile} />
       {!loading && profile.id && profile.id !== currentUser.id && (
         <button className="secondary feed-mute-profile" disabled={muteBusy} onClick={changeMute}>
-          {profile.feedMuted ? "Voltar a mostrar no Feed" : "Silenciar no Feed"}
+          {profile.feedMuted ? t("Voltar a mostrar no Feed") : t("Silenciar no Feed")}
         </button>
       )}
       {loading ? (
-        <div className="empty">Carregando perfil…</div>
+        <div className="empty">{t("Carregando perfil…")}</div>
       ) : (
         <>
-          <h2 className="subsection-title">Publicações</h2>
+          <h2 className="subsection-title">{t("Publicações")}</h2>
           <div className="profile-posts">
             {posts.map((p) => (
               <Post
@@ -180,10 +182,10 @@ function PublicProfile({
               />
             ))}
             {!posts.length && (
-              <div className="empty">Nenhuma publicação pública.</div>
+              <div className="empty">{t("Nenhuma publicação pública.")}</div>
             )}
           </div>
-          <h2 className="subsection-title">Arquivos compartilhados</h2>
+          <h2 className="subsection-title">{t("Arquivos compartilhados")}</h2>
           <div className="file-grid">
             {files.map((f) => (
               <div className="file-card card" key={f.id}>
@@ -196,10 +198,11 @@ function PublicProfile({
                     {fmtSize(f.size)} · {f.visibility}
                   </span>
                   <small>
-                    {f.description || f.folder || "Arquivo compartilhado"}
+                    {f.description || f.folder || t("Arquivo compartilhado")}
                   </small>
                 </div>
                 <button
+                  aria-label={t("Baixar arquivo") + " · " + f.name}
                   onClick={() =>
                     downloadFile(f).catch((e) => onFlash(e.message))
                   }
@@ -210,7 +213,7 @@ function PublicProfile({
             ))}
             {!files.length && (
               <div className="empty">
-                Nenhum arquivo compartilhado com você.
+                {t("Nenhum arquivo compartilhado com você.")}
               </div>
             )}
           </div>
@@ -221,6 +224,7 @@ function PublicProfile({
 }
 
 function Profile({ user, onUser, onFlash, onOpenProfile, onOpenCard }) {
+  const { t } = useLanguage();
   const [saving, setSaving] = useState(false),
     [saveError, setSaveError] = useState(""),
     [editing, setEditing] = useState(false),
@@ -247,7 +251,7 @@ function Profile({ user, onUser, onFlash, onOpenProfile, onOpenCard }) {
       setPosts((rows) => rows.map((row) => ({ ...row, pinned: row.id === result.pinnedPostId }))
         .sort((a, b) => Number(b.pinned) - Number(a.pinned) ||
           (b.createdAt > a.createdAt ? 1 : b.createdAt < a.createdAt ? -1 : a.id < b.id ? 1 : a.id > b.id ? -1 : 0)));
-      onFlash(post.pinned ? "Destaque atualizado." : "Publicação fixada no perfil.");
+      onFlash(post.pinned ? t("Destaque atualizado.") : t("Publicação fixada no perfil."));
     } catch (error) {
       if (!controller.signal.aborted) onFlash(error.message);
     } finally {
@@ -279,7 +283,7 @@ function Profile({ user, onUser, onFlash, onOpenProfile, onOpenCard }) {
       if (isCover) setCover(await prepareProfilePhoto(file,true));
       else setPhoto(file.type === "image/gif" ? await prepareProfilePhoto(file) : await croppedAvatar(file));
     } catch (error) {
-      setSaveError(error.message || "Não foi possível ler a foto.");
+      setSaveError(t(error.message || "Não foi possível ler a foto."));
     } finally {
       setConverting(false);
     }
@@ -292,7 +296,7 @@ function Profile({ user, onUser, onFlash, onOpenProfile, onOpenCard }) {
       const region = await browserArea();
       setForm((current) => ({ ...current, ...region }));
     } catch (failure) {
-      setSaveError(failure.message);
+      setSaveError(t(failure.message));
     } finally {
       setLocating(false);
     }
@@ -301,7 +305,7 @@ function Profile({ user, onUser, onFlash, onOpenProfile, onOpenCard }) {
     if (saving || converting || locating) return;
     setSaveError("");
     if (form.showOnMap && (form.latitude == null || form.longitude == null)) {
-      setSaveError("Informe latitude e longitude para aparecer no mapa.");
+      setSaveError(t("Informe latitude e longitude para aparecer no mapa."));
       return;
     }
     setSaving(true);
@@ -327,7 +331,7 @@ function Profile({ user, onUser, onFlash, onOpenProfile, onOpenCard }) {
       });
       onUser(d);
       setEditing(false);
-      onFlash("Perfil atualizado.");
+      onFlash(t("Perfil atualizado."));
     } catch (e) {
       setSaveError(e.message);
     } finally {
@@ -343,7 +347,7 @@ function Profile({ user, onUser, onFlash, onOpenProfile, onOpenCard }) {
           <h1>{user.name}</h1>
           <TitleBadge title={user.title} />
           <span>@{user.username}</span>
-          <p>{user.bio || "Adicione uma bio ao editar o perfil."}</p>
+          <p>{user.bio || t("Adicione uma bio ao editar o perfil.")}</p>
           <div className="profile-meta">
             {user.role}
             {user.city && ` · ${user.city}`}
@@ -360,20 +364,20 @@ function Profile({ user, onUser, onFlash, onOpenProfile, onOpenCard }) {
             setEditing(true);
           }}
         >
-          Editar perfil
+          {t("Editar perfil")}
         </button>
       </div>
       <Resume profile={user} />
       <NetworkStats Modal={Modal} Avatar={Avatar} profile={user} postCount={posts.length} onOpenProfile={onOpenProfile} />
       <div className="profile-link-actions">
-        {user.publicProfile && <button className="secondary profile-link-share" onClick={() => setSharing(true)}>Compartilhar perfil</button>}
-        <button className="secondary profile-card-shortcut" onClick={onOpenCard}>Editar meu cartão de links</button>
+        {user.publicProfile && <button className="secondary profile-link-share" onClick={() => setSharing(true)}>{t("Compartilhar perfil")}</button>}
+        <button className="secondary profile-card-shortcut" onClick={onOpenCard}>{t("Editar meu cartão de links")}</button>
       </div>
       {sharing && user.publicProfile && <ProfileShare username={user.username} Modal={Modal} onClose={() => setSharing(false)} />}
       <FollowRequests user={user} onUser={onUser} />
       <Proof user={user} onUser={onUser} />
       {editing && (
-        <Modal title="Personalizar perfil" className="profile-editor" busy={saving || converting || locating} onClose={() => setEditing(false)}>
+        <Modal title={t("Personalizar perfil")} className="profile-editor" busy={saving || converting || locating} onClose={() => setEditing(false)}>
           <form onSubmit={(e) => { e.preventDefault(); save(); }}>
             <div className="profile-editor-preview">
               <Avatar user={form} large previewSource={photo} />
@@ -383,37 +387,37 @@ function Profile({ user, onUser, onFlash, onOpenProfile, onOpenCard }) {
               </div>
             </div>
             <fieldset disabled={saving || converting}>
-              <legend>Foto de perfil</legend>
+              <legend>{t("Foto de perfil")}</legend>
               <div className="profile-editor-fields">
                 <label className="profile-editor-wide">
-                  Escolher foto do dispositivo
+                  {t("Escolher foto do dispositivo")}
                   <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={pickPhoto} />
                 </label>
                 <label className="profile-editor-wide">
-                  Ou usar um link
+                  {t("Ou usar um link")}
                   <input value={isUploadedAvatar(form.avatarUrl) ? "" : form.avatarUrl || ""}
                     placeholder="https://"
                     onChange={(e) => { setPhoto(""); setForm({ ...form, avatarUrl: e.target.value }); }} />
                 </label>
                 {(photo || form.avatarUrl) && <button className="secondary" type="button"
-                  onClick={() => { setPhoto(""); setForm({ ...form, avatarUrl: "" }); }}>Remover foto</button>}
-                <small className="profile-editor-wide">A foto pode aparecer junto às suas interações. A imagem escolhida é recortada ao centro. GIF animado de até 256 KB, 600 × 600 e 60 quadros.</small>
-                <label className="profile-editor-wide">Foto de capa
+                  onClick={() => { setPhoto(""); setForm({ ...form, avatarUrl: "" }); }}>{t("Remover foto")}</button>}
+                <small className="profile-editor-wide">{t("A foto pode aparecer junto às suas interações. A imagem escolhida é recortada ao centro. GIF animado de até 256 KB, 600 × 600 e 60 quadros.")}</small>
+                <label className="profile-editor-wide">{t("Foto de capa")}
                   <input type="file" accept="image/jpeg,image/png,image/webp" onChange={e => pickPhoto(e,true)} />
                 </label>
-                {cover && <img className="identity-cover-preview profile-editor-wide" src={cover} alt="Prévia da capa" />}
+                {cover && <img className="identity-cover-preview profile-editor-wide" src={cover} alt={t("Prévia da capa")} />}
                 {(cover || (cover === undefined && user.identity?.cover)) &&
-                  <button className="secondary" type="button" onClick={() => setCover(null)}>Remover capa</button>}
+                  <button className="secondary" type="button" onClick={() => setCover(null)}>{t("Remover capa")}</button>}
               </div>
             </fieldset>
             <fieldset disabled={saving}>
-              <legend>Sobre você</legend>
+              <legend>{t("Sobre você")}</legend>
               <div className="profile-editor-fields">
                 {[
-                  ["name", "Nome"],
-                  ["role", "Profissão"],
-                  ["city", "Cidade"],
-                  ["website", "Site"],
+                  ["name", t("Nome")],
+                  ["role", t("Profissão")],
+                  ["city", t("Cidade")],
+                  ["website", t("Site")],
                 ].map(([key, label]) => (
                   <label key={key}>
                     {label}
@@ -432,11 +436,11 @@ function Profile({ user, onUser, onFlash, onOpenProfile, onOpenCard }) {
             </fieldset>
             <ResumeFields form={form} setForm={setForm} disabled={saving} />
             <fieldset disabled={saving || locating}>
-              <legend>Privacidade e localização</legend>
+              <legend>{t("Privacidade e localização")}</legend>
               <div className="profile-editor-fields">
                 {[
-                  ["publicProfile", "Perfil público"],
-                  ["showOnMap", "Mostrar no mapa"],
+                  ["publicProfile", t("Perfil público")],
+                  ["showOnMap", t("Mostrar no mapa")],
                 ].map(([key, label]) => (
                   <label className="check" key={key}>
                     <input
@@ -469,24 +473,24 @@ function Profile({ user, onUser, onFlash, onOpenProfile, onOpenCard }) {
                     />
                   </label>
                 ))}
-                <p className="profile-editor-wide privacy-note">Salvamos a região arredondada a 0,05°. A descoberta usa faixas de distância por padrão. Desmarque “Mostrar no mapa” para sair ou limpe a localização para apagá-la.</p>
-                <button type="button" className="secondary" onClick={pickArea}>{locating ? "Obtendo região…" : "Preencher região do aparelho"}</button>
+                <p className="profile-editor-wide privacy-note">{t("Salvamos a região arredondada a 0,05°. A descoberta usa faixas de distância por padrão. Desmarque “Mostrar no mapa” para sair ou limpe a localização para apagá-la.")}</p>
+                <button type="button" className="secondary" onClick={pickArea}>{locating ? t("Obtendo região…") : t("Preencher região do aparelho")}</button>
                 {(form.latitude != null || form.longitude != null) && <button type="button" className="secondary"
-                  onClick={() => setForm((prev) => ({ ...prev, latitude: null, longitude: null, showOnMap: false }))}>Limpar localização</button>}
+                  onClick={() => setForm((prev) => ({ ...prev, latitude: null, longitude: null, showOnMap: false }))}>{t("Limpar localização")}</button>}
                 </>}
               </div>
             </fieldset>
             {saveError && <div className="error" role="alert">{saveError}</div>}
             <div className="profile-editor-actions">
-              <button type="button" className="secondary" disabled={saving || locating} onClick={() => setEditing(false)}>Cancelar</button>
+              <button type="button" className="secondary" disabled={saving || locating} onClick={() => setEditing(false)}>{t("Cancelar")}</button>
               <button type="submit" className="primary" disabled={saving || converting || locating}>
-                {converting ? "Preparando foto…" : saving ? "Salvando…" : "Salvar perfil"}
+                {converting ? t("Preparando foto…") : saving ? t("Salvando…") : t("Salvar perfil")}
               </button>
             </div>
           </form>
         </Modal>
       )}
-      <h2 className="subsection-title">Minhas publicações</h2>
+      <h2 className="subsection-title">{t("Minhas publicações")}</h2>
       <div className="profile-posts">
         {posts.map((p) => (
           <Post

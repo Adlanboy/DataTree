@@ -1,3 +1,4 @@
+import { useLanguage } from "./Locale.jsx";
 import React, { useEffect, useRef, useState } from "react";
 import { api } from "./api.js";
 
@@ -9,6 +10,7 @@ const listUrl = (username, direction, before) => {
 };
 
 function NetworkPanel({ Modal, Avatar, profile, initial, onClose, onOpenProfile }) {
+  const { t } = useLanguage();
   const [direction, setDirection] = useState(initial);
   const [people, setPeople] = useState([]);
   const [cursor, setCursor] = useState(null);
@@ -56,20 +58,20 @@ function NetworkPanel({ Modal, Avatar, profile, initial, onClose, onOpenProfile 
   }
 
   return (
-    <Modal title="Rede do perfil" onClose={onClose} className="profile-network">
-      <p><b>@{profile.username}</b> · A lista mostra só perfis visíveis para você.</p>
-      <div className="tabs" role="group" aria-label="Tipo de lista">
+    <Modal title={t("Rede do perfil")} onClose={onClose} className="profile-network">
+      <p><b>@{profile.username}</b> {t("· A lista mostra só perfis visíveis para você.")}</p>
+      <div className="tabs" role="group" aria-label={t("Tipo de lista")}>
         {Object.entries(labels).map(([kind, label]) => (
           <button key={kind} type="button" aria-pressed={direction === kind}
-            className={direction === kind ? "active" : ""} onClick={() => setDirection(kind)}>{label}</button>
+            className={direction === kind ? "active" : ""} onClick={() => setDirection(kind)}>{t(label)}</button>
         ))}
       </div>
-      {busy && <p role="status">Carregando pessoas…</p>}
+      {busy && <p role="status">{t("Carregando pessoas…")}</p>}
       {error && <div className="error" role="alert">
-        {error} {!cursor && <button className="secondary" onClick={() => setRetry((value) => value + 1)}>Tentar novamente</button>}
+        {error} {!cursor && <button className="secondary" onClick={() => setRetry((value) => value + 1)}>{t("Tentar novamente")}</button>}
       </div>}
-      {!busy && !error && !people.length && <p role="status">Nenhum perfil visível nesta lista.</p>}
-      {!!people.length && <ul className="network-people" aria-label={labels[direction]}>
+      {!busy && !error && !people.length && <p role="status">{t("Nenhum perfil visível nesta lista.")}</p>}
+      {!!people.length && <ul className="network-people" aria-label={t(labels[direction])}>
         {people.map((person) => <li key={person.id}>
           <button className="secondary network-person" onClick={() => { onClose(); onOpenProfile(person); }}>
             <span aria-hidden="true"><Avatar user={person} /></span>
@@ -77,25 +79,26 @@ function NetworkPanel({ Modal, Avatar, profile, initial, onClose, onOpenProfile 
           </button>
         </li>)}
       </ul>}
-      {cursor && <button className="secondary" disabled={busy} onClick={more}>{error ? "Tentar carregar mais" : "Carregar mais pessoas"}</button>}
+      {cursor && <button className="secondary" disabled={busy} onClick={more}>{error ? t("Tentar carregar mais") : t("Carregar mais pessoas")}</button>}
     </Modal>
   );
 }
 
 export default function NetworkStats({ Modal, Avatar, profile, postCount, enabled = true, onOpenProfile }) {
+  const { t } = useLanguage();
   const [open, setOpen] = useState(null);
   const statLabel = (kind) => kind === "followers" && profile.followers === 1
-    ? "seguidor" : labels[kind].toLowerCase();
+    ? t("seguidor") : t(labels[kind]).toLowerCase();
   return (
     <>
       <div className="profile-stats">
         {Object.keys(labels).map((kind) => (
           <button key={kind} type="button" className="profile-network-count" disabled={!enabled}
-            aria-label={`Ver ${profile[kind] || 0} ${statLabel(kind)}`} onClick={() => setOpen(kind)}>
+            aria-label={`${t("Ver")} ${profile[kind] || 0} ${statLabel(kind)}`} onClick={() => setOpen(kind)}>
             <b>{profile[kind] || 0} <span>{statLabel(kind)}</span></b>
           </button>
         ))}
-        <b>{postCount}<span>publicações</span></b>
+        <b>{postCount}<span>{t("publicações")}</span></b>
       </div>
       {open && <NetworkPanel Modal={Modal} Avatar={Avatar} profile={profile} initial={open}
         onClose={() => setOpen(null)} onOpenProfile={onOpenProfile} />}
