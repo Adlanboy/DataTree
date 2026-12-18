@@ -132,14 +132,14 @@ export default function ChatSealed({ Modal, user, peer, message, onClose, onSent
             <label>Texto protegido<textarea value={draft} maxLength={5000} disabled={busy}
               onChange={(e) => { retry.current=null; setDraft(e.target.value); }}/></label>
             <label>Anexo protegido opcional
-              <input ref={fileInput} type="file" accept=".txt,.png,.jpg,.jpeg" disabled={busy} onChange={e=>{
+              <input ref={fileInput} type="file" accept=".txt,.png,.jpg,.jpeg,.wav" disabled={busy} onChange={e=>{
                 const file=e.target.files?.[0];
                 retry.current=null;
                 setAttachment(file || null);
                 setError("");
               }}/>
             </label>
-            <small>TXT UTF-8, PNG ou JPEG de até 256 KiB. Fotos podem conter localização. O servidor não consegue verificar esses arquivos com antivírus.</small>
+            <small>TXT UTF-8, PNG, JPEG ou WAV PCM 16 bits sem metadados, até 256 KiB. Para WAV, atualize os dois aparelhos. Fotos podem conter localização. O servidor não consegue verificar esses arquivos com antivírus.</small>
             {attachment && <button type="button" disabled={busy} className="secondary" onClick={()=>{
               fileInput.current.value="";
               retry.current=null;

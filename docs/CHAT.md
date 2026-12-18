@@ -19,7 +19,7 @@ A janela assina e cifra o texto e um anexo opcional, incluindo remetente, destin
 
 ### Anexos protegidos
 
-Depois de confirmar as chaves, selecione **Anexo protegido opcional** na janela de texto protegido. É possível enviar um TXT UTF-8, PNG ou JPEG de até 256 KiB, com ou sem texto. Remova informações sensíveis da foto, inclusive coordenadas, antes de anexar. O arquivo não passa pelo processamento da biblioteca ou varredura de antivírus no servidor. Só salve anexos esperados de contatos confiáveis. A cópia que você salvar no dispositivo já estará decifrada.
+Depois de confirmar as chaves, selecione **Anexo protegido opcional** na janela de texto protegido. É possível enviar um TXT UTF-8, PNG, JPEG ou WAV PCM de 16 bits de até 256 KiB, com ou sem texto. Remova informações sensíveis da foto, inclusive coordenadas, antes de anexar. O arquivo não passa pelo processamento da biblioteca ou varredura de antivírus no servidor. Só salve anexos esperados de contatos confiáveis. A cópia que você salvar no dispositivo já estará decifrada.
 
 Cada arquivo é assinado e cifrado com OpenPGP.js. O nome, o tamanho e o SHA-256 do envelope cifrado ficam dentro da mensagem assinada e cifrada que identifica a dupla e o envio. A API conhece os participantes, o horário, a existência de um anexo e o tamanho do envelope. O histórico não inclui os bytes do anexo. Após abrir o texto, use **Verificar e salvar anexo** para solicitar o envelope, verificar o vínculo e a assinatura e baixar o conteúdo sem prévia ativa.
 
@@ -91,3 +91,6 @@ Uma conta identificada como menor só inicia ou recebe mensagem direta de amigos
 Em **Opções da mensagem**, escolha uma conversa existente. Um texto comum pode ser encaminhado sem revelar a identificação do autor original. Se o documento for seu e tiver legenda, marque explicitamente a opção de incluí-lo. Se não tiver legenda, o arquivo é o conteúdo do envio. O destinatário de um arquivo não pode repassar a autorização dessa forma. Cada envio tem acesso próprio e pode ser revogado na conversa de destino. O servidor revalida o conteúdo, os participantes, o bloqueio, o direito sobre o arquivo e as preferências de destino. Não há encaminhamento direto de mensagens temporárias, protegidas, removidas ou de uso único.
 
 A localização só entra no rascunho após ação explícita, arredondada a duas casas decimais. Cancelar, fechar, mudar de conversa ou perder a permissão de envio invalida a solicitação pendente. A pessoa pode revisar o link antes de enviar. A aproximação ainda pode identificar uma área pequena. Para compartilhar GIF animado, mantenha o arquivo original na galeria. O recorte produz uma imagem estática.
+
+
+O WAV protegido requer que remetente e destinatário usem uma versão compatível. A codificação aceita PCM de 16 bits, um ou dois canais, de 8 a 96 kHz, com cabeçalho RIFF canônico de 44 bytes. Arquivos com blocos extras, metadados, comprimentos divergentes ou quadros incompletos são recusados antes da cifragem e após a verificação no destino. A cópia salva no aparelho sai sem criptografia do DataTree. A gravação comum do chat continua seguindo o fluxo normal e não se torna protegida automaticamente.

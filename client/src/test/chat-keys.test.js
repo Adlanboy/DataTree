@@ -45,6 +45,18 @@ test("anexo OpenPGP assinado exige integridade, par e nonce sem divulgar nome ou
   await assert.rejects(receive(attachment,{...row,sealed:{...sealed,nonce:"tampered"}}));
   await assert.rejects(receive(attachment.slice(1)));
   await assert.rejects(openProtectedFile(b,pubA,pinB,row,"b",attachment));
+  const {tone}=await import("../../e2e/tone.js");
+  const wav=tone();
+  const audio=await seal(a,pubB,pinB,body,new File([wav],"voz.wav"));
+  assert.ok(!JSON.stringify(audio).includes("voz.wav"));
+  const opened=await receive(audio.attachment,{...row,sealed:audio});
+  assert.deepEqual(Buffer.from(opened.data),wav);
+  for(const offset of [0,4,8,16,20,22,24,28,32,34,36,40]) {
+    const bad=Buffer.from(wav);
+    bad[offset]^=255;
+    await assert.rejects(seal(a,pubB,pinB,body,new File([bad],"voz.wav")));
+  }
+  await assert.rejects(seal(a,pubB,pinB,body,new File([wav,"EXTRA"],"voz.wav")));
   const maximum=await seal(a,pubB,pinB,body,new File(["x".repeat(256*1024)],"máximo.txt"));
   assert(maximum.attachment.length<=384*1024);
   assert.equal((await receive(maximum.attachment,{...row,sealed:maximum})).data.length,256*1024);

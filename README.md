@@ -52,7 +52,7 @@ npm run test:load
 npm run e2e
 ```
 
-A suíte principal executa API, cliente, build e piloto. O teste de carga usa SQLite temporário. Playwright usa Chromium e a porta 3197. Se necessário instale Chromium com `npx playwright install chromium` dentro de client. Chamadas e transmissões dependem de conectividade WebRTC. Se o navegador exigir retransmissão, faça o build e rode `go -C test/turn run -mod=readonly .` com Go 1.23 ou superior para executar toda a suíte de navegador com o relay de loopback. Os cenários opcionais de FFmpeg, Redis, S3 e PostgreSQL estão no [relatório](TEST_REPORT.md).
+A suíte principal executa API, cliente, build e piloto. O teste de carga usa SQLite temporário. Playwright usa Chromium com pilotos locais separados nas portas 3197, 3198 e 3199. Cada grupo tem um banco temporário e os limites de produção. Se necessário instale Chromium com `npx playwright install chromium` dentro de client. Chamadas e transmissões dependem de conectividade WebRTC. Se o navegador exigir retransmissão, faça o build e rode `go -C test/turn run -mod=readonly .` com Go 1.23 ou superior para executar toda a suíte de navegador com o relay de loopback. Os cenários opcionais de FFmpeg, Redis, S3 e PostgreSQL estão no [relatório](TEST_REPORT.md).
 
 Para Android use JDK 21, SDK 36 e [as instruções de build](ANDROID_BUILD.md). Com o cliente compilado, execute `npm ci --prefix mobile --ignore-scripts`, `npm test --prefix mobile` e `npm run debug --prefix mobile`. Configure o domínio HTTPS de homologação antes de testar o acesso à API. A automação produz APK e AAB de depuração.
 

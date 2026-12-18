@@ -38,7 +38,7 @@ async function trusted(armored,pinned) {
 const maximum = 256 * 1024;
 export function validProtectedFile(file) {
   return typeof file?.name==="string" && file.name.length<=120 &&
-    /^[\p{L}\p{N}][\p{L}\p{N} _().-]*\.(txt|png|jpe?g)$/iu.test(file.name) &&
+    /^[\p{L}\p{N}][\p{L}\p{N} _().-]*\.(txt|png|jpe?g|wav)$/iu.test(file.name) &&
     Number.isSafeInteger(file.size) && file.size>0 && file.size<=maximum;
 }
 
@@ -47,6 +47,19 @@ function verifyFormat(file,data) {
   if (/\.txt$/i.test(file.name)) {
     const contents=new TextDecoder("utf-8",{fatal:true}).decode(data);
     if (contents.includes("\0") || contents.includes("-----BEGIN PGP PRIVATE KEY BLOCK-----")) throw Error("TXT inválido.");
+    return;
+  }
+  if (/\.wav$/i.test(file.name)) {
+    // Accept only a complete PCM16 RIFF file with no metadata or extra chunks.
+    const view=new DataView(data.buffer,data.byteOffset,data.byteLength);
+    const tag=(offset,value)=>Array.from(value).every((c,i)=>data[offset+i]===c.charCodeAt(0));
+    const word=offset=>view.getUint16(offset,true);
+    const size=offset=>view.getUint32(offset,true);
+    if(data.length<46 || !tag(0,"RIFF") || !tag(8,"WAVEfmt ") || !tag(36,"data") ||
+       size(4)!==data.length-8 || size(16)!==16 || word(20)!==1 || ![1,2].includes(word(22)) ||
+       size(24)<8000 || size(24)>96000 || word(34)!==16 || word(32)!==word(22)*2 ||
+       size(28)!==size(24)*word(32) || size(40)!==data.length-44 || size(40)%word(32))
+      throw Error("Use WAV PCM de 16 bits sem metadados.");
     return;
   }
   const header=/\.png$/i.test(file.name) ? [137,80,78,71,13,10,26,10] : [255,216,255];

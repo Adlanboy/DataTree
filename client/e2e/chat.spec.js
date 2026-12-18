@@ -1,3 +1,4 @@
+import {tone} from "./fixtures.js";
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 
@@ -94,6 +95,29 @@ test("conversa em dois dispositivos, autorização, mídia única e texto proteg
     expect(Buffer.concat(chunks)).toEqual(confidential);
     await button(viewer,"Fechar e bloquear").click();
     await expect(mobile.getByText("Texto criptografado na sessão")).toHaveCount(0);
+    const second=await options(page);
+    const unlock=async panel=>{
+      await panel.getByLabel("Frase secreta da chave").fill(passphrase);
+      await button(panel,"Desbloquear nesta janela").click();
+    };
+    await unlock(second);
+    const voice=tone();
+    await second.getByLabel("Anexo protegido opcional").setInputFiles({name:"fala.wav",mimeType:"audio/wav",buffer:voice});
+    await button(second,"Assinar, criptografar e enviar").click();
+    const protectedItems=button(mobile,"Abrir texto protegido");
+    await expect(protectedItems).toHaveCount(2);
+    await protectedItems.last().click();
+    await unlock(viewer);
+    await button(viewer,"Verificar assinatura e abrir").click();
+    await expect(viewer.getByText(/fala\.wav/)).toBeVisible();
+    const saving=mobile.waitForEvent("download");
+    await button(viewer,"Verificar e salvar anexo").click();
+    const received=await saving;
+    expect(received.suggestedFilename()).toBe("fala.wav");
+    const parts=[];
+    for await(const chunk of await received.createReadStream()) parts.push(chunk);
+    expect(Buffer.concat(parts).equals(voice)).toBe(true);
+    await button(viewer,"Fechar e bloquear").click();
     expect(await mobile.evaluate(() => document.documentElement.scrollWidth<=window.innerWidth)).toBeTruthy();
   } finally { await mobile.close(); }
 });
