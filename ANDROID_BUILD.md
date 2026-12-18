@@ -2,6 +2,8 @@
 
 O diretório `mobile/` contém um projeto Capacitor 8.7.1 com código Java, Gradle Wrapper 8.14.3 e dependências próprias. A interface é o build do React da mesma revisão usada pelo servidor. O pacote de teste usa o identificador provisório `com.datatree.app`, API mínima 24 e SDK de compilação e destino 36. Confirme a titularidade do identificador, a compatibilidade do WebView e o SDK exigido pela Play Store antes de distribuir.
 
+O [build 50364652110](https://github.com/Adlanboy/DataTree/actions/runs/50364652110) de `5765750` passou no GitHub Actions. O [arquivo com APK e AAB de depuração](https://github.com/Adlanboy/DataTree/actions/runs/50364652110/artifacts/17257596236) tem 10.938.564 bytes e retenção de sete dias. Ainda falta verificar em hardware o acesso ao servidor, as permissões e o desempenho.
+
 ## Preparar e verificar
 
 Use Node 24, JDK 21, Android SDK Platform 36, Build Tools compatíveis com o Android Gradle Plugin 8.13, Android Platform Tools e o Android System WebView atualizado. Configure `JAVA_HOME`, `ANDROID_HOME` e `PATH` para essas instalações. O responsável pela conta deve revisar as licenças do SDK.

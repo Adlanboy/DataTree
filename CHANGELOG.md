@@ -1,5 +1,12 @@
 # Registro de alterações
 
+## Integrações e privacidade após 43ae735
+
+- A ROOT AI oferece respostas e propostas revisáveis, transcrição consentida e rascunhos de legendas com limites de duração. Os controles do assistente têm tradução inglesa.
+- A API permite consultar e exportar o contrato OpenAPI. O envio de códigos de conta invalida desafios sem entrega. A extensão GitHub verifica a sessão e o cache de mídia distingue revisões.
+- O painel de conversa direta permite proteger WAV PCM curto com OpenPGP. Os relatos e trechos de denúncias de publicações e comentários entram na rotação de campos cifrados.
+- O Playwright distribui as suítes entre pilotos isolados para preservar as cotas da aplicação.
+
 ## Atualizações após dd8a3bb
 
 - A consulta do mapa descarta respostas tardias do GPS. A busca local abre vagas completas e eventos, com verificação de visibilidade e exportação iCalendar por página.

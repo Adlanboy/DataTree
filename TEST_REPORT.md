@@ -2,6 +2,14 @@
 
 Base do piloto `bd4dce1`, interface de referência em `83c8f3f`, cobertura adicional de biblioteca em `892681f` e rotação de campos no servidor após `17f6fef`. Execução local com Node 24.22.3 e npm 11.19.1. Bancos, contas e uploads descartáveis. Sem escrita em dados reais, contato com clientes ou cobrança.
 
+## Regressão em 5765750
+
+- Passaram a conferência da matriz, a verificação TypeScript, o build Vite (3,42 s), 183 testes do servidor, 194 do cliente, 5 do piloto e 5 do projeto móvel. A sincronização do Capacitor usou o destino de teste sem domínio de produção. As auditorias npm dos três pacotes não apontaram vulnerabilidades conhecidas na consulta. O [CI de Linux e Windows](https://github.com/Adlanboy/DataTree/actions/runs/50364652112) e o [build Android](https://github.com/Adlanboy/DataTree/actions/runs/50364652110) passaram.
+- O primeiro ensaio com 38 cenários atingiu o limite de cadastros por minuto em três casos (HTTP 429). O Playwright agora separa interface, social e biblioteca em três pilotos com bancos temporários próprios. A cota de produção foi preservada. Na repetição com Chromium e TURN local passaram os 38 cenários em 2,4 min. Na tela de 320 × 640 com CPU desacelerada em 4×, o feed apareceu em 611 ms e o cenário levou 1.395 ms.
+- Carga local em sessão autenticada com oito requisições simultâneas. As 200 respostas levaram 613 ms no total, sem falhas, com mediana de 7 ms, p95 de 86 ms e 326 requisições por segundo. O resultado é específico do ambiente de teste.
+- Duas contas verificaram o envio e a recuperação de WAV assinado pelo painel OpenPGP. O teste da migração de denúncias do feed usou 130 registros e cobriu lotes, relatos encerrados, dados legados, rotação e adulteração. O servidor passou novamente após a inclusão das verificações de armazenamento.
+- Os ensaios opcionais de SMTPS, GitHub, Workers, Qwen e Whisper descritos abaixo foram executados separadamente com suas dependências. Eles não integram a contagem dos 38 cenários.
+
 ## Retomada após dd8a3bb
 
 - **Funcional.** Duas contas no Chromium confirmaram consentimento e revogação do mapa com coordenadas simuladas e blocos locais, detalhes de vagas e eventos por cidade e exportação de agenda em UTC. A API percorreu 65 eventos com horários repetidos e negou a página seguinte depois que o espaço se tornou privado. A câmera recebeu uma foto sintética com EXIF. O teste verificou os pixels, as dimensões, a ausência de EXIF no download e a biblioteca vazia antes da confirmação.
