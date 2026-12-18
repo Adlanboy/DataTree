@@ -377,6 +377,6 @@ export function installPostRoutes(app, {
     return res.status(204).end();
   });
 
-  installReports(app, { db, auth, canViewPost, getUser, text, invalid, id, now });
+  installReports(app, { db, vault, auth, canViewPost, getUser, text, invalid, id, now });
   return { readProfilePin, readPostDraft: drafts.read };
 }

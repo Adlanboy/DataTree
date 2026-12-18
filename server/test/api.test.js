@@ -1131,6 +1131,9 @@ test("denúncias não revelam quem enviou, não duplicam e só a moderação pod
   assert.equal((await send(reported, reporter)).status, 201);
   assert.equal((await send(reported, reporter)).status, 200);
   assert.equal((await send(reported, second)).status, 201);
+  const stored=db.prepare("SELECT details,content_snapshot,sealed FROM post_reports WHERE post_id=?").all(reported);
+  assert.equal(stored.length,2);
+  assert.ok(stored.every(r=>r.details==="" && r.content_snapshot===null && r.sealed && !r.sealed.includes("Publicação a revisar")));
   assert.equal((await call("/moderation/reports", { session: target })).status, 403);
   assert.equal((await review(reported, reporter)).status, 403);
 
@@ -2510,6 +2513,10 @@ test("comment reports hide the reporter, obey visibility and let moderation remo
   assert.equal((await report(observer)).status, 201);
   assert.equal((await report(observer)).status, 200);
   assert.equal((await report(observer, reply)).status, 201);
+  const stored=db.prepare("SELECT details,content_snapshot,sealed FROM comment_reports WHERE comment_id=?").get(root);
+  assert.equal(stored.details,"");
+  assert.equal(stored.content_snapshot,null);
+  assert.ok(stored.sealed && !stored.sealed.includes("Revisar por favor"));
   assert.equal((await call("/moderation/reports", { session: publisher })).status, 403);
   const queue = async () => (await call("/moderation/reports", { session: staff })).data;
   let row = (await queue()).find((item) => item.id === root);

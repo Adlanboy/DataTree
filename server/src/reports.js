@@ -1,3 +1,4 @@
+import { protectCases } from "./security/case-fields.js";
 import { commentVisibility } from "./feed-schema.js";
 import { canModerate, permissions } from "./moderation.js";
 
@@ -5,7 +6,7 @@ const categories = new Set(["spam", "harassment", "inappropriate", "other"]);
 const dailyLimit = 12;
 const dayMs = 86400000;
 
-export function installReports(app, { db, auth, canViewPost, getUser, invalid, text, id, now }) {
+export function installReports(app, { db, vault, auth, canViewPost, getUser, invalid, text, id, now }) {
   db.exec(`CREATE TABLE IF NOT EXISTS post_reports (
     post_id TEXT NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
     reporter_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -28,6 +29,18 @@ export function installReports(app, { db, auth, canViewPost, getUser, invalid, t
   CREATE INDEX IF NOT EXISTS idx_comment_reports_open ON comment_reports(comment_id,created_at) WHERE closed_at IS NULL;`);
   if (!db.prepare("PRAGMA table_info(moderation_log)").all().some((column) => column.name === "comment_id"))
     db.exec("ALTER TABLE moderation_log ADD COLUMN comment_id TEXT");
+  const fields={
+    post:protectCases(db,vault,"post_reports"),
+    comment:protectCases(db,vault,"comment_reports")
+  };
+  function saveReport(kind,target,reporter_id,category,details,content){
+    const created_at=now();
+    const column=kind==="post"?"post_id":"comment_id";
+    const sealed=fields[kind].seal({[column]:target,reporter_id,category,created_at},
+      {details,excerpt:content.slice(0,220)});
+    db.prepare(`INSERT OR IGNORE INTO ${kind}_reports(${column},reporter_id,category,details,created_at,content_snapshot,sealed)
+      VALUES (?,?,?,'',?,NULL,?)`).run(target,reporter_id,category,created_at,sealed);
+  }
   const activePost = db.prepare("SELECT * FROM posts WHERE id=? AND removed_at IS NULL");
   const openComment = db.prepare(`SELECT c.id,c.user_id,c.text,c.post_id,p.author_id AS post_author_id
     FROM comments c JOIN posts p ON p.id=c.post_id
@@ -60,8 +73,7 @@ export function installReports(app, { db, auth, canViewPost, getUser, invalid, t
     if (exists) return res.json({ received: true });
     const { category, details } = reportDetails(req.body);
     if (overLimit(req.user.id)) return res.status(429).json({ error: "Você atingiu o limite diário de denúncias." });
-    db.prepare("INSERT OR IGNORE INTO post_reports(post_id,reporter_id,category,details,created_at,content_snapshot) VALUES (?,?,?,?,?,?)")
-      .run(post.id, req.user.id, category, details, now(), (post.content || "").slice(0, 220));
+    saveReport("post",post.id,req.user.id,category,details,post.content || "");
     res.status(201).json({ received: true });
   });
 
@@ -77,8 +89,7 @@ export function installReports(app, { db, auth, canViewPost, getUser, invalid, t
     if (prior) return res.json({ received: true });
     const { category, details } = reportDetails(req.body);
     if (overLimit(req.user.id)) return res.status(429).json({ error: "Você atingiu o limite diário de denúncias." });
-    db.prepare("INSERT OR IGNORE INTO comment_reports(comment_id,reporter_id,category,details,created_at,content_snapshot) VALUES (?,?,?,?,?,?)")
-      .run(comment.id, req.user.id, category, details, now(), comment.text.slice(0, 220));
+    saveReport("comment",comment.id,req.user.id,category,details,comment.text);
     return res.status(201).json({ received: true });
   });
 
@@ -95,17 +106,18 @@ export function installReports(app, { db, auth, canViewPost, getUser, invalid, t
       WHERE r.closed_at IS NULL AND c.deleted_at IS NULL AND p.removed_at IS NULL GROUP BY c.id
       ORDER BY firstReport ASC,targetId,kind LIMIT 30`).all();
     const summaries = {
-      post: db.prepare(`SELECT category,details,content_snapshot FROM post_reports
+      post: db.prepare(`SELECT post_id,reporter_id,category,created_at,sealed FROM post_reports
         WHERE post_id=? AND closed_at IS NULL ORDER BY created_at ASC,rowid ASC LIMIT 5`),
-      comment: db.prepare(`SELECT category,details,content_snapshot FROM comment_reports
+      comment: db.prepare(`SELECT comment_id,reporter_id,category,created_at,sealed FROM comment_reports
         WHERE comment_id=? AND closed_at IS NULL ORDER BY created_at ASC,rowid ASC LIMIT 5`),
     };
     res.json(rows.map((row) => ({
       id: row.targetId, ...(row.kind === "comment" ? { kind: "comment" } : {}), author: row.username, count: row.count,
       excerpt: row.isPublic ? (row.content || "").slice(0, 220) : null,
-      reports: summaries[row.kind].all(row.targetId).map(({ category, details, content_snapshot }) => ({
-        category, details, excerpt: row.isPublic ? content_snapshot : null,
-      })),
+      reports: summaries[row.kind].all(row.targetId).map(report => {
+        const {details,excerpt}=fields[row.kind].open(report);
+        return {category:report.category,details,excerpt:row.isPublic?excerpt:null};
+      }),
       canReview: canModerate(req.account, { id: row.authorId, account_role: row.account_role }),
     })));
   });

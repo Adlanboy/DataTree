@@ -115,3 +115,40 @@ test("migra recursos e denúncias antigos, separa contextos e roda a chave dos d
     if (key===old) assert.equal(rotateFields(db,old,next),138);
   }
 });
+
+test("protege denúncias de posts e comentários abertas e encerradas em lotes e rotaciona sem trocar autores",async t=>{
+  const {protectCases}=await import("../src/security/case-fields.js");
+  const db=new Database(":memory:"),old=secret(),next=secret();
+  t.after(()=>db.close());
+  prepare(db,old);
+  const kinds=["post","comment"];
+  const check=(kind,key)=>{
+    const table=kind+"_reports";
+    const fields=protectCases(db,vault(key),table);
+    const rows=db.prepare("SELECT * FROM "+table+" ORDER BY rowid").all();
+    assert.equal(rows.length,65);
+    for(const [i,row] of rows.entries()){
+      assert.equal(row.details,"");
+      assert.equal(row.content_snapshot,null);
+      assert.deepEqual(fields.open(row),{details:"relato-"+i,excerpt:i?"trecho-"+i:null});
+      assert.equal(row.closed_at,i%2?"fim":null);
+    }
+    assert.throws(()=>fields.open({...rows[0],reporter_id:"outro"}));
+    assert.throws(()=>fields.open({...rows[0],category:"outra"}));
+    assert.throws(()=>fields.open({...rows[0],sealed:rows[1].sealed}));
+    return rows[0].sealed;
+  };
+  for(const kind of kinds){
+    db.exec(`CREATE TABLE ${kind}_reports(${kind}_id TEXT,reporter_id TEXT,category TEXT,details TEXT NOT NULL,
+      content_snapshot TEXT,created_at TEXT,closed_at TEXT)`);
+    const insert=db.prepare(`INSERT INTO ${kind}_reports VALUES('alvo',?,'spam',?,?,'inicio',?)`);
+    for(let i=0;i<65;i++) insert.run("usuario-"+i,"relato-"+i,i?"trecho-"+i:null,i%2?"fim":null);
+    assert.equal(check(kind,old),check(kind,old));
+  }
+  const post=db.prepare("SELECT * FROM post_reports LIMIT 1").get();
+  const comment=db.prepare("SELECT * FROM comment_reports LIMIT 1").get();
+  assert.throws(()=>protectCases(db,vault(old),"post_reports").open({...post,sealed:comment.sealed}));
+  assert.equal(rotateFields(db,old,next),266);
+  for(const kind of kinds) check(kind,next);
+  assert.throws(()=>check("post",old));
+});

@@ -41,3 +41,9 @@ Não há remoção garantida de versões anteriores de páginas SQLite, WAL ou b
 A migração 5 e a inicialização do chat convertem os registros antigos em lotes de 64. A cifra de campos protege o recurso e sua decisão por conta e identificador, e o motivo e trecho autorizado da denúncia por mensagem e identificador. A conclusão da denúncia descarta sua cópia cifrada. A decisão e a entrada no histórico administrativo são atômicas. O histórico contém a referência do recurso, sem texto livre. Decisões antigas ficam restritas a Dev. A interface nova avisa que o titular lerá a resposta antes do envio.
 
 Use armazenamento cifrado também para arquivos, SQLite, WAL e backups. A migração não elimina vestígios de páginas antigas. A proteção das denúncias não cifra as mensagens de origem. Valide a chave com uma restauração isolada antes de substituir a instalação.
+
+### Denúncias do feed
+
+A inicialização dos módulos de publicações e comentários protege o relato e a cópia do conteúdo denunciado com AES-256-GCM, inclusive em denúncias encerradas. A conversão é idempotente e transacional por lote de até 64 linhas. O contexto autentica o tipo, o alvo, o denunciante, a data e a categoria. A fila lê somente casos abertos e mantém as regras de visibilidade do trecho. A restauração com rotação também processa esses campos.
+
+Preserve a chave de campos e um backup anterior à atualização. Uma versão antiga pode mostrar relatos em branco nas colunas legadas. Para reversão, use uma cópia verificada compatível com a versão de destino. Identificadores, categoria, datas, o conteúdo original das publicações e o registro de decisões administrativas não são protegidos por essa conversão.
