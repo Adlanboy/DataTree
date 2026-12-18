@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { edgeEligibility } from "./edge.js";
 import { randomBytes } from "node:crypto";
 import path from "node:path";
@@ -12,7 +13,7 @@ const maximumTickets = 2048;
 const streamPath = (id) => "/api/files/" + encodeURIComponent(id) + "/stream";
 const missing = (res) => res.status(404).json({ error: "Mídia indisponível." });
 
-export function installMedia(app, { db, auth, canAccessFile, uploadDir, invalid, now }) {
+export function installMedia(app, { db, auth, canAccessFile, uploadDir, invalid, now, streamReplica }) {
   db.exec(`CREATE TABLE IF NOT EXISTS video_history (
     file_id TEXT NOT NULL REFERENCES files(id) ON DELETE CASCADE,
     viewer_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -115,14 +116,20 @@ export function installMedia(app, { db, auth, canAccessFile, uploadDir, invalid,
     if (!ticket || ticket.id !== req.params.id || ticket.expiry <= Date.now()
         || (req.headers["sec-fetch-site"] && !["same-origin", "none"].includes(req.headers["sec-fetch-site"])))
       return missing(res);
+    res.locals.streamValid = () => tickets.get(cookie) === ticket && ticket.expiry > Date.now();
     req.headers.authorization = ticket.bearer;
     auth(req, res, next);
   }
-  app.get("/api/files/:id/stream", authenticateStream, (req, res, next) => {
+  app.get("/api/files/:id/stream", authenticateStream, async (req, res, next) => {
     const file = authorized(req.user.id, req.params.id);
     if (!file) return missing(res);
     const compact = req.query.quality === "360" && worker.hasVariant(file.id);
     const source = compact ? worker.variant(file.id) : file.stored_name;
+    if (!compact && !existsSync(path.join(uploadDir,source))) {
+      const current = () => res.locals.streamValid() && authorized(req.user.id,file.id)?.stored_name === source;
+      if (await streamReplica(req,res,file,current)) return;
+      return missing(res);
+    }
     if (!compact) edgeEligibility(res,file);
     res.type(compact ? "video/mp4" : file.mime_type);
     res.sendFile(source, { root: uploadDir, cacheControl: false }, (err) => {

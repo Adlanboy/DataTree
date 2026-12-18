@@ -334,7 +334,7 @@ export function installLibrary(app, { db, auth, vault, accounts, invalid, text, 
       running--;
     }
   });
-  return { documents, ensureFolder, rename, checkCapacity, record, trash, restoreReplica: replicas.restore };
+  return { documents, ensureFolder, rename, checkCapacity, record, trash, restoreReplica: replicas.restore, streamReplica: replicas.stream };
 }
 
 async function extractText(file,uploadDir) {

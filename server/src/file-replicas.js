@@ -1,3 +1,4 @@
+import { createReplicaStream, replicaDigests } from "./replica-stream.js";
 import { createReadStream, createWriteStream, promises as fs } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import { pipeline } from "node:stream/promises";
@@ -74,13 +75,19 @@ export function createReplicas(db, uploadDir, config = replicaConfig()) {
   }
 
   let client, busy = false, timer;
-  async function send(job, command, params) {
+  async function send(job, command, params, signal) {
     const sdk = await import("@aws-sdk/client-s3");
     client ||= new sdk.S3Client(config.client);
+    const timeout = AbortSignal.timeout(60_000);
     return client.send(new sdk[command]({
       Bucket: config.bucket, Key: "datatree/" + job.object_id, ...params,
-    }), { abortSignal: AbortSignal.timeout(60_000) });
+    }), { abortSignal: signal ? AbortSignal.any([signal,timeout]) : timeout });
   }
+  const stream = createReplicaStream(db,config,enabled,send);
+  const complete = db.transaction((id,hash,checks) => {
+    const saved = db.prepare("UPDATE replica_jobs SET operation='ready',sha256=?,attempts=0 WHERE object_id=? AND operation='put'").run(hash,id);
+    if (saved.changes) db.prepare("INSERT INTO replica_blocks VALUES(?,?)").run(id,checks);
+  });
   const fileFor = db.prepare("SELECT * FROM files WHERE id=? AND owner_id=?");
   const jobFor = db.prepare("SELECT operation FROM replica_jobs WHERE object_id=?");
   async function drain() {
@@ -100,7 +107,7 @@ export function createReplicas(db, uploadDir, config = replicaConfig()) {
           return;
         }
         const input = path.join(uploadDir, file.stored_name);
-        const hash = await sha256File(input);
+        const {hash,checks} = await replicaDigests(input,file.size_bytes);
         if (!db.open || jobFor.get(job.object_id)?.operation !== "put") return;
         const body = createReadStream(input);
         try {
@@ -109,8 +116,7 @@ export function createReplicas(db, uploadDir, config = replicaConfig()) {
             ChecksumSHA256: Buffer.from(hash,"hex").toString("base64"),
           });
         } finally { body.destroy(); }
-        if (db.open) db.prepare(`UPDATE replica_jobs SET operation='ready',sha256=?,attempts=0
-          WHERE object_id=? AND operation='put'`).run(hash, job.object_id);
+        if (db.open) complete(job.object_id,hash,checks);
       }
     } catch {
       const delay = Math.min(3_600_000, 5000 * 2 ** Math.min(job.attempts,10));
@@ -158,5 +164,5 @@ export function createReplicas(db, uploadDir, config = replicaConfig()) {
       return true;
     } finally { Body.destroy(); await fs.rm(temporary,{force:true}); }
   }
-  return { status, added, setEnabled, restore, drain, start, close: () => { clearInterval(timer); client?.destroy(); } };
+  return { status, added, setEnabled, restore, stream, drain, start, close: () => { clearInterval(timer); client?.destroy(); } };
 }

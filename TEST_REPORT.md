@@ -2,6 +2,10 @@
 
 Base do piloto `bd4dce1`, interface de referência em `83c8f3f`, cobertura adicional de biblioteca em `892681f` e rotação de campos no servidor após `17f6fef`. Execução local com Node 24.22.3 e npm 11.19.1. Bancos, contas e uploads descartáveis. Sem escrita em dados reais, contato com clientes ou cobrança.
 
+## Reprodução com réplica privada
+
+Passaram os dez testes de mídia e de réplicas em loopback. Uma conta autorizada reproduziu um WAV de mais de 1 MiB depois da retirada do original de teste. Foram conferidos os seis bytes na fronteira entre dois blocos, os três últimos bytes, a resposta completa, HEAD, erros 416, ausência de cookie, outra conta, servidor sem suporte a intervalo, corrupção em byte vizinho, revogação de sessão e retirada da permissão durante a leitura. O arquivo não foi rematerializado no disco. O servidor de objetos local implementa o subconjunto necessário da API S3. Não houve contato com serviço comercial.
+
 ## Proteção de menores
 
 Os nove testes de identidade e o cenário do Chromium passaram. Foram conferidos o perfil e o cartão antes e depois da declaração, a recarga, os controles de publicação no editor e nas configurações, o bloqueio pela API, a preservação do rascunho, a aprovação, o envio, a revogação de contato e dois reinícios da proteção em dados legados. A validação usa uma declaração de teste e não atesta a idade de uma pessoa.

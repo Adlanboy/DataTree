@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Mídia na nuvem
+
+- A reprodução com arquivo local ausente usa intervalos da réplica privada do titular. A aplicação autentica a sessão, confere a integridade de cada bloco e interrompe a entrega após revogação.
+
 ## Privacidade de menores
 
 - Contas identificadas como menores permanecem privadas, com cartão despublicado e localização desativada. O conteúdo do cartão continua editável. Um antigo seguidor público precisa de aprovação para trocar novas mensagens.

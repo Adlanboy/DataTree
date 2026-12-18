@@ -20,7 +20,10 @@ export function installFileRoutes(app, {
     });
     next();
   });
-  const mediaWorker = installMedia(app, { db, auth, canAccessFile, uploadDir: UPLOAD_DIR, invalid, now });
+  const mediaWorker = installMedia(app, { db, auth, canAccessFile, uploadDir: UPLOAD_DIR, invalid, now,
+    streamReplica:(req,res,file,current)=>library.streamReplica(req,res,file,()=>current()
+      && accounts.valid(req.user) && !restriction(getUser(req.user.id))),
+  });
   app.get("/api/files", auth, (req, res) => {
     const rows = db
       .prepare("SELECT * FROM files WHERE owner_id=? ORDER BY created_at DESC")
