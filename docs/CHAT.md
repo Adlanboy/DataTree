@@ -17,6 +17,12 @@ Em **Opções da conversa**, escolha **Escrever texto protegido**. Use uma frase
 
 A janela assina e cifra o texto e um anexo opcional, incluindo remetente, destinatário e identificador da mensagem no texto assinado. A verificação da assinatura é obrigatória antes de exibir o texto. O servidor vê metadados e armazena o envelope. O compositor comum, anexos fora desta janela, grupos e textos agendados não usam essa proteção. Não há sigilo futuro por mensagem, rotação automática nem auditoria criptográfica independente da integração. Um navegador comprometido pode expor dados em uso. ROOT AI exclui os envelopes, as mídias de uso único e textos ocultados. Tradução de conversa exige consentimento bilateral. A transcrição usa um arquivo autorizado da biblioteca e depende do provedor.
 
+### Gravação protegida
+
+No painel OpenPGP com ambas as chaves conferidas, selecione **Gravar áudio protegido**. A captura tem limite de nove segundos e pausa, retomada, cancelamento e revisão. O navegador prepara WAV PCM mono de 16 bits a 12 kHz no aparelho. **Usar esta gravação** só anexa o áudio ao rascunho. Confira o texto e pressione **Assinar, criptografar e enviar**. Se o navegador não conseguir converter o formato, use um WAV compatível. A gravação nunca é reenviada pelo canal comum como alternativa.
+
+Na outra conta, abra o texto protegido e confirme a assinatura. **Verificar e ouvir aqui** busca o anexo, verifica o vínculo com a mensagem, a assinatura e o formato do áudio antes de reproduzir. É possível mudar de velocidade. Fechar o painel interrompe a reprodução e revoga o endereço temporário. **Verificar e salvar anexo** continua disponível como opção separada. O áudio salvo no aparelho fica fora da proteção do painel.
+
 ### Anexos protegidos
 
 Depois de confirmar as chaves, selecione **Anexo protegido opcional** na janela de texto protegido. É possível enviar um TXT UTF-8, PNG, JPEG ou WAV PCM de 16 bits de até 256 KiB, com ou sem texto. No envio de uma imagem estática PNG ou JPEG, o navegador recodifica os pixels antes da assinatura para retirar EXIF, GPS e miniaturas da origem. O JPEG pode perder qualidade. O limite é de quatro megapixels e 8.192 pixels por dimensão. O tamanho máximo vale antes e depois da conversão. Remova informações sensíveis visíveis na imagem e no nome do arquivo. Clientes anteriores podem manter metadados ao enviar. O arquivo não passa pelo processamento da biblioteca ou varredura de antivírus no servidor. Só salve anexos esperados de contatos confiáveis. A cópia que você salvar no dispositivo já estará decifrada.

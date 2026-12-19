@@ -3,8 +3,23 @@ import {ProtectedImageError} from "./protected-image.js";
 import React, { useEffect, useState, useRef } from "react";
 import { api } from "./api.js";
 import { plugins, saveDocument } from "./native-bridge.js";
-import { uploadKey } from "./ChatMedia.jsx";
+import { AudioPlayer, ChatStudio, uploadKey } from "./ChatMedia.jsx";
 import { backupName, fingerprint, generate, normalize, pinName, seal, unlock, readProtectedMessage, openProtectedFile, validProtectedFile } from "./chat-keys.js";
+
+function InlineStudio({children,title}) {
+  return <section aria-label={title} className="chat-studio">{children}</section>;
+}
+
+function VerifiedVoice({blob}) {
+  const { t } = useLanguage();
+  const [src,setSrc] = useState("");
+  useEffect(() => {
+    const url = URL.createObjectURL(blob);
+    setSrc(url);
+    return () => URL.revokeObjectURL(url);
+  },[blob]);
+  return src && <AudioPlayer label={t("Áudio verificado")} src={src}/>;
+}
 
 export default function ChatSealed({ Modal, user, peer, message, onClose, onSent }) {
   const { t } = useLanguage();
@@ -16,6 +31,8 @@ export default function ChatSealed({ Modal, user, peer, message, onClose, onSent
   const [trusted,setTrusted] = useState(() => localStorage.getItem(pin));
   const [error,setError] = useState(""),[busy,setBusy] = useState(false);
   const [draft,setDraft] = useState(""),[plain,setPlain] = useState(null);
+  const [capturing,setCapturing] = useState(false);
+  const [voice,setVoice] = useState(null);
   const [attachment,setAttachment] = useState(null);
   const pendingDownload = useRef(null), fileInput = useRef(null);
   const [refresh,setRefresh] = useState(0);
@@ -65,7 +82,7 @@ export default function ChatSealed({ Modal, user, peer, message, onClose, onSent
     setError("");
     try { await action(); }
     catch (e) {
-      if (mounted.current) setError(e instanceof ProtectedImageError ? t(e.message) : e.status ? e.message : action===saveFile ?
+      if (mounted.current) setError(e instanceof ProtectedImageError ? t(e.message) : e.status ? e.message : action===saveFile || action===listenHere ?
         t("Não foi possível verificar ou salvar o anexo. Confira a conexão e tente novamente.") :
         t("Confira as chaves, a frase, a assinatura e o formato do anexo. Nenhum conteúdo foi enviado sem proteção."));
     }
@@ -99,13 +116,19 @@ export default function ChatSealed({ Modal, user, peer, message, onClose, onSent
     anchor.click();
     setTimeout(() => URL.revokeObjectURL(url),500);
   }
-  async function saveFile() {
+  const listenHere = () => saveFile(true);
+  async function saveFile(listen=false) {
     const controller = new AbortController();
     pendingDownload.current=controller;
     const {armored}=await api(path+"/sealed/"+encodeURIComponent(message.id)+"/attachment",{signal:controller.signal});
     if (!mounted.current) return;
     const {name,data}=await openProtectedFile(local.current,keys.theirs,trusted,message,user.id,armored);
     if (!mounted.current) return;
+    if (listen) {
+      if (!/\.wav$/i.test(name)) throw new Error();
+      setVoice(new Blob([data],{type:"audio/wav"}));
+      return;
+    }
     const blob=new Blob([data],{type:"application/octet-stream"});
     const documents=plugins()?.DataTreeDocuments;
     if (documents) return saveDocument(documents,new Response(blob),name,controller.signal);
@@ -119,6 +142,7 @@ export default function ChatSealed({ Modal, user, peer, message, onClose, onSent
     setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
   async function send() {
+    if (capturing) return;
     if (!retry.current) retry.current=await seal(local.current,keys.theirs,trusted,{
       sender:user.id,recipient:peer.id,nonce:uploadKey(),text:draft.trim() || "Anexo protegido",
     },attachment);
@@ -155,6 +179,14 @@ export default function ChatSealed({ Modal, user, peer, message, onClose, onSent
           {!message ? <>
             <label>{t("Texto protegido")}<textarea value={draft} maxLength={5000} disabled={busy}
               onChange={(e) => { retry.current=null; setDraft(e.target.value); }}/></label>
+            {capturing ? <ChatStudio ModeModal={InlineStudio} mode="audio" text="" onRecord={()=>{}}
+              onClose={()=>setCapturing(false)} onPrivateAudio={file=>{
+                retry.current=null;
+                setAttachment(file);
+                setCapturing(false);
+              }}/> : <>
+            {!attachment && <button type="button" className="secondary" disabled={busy}
+              onClick={()=>{setError("");setCapturing(true);}}>{t("Gravar áudio protegido")}</button>}
             <label>{t("Anexo protegido opcional")}
               <input ref={fileInput} type="file" accept=".txt,.png,.jpg,.jpeg,.wav" disabled={busy} onChange={e=>{
                 const file=e.target.files?.[0];
@@ -164,6 +196,7 @@ export default function ChatSealed({ Modal, user, peer, message, onClose, onSent
               }}/>
             </label>
             <small>{t("TXT UTF-8, PNG, JPEG ou WAV PCM 16 bits sem metadados, até 256 KiB. Para WAV, atualize os dois aparelhos. Fotos estáticas de até 4 megapixels são recodificadas sem os metadados originais antes do envio. O servidor não consegue verificar esses arquivos com antivírus.")}</small>
+            {attachment && <small>{attachment.name} · {Math.ceil(attachment.size/1024)} KiB</small>}
             {attachment && <button type="button" disabled={busy} className="secondary" onClick={()=>{
               fileInput.current.value="";
               retry.current=null;
@@ -173,10 +206,15 @@ export default function ChatSealed({ Modal, user, peer, message, onClose, onSent
             {attachment && !validProtectedFile(attachment) && <p role="alert">{t("Escolha um arquivo válido e não vazio. Use um nome simples com até 120 caracteres.")}</p>}
             <button type="button" className="primary" disabled={busy || (attachment ? !validProtectedFile(attachment) : !draft.trim())}
               onClick={() => run(send)}>{t("Assinar, criptografar e enviar")}</button>
+            </>}
           </> : plain ? <>
             <p className="chat-message-text">{plain.text}</p>
             {plain.file && <>
               <p>{plain.file.name} · {Math.ceil(plain.file.size/1024)} KiB</p>
+              {/\.wav$/i.test(plain.file.name) && (voice ? <VerifiedVoice blob={voice}/> :
+                <button type="button" className="secondary" disabled={busy} onClick={()=>run(listenHere)}>
+                  {t("Verificar e ouvir aqui")}
+                </button>)}
               <small>{t("Sem varredura de antivírus no servidor. Salve apenas arquivos esperados. A cópia salva ficará sem criptografia do DataTree.")}</small>
               <button type="button" className="secondary" disabled={busy} onClick={()=>run(saveFile)}>{t("Verificar e salvar anexo")}</button>
             </>}

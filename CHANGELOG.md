@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Áudio no painel OpenPGP
+
+- O microfone permite gravar até nove segundos para revisão local antes de assinar e enviar. O destinatário pode verificar e ouvir sem salvar uma cópia. A gravação comum continua separada.
+
 ## Login Google
 
 - Antes do vínculo e do login, a API limita o tamanho da credencial e exige identificador textual válido e confirmação booleana do email. A integração mantém o vínculo pelo identificador do provedor.

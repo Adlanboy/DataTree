@@ -1,5 +1,12 @@
 // The Portuguese source copy is the fallback key for each message.
 export const english = {
+  "Até 9 segundos. A gravação fica neste aparelho até você assinar e enviar.": "Up to 9 seconds. The recording stays on this device until you sign and send it.",
+  "Não foi possível preparar o áudio protegido. Tente uma gravação mais curta ou anexe um WAV.": "Could not prepare protected audio. Try a shorter recording or attach a WAV.",
+  "Preparando áudio…": "Preparing audio…",
+  "Gravar áudio protegido": "Record protected audio",
+  "Áudio verificado": "Verified audio",
+  "Usar esta gravação": "Use this recording",
+  "Verificar e ouvir aqui": "Verify and listen here",
   "O servidor protege o texto até o envio. Depois, ele vira uma mensagem comum, sem proteção de ponta a ponta.": "The server protects the text until it is sent. It then becomes a regular message without end-to-end encryption.",
   "Copiar para novo agendamento": "Copy to a new scheduled message",
   "Mensagem encaminhada.": "Message forwarded.",

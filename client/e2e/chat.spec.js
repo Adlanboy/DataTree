@@ -1,8 +1,14 @@
+import {existsSync} from "node:fs";
 import {pinName} from "../src/chat-keys.js";
 import {sharp} from "../../server/test-helpers/media.js";
 import {tone} from "./fixtures.js";
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
+
+test.use({permissions:["microphone"],launchOptions:{
+  ...(existsSync("/usr/bin/chromium") ? {executablePath:"/usr/bin/chromium"} : {}),
+  args:["--use-fake-device-for-media-stream"],
+}});
 
 test("conversa em dois dispositivos, autorização, mídia única e texto protegido",async ({page,browser,request,baseURL}) => {
   test.setTimeout(90000);
@@ -178,6 +184,71 @@ test("conversa em dois dispositivos, autorização, mídia única e texto proteg
       expect(r+b).toBeLessThan(8);
       await button(viewer,"Fechar e bloquear").click();
     }
+    const record=await options(page);
+    await unlock(record);
+    // Measure actual WAV blobs at the URL boundary. CSP intentionally restricts fetch.
+    for(const p of [page,mobile]) await p.evaluate(()=>{
+      const create=URL.createObjectURL.bind(URL), revoke=URL.revokeObjectURL.bind(URL);
+      const waves=window.testWaves=new Map();
+      URL.createObjectURL=blob=>{
+        const url=create(blob);
+        if(blob.type==="audio/wav") waves.set(url,blob.arrayBuffer().then(async data=>{
+          const view=new DataView(data);
+          return {size:data.byteLength,channels:view.getUint16(22,true),rate:view.getUint32(24,true),
+            digest:Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",data)))};
+        }));
+        return url;
+      };
+      URL.revokeObjectURL=url=>{waves.delete(url);revoke(url);};
+    });
+    const captured=[];
+    const watch=req=>{
+      if(req.method()==="POST" && /\/(sealed|upload|send-file|once)$/.test(new URL(req.url()).pathname))
+        captured.push({path:new URL(req.url()).pathname,body:req.postData()});
+    };
+    page.on("request",watch);
+    await button(record,"Gravar áudio protegido").click();
+    await button(record,"Pausar").click();
+    await button(record,"Cancelar").click();
+    await button(record,"Gravar áudio protegido").click();
+    await button(record,"Pausar").click();
+    await button(record,"Retomar").click();
+    await expect(record.getByRole("timer")).toHaveText(/^[1-9]s$/);
+    await button(record,"Parar e revisar").click();
+    const voiceInfo=async audio=>audio.evaluate(el=>window.testWaves.get(el.src));
+    const sample=record.locator("audio");
+    await expect(sample).toHaveJSProperty("readyState",4);
+    const local=await voiceInfo(sample);
+    expect(local).toMatchObject({channels:1,rate:12000});
+    expect(local.size).toBeGreaterThan(44);
+    expect(local.size).toBeLessThan(256*1024);
+    await expect(button(record,"Assinar, criptografar e enviar")).toHaveCount(0);
+    await button(record,"Usar esta gravação").click();
+    await expect(record.getByText(/voz\.wav/)).toBeVisible();
+    expect(captured).toHaveLength(0);
+    await button(record,"Assinar, criptografar e enviar").click();
+    await expect(protectedItems).toHaveCount(5);
+    page.off("request",watch);
+    expect(captured).toHaveLength(1);
+    expect(captured[0].path).toMatch(/\/sealed$/);
+    expect(captured[0].body).not.toContain("voz.wav");
+    await protectedItems.last().click();
+    await unlock(viewer);
+    await button(viewer,"Verificar assinatura e abrir").click();
+    await expect(viewer.locator("audio")).toHaveCount(0);
+    await button(viewer,"Verificar e ouvir aqui").click();
+    const verified=viewer.getByLabel("Áudio verificado");
+    await expect(verified).toHaveJSProperty("readyState",4);
+    expect(await voiceInfo(verified)).toEqual(local);
+    await button(viewer,"2×").click();
+    await expect(verified).toHaveJSProperty("playbackRate",2);
+    const localURL=await verified.getAttribute("src");
+    const playing=await verified.elementHandle();
+    await verified.evaluate(async audio=>{audio.loop=true; await audio.play();});
+    await expect(verified).toHaveJSProperty("paused",false);
+    await button(viewer,"Fechar e bloquear").click();
+    await expect.poll(()=>mobile.evaluate(src=>window.testWaves.has(src),localURL)).toBe(false);
+    expect(await playing.evaluate(audio=>audio.paused)).toBe(true);
     const editing=await options(page);
     await unlock(editing);
     const draft="Texto protegido";

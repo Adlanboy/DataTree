@@ -1,3 +1,4 @@
+import {protectedSeconds,protectedVoice} from "./protected-audio.js";
 import {useLanguage} from "./Locale.jsx";
 import React, { useEffect, useRef, useState } from "react";
 import { api, request } from "./api.js";
@@ -9,7 +10,7 @@ export const uploadKey = () => Array.from(crypto.getRandomValues(new Uint8Array(
   (value) => value.toString(16).padStart(2, "0")).join("");
 const describe = { image: "Foto", audio: "Áudio", video: "Vídeo" };
 
-function AudioPlayer({ src, label, onError, onEnded }) {
+export function AudioPlayer({ src, label, onError, onEnded }) {
   const { t, locale } = useLanguage();
   const node = useRef(null), graph = useRef(null), canvas = useRef(null);
   const [speed, setSpeed] = useState(1);
@@ -37,7 +38,13 @@ function AudioPlayer({ src, label, onError, onEnded }) {
     graph.current.context.resume().catch(() => {});
     setPlaying(true);
   }
-  useEffect(() => () => { graph.current?.context.close().catch(() => {}); }, []);
+  useEffect(() => {
+    const audio=node.current;
+    return () => {
+      if (!audio.paused) audio.pause();
+      graph.current?.context.close().catch(() => {});
+    };
+  }, []);
   useEffect(() => {
     if (!playing || !graph.current) return;
     const { analyser, ctx } = graph.current;
@@ -153,7 +160,7 @@ export function CaptureButton({ camera, ...props }) {
   </button>;
 }
 
-export function ChatStudio({ ModeModal, mode, text, onClose, onRecord, onSend }) {
+export function ChatStudio({ ModeModal, mode, text, onClose, onRecord, onSend, onPrivateAudio }) {
   const { t } = useLanguage();
   const video = useRef(null), photo = useRef(null), stream = useRef(null), recorder = useRef(null);
   const active = useRef(0);
@@ -181,7 +188,19 @@ export function ChatStudio({ ModeModal, mode, text, onClose, onRecord, onSend })
     const timer = setInterval(() => setDuration((n) => n+1),1000);
     return () => clearInterval(timer);
   },[phase]);
-  useEffect(() => { if (duration >= 300 && recording) finish(); },[duration]);
+  const maxSeconds = onPrivateAudio ? protectedSeconds : 300;
+  useEffect(() => { if (duration >= maxSeconds && recording) finish(); },[duration, maxSeconds]);
+  useEffect(() => {
+    if (!onPrivateAudio) return;
+    const hide = () => {
+      if (document.hidden && !media) {
+        closeDevice();
+        onClose();
+      }
+    };
+    document.addEventListener("visibilitychange",hide);
+    return () => document.removeEventListener("visibilitychange",hide);
+  }, [onPrivateAudio,media,onClose]);
   useEffect(() => {
     start(camera ? "photo" : "audio",facing);
     return closeDevice;
@@ -242,11 +261,24 @@ export function ChatStudio({ ModeModal, mode, text, onClose, onRecord, onSend })
         setPhase("error");
         setError(t("Gravação interrompida pelo dispositivo."));
       };
-      handle.onstop = () => {
+      handle.onstop = async () => {
         if (attempt !== active.current) return;
         const mime = (handle.mimeType || chunks[0]?.type || "").split(";")[0];
         const filename = (camera ? "video" : "audio") + "." + (mime.split("/")[1] || "webm");
-        select(new File(chunks,filename,{type:mime}));
+        const file = new File(chunks,filename,{type:mime});
+        if (!onPrivateAudio) return select(file);
+        end(current);
+        stream.current = null;
+        setPhase("finishing");
+        try {
+          const voice = await protectedVoice(file);
+          if (attempt === active.current) select(voice);
+        } catch {
+          if (attempt !== active.current) return;
+          closeDevice();
+          setPhase("error");
+          setError(t("Não foi possível preparar o áudio protegido. Tente uma gravação mais curta ou anexe um WAV."));
+        }
       };
       handle.start(500);
       setPhase("recording");
@@ -292,6 +324,8 @@ export function ChatStudio({ ModeModal, mode, text, onClose, onRecord, onSend })
   }
   return <ModeModal title={camera ? t("Câmera e galeria") : t("Mensagem de voz")} onClose={onClose} className="chat-studio">
     {error && <p role="alert">{error}</p>}
+    {onPrivateAudio && <small>{t("Até 9 segundos. A gravação fica neste aparelho até você assinar e enviar.")}</small>}
+    {onPrivateAudio && phase === "finishing" && <p role="status">{t("Preparando áudio…")}</p>}
     {phase === "opening" && <p role="status">{t("Aguardando acesso ao dispositivo…")}</p>}
     {camera && !media && phase !== "error" && <video muted playsInline autoPlay ref={video} aria-label={t("Câmera")}
       onLoadedData={({currentTarget: el}) => {
@@ -314,6 +348,9 @@ export function ChatStudio({ ModeModal, mode, text, onClose, onRecord, onSend })
     {media && <>
       {src && <Preview key={src} src={src} kind={kind} label={t("Revisar gravação ou mídia")} imageRef={photo} />}
       {kind === "image" && <button type="button" className="secondary" onClick={() => snapshot(true)}>{media.type === "image/gif" ? t("Recortar como foto estática") : t("Recortar quadrado central")}</button>}
+      {onPrivateAudio ? <button type="button" className="primary" onClick={() => onPrivateAudio(media)}>
+        {t("Usar esta gravação")}
+      </button> : <>
       <label>{t("Legenda")}<input maxLength={5000} value={caption} onChange={(e) => setCaption(e.target.value)}/></label>
       <label className="chat-option-check"><input type="checkbox" checked={once} onChange={(e) => setOnce(e.target.checked)}/>
         {t("Visualização única")}</label>
@@ -322,6 +359,7 @@ export function ChatStudio({ ModeModal, mode, text, onClose, onRecord, onSend })
       <button type="button" className="primary" onClick={() => onSend({
         deviceFile: media,name:media.name,size:media.size,key:uploadKey(),once,
       },caption)}>{once ? t("Enviar uma vez") : t("Enviar mídia")}</button>
+      </>}
     </>}
     {(media || phase === "error") && <button type="button" className="secondary"
       onClick={() => start(camera ? "photo" : "audio", facing)}>{t("Tentar novamente")}</button>}
