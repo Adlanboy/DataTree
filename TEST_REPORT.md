@@ -2,6 +2,12 @@
 
 Base do piloto `bd4dce1`, interface de referência em `83c8f3f`, cobertura adicional de biblioteca em `892681f` e rotação de campos no servidor após `17f6fef`. Execução local com Node 24.22.3 e npm 11.19.1. Bancos, contas e uploads descartáveis. Sem escrita em dados reais, contato com clientes ou cobrança.
 
+## Conversas em dois idiomas
+
+No checkpoint `1b71a22`, passaram 196 testes do cliente, 190 do servidor, seis do piloto e cinco da ponte móvel. O TypeScript, o build web e a sincronização offline passaram. As três auditorias npm retornaram zero vulnerabilidades conhecidas. Os 42 testes de navegador com TURN local passaram em 2,4 min. Em 320 × 640 com CPU quatro vezes mais lenta, o feed levou 811 ms e o cenário 1.571 ms. Na carga local de 200 requisições com concorrência oito houve zero falhas, mediana 9 ms, p95 76 ms e 401 req/s em 499 ms. A carga sintética não determina a capacidade de produção.
+
+Após traduzir o estúdio e as chamadas, os quatro testes de captura e WebRTC passaram em 27,7 s com dispositivos virtuais. Durante a revisão da gravação, o Chromium manteve a URL local do áudio, a velocidade 1,5×, a legenda literal e a opção de uso único ao trocar o idioma. Durante a chamada, o microfone pôde ser reativado em inglês sem perder o vídeo recebido. O contador de segundos usa a função de temporizador fora da região que anuncia mudanças de estado.
+
 ## Navegação assistida
 
 No Chromium, o protocolo de acessibilidade confirmou uma região de aviso educado e atômico no chat. Verificamos o autor no histórico, a manutenção do foco, o silêncio no aparelho do remetente e a supressão do aviso enquanto a conversa está silenciada. Os três testes de navegação nas seis áreas passaram com título e nome de região nos temas claro, escuro e AMOLED. O login e as configurações também passaram em todas as severidades dos grupos WCAG 2.0 e 2.1 A e AA cobertos pelo axe-core. A árvore do Chromium não mede a fala ou os gestos no TalkBack.

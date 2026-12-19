@@ -10,6 +10,7 @@ export const uploadKey = () => Array.from(crypto.getRandomValues(new Uint8Array(
 const describe = { image: "Foto", audio: "Áudio", video: "Vídeo" };
 
 function AudioPlayer({ src, label, onError, onEnded }) {
+  const { t, locale } = useLanguage();
   const node = useRef(null), graph = useRef(null), canvas = useRef(null);
   const [speed, setSpeed] = useState(1);
   const [playing, setPlaying] = useState(false);
@@ -65,16 +66,17 @@ function AudioPlayer({ src, label, onError, onEnded }) {
     <canvas width="512" height="80" className="voice-wave" aria-hidden="true" ref={canvas} />
     <audio aria-label={label} ref={node} controls src={src} onError={onError}
       onPlay={play} onPause={() => setPlaying(false)} onEnded={() => { setPlaying(false); onEnded?.(); }} />
-    <div role="group" aria-label="Velocidade" className="chat-tool-row">
+    <div role="group" aria-label={t("Velocidade")} className="chat-tool-row">
       {[1,1.5,2].map((value) => <button className="secondary" type="button" key={value} aria-pressed={speed === value}
-        onClick={() => { node.current.playbackRate = value; setSpeed(value); }}>{String(value).replace(".",",")}×</button>)}
+        onClick={() => { node.current.playbackRate = value; setSpeed(value); }}>{value.toLocaleString(locale)}×</button>)}
     </div>
   </>;
 }
 
 function Preview({ src, kind, label, onEnded, imageRef }) {
+  const { t } = useLanguage();
   const [error, setError] = useState(false);
-  if (error) return <p role="alert">Não foi possível abrir esta mídia no aparelho.</p>;
+  if (error) return <p role="alert">{t("Não foi possível abrir esta mídia no aparelho.")}</p>;
   const attrs = { src, onError: () => setError(true) };
   if (kind === "audio") return <AudioPlayer {...attrs} label={label} onEnded={onEnded} />;
   if (kind === "video") return <video {...attrs} controls playsInline aria-label={label} onEnded={onEnded} />;
@@ -82,6 +84,7 @@ function Preview({ src, kind, label, onEnded, imageRef }) {
 }
 
 export function ChatPlayer({ Modal, file, onClose }) {
+  const { t } = useLanguage();
   const [src, setSrc] = useState(""), [error,setError] = useState("");
   useEffect(() => {
     const controller = new AbortController();
@@ -94,15 +97,16 @@ export function ChatPlayer({ Modal, file, onClose }) {
     }).catch((reason) => { if (!controller.signal.aborted) setError(reason.message); });
     return () => { controller.abort(); if (url) URL.revokeObjectURL(url); };
   },[file.previewUrl]);
-  return <Modal title={file.previewKind === "audio" ? "Prévia do áudio" : "Prévia do vídeo"}
+  return <Modal title={file.previewKind === "audio" ? t("Prévia do áudio") : t("Prévia do vídeo")}
     onClose={onClose} className="chat-studio">
     {src ? <Preview src={src} label={file.name} kind={file.previewKind} />
-      : error ? <p role="alert">{error}</p> : <p role="status">Carregando…</p>}
-    <button type="button" className="secondary" onClick={onClose}>Fechar prévia</button>
+      : error ? <p role="alert">{error}</p> : <p role="status">{t("Carregando…")}</p>}
+    <button type="button" className="secondary" onClick={onClose}>{t("Fechar prévia")}</button>
   </Modal>;
 }
 
 export function SingleView({ Modal, message, onClose, onConsumed }) {
+  const { t } = useLanguage();
   const [src,setSrc] = useState(""), [error,setError] = useState("");
   const opened = useRef(null);
   const [loading,setLoading] = useState(false);
@@ -128,18 +132,19 @@ export function SingleView({ Modal, message, onClose, onConsumed }) {
       if (!controller.signal.aborted) setError(reason.message);
     } finally { if (!controller.signal.aborted) setLoading(false); }
   }
-  return <Modal title="Visualização única" onClose={onClose} className="chat-studio">
-    {src ? <Preview src={src} label={describe[kind]} kind={kind} onEnded={onClose} />
+  return <Modal title={t("Visualização única")} onClose={onClose} className="chat-studio">
+    {src ? <Preview src={src} label={t(describe[kind])} kind={kind} onEnded={onClose} />
       : error ? <p role="alert">{error}</p> : <>
-        <p>O acesso termina ao abrir, mesmo se a conexão cair. Não será possível pedir outra cópia.</p>
+        <p>{t("O acesso termina ao abrir, mesmo se a conexão cair. Não será possível pedir outra cópia.")}</p>
         <button type="button" className="primary" disabled={loading} onClick={consume}>
-          {loading ? "Abrindo…" : "Abrir agora"}</button>
+          {loading ? t("Abrindo…") : t("Abrir agora")}</button>
       </>}
   </Modal>;
 }
 
 export function CaptureButton({ camera, ...props }) {
-  return <button type="button" className="chat-capture" aria-label={camera ? "Câmera e galeria" : "Gravar áudio"} {...props}>
+  const { t } = useLanguage();
+  return <button type="button" className="chat-capture" aria-label={camera ? t("Câmera e galeria") : t("Gravar áudio")} {...props}>
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
       strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       {camera ? <><path d="M3 7h4l2-3h6l2 3h4v13H3Z"/><circle cx="12" cy="13" r="4"/></> :
@@ -149,6 +154,7 @@ export function CaptureButton({ camera, ...props }) {
 }
 
 export function ChatStudio({ ModeModal, mode, text, onClose, onRecord, onSend }) {
+  const { t } = useLanguage();
   const video = useRef(null), photo = useRef(null), stream = useRef(null), recorder = useRef(null);
   const active = useRef(0);
   const [phase,setPhase] = useState("opening");
@@ -194,7 +200,7 @@ export function ChatStudio({ ModeModal, mode, text, onClose, onRecord, onSend })
     closeDevice();
     if (file.size > limit || !file.size || !/^(image|video|audio)\//.test(file.type)) {
       setPhase("error");
-      setError("Selecione uma mídia de até 10 MB. Use Anexar para documentos e arquivos maiores.");
+      setError(t("Selecione uma mídia de até 10 MB. Use Anexar para documentos e arquivos maiores."));
       return;
     }
     setError("");
@@ -234,7 +240,7 @@ export function ChatStudio({ ModeModal, mode, text, onClose, onRecord, onSend })
         if (attempt !== active.current) return;
         closeDevice();
         setPhase("error");
-        setError("Gravação interrompida pelo dispositivo.");
+        setError(t("Gravação interrompida pelo dispositivo."));
       };
       handle.onstop = () => {
         if (attempt !== active.current) return;
@@ -249,7 +255,7 @@ export function ChatStudio({ ModeModal, mode, text, onClose, onRecord, onSend })
       if (attempt !== active.current) return;
       closeDevice();
       setPhase("error");
-      setError("Não foi possível iniciar a captura. Verifique as permissões, o HTTPS e o suporte do navegador.");
+      setError(t("Não foi possível iniciar a captura. Verifique as permissões, o HTTPS e o suporte do navegador."));
     }
   }
   function finish() {
@@ -269,7 +275,7 @@ export function ChatStudio({ ModeModal, mode, text, onClose, onRecord, onSend })
     if (!source) return;
     const w = crop ? source.naturalWidth : source.videoWidth;
     const h = crop ? source.naturalHeight : source.videoHeight;
-    if (!w || !h) { setError("Aguarde a imagem aparecer."); return; }
+    if (!w || !h) { setError(t("Aguarde a imagem aparecer.")); return; }
     const attempt = active.current;
     const frame = document.createElement("canvas");
     const side = Math.min(w,h);
@@ -281,45 +287,45 @@ export function ChatStudio({ ModeModal, mode, text, onClose, onRecord, onSend })
     frame.toBlob((blob) => {
       if (attempt !== active.current) return;
       if (blob) select(new File([blob],"foto.jpg",{type:"image/jpeg"}));
-      else setError("Não foi possível criar a imagem.");
+      else setError(t("Não foi possível criar a imagem."));
     },"image/jpeg",0.92);
   }
-  return <ModeModal title={camera ? "Câmera e galeria" : "Mensagem de voz"} onClose={onClose} className="chat-studio">
+  return <ModeModal title={camera ? t("Câmera e galeria") : t("Mensagem de voz")} onClose={onClose} className="chat-studio">
     {error && <p role="alert">{error}</p>}
-    {phase === "opening" && <p role="status">Aguardando acesso ao dispositivo…</p>}
-    {camera && !media && phase !== "error" && <video muted playsInline autoPlay ref={video} aria-label="Câmera"
+    {phase === "opening" && <p role="status">{t("Aguardando acesso ao dispositivo…")}</p>}
+    {camera && !media && phase !== "error" && <video muted playsInline autoPlay ref={video} aria-label={t("Câmera")}
       onLoadedData={({currentTarget: el}) => {
         if (stream.current && el.srcObject === stream.current && el.videoWidth && el.videoHeight)
           setFrameReady(true);
       }} />}
     {phase === "camera" && <div className="chat-tool-row">
-      <button type="button" className="secondary" onClick={() => start("photo",facing === "environment" ? "user" : "environment")}>Alternar câmera</button>
-      <button type="button" className="primary" disabled={!frameReady} onClick={() => snapshot(false)}>Fotografar</button>
-      <button type="button" className="secondary" onClick={() => start("video",facing)}>Gravar vídeo com som</button>
+      <button type="button" className="secondary" onClick={() => start("photo",facing === "environment" ? "user" : "environment")}>{t("Alternar câmera")}</button>
+      <button type="button" className="primary" disabled={!frameReady} onClick={() => snapshot(false)}>{t("Fotografar")}</button>
+      <button type="button" className="secondary" onClick={() => start("video",facing)}>{t("Gravar vídeo com som")}</button>
     </div>}
     {recording && <div className="chat-tool-row">
-      <span role="status">{phase === "paused" ? "Pausada" : "Gravando"} · {duration}s</span>
-      <button type="button" className="secondary" onClick={pause}>{phase === "paused" ? "Retomar" : "Pausar"}</button>
-      <button type="button" className="primary" onClick={finish}>Parar e revisar</button>
+      <span><span role="status">{phase === "paused" ? t("Pausada") : t("Gravando")}</span> · <span role="timer">{duration}s</span></span>
+      <button type="button" className="secondary" onClick={pause}>{phase === "paused" ? t("Retomar") : t("Pausar")}</button>
+      <button type="button" className="primary" onClick={finish}>{t("Parar e revisar")}</button>
     </div>}
-    {!recording && camera && !media && <label>Escolher da galeria
+    {!recording && camera && !media && <label>{t("Escolher da galeria")}
       <input type="file" accept="image/*,video/*" onChange={(e) => select(e.target.files?.[0])}/>
     </label>}
     {media && <>
-      {src && <Preview key={src} src={src} kind={kind} label="Revisar gravação ou mídia" imageRef={photo} />}
-      {kind === "image" && <button type="button" className="secondary" onClick={() => snapshot(true)}>{media.type === "image/gif" ? "Recortar como foto estática" : "Recortar quadrado central"}</button>}
-      <label>Legenda<input maxLength={5000} value={caption} onChange={(e) => setCaption(e.target.value)}/></label>
+      {src && <Preview key={src} src={src} kind={kind} label={t("Revisar gravação ou mídia")} imageRef={photo} />}
+      {kind === "image" && <button type="button" className="secondary" onClick={() => snapshot(true)}>{media.type === "image/gif" ? t("Recortar como foto estática") : t("Recortar quadrado central")}</button>}
+      <label>{t("Legenda")}<input maxLength={5000} value={caption} onChange={(e) => setCaption(e.target.value)}/></label>
       <label className="chat-option-check"><input type="checkbox" checked={once} onChange={(e) => setOnce(e.target.checked)}/>
-        Visualização única</label>
-      <small>{once ? "Só a mídia expira, ao abrir ou após 24 h. A legenda fica na conversa. Capturas e cópias externas continuam possíveis."
-        : "A mídia ficará também na sua biblioteca privada."}</small>
+        {t("Visualização única")}</label>
+      <small>{once ? t("Só a mídia expira, ao abrir ou após 24 h. A legenda fica na conversa. Capturas e cópias externas continuam possíveis.")
+        : t("A mídia ficará também na sua biblioteca privada.")}</small>
       <button type="button" className="primary" onClick={() => onSend({
         deviceFile: media,name:media.name,size:media.size,key:uploadKey(),once,
-      },caption)}>{once ? "Enviar uma vez" : "Enviar mídia"}</button>
+      },caption)}>{once ? t("Enviar uma vez") : t("Enviar mídia")}</button>
     </>}
     {(media || phase === "error") && <button type="button" className="secondary"
-      onClick={() => start(camera ? "photo" : "audio", facing)}>Tentar novamente</button>}
-    <button type="button" className="secondary" onClick={onClose}>Cancelar</button>
+      onClick={() => start(camera ? "photo" : "audio", facing)}>{t("Tentar novamente")}</button>}
+    <button type="button" className="secondary" onClick={onClose}>{t("Cancelar")}</button>
   </ModeModal>;
 }
 

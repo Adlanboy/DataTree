@@ -1,3 +1,4 @@
+import {useLanguage} from "./Locale.jsx";
 import { gatherDescription } from "./rtc.js";
 import React, { useEffect, useRef, useState } from "react";
 import { api } from "./api.js";
@@ -5,6 +6,7 @@ import { refreshOnEvents } from "./live.js";
 
 const stop = (stream) => stream?.getTracks().forEach((track) => track.stop());
 export default function ChatCall({ live, invite, onClose, onFlash, Modal }) {
+  const { t } = useLanguage();
   const [call,setCall] = useState(null);
   const [busy,setBusy] = useState(false), [connected,setConnected] = useState(false);
   const [muted,setMuted] = useState(false), [sharing,setSharing] = useState(false);
@@ -71,7 +73,7 @@ export default function ChatCall({ live, invite, onClose, onFlash, Modal }) {
       setCall(accepted);
       onClose();
     } catch (error) {
-      if (attempt === generation.current) fail(error.message || "Câmera ou microfone indisponível.");
+      if (attempt === generation.current) fail(error.message || t("Câmera ou microfone indisponível."));
     } finally {
       pending.current = false;
       if (active.current) setBusy(false);
@@ -91,7 +93,7 @@ export default function ChatCall({ live, invite, onClose, onFlash, Modal }) {
         peer.onconnectionstatechange = () => {
           if (peer !== connection.current) return;
           setConnected(peer.connectionState === "connected");
-          if (peer.connectionState === "failed") fail("Não foi possível conectar os dispositivos. Verifique a rede.");
+          if (peer.connectionState === "failed") fail(t("Não foi possível conectar os dispositivos. Verifique a rede."));
         };
         if (!call.incoming) {
           const sdp = await gatherDescription(peer, await peer.createOffer());
@@ -108,7 +110,7 @@ export default function ChatCall({ live, invite, onClose, onFlash, Modal }) {
       }
     }
     connect().catch(() => {
-      if (localCall.current === call.id) fail("Não foi possível negociar a chamada.");
+      if (localCall.current === call.id) fail(t("Não foi possível negociar a chamada."));
     });
   },[call?.id,call?.accepted,call?.description?.sdp]);
   async function toggleScreen() {
@@ -135,30 +137,30 @@ export default function ChatCall({ live, invite, onClose, onFlash, Modal }) {
       stop(screen.current);
       screen.current=null;
       setSharing(false);
-      onFlash("Compartilhamento de tela indisponível.");
+      onFlash(t("Compartilhamento de tela indisponível."));
     }
   }
   if (!state) return null;
-  return <Modal title={video ? "Videochamada" : "Chamada de voz"} className="chat-studio" onClose={close}>
+  return <Modal title={video ? t("Videochamada") : t("Chamada de voz")} className="chat-studio" onClose={close}>
     <strong>@{state.peer.username}</strong>
-    {!supported ? <p role="alert">WebRTC requer HTTPS, microfone e um navegador compatível.</p> :
+    {!supported ? <p role="alert">{t("WebRTC requer HTTPS, microfone e um navegador compatível.")}</p> :
       localCall.current ? <>
-        <p role="status">{connected ? "Em chamada" : call?.accepted ? "Conectando…" : "Chamando…"}</p>
-        <video playsInline autoPlay controls ref={remote} aria-label="Contato" />
-        {video && <video playsInline autoPlay muted ref={local} aria-label="Minha câmera" />}
+        <p role="status">{connected ? t("Em chamada") : call?.accepted ? t("Conectando…") : t("Chamando…")}</p>
+        <video playsInline autoPlay controls ref={remote} aria-label={t("Contato")} />
+        {video && <video playsInline autoPlay muted ref={local} aria-label={t("Minha câmera")} />}
         <div className="chat-tool-row">
           <button className="secondary" type="button" onClick={() => {
             media.current.getAudioTracks().forEach((track) => track.enabled = muted);
             setMuted(!muted);
-          }}>{muted ? "Ativar microfone" : "Silenciar microfone"}</button>
+          }}>{muted ? t("Ativar microfone") : t("Silenciar microfone")}</button>
           {connected && video && navigator.mediaDevices.getDisplayMedia && <button className="secondary"
-            type="button" onClick={toggleScreen}>{sharing ? "Parar compartilhamento" : "Compartilhar tela"}</button>}
+            type="button" onClick={toggleScreen}>{sharing ? t("Parar compartilhamento") : t("Compartilhar tela")}</button>}
         </div>
       </> : <>
-        <p>A chamada usa conexão direta. Seu endereço de rede pode ficar visível para a outra pessoa.
-          {video ? " A câmera e o microfone serão usados." : " O microfone será usado."}</p>
-        <button type="button" className="primary" disabled={busy} onClick={begin}>{call ? "Aceitar" : "Ligar"}</button>
+        <p>{t("A chamada usa conexão direta. Seu endereço de rede pode ficar visível para a outra pessoa.")}
+          {" "}{video ? t("A câmera e o microfone serão usados.") : t("O microfone será usado.")}</p>
+        <button type="button" className="primary" disabled={busy} onClick={begin}>{call ? t("Aceitar") : t("Ligar")}</button>
       </>}
-    <button type="button" className="secondary" onClick={close}>{localCall.current ? "Desligar" : "Cancelar"}</button>
+    <button type="button" className="secondary" onClick={close}>{localCall.current ? t("Desligar") : t("Cancelar")}</button>
   </Modal>;
 }

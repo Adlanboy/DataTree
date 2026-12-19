@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Chamadas e captura em inglês
+
+- As chamadas, os controles de gravação, a revisão de mídia e os avisos sobre visualização única acompanham o idioma da interface. A mudança preserva o áudio, o vídeo e a legenda digitada.
+
 ## Acessibilidade do chat e da navegação
 
 - Cada seção identifica a aba e a área principal sem gravar buscas ou nomes de contatos no título. O chat identifica os autores para navegação assistida e anuncia mensagens novas sem ler o conteúdo. O foco permanece no campo de escrita.

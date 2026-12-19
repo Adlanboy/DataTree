@@ -4,6 +4,14 @@ import { existsSync } from "node:fs";
 import { expect, test as base } from "@playwright/test";
 
 const click=(p,name) => p.getByRole("button",{name,exact:true}).click();
+async function language(page,locale) {
+  const tab=await page.context().newPage();
+  try {
+    await tab.goto(new URL("/api/health",page.url()).href);
+    await tab.evaluate(value=>localStorage.setItem("datatree_language",value),locale);
+    await expect(page.locator("html")).toHaveAttribute("lang",locale);
+  } finally {await tab.close();}
+}
 const test=base.extend({
   peer: async ({page,browser,request,baseURL},use) => {
     page.setDefaultTimeout(12000);
@@ -48,11 +56,23 @@ test("captura, gravação, revisão e consumo de mídia com dispositivos virtuai
   await expect(peer.getByText("Gravando áudio…")).toBeVisible({timeout:12000});
   await click(page,"Pausar");
   await click(page,"Retomar");
-  await expect(page.getByText(/Gravando · [1-9]/)).toBeVisible();
+  await expect(page.getByRole("dialog").getByRole("status")).toHaveText("Gravando");
+  await expect(page.getByRole("timer")).toHaveText(/^[1-9][0-9]*s$/);
   await click(page,"Parar e revisar");
   await click(page,"1,5×");
   await expect(page.locator("audio")).toHaveJSProperty("playbackRate",1.5);
-  await page.getByLabel("Visualização única").check();
+  await page.getByLabel("Legenda").fill("Cancelar");
+  const audio=page.locator(".chat-studio audio");
+  const source=await audio.getAttribute("src");
+  await language(page,"en");
+  await expect(page.getByRole("dialog",{name:"Voice message"})).toBeVisible();
+  await expect(page.getByLabel("Caption")).toHaveValue("Cancelar");
+  await expect(audio).toHaveAttribute("src",source);
+  await expect(page.getByRole("button",{name:"1.5×"})).toHaveAttribute("aria-pressed","true");
+  await page.getByLabel("View once").check();
+  await expect(page.getByText(/The caption stays in the chat/)).toBeVisible();
+  await language(page,"pt-BR");
+  await expect(page.getByLabel("Visualização única")).toBeChecked();
   await click(page,"Enviar uma vez");
   await peer.getByRole("button",{name:/Abrir áudio uma vez/}).click();
   await click(peer,"Abrir agora");
@@ -70,7 +90,8 @@ test("captura, gravação, revisão e consumo de mídia com dispositivos virtuai
   await click(page,"Cancelar");
   await click(page,"Câmera e galeria");
   await click(page,"Gravar vídeo com som");
-  await expect(page.getByText(/Gravando · [1-9]/)).toBeVisible();
+  await expect(page.getByRole("dialog").getByRole("status")).toHaveText("Gravando");
+  await expect(page.getByRole("timer")).toHaveText(/^[1-9][0-9]*s$/);
   await click(page,"Parar e revisar");
   await page.getByLabel("Visualização única").check();
   await click(page,"Enviar uma vez");
@@ -97,7 +118,12 @@ async function startVideoCall(page,peer) {
 test("videochamada e chamada de voz entre duas contas, com desligamento", async ({page,peer}) => {
   await startVideoCall(page,peer);
   await click(page,"Silenciar microfone");
-  await click(page,"Ativar microfone");
+  await language(page,"en");
+  await expect(page.getByText("In call",{exact:true})).toBeVisible();
+  await click(page,"Unmute microphone");
+  await expect(page.getByLabel("Contact",{exact:true})).toHaveJSProperty("readyState",4);
+  await language(page,"pt-BR");
+  await expect(page.getByRole("button",{name:"Silenciar microfone"})).toBeVisible();
   await click(page,"Desligar");
   await expect(peer.getByText("Em chamada")).toHaveCount(0,{timeout:12000});
   await click(peer,"Opções da conversa");

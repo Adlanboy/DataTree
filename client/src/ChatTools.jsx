@@ -1,3 +1,4 @@
+import {useLanguage} from "./Locale.jsx";
 import { ChatReport } from "./ChatReports.jsx";
 import React, { useEffect, useState, useRef, useLayoutEffect } from "react";
 import { refreshOnEvents } from "./live.js";
@@ -122,6 +123,7 @@ export function Activity({ status, username }) {
 }
 
 export function ChatMore({ conversation, contact, onClose, onFlash, onRefresh, onOpen, ttl, setTtl, onLocation, onCall }) {
+  const { t } = useLanguage();
   const [panel,setPanel] = useState(null), [rows,setRows] = useState([]), [error,setError] = useState("");
   const [sendAt,setSendAt] = useState(""), [text,setText] = useState(""), [busy,setBusy] = useState(false);
   const key = useRef(uploadKey());
@@ -218,8 +220,8 @@ export function ChatMore({ conversation, contact, onClose, onFlash, onRefresh, o
     </>}
     {!panel && !locating && <>
       {onCall && <div className="chat-tool-row">
-        <button className="secondary" type="button" onClick={() => onCall("audio")}>Chamada de voz</button>
-        <button className="secondary" type="button" onClick={() => onCall("video")}>Videochamada</button>
+        <button className="secondary" type="button" onClick={() => onCall("audio")}>{t("Chamada de voz")}</button>
+        <button className="secondary" type="button" onClick={() => onCall("video")}>{t("Videochamada")}</button>
       </div>}
       {conversation && <>
         <button className="secondary" type="button" disabled={busy} onClick={() => saveView({archived:!conversation.archived})}>
