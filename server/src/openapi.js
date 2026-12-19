@@ -7,6 +7,7 @@ const passkey={key:id,response:{type:'object',writeOnly:true}};
 const provider={type:'string',format:'uri',description:'Origem exibida pelo servidor.'};
 const cents={type:'integer',minimum:0,maximum:1000000};
 const schemas={
+  '/api/messages/{contact}/schedule':[{text:{type:'string',minLength:1,maxLength:5000},sendAt:{type:'string',format:'date-time'}}],
   '/api/spaces/{spaceId}/subscription/price':[{cents}],
   '/api/spaces/{spaceId}/subscription':[{}, {cents,creatorId:id}],
   '/api/spaces/account/checkout':[{plan:{enum:['free','plus','business']},extraGiB:{enum:[0,5,20]}}],
@@ -56,6 +57,10 @@ export function openapi(app,flags={}) {
         security:anonymous.test(url)?[]:[stream?{mediaCookie:[]}:{bearer:[]}],
         parameters,responses:{'2XX':{description:'Operação aceita'},default:{description:'Requisição recusada ou serviço indisponível'}}
       };
+      if (method==='post' && url==='/api/messages/{contact}/schedule') {
+        operation.parameters=parameters.concat({name:'X-Message-Key',in:'header',required:true,
+          schema:{type:'string',pattern:'^[a-f0-9]{32}$'}});
+      }
       if (method==='get' && url==='/api/v1/spaces') operation.parameters=[{name:'before',in:'query',schema:id}];
       if(stream && url.endsWith('/stream')) operation.parameters=parameters.concat({name:'Range',in:'header',schema:{type:'string'}});
       if (method==='put' && url==='/api/upload-parts/{key}/{offset}') {

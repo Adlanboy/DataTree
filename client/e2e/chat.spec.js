@@ -216,7 +216,22 @@ test("conversa em dois dispositivos, autorização, mídia única e texto proteg
       await page.getByRole("textbox",{name:"Scheduled message",exact:true}).fill("Cancelar");
       await otherTab.evaluate(()=>localStorage.setItem("datatree_language","pt-BR"));
       await expect(page.getByRole("textbox",{name:"Mensagem agendada",exact:true})).toHaveValue("Cancelar");
-      await button(page.getByRole("dialog"),"Fechar").click();
+      const when=await page.evaluate(()=>{
+        const date=new Date(Date.now()+3600000);
+        return new Date(date.getTime()-date.getTimezoneOffset()*60000).toISOString().slice(0,16);
+      });
+      await page.getByLabel("Data e hora locais").fill(when);
+      await button(page,"Agendar").click();
+      const dialog=page.getByRole("dialog");
+      await expect(dialog.locator(".chat-sample")).toContainText("Cancelar");
+      await button(dialog,"Fechar").click();
+      await button(page,"Opções da conversa").click();
+      await button(page,"Agendar mensagem").click();
+      await expect(dialog.locator(".chat-sample")).toContainText("Cancelar");
+      await expect(mobile.locator(".chat-messages").getByText("Cancelar",{exact:true})).toHaveCount(0);
+      await button(dialog,"Cancelar agendamento").click();
+      await expect(dialog.locator(".chat-sample")).toHaveCount(0);
+      await button(dialog,"Fechar").click();
     } finally { await otherTab.close(); }
     expect(await mobile.evaluate(() => document.documentElement.scrollWidth<=window.innerWidth)).toBeTruthy();
   } finally { await mobile.close(); }

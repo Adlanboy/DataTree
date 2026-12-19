@@ -1,5 +1,7 @@
 // The Portuguese source copy is the fallback key for each message.
 export const english = {
+  "O servidor protege o texto até o envio. Depois, ele vira uma mensagem comum, sem proteção de ponta a ponta.": "The server protects the text until it is sent. It then becomes a regular message without end-to-end encryption.",
+  "Copiar para novo agendamento": "Copy to a new scheduled message",
   "Mensagem encaminhada.": "Message forwarded.",
   "Mensagem protegida": "Encrypted message",
   "Apagar para todos? O arquivo original continuará na biblioteca, se houver.": "Delete for everyone? The original file, if any, will stay in the library.",

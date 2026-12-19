@@ -154,3 +154,9 @@ edge_dir=$(mktemp -d)
 npm install --prefix "$edge_dir" --no-save --ignore-scripts miniflare@4.20260730.0
 NODE_PATH="$edge_dir/node_modules" npm --prefix client run e2e:edge
 ```
+
+### Atualização da agenda de mensagens
+
+Antes da migração 6 pare os processos antigos e verifique uma cópia completa. Use a mesma chave de campos no primeiro arranque e aguarde a conversão por lotes. Evite executar versões diferentes sobre o mesmo SQLite. Para voltar, recupere a cópia anterior em diretório separado e concilie escritas posteriores antes de trocar o serviço.
+
+O comando de restauração marca como impedidos os agendamentos na cópia recuperada. Isso evita repetir um envio ou desfazer um cancelamento realizado após a cópia. O autor pode rever o texto autenticado, copiar para um novo horário e cancelar o registro anterior. A restauração não altera a fila do servidor de origem.

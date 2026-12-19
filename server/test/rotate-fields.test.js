@@ -10,6 +10,7 @@ import {spawnSync} from "node:child_process";
 import {migrate} from "../src/migrations.js";
 import {protectDevices} from "../src/security/devices.js";
 import {protectDrafts} from "../src/post-drafts.js";
+import {protectSchedule} from "../src/security/scheduled-messages.js";
 import {vault} from "../src/security/vault.js";
 import {rotateFields,verifyFieldKey} from "../src/security/rotate-fields.js";
 import {verifyBackup} from "../src/pilot-backup-integrity.js";
@@ -69,7 +70,12 @@ test("restauração troca a chave somente na pasta nova e não imprime segredos"
   mkdirSync(data);mkdirSync(uploads);
   const old=secret(), next=secret();
   const db=new Database(path.join(data,"datatree.sqlite"));
-  prepare(db,old);db.close();
+  prepare(db,old);
+  const draft={id:"job",sender_id:"u",receiver_id:"u",send_at:"2025-01-01",client_key:"ref"};
+  const sealed=protectSchedule(db,vault(old)).seal(draft,"aguardar revisão");
+  db.prepare(`INSERT INTO chat_schedule(id,sender_id,receiver_id,send_at,client_key,text,sealed)
+    VALUES (@id,@sender_id,@receiver_id,@send_at,@client_key,'',@sealed)`).run({...draft,sealed});
+  db.close();
   function run(script,key,...args) {
     const file=fileURLToPath(new URL("../src/"+script+"-pilot.js",import.meta.url));
     const result=spawnSync(process.execPath,[file,...args],{encoding:"utf8",env:{...process.env,
@@ -86,6 +92,9 @@ test("restauração troca a chave somente na pasta nova e não imprime segredos"
   const copy=new Database(path.join(other,"data","datatree.sqlite"));
   try {
     check(copy,next);
+    const job=copy.prepare("SELECT * FROM chat_schedule").get();
+    assert.equal(job.failed,1);
+    assert.equal(protectSchedule(copy,vault(next)).read(job),"aguardar revisão");
     assert.equal(copy.prepare("SELECT pending FROM account_security").get().pending,null);
     assert.ok(copy.prepare("SELECT revoked_at FROM sessions").get().revoked_at);
   } finally {copy.close();}
@@ -151,4 +160,34 @@ test("protege denúncias de posts e comentários abertas e encerradas em lotes e
   assert.equal(rotateFields(db,old,next),266);
   for(const kind of kinds) check(kind,next);
   assert.throws(()=>check("post",old));
+});
+
+test("agenda legada preserva lotes e falhas, associa o destino e aceita rotação somente íntegra",t=>{
+  const db=new Database(":memory:"),old=secret(),next=secret();
+  t.after(()=>db.close());
+  db.exec(`CREATE TABLE chat_schedule (id TEXT PRIMARY KEY,sender_id TEXT,receiver_id TEXT,
+    text TEXT NOT NULL,send_at TEXT NOT NULL,client_key TEXT NOT NULL,failed INTEGER DEFAULT 0,
+    UNIQUE(sender_id,client_key))`);
+  const add=db.prepare("INSERT INTO chat_schedule VALUES(?,'u','u',?,'2030-05-01',?,?)");
+  for(let i=0;i<130;i++) add.run("id"+i,"mensagem "+i,"key"+i,i%2);
+  prepare(db,old);
+  migrate(db);
+  const legacy=protectSchedule(db,vault(old));
+  const read=db.prepare("SELECT * FROM chat_schedule WHERE id='id129'");
+  const row=read.get();
+  assert.equal(row.failed,1);
+  assert.equal(db.prepare("SELECT count(*) n FROM chat_schedule WHERE text<>'' OR sealed IS NULL").get().n,0);
+  assert.equal(legacy.read(row),"mensagem 129");
+  for(const key of ["sender_id","receiver_id","id","client_key","send_at"])
+    assert.equal(legacy.read({...row,[key]:"outro"}),null);
+  protectSchedule(db,vault(old));
+  assert.equal(read.get().sealed,row.sealed);
+  const update=db.prepare("UPDATE chat_schedule SET receiver_id=? WHERE id='id129'");
+  update.run("outro");
+  assert.throws(()=>rotateFields(db,old,next),/incompatível/);
+  assert.equal(legacy.read(db.prepare("SELECT * FROM chat_schedule WHERE id='id0'").get()),"mensagem 0");
+  update.run("u");
+  assert.equal(rotateFields(db,old,next),266);
+  assert.equal(legacy.read(read.get()),null);
+  assert.equal(protectSchedule(db,vault(next)).read(read.get()),"mensagem 129");
 });

@@ -55,3 +55,9 @@ Use armazenamento cifrado também para arquivos, SQLite, WAL e backups. A migra�
 A inicialização dos módulos de publicações e comentários protege o relato e a cópia do conteúdo denunciado com AES-256-GCM, inclusive em denúncias encerradas. A conversão é idempotente e transacional por lote de até 64 linhas. O contexto autentica o tipo, o alvo, o denunciante, a data e a categoria. A fila lê somente casos abertos e mantém as regras de visibilidade do trecho. A restauração com rotação também processa esses campos.
 
 Preserve a chave de campos e um backup anterior à atualização. Uma versão antiga pode mostrar relatos em branco nas colunas legadas. Para reversão, use uma cópia verificada compatível com a versão de destino. Identificadores, categoria, datas, o conteúdo original das publicações e o registro de decisões administrativas não são protegidos por essa conversão.
+
+### Fila de mensagens agendadas
+
+A migração 6 adiciona o campo protegido à tabela da agenda. Na abertura do chat, o servidor migra registros antigos em lotes de 64, apagando o texto da coluna anterior na mesma transação de cada lote. O mecanismo de campos existente autentica o texto com o identificador da mensagem, o remetente, o destinatário, o horário e a chave de repetição. Uma falha de autenticação impede o envio. As consultas do remetente expõem somente o identificador, o horário, o indicador de falha e o texto que puder ser autenticado.
+
+A rotação de campos abrange os agendamentos protegidos. A hora e os identificadores ficam disponíveis ao servidor. Após o envio normal, o histórico contém o texto da mensagem comum. A cifra da fila não fornece criptografia de ponta a ponta. Proteja o volume, o WAL e as cópias anteriores.

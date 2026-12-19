@@ -94,3 +94,7 @@ A localização só entra no rascunho após ação explícita, arredondada a dua
 
 
 O WAV protegido requer que remetente e destinatário usem uma versão compatível. A codificação aceita PCM de 16 bits, um ou dois canais, de 8 a 96 kHz, com cabeçalho RIFF canônico de 44 bytes. Arquivos com blocos extras, metadados, comprimentos divergentes ou quadros incompletos são recusados antes da cifragem e após a verificação no destino. A cópia salva no aparelho sai sem criptografia do DataTree. A gravação comum do chat continua seguindo o fluxo normal e não se torna protegida automaticamente.
+
+### Agenda após recuperação
+
+O servidor protege a mensagem na fila, revalida o acesso antes do envio e recusa alterações de destino ou horário que invalidem a proteção. O texto entregue segue as regras das mensagens comuns. Um agendamento restaurado não dispara sozinho. Abra **Opções da conversa → Agendar mensagem**. Use **Copiar para novo agendamento** em um registro impedido, confira o texto, informe uma nova data e confirme. A cópia só está disponível com texto recuperável e formulário vazio. Cancelar o item anterior remove apenas o registro selecionado.

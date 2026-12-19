@@ -1,3 +1,4 @@
+import {scheduleContext} from "./scheduled-messages.js";
 import {appealContext,reportContext,postReportContext,commentReportContext} from "./case-fields.js";
 import {indexContext} from "./document-index.js";
 import { vault } from "./vault.js";
@@ -23,6 +24,7 @@ export function rotateFields(db,previous,next) {
   const operations=[
     ["appeals","sealed",appealContext],
     ["chat_reports","sealed",reportContext],
+    ["chat_schedule","sealed",scheduleContext],
     ["post_reports","sealed",postReportContext],
     ["comment_reports","sealed",commentReportContext],
     ["document_index","sealed",indexContext],

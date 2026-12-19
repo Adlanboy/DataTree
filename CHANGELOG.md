@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Mensagens agendadas e recuperação
+
+- A migração 6 protege o texto na fila e mantém a consulta exclusiva do remetente. Pedidos simultâneos com a mesma chave criam um único agendamento. A restauração impede reenvios automáticos e permite ao autor rever o texto e escolher outra data.
+
 ## Busca e organização de conversas
 
 - Traduções da busca, anexos, figurinhas, denúncias, respostas, encaminhamento e agenda acompanham o idioma sem modificar dados das pessoas.

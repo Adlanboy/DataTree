@@ -178,19 +178,39 @@ test("autoconversa, expiração e agendamento com cancelamento privado e revalid
   db.prepare("UPDATE messages SET expires_at='2001-01-01' WHERE id=?").run(temporary.id);
   assert.ok((await history(b,a)).at(-1).removed);
   const schedule="/messages/"+b.id+"/schedule";
-  const enqueue=(from,text) => call(from,schedule,"POST",{text,sendAt:new Date(Date.now()+60000).toISOString()},{"X-Message-Key":key()});
+  const sendAt=new Date(Date.now()+6500).toISOString();
+  const enqueue=(from,text,requestKey=key()) => call(from,schedule,"POST",{text,sendAt},{"X-Message-Key":requestKey});
   assert.equal((await enqueue(a,"Cancelar")).status,204);
   const route="/messages/schedule/"+(await call(a,schedule)).data[0].id;
   assert.equal((await call(c,route,"DELETE")).status,404);
   assert.equal((await call(a,route,"DELETE")).status,204);
-  await enqueue(a,"Entregar");
+  const receipt=key();
+  const accepted=await Promise.all([enqueue(a,"Entregar",receipt),enqueue(a,"Entregar",receipt)]);
+  assert.deepEqual(accepted.map(r=>r.status),[204,204]);
+  assert.equal((await enqueue(a,"Outra",receipt)).status,409);
+  const pending=(await call(a,schedule)).data;
+  assert.equal(pending.length,1);
+  assert.equal(pending[0].text,"Entregar");
+  assert.deepEqual(Object.keys(pending[0]).sort(),["failed","id","send_at","text"]);
+  assert.deepEqual((await call(b,"/messages/"+a.id+"/schedule")).data,[]);
+  const row=db.prepare("SELECT * FROM chat_schedule WHERE sender_id=?").get(a.id);
+  assert.equal(row.text,"");
+  assert.ok(row.sealed && !row.sealed.includes("Entregar"));
+  const tamperedKey=key();
+  await enqueue(a,"Não entregar",tamperedKey);
+  db.prepare("UPDATE chat_schedule SET send_at='2001-01-01', text='ignorar' WHERE client_key=?").run(tamperedKey);
+  const broken=(await call(a,schedule)).data[0];
+  assert.equal(broken.text,"");
+  assert.equal(broken.failed,1);
   await enqueue(c,"Recusar");
   await call(b,"/messages/blocks/"+c.id,"PUT");
-  db.prepare("UPDATE chat_schedule SET send_at='2001-01-01'").run();
-  for (let tries=0;tries<70;tries++) {
+  for (let tries=0;tries<140;tries++) {
     if (!db.prepare("SELECT 1 FROM chat_schedule WHERE failed=0").get()) break;
     await new Promise((resolve) => setTimeout(resolve,100));
   }
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM chat_schedule WHERE failed=0").get().n,0);
+  assert.equal(db.prepare("SELECT failed FROM chat_schedule WHERE client_key=?").get(tamperedKey).failed,1);
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM messages WHERE id=?").get(broken.id).n,0);
   assert.equal((await history(b,a)).at(-1).text,"Entregar");
   assert.equal((await call(c,schedule)).data[0].failed,1);
   assert.equal((await history(b,c)).length,0);

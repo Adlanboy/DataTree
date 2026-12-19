@@ -204,6 +204,7 @@ export function ChatMore({ conversation, contact, onClose, onFlash, onRefresh, o
         onClick={() => onOpen(row.id)}>{row.pinned ? t("Fixada") : t("Favorita")} · {row.text || t("Anexo")}</button>)}
     </>}
     {panel === "schedule" && <>
+      <small>{t("O servidor protege o texto até o envio. Depois, ele vira uma mensagem comum, sem proteção de ponta a ponta.")}</small>
       <label>{t("Mensagem agendada")}<textarea maxLength={5000} value={text} onChange={(e) => { key.current=uploadKey(); setText(e.target.value); }}/></label>
       <label>{t("Data e hora locais")}<input type="datetime-local" value={sendAt} onChange={(e) => { key.current=uploadKey(); setSendAt(e.target.value); }}/></label>
       <button type="button" className="primary" disabled={busy || !text.trim() || !sendAt} onClick={() => run(async () => {
@@ -214,6 +215,10 @@ export function ChatMore({ conversation, contact, onClose, onFlash, onRefresh, o
       })}>{t("Agendar")}</button>
       {rows.map((row) => <div key={row.id}>
         <p className="chat-sample">{new Date(row.send_at).toLocaleString(locale)} · {row.text} {row.failed ? t("· Envio impedido") : ""}</p>
+        {!!row.failed && !!row.text && <button type="button" className="secondary" disabled={busy || !!text || !!sendAt}
+          onClick={() => { key.current=uploadKey(); setText(row.text); setSendAt(""); }}>
+          {t("Copiar para novo agendamento")}
+        </button>}
         <button className="secondary" type="button" disabled={busy} onClick={() => run(async () => {
           await api("/messages/schedule/"+encodeURIComponent(row.id),{method:"DELETE"});
           await show(panel);

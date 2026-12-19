@@ -189,3 +189,24 @@ test("troca de idioma não muda o texto da conversa, o filtro, o anexo ou o cons
     ["/api/messages/item/m/report",{details:"Recebido",includeText:false}],
   ]);
 });
+
+test("recuperar agendamento impedido exige nova data e preserva o rascunho atual",async()=>{
+  const {ChatMore}=await import("../ChatTools.jsx");
+  const requests=[];
+  vi.stubGlobal("fetch",async(url,options)=>{
+    requests.push(options.method || "GET");
+    return Response.json([{id:"job",text:"Falar depois",failed:1,send_at:"2025-01-01"}]);
+  });
+  render(<ChatMore contact={{id:"other"}} ttl={0}/>);
+  fireEvent.click(screen.getByText("Agendar mensagem"));
+  const copy=await screen.findByText("Copiar para novo agendamento");
+  const draft=screen.getByRole("textbox",{name:"Mensagem agendada"});
+  fireEvent.change(draft,{target:{value:"Rascunho"}});
+  assert.equal(copy.disabled,true);
+  fireEvent.change(draft,{target:{value:""}});
+  fireEvent.click(copy);
+  assert.equal(draft.value,"Falar depois");
+  assert.equal(screen.getByLabelText("Data e hora locais").value,"");
+  assert.equal(screen.getByText("Agendar").disabled,true);
+  assert.deepEqual(requests,["GET"]);
+});

@@ -1,3 +1,4 @@
+import { protectSchedule } from "./security/scheduled-messages.js";
 import { installMessageReports } from "./message-reports.js";
 import { installSealed } from "./message-sealed.js";
 import { installCalls } from "./message-calls.js";
@@ -28,12 +29,6 @@ export function installChatActions(app, options) {
         left_id TEXT REFERENCES users(id) ON DELETE CASCADE, right_id TEXT REFERENCES users(id) ON DELETE CASCADE,
         revision INTEGER DEFAULT 1, PRIMARY KEY(left_id,right_id)
       );
-      CREATE TABLE IF NOT EXISTS chat_schedule (
-        id TEXT PRIMARY KEY, sender_id TEXT REFERENCES users(id) ON DELETE CASCADE,
-        receiver_id TEXT REFERENCES users(id) ON DELETE CASCADE, text TEXT NOT NULL, send_at TEXT NOT NULL,
-        client_key TEXT NOT NULL, failed INTEGER DEFAULT 0, UNIQUE(sender_id,client_key)
-      );
-      CREATE INDEX IF NOT EXISTS idx_chat_schedule ON chat_schedule(send_at) WHERE failed=0;
     `);
   })();
 
@@ -160,13 +155,15 @@ export function installChatActions(app, options) {
     }
   }
 
+  const schedule = protectSchedule(db,options.vault);
   const pending = db.prepare("SELECT * FROM chat_schedule WHERE failed=0 AND send_at<=? ORDER BY send_at LIMIT 30");
   const expire = db.prepare("SELECT * FROM messages WHERE expires_at<=? LIMIT 100");
   const processJobs = db.transaction(() => {
     for (const row of expire.all(now())) redact(row);
     for (const job of pending.all(now())) {
-      const { sender_id,receiver_id,text } = job;
-      if (restriction(getUser(sender_id)) || !canSendMessage(sender_id,getUser(receiver_id))) {
+      const { sender_id,receiver_id } = job;
+      const text = schedule.read(job);
+      if (!text || restriction(getUser(sender_id)) || !canSendMessage(sender_id,getUser(receiver_id))) {
         db.prepare("UPDATE chat_schedule SET failed=1 WHERE id=?").run(job.id);
         liveEvents.signal(sender_id,"messages");
         continue;
@@ -190,19 +187,27 @@ export function installChatActions(app, options) {
     const stamp = Date.parse(req.body.sendAt);
     if (!Number.isFinite(stamp) || stamp < Date.now()+5000 || stamp > Date.now()+90*86400000 ||
       !/^[a-f0-9]{32}$/.test(key ?? "")) throw invalid("Escolha uma data futura até 90 dias.");
-    if (db.prepare("SELECT COUNT(*) AS n FROM chat_schedule WHERE sender_id=?").get(me).n >= 100)
-      throw invalid("Limite de 100 agendamentos.");
-    const previous = db.prepare("SELECT * FROM chat_schedule WHERE sender_id=? AND client_key=?").get(me,key);
     const at = new Date(stamp).toISOString();
-    if (previous && (previous.send_at !== at || previous.text !== message || previous.receiver_id !== other.id))
-      return res.status(409).json({error:"Este agendamento já foi enviado com outras opções."});
-    if (!previous) db.prepare(`INSERT INTO chat_schedule(id,sender_id,receiver_id,text,send_at,client_key)
-      VALUES (?,?,?,?,?,?)`).run(id(),me,other.id,message,at,key);
+    const accepted = db.transaction(() => {
+      const previous = db.prepare("SELECT * FROM chat_schedule WHERE sender_id=? AND client_key=?").get(me,key);
+      if (previous) return previous.send_at === at && previous.receiver_id === other.id && schedule.read(previous) === message;
+      if (db.prepare("SELECT COUNT(*) AS n FROM chat_schedule WHERE sender_id=?").get(me).n >= 100)
+        throw invalid("Limite de 100 agendamentos.");
+      const row = {id:id(), sender_id:me, receiver_id:other.id, send_at:at, client_key:key};
+      db.prepare(`INSERT INTO chat_schedule(id,sender_id,receiver_id,text,send_at,client_key,sealed)
+        VALUES (@id,@sender_id,@receiver_id,'',@send_at,@client_key,@sealed)`)
+        .run({...row,sealed:schedule.seal(row,message)});
+      return true;
+    }).immediate();
+    if (!accepted) return res.status(409).json({error:"Este agendamento já foi enviado com outras opções."});
     res.sendStatus(204);
   });
   app.get("/api/messages/:contact/schedule",noStore,auth,(req,res) => {
-    res.json(db.prepare(`SELECT id,text,send_at,failed FROM chat_schedule WHERE sender_id=? AND receiver_id=? ORDER BY send_at`)
-      .all(req.user.id,req.params.contact));
+    res.json(db.prepare(`SELECT * FROM chat_schedule WHERE sender_id=? AND receiver_id=? ORDER BY send_at`)
+      .all(req.user.id,req.params.contact).map(row => {
+        const text = schedule.read(row);
+        return {id:row.id,text:text ?? "",send_at:row.send_at,failed:text ? row.failed : 1};
+      }));
   });
   app.delete("/api/messages/schedule/:id",noStore,auth,(req,res) => {
     if (!db.prepare("DELETE FROM chat_schedule WHERE id=? AND sender_id=?").run(req.params.id,req.user.id).changes) return absent(res);

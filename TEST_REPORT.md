@@ -2,6 +2,12 @@
 
 Base do piloto `bd4dce1`, interface de referência em `83c8f3f`, cobertura adicional de biblioteca em `892681f` e rotação de campos no servidor após `17f6fef`. Execução local com Node 24.22.3 e npm 11.19.1. Bancos, contas e uploads descartáveis. Sem escrita em dados reais, contato com clientes ou cobrança.
 
+## Migração 6 e agenda
+
+Os 23 testes de ações, rotação e PostgreSQL emulado passaram. A migração conservou 130 registros legados em três lotes. Os testes cobriram alteração de destino, remetente, ID, horário e chave, reversão de rotação, autorização no vencimento e duas solicitações concorrentes com a mesma chave. A entrega válida ocorreu mesmo com um registro adulterado na fila. Os cinco testes de rotação passaram novamente com a suspensão automática de agendamentos na cópia restaurada. O teste da interface exigiu nova data e preservou o rascunho existente.
+
+O PostgreSQL nativo 17.12 importou 102 tabelas, nove linhas e 64 índices adicionais, sem omissões no inventário, com reversão confirmada. O OpenAPI local passou na validação do esquema com 213 caminhos, 264 operações e 24 corpos documentados.
+
 ## Busca, anexos e agenda em inglês
 
 O cliente passou em 197 testes. O novo ensaio de idioma conferiu os textos literais da busca, nome de arquivo, filtro da biblioteca, figurinha e consentimento desmarcado da denúncia. No Chromium a pesquisa em inglês recuperou o texto original e o rascunho agendado continuou intacto ao voltar para português. O primeiro teste da agenda procurou o conteúdo pelo texto completo do rótulo que já incluía o valor digitado. A busca por função e nome acessível confirmou o valor no campo (35,6 s para o cenário completo).

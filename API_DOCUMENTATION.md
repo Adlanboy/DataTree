@@ -69,3 +69,7 @@ Sob `/api/spaces/{spaceId}/subscription`, o PUT aceita `creatorId` e `cents`. Co
 
 - POST `/checkout/{order}/verify` cria ou consulta a sessão de teste. Retorna 200 com `id` e `url` enquanto aberta, 204 ao conceder o passe, 409 para pedido obsoleto e 503 se a confirmação não puder ser verificada. Releia o canal se a resposta se perder.
 - DELETE `/checkout/{order}` cancela somente o pedido indicado. DELETE na raiz da assinatura encerra o acesso e o pedido pendente.
+
+## Mensagens agendadas
+
+POST `/api/messages/{contact}/schedule` exige `X-Message-Key` com 32 caracteres hexadecimais minúsculos, `text` de até 5.000 caracteres e `sendAt` em data e hora ISO, entre cinco segundos e 90 dias no futuro. Um mesmo pedido pendente pode ser repetido com a mesma chave e os mesmos parâmetros. O envio de outros dados para a chave retorna 409. GET lista somente os agendamentos do remetente autenticado para aquele contato. Um item impedido tem `failed=1`. Falha de autenticação do texto devolve o texto vazio. DELETE `/api/messages/schedule/{id}` cancela o item do titular.

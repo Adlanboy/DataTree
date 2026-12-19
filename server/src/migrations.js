@@ -49,7 +49,16 @@ const migrations = [
     CREATE INDEX legacy_events ON security_events(device_protected) WHERE device_protected=0;`],
   [5, 'protected_appeals', `
     ALTER TABLE appeals ADD COLUMN sealed TEXT;
-    CREATE INDEX appeal_history ON appeals(user_id,created_at DESC);`]
+    CREATE INDEX appeal_history ON appeals(user_id,created_at DESC);`],
+  [6, 'protected_schedule', `
+      CREATE TABLE IF NOT EXISTS chat_schedule (
+        id TEXT PRIMARY KEY, sender_id TEXT REFERENCES users(id) ON DELETE CASCADE,
+        receiver_id TEXT REFERENCES users(id) ON DELETE CASCADE, text TEXT NOT NULL, send_at TEXT NOT NULL,
+        client_key TEXT NOT NULL, failed INTEGER DEFAULT 0, UNIQUE(sender_id,client_key)
+      );
+      ALTER TABLE chat_schedule ADD COLUMN sealed TEXT;
+      CREATE INDEX IF NOT EXISTS idx_chat_schedule ON chat_schedule(send_at) WHERE failed=0;
+    `]
 ];
 
 export function migrate(db) {
