@@ -44,10 +44,10 @@ export function SpaceForm({ initial, parent, onSave, busy }) {
   </form>;
 }
 
-function TestOrder({ order, plans, run, busy }) {
+function TestOrder({ order, plans, run, busy, channel }) {
   const { t, locale } = useSpaceLanguage();
   const [link,setLink] = useState(null);
-  const path = "/account/checkout/" + order.id;
+  const path = (channel || "/account") + "/checkout/" + order.id;
   const verify = () => {
     setLink(null);
     run(path + "/verify","POST",undefined,(result) => {
@@ -56,7 +56,7 @@ function TestOrder({ order, plans, run, busy }) {
     });
   };
   return <div className="sp-stack">
-    <p>{t(plans[order.plan].name)} + {order.extraGiB} GiB · {price(order.cents,locale)}</p>
+    <p>{channel ? t("Acesso de teste ao canal por 30 dias") : t(plans[order.plan].name)+" + "+order.extraGiB+" GiB"} · {price(order.cents,locale)}</p>
     <small>{order.paid ? t("Teste ativo até") : t("Pedido de teste válido até")} {formatDate(order.deadline,locale)}</small>
     {!order.paid && <>
       <small>{t("O Stripe receberá um código aleatório e os detalhes deste pedido. Use apenas dados de teste. Após concluir, volte e verifique o pagamento.")}</small>
@@ -94,12 +94,15 @@ export function ChannelPass({ detail, run, busy }) {
     </form>
   </details>;
   const active = !!subscribedUntil;
+  const checkout = !active && subscriptionCents>0 && detail.channelCheckout;
+  if (checkout?.order) return <TestOrder key={checkout.order.id} order={checkout.order} channel={path} run={run} busy={busy} />;
+  if (checkout && subscriptionCents<500) return <small>{t("O preço deste canal está abaixo do mínimo do checkout de teste.")}</small>;
   return <div className="sp-stack">
     <small>{t("Valor simulado por 30 dias")} · {price(active ? subscribedCents : subscriptionCents, locale)}</small>
     <small>{t("Sem renovação automática. Cancelar ou sair encerra o acesso imediatamente.")}</small>
     <button className="secondary" disabled={busy} onClick={() => active ? run(path, "DELETE")
       : run(path, "PUT", { cents: subscriptionCents, creatorId: owner.id })}>
-      {active ? t("Cancelar assinatura de teste · até") + " " + formatDate(subscribedUntil, locale) : t("Assinar por 30 dias sem cobrança · teste")}
+      {active ? t("Cancelar assinatura de teste · até") + " " + formatDate(subscribedUntil, locale) : checkout ? t("Revisar assinatura de teste no Stripe") : t("Assinar por 30 dias sem cobrança · teste")}
     </button>
   </div>;
 }

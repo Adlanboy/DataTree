@@ -2,6 +2,9 @@ import { useLanguage } from "./Locale.jsx";
 
 // Loaded with Spaces. Only interface labels and trusted catalog strings belong here.
 const labels = {
+  "Acesso de teste ao canal por 30 dias": "30-day test access to the channel",
+  "Revisar assinatura de teste no Stripe": "Review Stripe test subscription",
+  "O preço deste canal está abaixo do mínimo do checkout de teste.": "The channel price is below the test checkout minimum.",
   "Preço de teste por 30 dias": "Test price for 30 days",
   "Valor simulado em reais": "Simulated amount in Brazilian reais",
   "Sem cobrança. Alterações valem só para novas assinaturas.": "No charge. Changes apply only to new subscriptions.",

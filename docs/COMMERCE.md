@@ -1,6 +1,6 @@
 # Planos e armazenamento em teste
 
-A instalação comum e o piloto usam o plano gratuito de 1 GiB. O modo local de simulação existente continua disponível em desenvolvimento e teste. O adaptador opcional de Stripe Checkout serve exclusivamente para ensaiar a confirmação de pagamentos de teste para cotas. Não oferece cobrança de produção, renovação, repasse a criadores ou reembolso.
+A instalação comum e o piloto usam o plano gratuito de 1 GiB. O modo local de simulação existente continua disponível em desenvolvimento e teste. O adaptador opcional de Stripe Checkout serve exclusivamente para ensaiar a confirmação de pagamentos de teste para cotas e passes avulsos de canal. Não oferece cobrança de produção, renovação, repasse a criadores ou reembolso.
 
 ## Configurar em ambiente isolado
 
@@ -29,12 +29,20 @@ A integração usa chamadas HTTPS à API de sessões do Stripe e recusa redireci
 
 ## Validação sem provedor
 
-Execute na raiz `node --test server/test/stripe-checkout.test.js server/test/spaces.test.js`. No diretório client, execute `node --loader ./src/test/jsx-loader.js --test src/test/stripe-checkout.test.jsx src/test/spaces.test.jsx`. A API usa SQLite temporário e um substituto de rede para o provedor. Os testes cobrem configuração, isolamento, expiração, repetição, preço, resposta atrasada, retorno ao plano gratuito e decisão explícita de abrir o checkout. A homologação no serviço Stripe real de teste continua pendente.
+Execute na raiz `node --test server/test/channel-checkout.test.js server/test/stripe-checkout.test.js server/test/spaces.test.js`. No diretório client, execute `node --loader ./src/test/jsx-loader.js --test src/test/stripe-checkout.test.jsx src/test/spaces.test.jsx`. A API usa SQLite temporário e um substituto de rede para o provedor. Os testes cobrem configuração, isolamento, expiração, repetição, preço, resposta atrasada, retorno ao plano gratuito e decisão explícita de abrir o checkout. A homologação no serviço Stripe real de teste continua pendente.
 
 ## Assinaturas simuladas de canais
 
-No sandbox local, entre no programa em **Espaços → Meu painel**, crie um canal e defina o **Preço de teste por 30 dias**. Publique conteúdo exclusivo. Outro participante pode conferir o valor, assinar sem cobrança e cancelar pelo canal. O painel do criador soma os preços contratados nas assinaturas ainda vigentes. Essa soma é simulada e não representa receita recebida. Não há transferência, renovação automática ou conexão ao Stripe nesse fluxo.
+No sandbox local, entre no programa em **Espaços → Meu painel**, crie um canal e defina o **Preço de teste por 30 dias**. Publique conteúdo exclusivo. Outro participante pode conferir o valor, assinar sem cobrança e cancelar pelo canal. O painel do criador soma os preços contratados nas assinaturas ainda vigentes. Essa soma é simulada e não representa receita recebida. Não há transferência, renovação automática ou conexão ao Stripe no fluxo padrão.
 
 - O responsável pelo canal pode usar `PUT /api/spaces/:id/subscription/price` com `cents` de 0 a 1.000.000. Alterações preservam os valores já aceitos. O preço inicial é zero.
 - O detalhe do canal informa aos membros `subscriptionCents`. O assinante também recebe `subscribedUntil` e `subscribedCents`. Para aderir, `PUT /api/spaces/:id/subscription` envia `creatorId` e `cents`. Ofertas divergentes retornam 409. Clientes anteriores ainda podem aceitar uma oferta gratuita sem corpo.
 - O prazo conta a partir da ativação. Repetir o aceite dentro da vigência preserva a data e o valor. Após expirar é preciso assinar novamente. `DELETE /api/spaces/:id/subscription`, saída, remoção ou bloqueio entre assinante e criador revogam o acesso. Transferir o canal ou sair do programa também limpa o preço e as assinaturas. O servidor revalida o acesso nas leituras. Não há recolhimento de cópias já recebidas.
+
+### Checkout opcional para canais
+
+Ative a configuração de planos acima e acrescente `DATATREE_STRIPE_CREATOR_PASSES=1` no servidor de teste. Sem configuração válida do Stripe o servidor recusa esse modo. Canais gratuitos continuam locais. Para canais pagos use ao menos R$ 5 por período. Ajuste preços anteriores abaixo desse limite antes de aceitar novos pedidos.
+
+Na revisão do canal, confira o preço e gere o link de teste. O servidor usa a mesma origem de retorno dos planos, uma referência aleatória e o nome genérico do produto. Volte ao canal e selecione **Verificar pagamento de teste**. Recarregar a página preserva o pedido. A confirmação de um pagamento único de teste libera 30 dias a partir da concessão. Um pedido cancelado ou vencido não pode conceder acesso, mesmo se a sessão hospedada ainda estiver aberta. Mudança de preço, bloqueio, transferência ou saída invalidam pedidos pendentes. Não há assinatura recorrente nem repasse ao criador.
+
+Execute `npm run build` e `npm --prefix client run e2e -- commerce.spec.js` para testar com o provedor isolado do laboratório. O ensaio não usa uma conta Stripe.

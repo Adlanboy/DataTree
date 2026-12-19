@@ -55,4 +55,4 @@ DATATREE_PG_BIN="$(pg_config --bindir)" node server/scripts/check-postgres.mjs
 
 O ensaio automatizado cria uma base SQLite sintética e um cluster descartável de PostgreSQL. O banco aceita autenticação local por identidade do sistema operacional e fica restrito a um socket dentro da pasta de teste. Nenhuma conexão TCP é aberta. O teste confere o número de tabelas, uma relação com exclusão em cascata, a restauração dos vínculos via rollback e a unicidade de um recurso aberto por usuário. Ao final encerra apenas o cluster de teste.
 
-Na execução local com PostgreSQL 17.12, o exportador produziu 101 tabelas, oito linhas de teste e 64 índices adicionais, sem omissões de índices ou valores padrão no esquema carregado. O resultado se limita ao caminho de homologação. O servidor da aplicação ainda executa sobre SQLite.
+Na execução local com PostgreSQL 17.12, o exportador produziu 102 tabelas, oito linhas de teste e 64 índices adicionais, sem omissões de índices ou valores padrão no esquema carregado. O resultado se limita ao caminho de homologação. O servidor da aplicação ainda executa sobre SQLite.

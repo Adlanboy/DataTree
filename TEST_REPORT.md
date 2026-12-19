@@ -2,6 +2,12 @@
 
 Base do piloto `bd4dce1`, interface de referência em `83c8f3f`, cobertura adicional de biblioteca em `892681f` e rotação de campos no servidor após `17f6fef`. Execução local com Node 24.22.3 e npm 11.19.1. Bancos, contas e uploads descartáveis. Sem escrita em dados reais, contato com clientes ou cobrança.
 
+## Checkout opcional por canal
+
+Passaram os 14 casos de servidor em `channel-checkout`, `spaces` e `stripe-checkout`, os testes de interface de espaços e os quatro cenários de comércio no Chromium (15,6 s). Uma sessão isolada aguardou confirmação mesmo após recarga. O teste conferiu preço, acesso ao conteúdo e estatísticas do criador antes e depois do cancelamento. O servidor rejeitou respostas com indicador `livemode` ativo, total ou referência divergentes e alterações de oferta durante a verificação. Sem contato com o Stripe.
+
+O PostgreSQL 17.12 importou 102 tabelas, oito linhas e 64 índices adicionais sem omitir padrões ou índices e reverteu a transação de teste. O contrato local sem credencial Stripe contém 213 caminhos, 264 operações e 23 corpos descritos. O validador do esquema OpenAPI 3.1 não encontrou erros ou identificadores repetidos.
+
 ## Idioma e confiança no chat
 
 O Chromium trocou o idioma pela segunda aba e preservou o rascunho protegido sem traduzi-lo. A reabertura após o bloqueio exigiu novamente a frase. A remoção da confirmação da chave pela outra aba fechou o painel, e o próximo desbloqueio não habilitou envio antes de nova conferência da impressão digital.

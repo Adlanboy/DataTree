@@ -1,3 +1,4 @@
+import {channelCheckout,migrateChannelCheckout} from "./channel-checkout.js";
 // Test-only channel passes are independent of plan checkout and never initiate a charge.
 export function migrateSubscriptions(db) {
   if (!db.pragma("table_info(space_test_subscriptions)").some(column => column.name === "cents")) {
@@ -31,9 +32,10 @@ export function migrateSubscriptions(db) {
         (b.blocker_id=c.owner_id AND b.blocked_id=s.user_id) OR (b.blocked_id=c.owner_id AND b.blocker_id=s.user_id)
         WHERE c.id=s.space_id);
   `);
+  migrateChannelCheckout(db);
 }
 
-export function installSubscriptions(app, { db, scoped, sandbox, locate, members, owners, creator, invalid, forbidden }) {
+export function installSubscriptions(app, { db, scoped, sandbox, locate, members, owners, creator, invalid, forbidden, valid }) {
   const price = db.prepare("SELECT cents FROM space_test_prices WHERE space_id=?");
   const centsFor = (id) => price.get(id)?.cents ?? 0;
   const route = scoped + "/subscription";
@@ -44,6 +46,7 @@ export function installSubscriptions(app, { db, scoped, sandbox, locate, members
     const cents = req.body?.cents;
     if (!Number.isSafeInteger(cents) || cents < 0 || cents > 1_000_000)
       throw invalid("Informe um preço de teste entre R$ 0 e R$ 10.000.");
+    if (checkout.enabled && cents>0 && cents<500) throw invalid("Para o checkout de teste, escolha zero ou pelo menos R$ 5.");
     db.prepare(`INSERT INTO space_test_prices(space_id,cents) VALUES (?,?)
       ON CONFLICT(space_id) DO UPDATE SET cents=excluded.cents`).run(req.space.id, cents);
     res.status(204).end();
@@ -57,11 +60,21 @@ export function installSubscriptions(app, { db, scoped, sandbox, locate, members
     JOIN space_people p ON p.space_id=s.id WHERE s.id=? AND s.owner_id=? AND p.user_id=? AND p.state='member'
     AND NOT EXISTS (SELECT 1 FROM message_blocks WHERE (blocker_id=p.user_id AND blocked_id=s.owner_id)
       OR (blocked_id=p.user_id AND blocker_id=s.owner_id))`);
-  const accept = db.transaction((id, owner, user, cents) => {
-    if (!available.get(id, owner, user) || cents !== centsFor(id)) return false;
+  const eligible=(id,owner,user,cents)=>!!available.get(id,owner,user) && cents===centsFor(id);
+  function grant(id,user,cents) {
     const time = Date.now();
     activate.run({ id, user, cents, now: new Date(time).toISOString(),
       expires: new Date(time + 30 * 86_400_000).toISOString() });
+  }
+  const checkout=channelCheckout(app,{db,route,guards:[sandbox,locate,members,channel],valid,activate:grant,eligible});
+  const active=db.prepare("SELECT 1 FROM space_test_subscriptions WHERE space_id=? AND user_id=? AND expires_at>?");
+  const accept = db.transaction((id,owner,user,cents)=>{
+    if (!eligible(id,owner,user,cents)) return false;
+    if (checkout.enabled && cents>0) {
+      if (active.get(id,user,new Date().toISOString())) return false;
+      return checkout.start(id,owner,user,cents);
+    }
+    grant(id,user,cents);
     return true;
   });
   app.put(route, sandbox, locate, members, channel, (req, res) => {
@@ -75,8 +88,11 @@ export function installSubscriptions(app, { db, scoped, sandbox, locate, members
     res.status(204).end();
   });
   app.delete(route, sandbox, locate, members, (req, res) => {
-    db.prepare("DELETE FROM space_test_subscriptions WHERE space_id=? AND user_id=?").run(req.space.id, req.user.id);
+    db.transaction(()=>{
+      db.prepare("DELETE FROM channel_test_orders WHERE space_id=? AND user_id=?").run(req.space.id, req.user.id);
+      db.prepare("DELETE FROM space_test_subscriptions WHERE space_id=? AND user_id=?").run(req.space.id, req.user.id);
+    }).immediate();
     res.status(204).end();
   });
-  return centsFor;
+  return {centsFor,checkout};
 }

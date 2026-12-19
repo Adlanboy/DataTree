@@ -26,7 +26,7 @@ export function stripeTestConfig(env = process.env) {
 }
 
 // Only opaque order IDs and test product details are sent to Stripe. No customer identity.
-async function retrieve(config, order) {
+export async function retrieveTestSession(config, order, description) {
   const { key, returnTo } = config;
   // Leave at least 30 minutes for the hosted checkout, even on late retries.
   const deadline = order.session ? order.deadline : order.deadline + hour;
@@ -35,7 +35,7 @@ async function retrieve(config, order) {
     expires_at: String(Math.floor(deadline / 1000)), client_reference_id: order.id,
     "line_items[0][price_data][currency]": "brl",
     "line_items[0][price_data][product_data][name]":
-      "Teste DataTree · " + plans[order.plan].name + " + " + order.extra_gib + " GiB",
+      description ?? "Teste DataTree · " + plans[order.plan].name + " + " + order.extra_gib + " GiB",
     "line_items[0][price_data][unit_amount]": String(order.cents),
     "line_items[0][quantity]": "1", "payment_method_types[0]": "card",
   });
@@ -91,7 +91,7 @@ export function installTestCheckout(app, {db, path, sandbox, invalid, valid}) {
     if (!order) return;
     if (order.paid) return res.sendStatus(204);
     let result;
-    try { result = await retrieve(config,order); }
+    try { result = await retrieveTestSession(config,order); }
     catch { return res.status(503).json({error:"Não foi possível validar o checkout de teste. Tente novamente ou cancele."}); }
     if (!commerceSandbox() || !valid(req.user)) return res.sendStatus(403);
     // Only the same pending order may change. Never renew an existing grant on retry.

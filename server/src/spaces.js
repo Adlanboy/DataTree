@@ -154,7 +154,8 @@ export function installSpaces(app, {
   installSpaceTools(app, { db, valid: claims => accounts.valid(claims) && !!contact(claims.id, claims.id), root, scoped, locate, members, owners, invalid, text, summary, creator,
     contact, named, now, sandbox, accountPlan, plans, commerceSandbox, canUseLocation });
 
-  const passPrice = installSubscriptions(app, { db, scoped, sandbox, locate, members, owners, creator, invalid, forbidden });
+  const passes = installSubscriptions(app, { db, scoped, sandbox, locate, members, owners, creator, invalid, forbidden,
+    valid:(claims,owner)=>accounts.valid(claims) && !!contact(claims.id,claims.id) && !!contact(claims.id,owner) });
   const panels = installSpaceExtensions(app, { db, scoped, locate, owners, members, now });
   const broadcast = installSpaceLive(app, { db, scoped, locate, members, owners, contact, membership, people, notice, text, invalid });
   const pendingTransfer = installTransfers(app, {
@@ -252,7 +253,8 @@ export function installSpaces(app, {
     const participants = current.member ? people.all(current.id).map((p) => contact(viewer, p.user_id)).filter(Boolean) : [];
     res.json({ ...current, extensions: panels(current, results), broadcast: broadcast(current), transfer: pendingTransfer(current, viewer), entries: results, participants, next: entries.length > limit ? results.at(-1)?.id : null,
       subscribedUntil: subscription?.expires_at, subscribedCents: subscription?.cents,
-      subscriptionCents: offersPass ? passPrice(current.id) : undefined, creator: enrolled });
+      channelCheckout: offersPass && !current.mine && !subscription ? passes.checkout.read(current.id,viewer) : undefined,
+      subscriptionCents: offersPass ? passes.centsFor(current.id) : undefined, creator: enrolled });
   });
   app.post(scoped + "/invite", locate, owners, (req, res) => {
     const user = named.get(text(req.body?.username, "Usuário", 80).toLowerCase().replace(/^@/, ""));

@@ -136,3 +136,38 @@ test("criador pode definir o preço de teste em centavos",async()=>{
   await screen.findByText(/Preço de teste por 30 dias.*12,99/);
   assert.equal(cents,1299);
 });
+
+test("checkout de canal exige revisão antes do envio e não libera conteúdo por redirecionamento", async()=>{
+  const order={id:"test-pass",cents:2590,deadline:Date.now()+3600000};
+  const changes=[];
+  let pending,active=false;
+  const link="https://checkout.stripe.com/c/pay/cs_test_local";
+  setup((path,method,body)=>{
+    if(method==="PUT") {
+      changes.push(body);
+      pending=order;
+      return;
+    }
+    if(path.endsWith("/checkout/test-pass/verify")) {
+      if(!pending.started){
+        pending={...pending,started:true};
+        return {id:order.id,url:link};
+      }
+      pending=null;
+      active=true;
+      return;
+    }
+    return {...group,owner:{...user,id:"creator"},kind:"channel",creator:true,mine:false,subscriptionCents:2590,
+      subscribedUntil:active?"2030-01-01T00:00:00Z":undefined,subscribedCents:active?2590:undefined,
+      channelCheckout:{order:pending}};
+  },id);
+  fireEvent.click(await screen.findByRole("button",{name:/Revisar assinatura/}));
+  assert.deepEqual(changes,[{creatorId:"creator",cents:2590}]);
+  const create=await screen.findByRole("button",{name:"Gerar link no Stripe de teste"});
+  assert.equal(screen.queryByRole("link",{name:/Abrir Stripe/}),null);
+  fireEvent.click(create);
+  assert.equal((await screen.findByRole("link",{name:/Abrir Stripe/})).href,link);
+  assert.equal(screen.queryByRole("button",{name:/Cancelar assinatura de teste/}),null);
+  fireEvent.click(await screen.findByRole("button",{name:"Verificar pagamento de teste"}));
+  await screen.findByRole("button",{name:/Cancelar assinatura de teste/});
+});

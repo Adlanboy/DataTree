@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Acesso a canais no ambiente de teste
+
+- O participante pode revisar o pedido antes de enviar dados ao checkout de teste, retomar a verificação e cancelar. O servidor confere o pagamento e a permissão atual antes de liberar o conteúdo por 30 dias. O modo local continua disponível por padrão.
+
 ## Confirmação de chaves entre abas
 
 - O painel protegido é fechado se outra aba alterar a chave privada armazenada ou a confirmação do contato. A troca do idioma preserva o texto digitado. Os controles de proteção e histórico receberam traduções em inglês.

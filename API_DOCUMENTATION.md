@@ -62,3 +62,10 @@ Para encaminhar uma mensagem comum, envie a `POST /api/messages` o destinatário
 - `GET /api/appeals` lista até 100 recursos para Dev com prioridade aos abertos. `PATCH /api/appeals/:id` registra uma única decisão de até 500 caracteres. Apenas `shareDecision: true` autoriza exibir o texto ao titular. A interface atual envia esse sinal e avisa o revisor. A medida aplicada continua sob controle da Moderação.
 
 O contrato omite rotas de cadastro, chamadas e assistente desativadas pelo operador. Em `/api/operations`, `serverErrors` conta respostas 5xx e `interrupted` conta interrupções. Por compatibilidade, `errors` e `apiErrors` mantêm a soma dos dois. `recent` traz até 20 amostras em ordem decrescente com data, identificador, método, modelo da rota, duração e status HTTP. Uma interrupção tem status nulo.
+
+## Passes de teste por canal
+
+Sob `/api/spaces/{spaceId}/subscription`, o PUT aceita `creatorId` e `cents`. Com o [checkout de canais](docs/COMMERCE.md) habilitado, o aceite de uma oferta paga cria somente o pedido. O membro encontra o próprio `channelCheckout.order` no detalhe do canal.
+
+- POST `/checkout/{order}/verify` cria ou consulta a sessão de teste. Retorna 200 com `id` e `url` enquanto aberta, 204 ao conceder o passe, 409 para pedido obsoleto e 503 se a confirmação não puder ser verificada. Releia o canal se a resposta se perder.
+- DELETE `/checkout/{order}` cancela somente o pedido indicado. DELETE na raiz da assinatura encerra o acesso e o pedido pendente.

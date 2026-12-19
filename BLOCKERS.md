@@ -14,7 +14,7 @@ Cada linha descreve o que falta para operar o recurso fora do ambiente de teste.
 | 118–137 | Leaflet, posição aproximada e controles locais | Testes em GPS físico e provedor de blocos cartográficos adequado ao volume e à atribuição. |
 | 161, 255–259 | SQLite, exportação PostgreSQL, Redis local, réplica S3 e cache de borda testáveis isoladamente | Validar recuperação externa, infraestrutura de produção e revogação. O servidor ainda requer SQLite e uma réplica de aplicação por volume. |
 | 270, 272–274 | CI Android gerou APK e AAB debug | Configuração FCM, domínio HTTPS, App Links, assinatura de distribuição e dispositivo físico de baixa memória. Não há SDK 36 local. |
-| 276–278, 287, 297–299 | Regras de negócio e simulação de planos em teste | Governança comercial, faturamento e provedor de pagamentos em sandbox. Sem transações reais. |
+| 276–278, 287, 297–299 | Planos e passes de canal testados com respostas controladas, loja local | Governança comercial, faturamento e provedor de pagamentos em sandbox. Sem transações reais. |
 | Lançamento | PR em revisão | Revisões independente de segurança, acessibilidade, retenção e LGPD, autorização e infraestrutura operacional. Não foi feita publicação. |
 
 Os bloqueios externos não impedem o piloto local. As limitações técnicas internas estão em [KNOWN_ISSUES.md](KNOWN_ISSUES.md). Não há base de tráfego, região de implantação, preço de provedores ou volume de mídia suficiente para calcular custo operacional.

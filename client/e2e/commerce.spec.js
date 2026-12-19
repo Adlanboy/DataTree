@@ -5,8 +5,9 @@ import {readFile} from "node:fs/promises";
 import {account} from "./fixtures.js";
 
 const test=base.extend({
-  lab:async({playwright},use)=>{
-    const child=fork(new URL("../../server/test-helpers/isolated-server.js",import.meta.url),["commerce"],{
+  mode:["commerce",{option:true}],
+  lab:async({playwright,mode},use)=>{
+    const child=fork(new URL("../../server/test-helpers/isolated-server.js",import.meta.url),[mode],{
       env:{NODE_ENV:"test",PATH:process.env.PATH, ...(process.platform==="win32" ?
         {SYSTEMROOT:process.env.SYSTEMROOT,TEMP:process.env.TEMP} : {})},
       execArgv:[]
@@ -25,7 +26,12 @@ const test=base.extend({
         await page.goto(origin+"/?space="+id);
       };
       const panel=async person=>(await request.get("/api/spaces/account",{headers:person.headers})).json();
-      await use({request,owner,member,open,panel,origin});
+      const settle=async()=>{
+        const result=once(child,"message");
+        child.send("settle");
+        expect(await result).toEqual(["settled"]);
+      };
+      await use({request,owner,member,open,panel,origin,settle});
     } finally {
       await request?.dispose();
       if(child.connected) child.disconnect();
@@ -137,4 +143,41 @@ test("loja entrega o original privado só após pedido local e revoga a licença
     expect((await download()).ok()).toBe(false);
     expect((await request.get(file.downloadUrl,{headers})).ok()).toBe(true);
   } finally {await buyer.close();}
+});
+
+test.describe("checkout de teste",()=>{
+  test.use({mode:"checkout"});
+  test("canal aguarda confirmação do servidor e preserva o pedido após recarregar",async({page,lab})=>{
+    const {owner,member,open,panel,request,settle}=lab;
+    const headers=owner.headers;
+    const api="/api/spaces";
+    expect((await request.put(api+"/account/creator",{headers})).ok()).toBeTruthy();
+    const {id}=await (await request.post(api,{headers,data:{kind:"channel",name:"Clube",public:true}})).json();
+    const base=api+"/"+id;
+    expect((await request.put(base+"/subscription/price",{headers,data:{cents:2590}})).ok()).toBeTruthy();
+    expect((await request.post(base+"/entries",{headers,data:{kind:"premium",text:"Aula reservada"}})).ok()).toBeTruthy();
+    await open(page,member,id);
+    await click(page,"Participar");
+    await click(page,"Revisar assinatura de teste no Stripe");
+    const text=page.getByText("Aula reservada");
+    const link=page.getByRole("link",{name:/Abrir Stripe/});
+    await expect(page.getByText(/Acesso de teste ao canal/)).toContainText("25,90");
+    await expect(link).toHaveCount(0);
+    await click(page,"Gerar link no Stripe de teste");
+    await expect(link).toHaveAttribute("href",/^https:\/\/checkout\.stripe\.com\/c\/pay\/cs_test_/);
+    await page.reload();
+    await click(page,"Verificar pagamento de teste");
+    await expect(link).toBeVisible();
+    await expect(text).toHaveCount(0);
+    expect((await panel(owner)).stats.testSubscriptions).toBe(0);
+    await settle();
+    await click(page,"Verificar pagamento de teste");
+    await expect(text).toBeVisible();
+    await page.reload();
+    await expect(text).toBeVisible();
+    expect((await panel(owner)).stats.testSubscriptionCents).toBe(2590);
+    await page.getByRole("button",{name:/Cancelar assinatura de teste/}).click();
+    await expect(text).toHaveCount(0);
+    expect((await panel(owner)).stats.testSubscriptions).toBe(0);
+  });
 });

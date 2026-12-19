@@ -5,7 +5,11 @@ const otp={type:'string',pattern:'^[0-9]{6}$',writeOnly:true};
 const code={type:'string',writeOnly:true,description:'Código de uso único enviado ao email da conta.'};
 const passkey={key:id,response:{type:'object',writeOnly:true}};
 const provider={type:'string',format:'uri',description:'Origem exibida pelo servidor.'};
+const cents={type:'integer',minimum:0,maximum:1000000};
 const schemas={
+  '/api/spaces/{spaceId}/subscription/price':[{cents}],
+  '/api/spaces/{spaceId}/subscription':[{}, {cents,creatorId:id}],
+  '/api/spaces/account/checkout':[{plan:{enum:['free','plus','business']},extraGiB:{enum:[0,5,20]}}],
   '/api/auth/recover':[{email:login.email}],
   '/api/auth/reset':[{...login,code},{otp}],
   '/api/auth/passkey':[passkey,{otp}],
@@ -63,6 +67,9 @@ export function openapi(app,flags={}) {
         const type=required.file?'multipart/form-data':url==='/api/shared-files/{token}'?'application/x-www-form-urlencoded':'application/json';
         const schema={type:'object',required:Object.keys(required),properties:{...required,...optional}};
         if(url==='/api/assistant/contacts/{id}') schema.allOf=[{if:{properties:{allow:{const:true}}},then:{required:['provider']}}];
+        if(url==='/api/spaces/{spaceId}/subscription') schema.allOf=[{
+          if:{required:['cents'],properties:{cents:{minimum:1}}},then:{required:['creatorId']}
+        }];
         operation.requestBody={required:!!schema.required.length,content:{[type]:{schema}}};
       }
     }

@@ -281,7 +281,8 @@ export default function Spaces({ user, onOpenProfile, onMessage, onFlash, live, 
       const result = await api(base + path, { method, body: data && JSON.stringify(data) });
       if (receive) receive(result);
       if (path === "") open(result.id);
-      if (path.endsWith("/entries") || path.endsWith("/subscription")) {
+      if (path.endsWith("/entries") || path.endsWith("/subscription") ||
+          (path.includes("/subscription/checkout/") && path.endsWith("/verify") && !result?.url)) {
         setFilter("");
         setBefore("");
         if (method === "DELETE") setDetail(current => current && {
