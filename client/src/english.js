@@ -1,5 +1,9 @@
 // The Portuguese source copy is the fallback key for each message.
 export const english = {
+  "↓ Ir para as mais recentes": "↓ Jump to latest",
+  "↓ Ver novas mensagens": "↓ Show new messages",
+  "Perfil": "Profile",
+  "Nova mensagem nesta conversa.": "New message in this conversation.",
   "Texto protegido • OpenPGP": "Protected text • OpenPGP",
   "O texto e o anexo enviados nesta janela usam criptografia de ponta a ponta. Destino, horário e tamanho aproximado são visíveis ao servidor. O campo habitual da conversa continua sem essa proteção.": "Text and attachments sent in this window use end-to-end encryption. The server can see the recipient, time and approximate size. The regular chat composer does not provide this protection.",
   "Consultando chaves…": "Checking keys…",

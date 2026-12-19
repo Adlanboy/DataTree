@@ -110,6 +110,8 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
   const chatScroll = useRef(null);
   const oldestRequest = useRef(null);
   const latestCursor = useRef(null);
+  const historyLoaded = useRef(false);
+  const [arrival, setArrival] = useState(null);
   const viewAnchor = useRef(null);
   const followLatest = useRef(false);
   const [awayFromLatest, setAwayFromLatest] = useState(false);
@@ -207,6 +209,15 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
   const compact = useSyncExternalStore(subscribeToChatViewport, compactChat);
   const pageVisible = useSyncExternalStore(subscribeToPageVisibility, conversationPageVisible);
   const threadVisible = pageVisible && (!compact || mobileThread);
+  useEffect(() => {
+    if (!arrival) return;
+    if (!threadVisible || selectedConversation?.muted) {
+      setArrival(null);
+      return;
+    }
+    const timer = setTimeout(() => setArrival(null), 4000);
+    return () => clearTimeout(timer);
+  }, [arrival, threadVisible, selectedConversation?.muted]);
   const threadShowing = useRef(threadVisible);
   useLayoutEffect(() => { threadShowing.current = threadVisible; }, [threadVisible]);
   const [access, setAccess] = useState({ canSend: true, blockedByMe: false });
@@ -235,6 +246,8 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
     oldestRequest.current = null;
     revision.current = null;
     latestCursor.current = null;
+    historyLoaded.current = false;
+    setArrival(null);
     setStudio(null);
     setSelectedMessage(null);
     setSealed(null);
@@ -330,6 +343,14 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
           }
           setMsgs((rows) => rows.map((row) => updates.get(row.id) || row));
         }
+        // Only announce incoming deltas. Replaying history or reading a private
+        // message aloud without the reader navigating to it would be intrusive.
+        if (historyLoaded.current && threadShowing.current) {
+          const incoming = page.rows.find(row => row.sender_id !== user.id &&
+            (cursor || !rendered.current.some(previous => previous.id === row.id)));
+          if (incoming) setArrival(incoming.id);
+        }
+        historyLoaded.current = true;
         revision.current = page.revision;
         if (!cursor) setOlderCursor(page.next);
         const box = chatScroll.current;
@@ -641,8 +662,12 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
                 }}>{t("Selecionar texto")}</button>
               </Modal>}
               <div className="chat-history">
+                <div className="screen-reader-only" role="status" aria-atomic="true" data-chat-arrival="">
+                  {threadVisible && !selectedConversation?.muted && arrival &&
+                    <span key={arrival}>{t("Nova mensagem nesta conversa.")}</span>}
+                </div>
                 <div className="chat-messages" data-wallpaper={selectedConversation?.wallpaper} ref={chatScroll} onScroll={syncHistoryPosition}
-                  role="region" aria-label={t("Histórico da conversa")} tabIndex={0}>
+                  role="region" aria-busy={loading || olderBusy} aria-label={t("Histórico da conversa")} tabIndex={0}>
                   {olderCursor && <div className="chat-history-controls">
                     <button type="button" className="secondary" disabled={olderBusy} aria-busy={olderBusy} onClick={loadOlder}>
                       {t("Carregar mensagens anteriores")}
@@ -657,7 +682,7 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
                         {day && <div className="chat-day" role="separator" aria-label={day.label}>
                           <time dateTime={day.key}>{day.label}</time>
                         </div>}
-                        <div className={`bubble ${m.sender_id === user.id ? "mine" : ""}`}>
+                        <div role="group" aria-label={replyAuthor(m.sender_id)} className={`bubble ${m.sender_id === user.id ? "mine" : ""}`}>
                           {m.replyTo && <button type="button" className="chat-quote chat-open-quote"
                             aria-label={`${t("Abrir mensagem original de")} ${replyAuthor(m.replyTo.senderId)}: ${m.replyTo.excerpt}`}
                             onClick={() => setQuotedMessageId(m.replyTo.id)}>
@@ -722,7 +747,7 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
                   )}
                 </div>
                 {awayFromLatest && msgs.length > 0 && <button type="button" className="secondary chat-jump-latest"
-                  onClick={jumpToLatest}>{newBelow ? "↓ Ver novas mensagens" : "↓ Ir para as mais recentes"}</button>}
+                  onClick={jumpToLatest}>{newBelow ? t("↓ Ver novas mensagens") : t("↓ Ir para as mais recentes")}</button>}
               </div>
               {access.request==="available" && <button type="button" className="secondary" disabled={!online}
                 onClick={async () => {

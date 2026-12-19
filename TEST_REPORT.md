@@ -2,6 +2,10 @@
 
 Base do piloto `bd4dce1`, interface de referência em `83c8f3f`, cobertura adicional de biblioteca em `892681f` e rotação de campos no servidor após `17f6fef`. Execução local com Node 24.22.3 e npm 11.19.1. Bancos, contas e uploads descartáveis. Sem escrita em dados reais, contato com clientes ou cobrança.
 
+## Navegação assistida
+
+No Chromium, o protocolo de acessibilidade confirmou uma região de aviso educado e atômico no chat. Verificamos o autor no histórico, a manutenção do foco, o silêncio no aparelho do remetente e a supressão do aviso enquanto a conversa está silenciada. Os três testes de navegação nas seis áreas passaram com título e nome de região nos temas claro, escuro e AMOLED. O login e as configurações também passaram em todas as severidades dos grupos WCAG 2.0 e 2.1 A e AA cobertos pelo axe-core. A árvore do Chromium não mede a fala ou os gestos no TalkBack.
+
 ## Checkout opcional por canal
 
 Passaram os 14 casos de servidor em `channel-checkout`, `spaces` e `stripe-checkout`, os testes de interface de espaços e os quatro cenários de comércio no Chromium (15,6 s). Uma sessão isolada aguardou confirmação mesmo após recarga. O teste conferiu preço, acesso ao conteúdo e estatísticas do criador antes e depois do cancelamento. O servidor rejeitou respostas com indicador `livemode` ativo, total ou referência divergentes e alterações de oferta durante a verificação. Sem contato com o Stripe.

@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Acessibilidade do chat e da navegação
+
+- Cada seção identifica a aba e a área principal sem gravar buscas ou nomes de contatos no título. O chat identifica os autores para navegação assistida e anuncia mensagens novas sem ler o conteúdo. O foco permanece no campo de escrita.
+
 ## Acesso a canais no ambiente de teste
 
 - O participante pode revisar o pedido antes de enviar dados ao checkout de teste, retomar a verificação e cancelar. O servidor confere o pagamento e a permissão atual antes de liberar o conteúdo por 30 dias. O modo local continua disponível por padrão.

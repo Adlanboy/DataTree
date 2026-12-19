@@ -45,3 +45,9 @@ O service worker guarda uma lista fixa de sete recursos públicos, incluindo man
 Os controles da região e os detalhes de vaga e evento usam o idioma escolhido. Nomes de comunidades, cidades e anúncios são reproduzidos como escritos. A data usa o formato da localidade selecionada. A tradução do restante da plataforma permanece parcial.
 
 Com redução de movimento, os botões preservam a escala e os indicadores de espera e painéis ficam estáticos. O carregamento informa ao leitor de tela quando a espera supera três segundos. O aviso desaparece quando o conteúdo chega.
+
+## Navegação com leitor de tela
+
+Os títulos das abas usam apenas o nome da seção e a marca. A área de conteúdo tem nome acessível mesmo enquanto um módulo carrega. A tecla Tab permite pular ao conteúdo e o teclado move o foco ao destino ao trocar de seção. Os avisos usam uma região persistente.
+
+No chat, percorra **Histórico da conversa** para ouvir o autor e o conteúdo de cada mensagem. O aviso automático de chegada diz somente “Nova mensagem nesta conversa.” Ele respeita **Silenciar avisos**. A abertura inicial, a busca de mensagens antigas e os próprios envios não disparam o aviso. Verifique ainda o comportamento de fala, gestos e foco em TalkBack antes da distribuição.

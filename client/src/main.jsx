@@ -322,6 +322,18 @@ function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
     ["saved", "◇", "Salvos"],
     ...(["dev", "staff"].includes(user.title) ? [["moderation", "⚑", "Moderação"]] : []),
   ];
+  // Keep private names, message text and search queries out of browser history.
+  const section = t(nav.find(([id]) => tab === id)?.[2] ?? ({
+    settings: "Configurações", notifications: "Notificações", "notification-chat": "Mensagens",
+    search: "Pesquisar no DataTree", "search-profile": "Perfil", "shared-profile": "Perfil",
+    "notification-profile": "Perfil", "shared-post": "Publicação", "search-post": "Publicação",
+    "notification-post": "Publicação",
+  }[tab] || "DataTree"));
+  useEffect(() => {
+    const initial = document.title;
+    document.title = section === "DataTree" ? section : section + " · DataTree";
+    return () => { document.title = initial; };
+  }, [section]);
   const mobilePrimary = new Set(["feed", "videos", appearanceState[0].shortcut || "explore", "messages"]);
   const extraNav = [...nav.filter(([id]) => !mobilePrimary.has(id)), ["settings", "⚙", "Configurações"]];
   function navigateFromControl(event, destination, backToMenu = false) {
@@ -419,7 +431,7 @@ function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
             </button>
           </div>
         </header>
-        <div id="datatree-content" className="page" ref={page} tabIndex={-1}>
+        <div id="datatree-content" role="region" aria-label={section} className="page" ref={page} tabIndex={-1}>
           <PullRefresh target={page} section={tab}
             enabled={online && !moreOpen && ["feed", "files", "notifications"].includes(tab)}
             onRefresh={() => {
@@ -429,7 +441,7 @@ function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
           <div className="offline-notice" role="status">
             {!online && <>{t("Sem conexão. Continue escrevendo e envie quando a internet voltar.")}</>}
           </div>
-          {notice && <div className="notice" role="status">{notice}</div>}
+          <div role="status" aria-atomic="true">{notice && <div className="notice">{notice}</div>}</div>
           <React.Suspense fallback={<Loading/>}>
             {tab==="spaces" && <Spaces user={user} onOpenProfile={openProfile} onMessage={startMessage} onFlash={flash} live={live}
               initialSpace={notificationDestination?.kind==="space" ? notificationDestination.id : linkParams.get("space")}/>}

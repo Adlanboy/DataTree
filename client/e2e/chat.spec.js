@@ -50,9 +50,34 @@ test("conversa em dois dispositivos, autorização, mídia única e texto proteg
     await open(mobile,b,a);
     await mobile.getByText(/Solicitações de mensagens/).click();
     await button(mobile,"Aceitar").click();
+    const arrival=mobile.locator("[data-chat-arrival]");
+    await expect(mobile.getByRole("region",{name:"Histórico da conversa"})).toHaveAttribute("aria-busy","false");
+    await expect(arrival).toBeEmpty();
+    const cdp=await mobile.context().newCDPSession(mobile);
+    await cdp.send("Accessibility.enable");
+    await mobile.getByLabel("Escreva uma mensagem").focus();
     await page.getByLabel("Escreva uma mensagem").fill("Primeiro contato");
     await button(page,"Enviar").click();
     await expect(mobile.locator(".chat-messages").getByText("Primeiro contato",{exact:true})).toBeVisible();
+    await expect(arrival).toHaveText("Nova mensagem nesta conversa.");
+    await expect(page.locator("[data-chat-arrival]")).toBeEmpty();
+    await expect(mobile.getByLabel("Escreva uma mensagem")).toBeFocused();
+    await expect(mobile.getByRole("group",{name:a.user.name,exact:true}).getByText("Primeiro contato")).toBeVisible();
+    const {nodes}=await cdp.send("Accessibility.getFullAXTree");
+    const notice=nodes.find(node=>node.role.value==="StaticText" && node.name?.value==="Nova mensagem nesta conversa.");
+    const byId=new Map(nodes.map(node=>[node.nodeId,node]));
+    let region=notice;
+    while(region && region.role.value!=="status") region=byId.get(region.parentId);
+    expect(region?.properties).toEqual(expect.arrayContaining([
+      expect.objectContaining({name:"live",value:expect.objectContaining({value:"polite"})}),
+      expect.objectContaining({name:"atomic",value:expect.objectContaining({value:true})})
+    ]));
+    await cdp.detach();
+    await button(mobile,"Opções da conversa").click();
+    await button(mobile,"Silenciar avisos").click();
+    await expect(button(mobile,"Reativar avisos")).toBeEnabled();
+    await button(mobile.getByRole("dialog"),"Fechar").click();
+    await expect(arrival).toBeEmpty();
     await button(page,"Opções da mensagem").click();
     await page.getByText("Editar texto",{exact:true}).click();
     await page.getByLabel("Novo texto").fill("Contato confirmado");
@@ -64,6 +89,11 @@ test("conversa em dois dispositivos, autorização, mídia única e texto proteg
     await button(page,"Usar figurinha").click();
     await button(page,"Enviar").click();
     await expect(mobile.getByAltText("Figurinha")).toBeVisible();
+    await expect(arrival).toBeEmpty();
+    await button(mobile,"Opções da conversa").click();
+    await button(mobile,"Reativar avisos").click();
+    await expect(button(mobile,"Silenciar avisos")).toBeEnabled();
+    await button(mobile.getByRole("dialog"),"Fechar").click();
     await button(page,"Câmera e galeria").click();
     const png=await page.evaluate(() => document.createElement("canvas").toDataURL().split(",")[1]);
     await page.getByLabel("Escolher da galeria").setInputFiles({name:"foto.png",mimeType:"image/png",buffer:Buffer.from(png,"base64")});

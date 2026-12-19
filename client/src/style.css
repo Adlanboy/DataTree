@@ -785,6 +785,7 @@ a.tree-card-link:hover, a.tree-card-link:focus-visible { outline: 2px solid var(
   padding: 4px 7px;
 }
 .messages .conversation-badge span { color: inherit; font-size: 12px; }
+.screen-reader-only,
 .conversation-badge-description {
   position: absolute;
   width: 1px;

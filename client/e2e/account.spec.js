@@ -8,7 +8,7 @@ test("acessibilidade do login e configurações, sessão em tela estreita e revo
   const first=await register.json();
   const check=async()=>{
     const report=await new AxeBuilder({page}).withTags(["wcag2a","wcag2aa","wcag21a","wcag21aa"]).analyze();
-    expect.soft(report.violations.filter(v=>["critical","serious"].includes(v.impact)).map(v=>[v.id,v.nodes.slice(0,4).map(n=>n.target)])).toEqual([]);
+    expect.soft(report.violations.map(v=>[v.id,v.nodes.map(n=>[n.target,n.failureSummary])])).toEqual([]);
   };
   await page.goto("/");
   await check();

@@ -43,6 +43,8 @@ for (const theme of ["light", "dark", "amoled"]) {
         if (!await button(name).isVisible()) await button("Mais").press("Enter");
         await button(name).press("Enter");
         await expect(page.getByRole("heading",{level:1,name:heading,exact:true})).toBeVisible();
+        await expect(page).toHaveTitle(name+" · DataTree");
+        await expect(page.locator("#datatree-content")).toHaveAccessibleName(name);
         await expect.soft(page.locator("#datatree-content:focus, #datatree-content h1:focus"),name).toHaveCount(1);
         if (name === "Arquivos") await expect(page.getByText("leitura.txt",{exact:true}).first()).toBeVisible();
         if (name === "Mensagens") {
