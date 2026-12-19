@@ -195,9 +195,12 @@ export function installAccounts(app,{db,auth,secret,vault,getUser,restriction,in
     const google=new OAuth2Client(clientId);
     async function googleId(req) {
       try {
-        const ticket=await google.verifyIdToken({idToken:req.body?.credential,audience:clientId});
+        const idToken=req.body?.credential;
+        if (typeof idToken!=="string" || !idToken || idToken.length>16384) throw new Error();
+        const ticket=await google.verifyIdToken({idToken,audience:clientId});
         const info=ticket.getPayload();
-        if (info?.email_verified && info.sub) return info.sub;
+        if (info?.email_verified===true && typeof info.sub==="string" &&
+            info.sub.length<=255 && info.sub.trim()!=="" && info.sub===info.sub.trim()) return info.sub;
       } catch {}
       throw invalid('Credencial Google inválida.');
     }

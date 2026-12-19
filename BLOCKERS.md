@@ -5,7 +5,7 @@ Cada linha descreve o que falta para operar o recurso fora do ambiente de teste.
 | Área | Evidência disponível | Dependência para operação ou validação |
 |---|---|---|
 | 109, 221 | Desafio de uso único e assinatura de teste, proteção de menores no servidor | Autoridade de identidade e política de comprovação de idade, revogação e supervisão. O modo de menor é declaratório. |
-| 192, 193, 196, 199 | SMTPS verificado em loopback e navegador, verificador Google substituído em teste | Remetente e serviço SMTPS, cliente OAuth com origens verificadas e teste real de entrega e vínculo. |
+| 192, 193, 196, 199 | SMTPS verificado em loopback e navegador, verificador oficial Google com chaves efêmeras e certificados locais | Remetente e serviço SMTPS, cliente OAuth com origens verificadas e teste real de entrega e vínculo. |
 | 170, 172, 178, 179, 184 | Navegação em Chromium com toque e testes automatizados de acessibilidade | Conferir vibração, barras do sistema, abertura e leitura com TalkBack em aparelho Android físico. |
 
 | 214 | ClamAV 1.4.6 testado com assinatura local inofensiva, recusa se o verificador falhar | Binário ClamAV e base de assinaturas atualizada pelo operador. O piloto básico não garante varredura. |

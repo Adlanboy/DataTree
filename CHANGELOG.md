@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Login Google
+
+- Antes do vínculo e do login, a API limita o tamanho da credencial e exige identificador textual válido e confirmação booleana do email. A integração mantém o vínculo pelo identificador do provedor.
+
 ## Mensagens agendadas e recuperação
 
 - A migração 6 protege o texto na fila e mantém a consulta exclusiva do remetente. Pedidos simultâneos com a mesma chave criam um único agendamento. A restauração impede reenvios automáticos e permite ao autor rever o texto e escolher outra data.

@@ -2,6 +2,10 @@
 
 Base do piloto `bd4dce1`, interface de referência em `83c8f3f`, cobertura adicional de biblioteca em `892681f` e rotação de campos no servidor após `17f6fef`. Execução local com Node 24.22.3 e npm 11.19.1. Bancos, contas e uploads descartáveis. Sem escrita em dados reais, contato com clientes ou cobrança.
 
+## Identidade federada
+
+O teste usa `OAuth2Client.verifyIdToken` da biblioteca oficial com um par RSA efêmero. O teste substitui somente a consulta de certificados do provedor. Verificamos associação, login, remoção, segundo vínculo recusado, assinatura sem chave correspondente, público e emissor divergentes, expiração, tipo incorreto, identificador vazio, email sem confirmação booleana e limite de tamanho. A coincidência do email não dá acesso a uma conta com outro identificador. Os 20 testes específicos de login, agenda, chat e rotação passaram. A configuração de um cliente Google real com origem autorizada continua pendente.
+
 ## Migração 6 e agenda
 
 Os 23 testes de ações, rotação e PostgreSQL emulado passaram. A migração conservou 130 registros legados em três lotes. Os testes cobriram alteração de destino, remetente, ID, horário e chave, reversão de rotação, autorização no vencimento e duas solicitações concorrentes com a mesma chave. A entrega válida ocorreu mesmo com um registro adulterado na fila. Os cinco testes de rotação passaram novamente com a suspensão automática de agendamentos na cópia restaurada. O teste da interface exigiu nova data e preservou o rascunho existente.
