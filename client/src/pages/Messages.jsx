@@ -151,7 +151,7 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
       selectedId.current === contact && copyRequest.current === attempt;
     try {
       await navigator.clipboard.writeText(body);
-      if (active()) onFlash("Texto da mensagem copiado.");
+      if (active()) onFlash(t("Texto da mensagem copiado."));
     } catch {
       if (active()) setCopyFallback(body);
     }
@@ -166,7 +166,7 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
       await api(`/messages/attachments/${encodeURIComponent(message.id)}`, { method: "DELETE" });
       setMsgs((rows) => rows.map((row) => row.id === message.id
         ? { ...row, attachment: { unavailable: true } } : row));
-      onFlash("Acesso ao anexo retirado desta conversa.");
+      onFlash(t("Acesso ao anexo retirado desta conversa."));
     } catch (error) {
       onFlash(error.message);
     } finally {
@@ -201,7 +201,7 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
     });
     composerInput.current?.focus({ preventScroll: true });
   };
-  const replyAuthor = (sender) => sender === user.id ? "Você" : selected?.name;
+  const replyAuthor = (sender) => sender === user.id ? t("Você") : selected?.name;
   const [loading, setLoading] = useState(false);
   const [mobileThread, setMobileThread] = useState(false);
   const compact = useSyncExternalStore(subscribeToChatViewport, compactChat);
@@ -422,7 +422,7 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
       if (alive.current && selectedId.current === contact) {
         permissionRequest.current++;
         setAccess(rules);
-        onFlash(rules.blockedByMe ? "Mensagens desta conta bloqueadas. O histórico foi mantido." : "Conta desbloqueada no chat.");
+        onFlash(rules.blockedByMe ? t("Mensagens desta conta bloqueadas. O histórico foi mantido.") : t("Conta desbloqueada no chat."));
       }
     } catch (e) {
       if (alive.current) onFlash(e.message);
@@ -468,7 +468,7 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
           setAccess((current) => ({ ...current, canSend: false }));
         }
         onFlash(error instanceof TypeError
-          ? "Não deu para confirmar o envio. Tente de novo quando a conexão voltar."
+          ? t("Não deu para confirmar o envio. Tente de novo quando a conexão voltar.")
           : error.message);
       }
     } finally {
@@ -525,27 +525,27 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
                 }}
               />
               <div>
-                <b>{c.name}{c.pinned && <small className="conversation-flag">Fixada</small>}
-                  {c.muted && <small className="conversation-flag">Silenciada</small>}</b>
-                <span>{session.hasDraft(c.id) ? "Rascunho" : (c.lastText || "Conversa iniciada")}</span>
+                <b>{c.name}{c.pinned && <small className="conversation-flag">{t("Fixada")}</small>}
+                  {c.muted && <small className="conversation-flag">{t("Silenciada")}</small>}</b>
+                <span>{session.hasDraft(c.id) ? t("Rascunho") : (c.lastText || t("Conversa iniciada"))}</span>
               </div>
               {c.unreadCount > 0 && <strong className="conversation-badge">
                 <span aria-hidden="true">{c.unreadCount > 99 ? "99+" : c.unreadCount}</span>
                 <span className="conversation-badge-description">
-                  {c.unreadCount === 1 ? "1 mensagem não lida" : `${c.unreadCount} mensagens não lidas`}
+                  {c.unreadCount === 1 ? t("1 mensagem não lida") : `${c.unreadCount} ${t("mensagens não lidas")}`}
                 </span>
               </strong>}
             </button>
           ))}
           {convs.length > 0 && visibleConversations.length === 0 && (
             <div className="empty" role="status">
-              {unreadOnly ? "Nenhuma conversa não lida encontrada." : "Nenhuma conversa encontrada."}
+              {unreadOnly ? t("Nenhuma conversa não lida encontrada.") : t("Nenhuma conversa encontrada.")}
             </div>
           )}
           {!convs.length && (
             <div className="empty">
-              {online ? "Suas conversas aparecerão aqui. Abra um perfil em Explorar e toque em “Enviar mensagem”."
-                : "Reconecte-se para carregar suas conversas."}
+              {online ? t("Suas conversas aparecerão aqui. Abra um perfil em Explorar e toque em “Enviar mensagem”.")
+                : t("Reconecte-se para carregar suas conversas.")}
             </div>
           )}
         </section>
@@ -567,11 +567,11 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
                   <b title={selected.name}>{selected.name}</b>
                   <Activity username={selected.username} status={access.activity} />
                 </div>
-                <button type="button" className="secondary chat-gallery-open" onClick={() => setGalleryOpen(true)}>Anexos</button>
-                <button type="button" className="secondary chat-search-open" aria-label="Buscar na conversa"
+                <button type="button" className="secondary chat-gallery-open" onClick={() => setGalleryOpen(true)}>{t("Anexos")}</button>
+                <button type="button" className="secondary chat-search-open" aria-label={t("Buscar na conversa")}
                   onClick={() => setSearchOpen(true)}><span aria-hidden="true">⌕</span></button>
                 {(selectedConversation || selected.id !== user.id) && <button className="secondary chat-options-open" type="button"
-                  aria-label="Opções da conversa" aria-haspopup="dialog" onClick={() => setOptionsOpen(true)}>⋯</button>}
+                  aria-label={t("Opções da conversa")} aria-haspopup="dialog" onClick={() => setOptionsOpen(true)}>⋯</button>}
               </div>
               {optionsOpen && <ChatOptions Modal={Modal} name={selected.name} conversation={selectedConversation}
                 self={selected.id === user.id} blocked={access.blockedByMe} optionsBusy={chatOptionBusy}
@@ -579,7 +579,7 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
                 onBlock={toggleChatBlock} onClose={() => setOptionsOpen(false)}>
                 {access.canSend && <button className="secondary" type="button" onClick={() => {
                   setOptionsOpen(false);setSealed({message:null});
-                }}>Escrever texto protegido</button>}
+                }}>{t("Escrever texto protegido")}</button>}
                 <ChatMore conversation={selectedConversation} contact={selected}
                   onCall={selectedConversation && access.canSend && selected.id !== user.id ? (kind) => {
                     setOptionsOpen(false);
@@ -592,7 +592,7 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
                     if (selectedId.current === selected.id) session.update(selected.id,{text:[session.read(selected.id).text,link].filter(Boolean).join(" ")});
                   }}/>
               </ChatOptions>}
-              {sealed && <ChatSealed Modal={Modal} user={user} peer={selected} message={sealed.message}
+              {sealed && <ChatSealed key={selected.id} Modal={Modal} user={user} peer={selected} message={sealed.message}
                 onClose={() => setSealed(null)} onSent={() => {
                   setSealed(null);
                   void loadMessages(selected.id,undefined,true);
@@ -630,27 +630,27 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
                   searchReplyFocus.current = true;
                   setSearchOpen(false);
                 } : undefined} />}
-              {copyFallback !== null && <Modal title="Copiar texto da mensagem" onClose={() => setCopyFallback(null)}>
-                <p>O navegador não liberou a cópia automática. Selecione o texto e use a opção de copiar do aparelho.</p>
-                <label>Texto da mensagem
+              {copyFallback !== null && <Modal title={t("Copiar texto da mensagem")} onClose={() => setCopyFallback(null)}>
+                <p>{t("O navegador não liberou a cópia automática. Selecione o texto e use a opção de copiar do aparelho.")}</p>
+                <label>{t("Texto da mensagem")}
                   <textarea ref={copyField} readOnly value={copyFallback} onFocus={(event) => event.target.select()} />
                 </label>
                 <button className="secondary" type="button" onClick={() => {
                   copyField.current?.focus();
                   copyField.current?.select();
-                }}>Selecionar texto</button>
+                }}>{t("Selecionar texto")}</button>
               </Modal>}
               <div className="chat-history">
                 <div className="chat-messages" data-wallpaper={selectedConversation?.wallpaper} ref={chatScroll} onScroll={syncHistoryPosition}
-                  role="region" aria-label="Histórico da conversa" tabIndex={0}>
+                  role="region" aria-label={t("Histórico da conversa")} tabIndex={0}>
                   {olderCursor && <div className="chat-history-controls">
                     <button type="button" className="secondary" disabled={olderBusy} aria-busy={olderBusy} onClick={loadOlder}>
-                      Carregar mensagens anteriores
+                      {t("Carregar mensagens anteriores")}
                     </button>
                     {olderError && <p className="error" role="alert">{olderError}</p>}
                   </div>}
                   {loading && !msgs.length ? (
-                    <div className="empty">{online ? "Carregando mensagens…" : "Reconecte-se para carregar o histórico."}</div>
+                    <div className="empty">{online ? t("Carregando mensagens…") : t("Reconecte-se para carregar o histórico.")}</div>
                   ) : msgs.length ? (
                     timeline.map(({ message: m, day, clock }) => (
                       <React.Fragment key={m.id}>
@@ -659,57 +659,57 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
                         </div>}
                         <div className={`bubble ${m.sender_id === user.id ? "mine" : ""}`}>
                           {m.replyTo && <button type="button" className="chat-quote chat-open-quote"
-                            aria-label={`Abrir mensagem original de ${replyAuthor(m.replyTo.senderId)}: ${m.replyTo.excerpt}`}
+                            aria-label={`${t("Abrir mensagem original de")} ${replyAuthor(m.replyTo.senderId)}: ${m.replyTo.excerpt}`}
                             onClick={() => setQuotedMessageId(m.replyTo.id)}>
                             <b>{replyAuthor(m.replyTo.senderId)}</b>
                             <span>{m.replyTo.excerpt}</span>
                           </button>}
-                          {m.removed && <small>Mensagem removida</small>}
+                          {m.removed && <small>{t("Mensagem removida")}</small>}
                           {m.text && <ChatText text={m.text}/>}
                           {m.sealed && <button className="chat-attachment-download" type="button"
-                            onClick={() => setSealed({message:m})}>Abrir texto protegido</button>}
+                            onClick={() => setSealed({message:m})}>{t("Abrir texto protegido")}</button>}
                           {m.once && <div className="chat-attachment">
-                            {m.once.consumed ? <small>Mídia aberta</small> : m.once.expires<=Date.now() ? <small>Mídia expirada</small>
+                            {m.once.consumed ? <small>{t("Mídia aberta")}</small> : m.once.expires<=Date.now() ? <small>{t("Mídia expirada")}</small>
                               : m.receiver_id === user.id ? <button type="button" className="chat-attachment-download"
-                                onClick={() => setViewOnce(m)}>① Abrir {({image:"foto",audio:"áudio",video:"vídeo"})[m.once.kind]} uma vez</button>
-                                : <small>① Visualização única</small>}
+                                onClick={() => setViewOnce(m)}>{t(({image:"① Abrir foto uma vez",audio:"① Abrir áudio uma vez",video:"① Abrir vídeo uma vez"})[m.once.kind])}</button>
+                                : <small>{t("① Visualização única")}</small>}
                           </div>}
                           {m.reactions && <span>{m.reactions.join(" ")}</span>}
                           {m.attachment && <div className="chat-attachment">
-                            {m.attachment.unavailable ? <span>Anexo indisponível</span> : <>
+                            {m.attachment.unavailable ? <span>{t("Anexo indisponível")}</span> : <>
                               {m.attachment.previewUrl && m.attachment.size < 500000 && /^figurinha-[a-f0-9]{8}\.png$/.test(m.attachment.name) &&
                                 <StickerImage file={m.attachment}/>}
                               <button type="button" className="chat-attachment-download" onClick={() => getAttachment(m)}>
-                                Baixar {m.attachment.name} <span>({fmtSize(m.attachment.size)})</span>
+                                {t("Baixar")} {m.attachment.name} <span>({fmtSize(m.attachment.size)})</span>
                               </button>
                               {m.attachment.previewUrl && <button type="button" className="chat-attachment-download"
-                                aria-label={`${m.attachment.previewKind === "audio" ? "Ouvir" : "Visualizar"} ${m.attachment.name}`}
+                                aria-label={`${m.attachment.previewKind === "audio" ? t("Ouvir") : t("Visualizar")} ${m.attachment.name}`}
                                 onClick={() => setPreviewMessageId(m.id)}>
-                                {m.attachment.previewKind === "audio" ? "Ouvir áudio" : m.attachment.previewKind === "video" ? "Assistir vídeo" : "Visualizar foto"}
+                                {m.attachment.previewKind === "audio" ? t("Ouvir áudio") : m.attachment.previewKind === "video" ? t("Assistir vídeo") : t("Visualizar foto")}
                               </button>}
                               {m.sender_id===user.id && !m.expires_at && !m.once && !m.sealed &&
                                 m.attachment.previewKind==="audio" && m.attachment.size<=8*1024*1024 &&
                                 <TranscribeSentAudio key={m.id} messageId={m.id}/>}
                               {m.sender_id === user.id && <button type="button" className="chat-reply-button"
-                                disabled={attachmentWorking !== null} onClick={() => revokeAttachment(m)}>Retirar acesso ao anexo</button>}
+                                disabled={attachmentWorking !== null} onClick={() => revokeAttachment(m)}>{t("Retirar acesso ao anexo")}</button>}
                             </>}
                           </div>}
                           <div className="chat-bubble-footer">
                             {clock && <small><time dateTime={m.created_at} aria-label={fmtDate(m.created_at)}>{clock}</time></small>}
                             {!m.removed && <small>
-                              {m.edited_at && "Editada · "}{m.pinned && "Fixada · "}{m.favorite && "★ "}
-                              {m.expires_at && "Expira " + fmtDate(m.expires_at)}
-                              {m.sender_id===user.id && (m.read_at ? " Lida" : m.delivered_at ? " Entregue" : " Enviada")}
+                              {m.edited_at && (t("Editada ·") + " ")}{m.pinned && (t("Fixada ·") + " ")}{m.favorite && "★ "}
+                              {m.expires_at && (t("Expira") + " ") + fmtDate(m.expires_at)}
+                              {m.sender_id===user.id && (m.read_at ? (" " + t("Lida")) : m.delivered_at ? (" " + t("Entregue")) : (" " + t("Enviada")))}
                             </small>}
                             {!m.removed && <div className="chat-message-actions">
-                              <button type="button" className="chat-reply-button" aria-label="Opções da mensagem"
+                              <button type="button" className="chat-reply-button" aria-label={t("Opções da mensagem")}
                                 onClick={() => setSelectedMessage(m)}>•••</button>
                               {m.text?.trim() && <button type="button" className="chat-reply-button"
-                                aria-label={`Copiar texto da mensagem de ${replyAuthor(m.sender_id)}`}
-                                onClick={() => copyMessage(m)}>Copiar</button>}
+                                aria-label={`${t("Copiar texto da mensagem de")} ${replyAuthor(m.sender_id)}`}
+                                onClick={() => copyMessage(m)}>{t("Copiar")}</button>}
                               {access.canSend && <button type="button" className="chat-reply-button"
-                                aria-label={`Responder mensagem de ${replyAuthor(m.sender_id)}`}
-                                onClick={() => replyToMessage(m)}>↪ Responder</button>}
+                                aria-label={`${t("Responder mensagem de")} ${replyAuthor(m.sender_id)}`}
+                                onClick={() => replyToMessage(m)}>{t("↪ Responder")}</button>}
                             </div>}
                           </div>
                         </div>
@@ -734,26 +734,26 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
                 }}>{t("Solicitar conversa")}</button>}
               {access.request==="pending" && <p className="chat-privacy-notice">{t("Solicitação enviada")}</p>}
               {!access.request && !access.canSend && <p className="chat-privacy-notice" role="status">{access.blockedByMe
-                ? "Você bloqueou novas mensagens nesta conversa. O histórico foi mantido."
-                : "Esta conversa não está aceitando novas mensagens."}</p>}
-              {reply && <div className="chat-reply-preview" role="group" aria-label="Resposta selecionada">
+                ? t("Você bloqueou novas mensagens nesta conversa. O histórico foi mantido.")
+                : t("Esta conversa não está aceitando novas mensagens.")}</p>}
+              {reply && <div className="chat-reply-preview" role="group" aria-label={t("Resposta selecionada")}>
                 <div className="chat-quote" role="status">
-                  <b>Respondendo a {replyAuthor(reply.senderId)}</b>
+                  <b>{t("Respondendo a")} {replyAuthor(reply.senderId)}</b>
                   <span>{reply.excerpt}</span>
                 </div>
                 <button type="button" className="secondary" onClick={() => {
                   setReplyTarget(null);
                   composerInput.current?.focus({ preventScroll: true });
-                }}>Cancelar resposta</button>
+                }}>{t("Cancelar resposta")}</button>
               </div>}
-              {attachedFile && <div className="chat-reply-preview" role="group" aria-label="Anexo selecionado">
+              {attachedFile && <div className="chat-reply-preview" role="group" aria-label={t("Anexo selecionado")}>
                 <div className="chat-quote">
-                  <b>{attachedFile.once ? "Visualização única" : "Arquivo para enviar"}</b><span>{attachedFile.name}</span>
+                  <b>{attachedFile.once ? t("Visualização única") : t("Arquivo para enviar")}</b><span>{attachedFile.name}</span>
                 </div>
-                <button type="button" className="secondary" onClick={() => chooseFile(null)}>Remover da mensagem</button>
+                <button type="button" className="secondary" onClick={() => chooseFile(null)}>{t("Remover da mensagem")}</button>
               </div>}
-              {ttl>0 && <div className="chat-reply-preview">Texto temporário · {ttl/60} min
-                <button type="button" className="secondary" onClick={() => setTtl(0)}>Cancelar temporizador</button></div>}
+              {ttl>0 && <div className="chat-reply-preview">{t("Texto temporário ·")} {ttl/60} min
+                <button type="button" className="secondary" onClick={() => setTtl(0)}>{t("Cancelar temporizador")}</button></div>}
               <div className="chat-compose">
                 {access.canSend && <button type="button" className="chat-attach-button" aria-label={t("Anexar arquivo")}
                   onClick={() => setPickerOpen(true)} disabled={blockBusy}><span aria-hidden="true">＋</span></button>}

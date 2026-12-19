@@ -2,6 +2,10 @@
 
 Base do piloto `bd4dce1`, interface de referência em `83c8f3f`, cobertura adicional de biblioteca em `892681f` e rotação de campos no servidor após `17f6fef`. Execução local com Node 24.22.3 e npm 11.19.1. Bancos, contas e uploads descartáveis. Sem escrita em dados reais, contato com clientes ou cobrança.
 
+## Idioma e confiança no chat
+
+O Chromium trocou o idioma pela segunda aba e preservou o rascunho protegido sem traduzi-lo. A reabertura após o bloqueio exigiu novamente a frase. A remoção da confirmação da chave pela outra aba fechou o painel, e o próximo desbloqueio não habilitou envio antes de nova conferência da impressão digital.
+
 ## Fotos no painel OpenPGP
 
 O Chromium enviou PNG e JPEG com EXIF sintético entre duas contas. Após a verificação da assinatura e o download, os arquivos mantiveram o nome, formato, dimensões de 48 × 24 e a cor verde dentro da tolerância do JPEG. O leitor Sharp confirmou a ausência do EXIF. A mesma sessão conferiu TXT, WAV e mídia de uso único. Os testes do cliente cobriram dimensões excessivas, PNG animado e cabeçalhos truncados antes de decodificar a foto.

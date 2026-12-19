@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Confirmação de chaves entre abas
+
+- O painel protegido é fechado se outra aba alterar a chave privada armazenada ou a confirmação do contato. A troca do idioma preserva o texto digitado. Os controles de proteção e histórico receberam traduções em inglês.
+
 ## Anexos protegidos
 
 - O navegador verifica os limites e recodifica os pixels de fotos JPEG e PNG antes de assinar e cifrar o anexo do chat. A foto original permanece no dispositivo.

@@ -1,27 +1,29 @@
+import { useLanguage } from "./Locale.jsx";
 import React from "react";
 
 export default function ChatOptions({ Modal, name, conversation, self, blocked, optionsBusy, blockBusy,
   online, onOption, onBlock, onClose, children }) {
+  const { t } = useLanguage();
   return (
-    <Modal title="Opções da conversa" onClose={onClose} className="chat-options">
+    <Modal title={t("Opções da conversa")} onClose={onClose} className="chat-options">
       <p>{name}</p>
-      {conversation && <section aria-label="Organização">
+      {conversation && <section aria-label={t("Organização")}>
         <button className="secondary" type="button" disabled={optionsBusy || !online} onClick={() => onOption("pin")}>
-          {conversation.pinned ? "Desafixar conversa" : "Fixar conversa"}
+          {conversation.pinned ? t("Desafixar conversa") : t("Fixar conversa")}
         </button>
-        <small>A conversa só muda de posição na tua lista.</small>
+        <small>{t("A conversa só muda de posição na tua lista.")}</small>
       </section>}
-      {conversation && !self && <section aria-label="Notificações">
+      {conversation && !self && <section aria-label={t("Notificações")}>
         <button className="secondary" type="button" disabled={optionsBusy || !online} onClick={() => onOption("mute")}>
-          {conversation.muted ? "Reativar avisos" : "Silenciar avisos"}
+          {conversation.muted ? t("Reativar avisos") : t("Silenciar avisos")}
         </button>
-        <small>Silenciar pausa os avisos, mas as mensagens continuam chegando.</small>
+        <small>{t("Silenciar pausa os avisos, mas as mensagens continuam chegando.")}</small>
       </section>}
-      {!self && <section aria-label="Privacidade">
+      {!self && <section aria-label={t("Privacidade")}>
         <button className="secondary" type="button" disabled={blockBusy || !online} onClick={onBlock}>
-          {blocked ? "Desbloquear mensagens" : "Bloquear mensagens"}
+          {blocked ? t("Desbloquear mensagens") : t("Bloquear mensagens")}
         </button>
-        <small>O bloqueio impede novas mensagens, mas não apaga o histórico.</small>
+        <small>{t("O bloqueio impede novas mensagens, mas não apaga o histórico.")}</small>
       </section>}
       {children}
     </Modal>

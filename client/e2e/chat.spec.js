@@ -1,3 +1,4 @@
+import {pinName} from "../src/chat-keys.js";
 import {sharp} from "../../server/test-helpers/media.js";
 import {tone} from "./fixtures.js";
 import { randomUUID } from "node:crypto";
@@ -147,6 +148,34 @@ test("conversa em dois dispositivos, autorização, mídia única e texto proteg
       expect(r+b).toBeLessThan(8);
       await button(viewer,"Fechar e bloquear").click();
     }
+    const editing=await options(page);
+    await unlock(editing);
+    const draft="Texto protegido";
+    await editing.getByLabel(draft,{exact:true}).fill(draft);
+    const otherTab=await page.context().newPage();
+    try {
+      await otherTab.goto(baseURL+"/api/health");
+      await otherTab.evaluate(()=>localStorage.setItem("datatree_language","en"));
+      await expect(editing.getByRole("textbox",{name:"Protected text",exact:true})).toHaveValue(draft);
+      await expect(button(editing,"Sign, encrypt and send")).toBeEnabled();
+      await button(editing,"Close and lock").click();
+      await button(page,"Conversation options").click();
+      await button(page,"Write protected text").click();
+      await expect(editing.getByLabel("Key passphrase")).toHaveValue("");
+      await expect(editing.getByRole("textbox",{name:"Protected text",exact:true})).toHaveCount(0);
+      await editing.getByLabel("Key passphrase").fill(passphrase);
+      await button(editing,"Unlock in this window").click();
+      await expect(editing.getByRole("textbox",{name:"Protected text",exact:true})).toHaveValue("");
+      await otherTab.evaluate(key=>localStorage.removeItem(key),pinName(a.user.id,b.user.id));
+      await expect(editing).toHaveCount(0);
+      await button(page,"Conversation options").click();
+      await button(page,"Write protected text").click();
+      await editing.getByLabel("Key passphrase").fill(passphrase);
+      await button(editing,"Unlock in this window").click();
+      await expect(editing.getByLabel(/Ask @/)).toHaveValue("");
+      await expect(button(editing,"Sign, encrypt and send")).toHaveCount(0);
+      await button(editing,"Close and lock").click();
+    } finally { await otherTab.close(); }
     expect(await mobile.evaluate(() => document.documentElement.scrollWidth<=window.innerWidth)).toBeTruthy();
   } finally { await mobile.close(); }
 });
