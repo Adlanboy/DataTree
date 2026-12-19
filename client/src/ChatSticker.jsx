@@ -1,8 +1,10 @@
+import {useLanguage} from "./Locale.jsx";
 import React, { useEffect, useRef, useState } from "react";
 import { uploadKey } from "./ChatMedia.jsx";
 import { request } from "./api.js";
 
 export function ChatSticker({ onDeviceFile }) {
+  const { t } = useLanguage();
   const [emoji,setEmoji]=useState("🌳"), [phrase,setPhrase]=useState("");
   const [error,setError]=useState("");
   const canvas=useRef(null);
@@ -22,21 +24,22 @@ export function ChatSticker({ onDeviceFile }) {
   },[phrase,emoji]);
   function save() {
     canvas.current.toBlob((blob) => {
-      if (!blob) { setError("O navegador não conseguiu criar a figurinha."); return; }
+      if (!blob) { setError(t("O navegador não conseguiu criar a figurinha.")); return; }
       onDeviceFile(new File([blob],"figurinha-"+uploadKey().slice(0,8)+".png",{type:"image/png"}));
     },"image/png");
   }
   return <details>
-    <summary>Criar figurinha</summary>
-    <label>Emoji ou símbolo<input value={emoji} maxLength={12} onChange={(e) => setEmoji(e.target.value)} /></label>
-    <label>Frase da figurinha<input value={phrase} maxLength={28} onChange={(e) => setPhrase(e.target.value)} /></label>
-    <canvas aria-label="Prévia da figurinha" width="384" height="384" style={{display:"block",maxWidth:"100%",width:160}} ref={canvas}/>
-    <button type="button" className="secondary" disabled={!emoji.trim()} onClick={save}>Usar figurinha</button>
+    <summary>{t("Criar figurinha")}</summary>
+    <label>{t("Emoji ou símbolo")}<input value={emoji} maxLength={12} onChange={(e) => setEmoji(e.target.value)} /></label>
+    <label>{t("Frase da figurinha")}<input value={phrase} maxLength={28} onChange={(e) => setPhrase(e.target.value)} /></label>
+    <canvas aria-label={t("Prévia da figurinha")} width="384" height="384" style={{display:"block",maxWidth:"100%",width:160}} ref={canvas}/>
+    <button type="button" className="secondary" disabled={!emoji.trim()} onClick={save}>{t("Usar figurinha")}</button>
     {error && <p role="alert">{error}</p>}
   </details>;
 }
 
 export function StickerImage({ file }) {
+  const { t } = useLanguage();
   const [source,setSource]=useState("");
   useEffect(() => {
     const controller=new AbortController();
@@ -48,5 +51,5 @@ export function StickerImage({ file }) {
     }).catch(() => {});
     return () => {controller.abort();if (url) URL.revokeObjectURL(url);};
   },[file.previewUrl]);
-  return source ? <img src={source} alt="Figurinha" style={{maxWidth:"100%",width:144}}/> : null;
+  return source ? <img src={source} alt={t("Figurinha")} style={{maxWidth:"100%",width:144}}/> : null;
 }

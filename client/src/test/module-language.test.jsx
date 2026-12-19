@@ -7,6 +7,10 @@ import { vi } from "./mocks.js";
 import { LocaleProvider, LanguagePicker } from "../Locale.jsx";
 import { LoginHelp, Security } from "../Security.jsx";
 import ChatSettings from "../ChatSettings.jsx";
+import ChatSearch from "../ChatSearch.jsx";
+import ChatAttachments from "../ChatAttachments.jsx";
+import ChatFilePicker from "../ChatFilePicker.jsx";
+import { ChatReport } from "../ChatReports.jsx";
 import { Resume, VisibilityFields } from "../ProfileIdentity.jsx";
 import Spaces from "../Spaces.jsx";
 import { ProtectedVideo } from "../Videos.jsx";
@@ -141,4 +145,47 @@ test("painel Dev só consulta métricas ao abrir e permite recuperar uma falha d
   await screen.findByText("ref-unica");
   assert(screen.getByText("10 MiB"));
   assert(screen.getByText("503 · GET /api/assistant"));
+});
+
+test("troca de idioma não muda o texto da conversa, o filtro, o anexo ou o consentimento da denúncia",async()=>{
+  const Modal=({children,title})=><section aria-label={title}>{children}</section>;
+  const contact={id:"peer",name:"Cancelar"};
+  const message={id:"m",sender_id:"peer",text:"Enviar",snippet:{match:"Enviar"}};
+  const file={name:"Gravar áudio",id:"f",messageId:"m",previewKind:"audio",previewUrl:"/api/preview",size:100};
+  const requests=[];
+  vi.stubGlobal("fetch",async(url,options)=>{
+    if(url==="/api/files") return Response.json([file]);
+    if(url.endsWith("/attachments/list")) return Response.json({files:[file]});
+    requests.push([url,JSON.parse(options.body)]);
+    return Response.json(url.endsWith("/search") ? {matches:[message]} : {});
+  });
+  const format=()=>"12";
+  render(<LocaleProvider><LanguagePicker/>
+    <ChatSearch Modal={Modal} contact={contact} user={{id:"me"}} formatDate={format}/>
+    <ChatAttachments Modal={Modal} contact={contact} formatSize={format} formatDate={format}/>
+    <ChatFilePicker Modal={Modal} formatSize={format}/>
+    <ChatReport message={message} onClose={()=>{}} onFlash={()=>{}}/>
+  </LocaleProvider>);
+  fireEvent.change(await screen.findByLabelText("Filtrar meus arquivos"),{target:{value:"Gravar"}});
+  fireEvent.change(screen.getByLabelText("Palavra ou trecho"),{target:{value:"Enviar"}});
+  fireEvent.click(screen.getByRole("button",{name:"Buscar"}));
+  await screen.findByText("Enviar",{selector:"mark"});
+  fireEvent.click(screen.getByText("Denunciar mensagem"));
+  fireEvent.change(screen.getByLabelText("Motivo da denúncia"),{target:{value:"Recebido"}});
+  fireEvent.change(screen.getByLabelText("Frase da figurinha"),{target:{value:"Cancelar"}});
+  fireEvent.change(screen.getByLabelText("Idioma"),{target:{value:"en"}});
+  assert.equal(screen.getByLabelText("Filter my files").value,"Gravar");
+  assert.equal(screen.getByLabelText("Sticker text").value,"Cancelar");
+  assert.equal(screen.getByLabelText("Word or phrase").value,"Enviar");
+  assert.ok(screen.getByRole("list",{name:"Results for Enviar"}));
+  assert.ok(screen.getByText("Cancelar",{selector:"b"}));
+  assert.ok(screen.getByText("Enviar",{selector:"mark"}));
+  assert.ok(screen.getByRole("button",{name:/Listen Gravar áudio/}));
+  assert.equal(screen.getByLabelText("Reason for report").value,"Recebido");
+  assert.equal(screen.getByLabelText(/Also share/).checked,false);
+  fireEvent.click(screen.getByRole("button",{name:"Submit report"}));
+  assert.deepEqual(requests,[
+    ["/api/messages/peer/search",{query:"Enviar"}],
+    ["/api/messages/item/m/report",{details:"Recebido",includeText:false}],
+  ]);
 });

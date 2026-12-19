@@ -205,6 +205,18 @@ test("conversa em dois dispositivos, autorização, mídia única e texto proteg
       await expect(editing.getByLabel(/Ask @/)).toHaveValue("");
       await expect(button(editing,"Sign, encrypt and send")).toHaveCount(0);
       await button(editing,"Close and lock").click();
+      await button(page,"Search conversation").click();
+      const search=page.getByRole("dialog",{name:"Search conversation"});
+      await search.getByLabel("Word or phrase").fill("Contato");
+      await button(search,"Search").click();
+      await expect(search.getByRole("list",{name:"Results for Contato"})).toContainText("Contato confirmado");
+      await button(search,"Close").click();
+      await button(page,"Conversation options").click();
+      await button(page,"Schedule message").click();
+      await page.getByRole("textbox",{name:"Scheduled message",exact:true}).fill("Cancelar");
+      await otherTab.evaluate(()=>localStorage.setItem("datatree_language","pt-BR"));
+      await expect(page.getByRole("textbox",{name:"Mensagem agendada",exact:true})).toHaveValue("Cancelar");
+      await button(page.getByRole("dialog"),"Fechar").click();
     } finally { await otherTab.close(); }
     expect(await mobile.evaluate(() => document.documentElement.scrollWidth<=window.innerWidth)).toBeTruthy();
   } finally { await mobile.close(); }

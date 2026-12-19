@@ -6,7 +6,7 @@ O seletor em Entrar e em Configurações → Aparência alterna entre português
 
 `client/src/Locale.jsx` fornece `useLanguage()`, `t`, `locale` e o seletor. O catálogo inglês está em `client/src/english.js`. A chave original em português é usada como fallback. Apenas textos conhecidos da interface podem passar por `t`. Preserve o conteúdo de pessoas, mensagens, nomes e anexos no idioma de origem.
 
-O requisito **190** está em desenvolvimento. Entrar, cadastro, guia inicial, navegação, busca, aparência, notificações, edição e compartilhamento de perfil, rede de seguidores, cartões, ROOT AI e controles frequentes do feed e do chat têm cobertura em inglês. As telas especializadas, mensagens da API, partes do editor e alguns diálogos ainda usam português. Há atualização do atributo `lang` para leitores de tela e formatação de datas conforme o idioma.
+O requisito **190** está em desenvolvimento. Entrar, cadastro, guia inicial, navegação, busca, aparência, notificações, edição e compartilhamento de perfil, rede de seguidores, cartões, ROOT AI e controles frequentes do feed, chamadas, captura, figurinhas, anexos, denúncias e agendamentos do chat têm cobertura em inglês. As telas especializadas, mensagens da API, partes do editor e alguns diálogos ainda usam português. Há atualização do atributo `lang` para leitores de tela e formatação de datas conforme o idioma.
 
 ## Gestos e acesso sem toque
 

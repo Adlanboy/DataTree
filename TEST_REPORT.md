@@ -2,6 +2,10 @@
 
 Base do piloto `bd4dce1`, interface de referência em `83c8f3f`, cobertura adicional de biblioteca em `892681f` e rotação de campos no servidor após `17f6fef`. Execução local com Node 24.22.3 e npm 11.19.1. Bancos, contas e uploads descartáveis. Sem escrita em dados reais, contato com clientes ou cobrança.
 
+## Busca, anexos e agenda em inglês
+
+O cliente passou em 197 testes. O novo ensaio de idioma conferiu os textos literais da busca, nome de arquivo, filtro da biblioteca, figurinha e consentimento desmarcado da denúncia. No Chromium a pesquisa em inglês recuperou o texto original e o rascunho agendado continuou intacto ao voltar para português. O primeiro teste da agenda procurou o conteúdo pelo texto completo do rótulo que já incluía o valor digitado. A busca por função e nome acessível confirmou o valor no campo (35,6 s para o cenário completo).
+
 ## Conversas em dois idiomas
 
 No checkpoint `1b71a22`, passaram 196 testes do cliente, 190 do servidor, seis do piloto e cinco da ponte móvel. O TypeScript, o build web e a sincronização offline passaram. As três auditorias npm retornaram zero vulnerabilidades conhecidas. Os 42 testes de navegador com TURN local passaram em 2,4 min. Em 320 × 640 com CPU quatro vezes mais lenta, o feed levou 811 ms e o cenário 1.571 ms. Na carga local de 200 requisições com concorrência oito houve zero falhas, mediana 9 ms, p95 76 ms e 401 req/s em 499 ms. A carga sintética não determina a capacidade de produção.

@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Busca e organização de conversas
+
+- Traduções da busca, anexos, figurinhas, denúncias, respostas, encaminhamento e agenda acompanham o idioma sem modificar dados das pessoas.
+
 ## Chamadas e captura em inglês
 
 - As chamadas, os controles de gravação, a revisão de mídia e os avisos sobre visualização única acompanham o idioma da interface. A mudança preserva o áudio, o vídeo e a legenda digitada.
