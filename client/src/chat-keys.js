@@ -1,3 +1,4 @@
+import {cleanProtectedImage} from "./protected-image.js";
 // OpenPGP.js is lazy loaded. Private key material and passphrases stay in this
 // client. Only the armored, passphrase-encrypted backup is persisted here.
 const pgp = () => import("openpgp");
@@ -81,12 +82,14 @@ export async function seal(own,other,pinned,body,file=null) {
   const result={nonce:body.nonce};
   if (file) {
     if (!validProtectedFile(file)) throw Error("Anexo inválido.");
-    const binary=new Uint8Array(await file.arrayBuffer());
+    let binary=new Uint8Array(await file.arrayBuffer());
     verifyFormat(file,binary);
+    if (/\.(?:png|jpe?g)$/i.test(file.name))
+      binary=await cleanProtectedImage(binary,/\.png$/i.test(file.name),maximum);
     result.attachment=await lib.encrypt({...options,message:await lib.createMessage({binary})});
     // Authenticate the exact armored file in the same signed message as both
     // account IDs and nonce. No filename or digest is sent in cleartext.
-    body={...body,file:{name:file.name,size:file.size,sha256:await sha256(result.attachment)}};
+    body={...body,file:{name:file.name,size:binary.length,sha256:await sha256(result.attachment)}};
   }
   result.ciphertext=await lib.encrypt({...options,message:await lib.createMessage({text:JSON.stringify(body)})});
   return result;

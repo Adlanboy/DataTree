@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Anexos protegidos
+
+- O navegador verifica os limites e recodifica os pixels de fotos JPEG e PNG antes de assinar e cifrar o anexo do chat. A foto original permanece no dispositivo.
+
 ## Homologação PostgreSQL
 
 - A exportação traduz padrões literais, índices de busca e filtros parciais compatíveis, com relatório de omissões. O fluxo Linux passa a verificar a importação em um cluster local temporário.

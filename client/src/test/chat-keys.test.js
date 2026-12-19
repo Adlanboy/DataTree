@@ -64,3 +64,19 @@ test("anexo OpenPGP assinado exige integridade, par e nonce sem divulgar nome ou
     new File(["\0"],"bad.txt"),new File(["x".repeat(256*1024+1)],"too-large.txt")])
     await assert.rejects(seal(a,pubB,pinB,body,bad));
 });
+
+test("fotos protegidas rejeitam dimensões excessivas, cabeçalhos incompletos e animação antes da decodificação",async()=>{
+  const {cleanProtectedImage,ProtectedImageError}=await import("../protected-image.js");
+  const png=Buffer.alloc(45);
+  png.writeUInt32BE(13,8);
+  png.write("IHDR",12);
+  png.writeUInt32BE(2000,16);
+  png.writeUInt32BE(2001,20);
+  png.write("IDAT",37);
+  await assert.rejects(cleanProtectedImage(png,true,256*1024),ProtectedImageError);
+  png.writeUInt32BE(1,20);
+  png.write("acTL",37);
+  await assert.rejects(cleanProtectedImage(png,true,256*1024),ProtectedImageError);
+  for (const hex of ["ffd8ff","ffd8ffe10009","ffd8ffc0000808ffff100003","ffd8ffd9"])
+    await assert.rejects(cleanProtectedImage(Buffer.from(hex,"hex"),false,256*1024),ProtectedImageError);
+});

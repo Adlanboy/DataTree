@@ -1,3 +1,4 @@
+import {ProtectedImageError} from "./protected-image.js";
 import React, { useEffect, useState, useRef } from "react";
 import { api } from "./api.js";
 import { plugins, saveDocument } from "./native-bridge.js";
@@ -40,7 +41,7 @@ export default function ChatSealed({ Modal, user, peer, message, onClose, onSent
     setError("");
     try { await action(); }
     catch (e) {
-      if (mounted.current) setError(e.status ? e.message : action===saveFile ?
+      if (mounted.current) setError(e instanceof ProtectedImageError ? e.message : e.status ? e.message : action===saveFile ?
         "Não foi possível verificar ou salvar o anexo. Confira a conexão e tente novamente." :
         "Confira as chaves, a frase, a assinatura e o formato do anexo. Nenhum conteúdo foi enviado sem proteção.");
     }
@@ -139,7 +140,7 @@ export default function ChatSealed({ Modal, user, peer, message, onClose, onSent
                 setError("");
               }}/>
             </label>
-            <small>TXT UTF-8, PNG, JPEG ou WAV PCM 16 bits sem metadados, até 256 KiB. Para WAV, atualize os dois aparelhos. Fotos podem conter localização. O servidor não consegue verificar esses arquivos com antivírus.</small>
+            <small>TXT UTF-8, PNG, JPEG ou WAV PCM 16 bits sem metadados, até 256 KiB. Para WAV, atualize os dois aparelhos. Fotos estáticas de até 4 megapixels são recodificadas sem os metadados originais antes do envio. O servidor não consegue verificar esses arquivos com antivírus.</small>
             {attachment && <button type="button" disabled={busy} className="secondary" onClick={()=>{
               fileInput.current.value="";
               retry.current=null;

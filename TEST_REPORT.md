@@ -2,6 +2,12 @@
 
 Base do piloto `bd4dce1`, interface de referência em `83c8f3f`, cobertura adicional de biblioteca em `892681f` e rotação de campos no servidor após `17f6fef`. Execução local com Node 24.22.3 e npm 11.19.1. Bancos, contas e uploads descartáveis. Sem escrita em dados reais, contato com clientes ou cobrança.
 
+## Fotos no painel OpenPGP
+
+O Chromium enviou PNG e JPEG com EXIF sintético entre duas contas. Após a verificação da assinatura e o download, os arquivos mantiveram o nome, formato, dimensões de 48 × 24 e a cor verde dentro da tolerância do JPEG. O leitor Sharp confirmou a ausência do EXIF. A mesma sessão conferiu TXT, WAV e mídia de uso único. Os testes do cliente cobriram dimensões excessivas, PNG animado e cabeçalhos truncados antes de decodificar a foto.
+
+A suíte do servidor com o exportador atualizado passou em 189 testes. As três consultas npm audit retornaram zero avisos conhecidos. O [CI](https://github.com/Adlanboy/DataTree/actions/runs/50369614552) de `76bf7e4` passou com a nova etapa de PostgreSQL no Linux.
+
 ## Perfil em inglês e PostgreSQL
 
 Passaram os 41 cenários em Chromium com TURN local em 2,7 min, incluindo o novo fluxo de perfil e cartão em inglês, os 194 testes de cliente, 6 de piloto e 5 móveis. TypeScript, Vite (4,31 s) e sincronização do Capacitor passaram. O teste com CPU limitada em 4× mediu 971 ms até o feed e 1.778 ms no cenário. A carga de 200 requisições locais, com 8 em paralelo, teve zero falhas, mediana de 7 ms, p95 de 85 ms e 397 requisições por segundo em 503 ms. [CI da interface](https://github.com/Adlanboy/DataTree/actions/runs/50368846247) e [Android](https://github.com/Adlanboy/DataTree/actions/runs/50368846542) passaram.

@@ -1,3 +1,4 @@
+import {sharp} from "../../server/test-helpers/media.js";
 import {tone} from "./fixtures.js";
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
@@ -118,6 +119,34 @@ test("conversa em dois dispositivos, autorização, mídia única e texto proteg
     for await(const chunk of await received.createReadStream()) parts.push(chunk);
     expect(Buffer.concat(parts).equals(voice)).toBe(true);
     await button(viewer,"Fechar e bloquear").click();
+    for (const [format,name,total] of [["jpeg","foto.jpg",3],["png","outra.png",4]]) {
+      const panel=await options(page);
+      await unlock(panel);
+      const pixels=sharp({create:{width:48,height:24,channels:3,background:"green"}});
+      const picture=await pixels.toFormat(format).withExif({IFD0:{ImageDescription:"local privado"}}).toBuffer();
+      expect((await sharp(picture).metadata()).exif).toBeTruthy();
+      await panel.getByLabel("Anexo protegido opcional").setInputFiles({name,mimeType:"image/"+format,buffer:picture});
+      await button(panel,"Assinar, criptografar e enviar").click();
+      await expect(protectedItems).toHaveCount(total);
+      await protectedItems.last().click();
+      await unlock(viewer);
+      await button(viewer,"Verificar assinatura e abrir").click();
+      await expect(viewer.getByText(name,{exact:false})).toBeVisible();
+      const saving=mobile.waitForEvent("download");
+      await button(viewer,"Verificar e salvar anexo").click();
+      const result=await saving;
+      expect(result.suggestedFilename()).toBe(name);
+      const parts=[];
+      for await (const chunk of await result.createReadStream()) parts.push(chunk);
+      const clean=sharp(Buffer.concat(parts));
+      const info=await clean.metadata();
+      expect(info).toMatchObject({width:48,height:24,format});
+      expect(info.exif).toBeUndefined();
+      const [r,g,b]=await clean.raw().toBuffer();
+      expect(Math.abs(g-128)).toBeLessThan(5);
+      expect(r+b).toBeLessThan(8);
+      await button(viewer,"Fechar e bloquear").click();
+    }
     expect(await mobile.evaluate(() => document.documentElement.scrollWidth<=window.innerWidth)).toBeTruthy();
   } finally { await mobile.close(); }
 });
