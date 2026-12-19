@@ -1,0 +1,75 @@
+// Legacy modules keep idempotent startup DDL. Numbered migrations are immutable.
+const migrations = [
+  [1, 'security', `
+    CREATE TABLE sessions (
+      id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      device TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL,
+      revoked_at INTEGER, last_seen INTEGER NOT NULL
+    );
+    CREATE INDEX sessions_user ON sessions(user_id,expires_at);
+    CREATE TABLE account_security (
+      user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      verified_at INTEGER, totp TEXT, pending TEXT, pending_until INTEGER, last_otp INTEGER,
+      google_id TEXT UNIQUE, reject_legacy INTEGER DEFAULT 0
+    );
+    CREATE TABLE security_events(
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, action TEXT NOT NULL,
+      device TEXT NOT NULL, at INTEGER NOT NULL
+    );
+    CREATE INDEX events_user ON security_events(user_id,at DESC);
+    CREATE TABLE email_codes (
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, purpose TEXT NOT NULL,
+      hash TEXT NOT NULL, expires INTEGER NOT NULL, PRIMARY KEY(user_id,purpose)
+    );
+    CREATE TABLE passkeys(
+      id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      public_key BLOB NOT NULL, counter INTEGER NOT NULL, created_at INTEGER NOT NULL
+    );`],
+  [2, 'root', `
+    CREATE TABLE root_usage (
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      at INTEGER NOT NULL, operation TEXT NOT NULL, provider TEXT NOT NULL,
+      result TEXT
+    );
+    CREATE INDEX root_usage_user ON root_usage(user_id,at DESC);
+    CREATE TABLE appeals (
+      id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      message TEXT NOT NULL, created_at INTEGER NOT NULL, reviewed_at INTEGER,
+      reviewer TEXT, decision TEXT
+    );
+    CREATE UNIQUE INDEX appeal_open ON appeals(user_id) WHERE reviewed_at IS NULL;`],
+  [3, 'erasure_queue', `
+    CREATE TABLE IF NOT EXISTS erasure_queue(
+      name TEXT NOT NULL, temporary INTEGER NOT NULL, PRIMARY KEY(name,temporary)
+    );`],
+  [4, 'protected_devices', `
+    ALTER TABLE sessions ADD COLUMN device_protected INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE security_events ADD COLUMN device_protected INTEGER NOT NULL DEFAULT 0;
+    CREATE INDEX legacy_devices ON sessions(device_protected) WHERE device_protected=0;
+    CREATE INDEX legacy_events ON security_events(device_protected) WHERE device_protected=0;`],
+  [5, 'protected_appeals', `
+    ALTER TABLE appeals ADD COLUMN sealed TEXT;
+    CREATE INDEX appeal_history ON appeals(user_id,created_at DESC);`],
+  [6, 'protected_schedule', `
+      CREATE TABLE IF NOT EXISTS chat_schedule (
+        id TEXT PRIMARY KEY, sender_id TEXT REFERENCES users(id) ON DELETE CASCADE,
+        receiver_id TEXT REFERENCES users(id) ON DELETE CASCADE, text TEXT NOT NULL, send_at TEXT NOT NULL,
+        client_key TEXT NOT NULL, failed INTEGER DEFAULT 0, UNIQUE(sender_id,client_key)
+      );
+      ALTER TABLE chat_schedule ADD COLUMN sealed TEXT;
+      CREATE INDEX IF NOT EXISTS idx_chat_schedule ON chat_schedule(send_at) WHERE failed=0;
+    `]
+];
+
+export function migrate(db) {
+  db.exec('CREATE TABLE IF NOT EXISTS schema_migrations(version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied INTEGER NOT NULL)');
+  db.transaction(() => {
+    for (const [version,name,sql] of migrations) {
+      if (db.prepare('SELECT 1 FROM schema_migrations WHERE version=?').get(version)) continue;
+      db.exec(sql);
+      db.prepare('INSERT INTO schema_migrations VALUES(?,?,?)').run(version,name,Date.now());
+    }
+    if (db.prepare('SELECT max(version) v FROM schema_migrations').get().v > migrations.at(-1)[0])
+      throw new Error('Versão de banco mais recente que este servidor.');
+  }).immediate();
+}

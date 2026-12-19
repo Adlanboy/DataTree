@@ -9,3 +9,13 @@ test-results/
 playwright-report/
 
 /.pilot/
+**/.env.*
+!**/.env.example
+**/google-services.json
+**/*firebase-adminsdk*.json
+*.keystore
+*.jks
+*.pem
+*.sqlite*
+*.apk
+*.aab

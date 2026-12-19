@@ -1,7 +1,9 @@
+import {useLanguage} from "./Locale.jsx";
 import React, { useEffect, useRef, useState } from "react";
 import { api } from "./api.js";
 
 export default function ChatSearch({ Modal, contact, user, onClose, onReply, formatDate }) {
+  const { t } = useLanguage();
   const [input, setInput] = useState("");
   const [query, setQuery] = useState("");
   const [matches, setMatches] = useState([]);
@@ -40,35 +42,35 @@ export default function ChatSearch({ Modal, contact, user, onClose, onReply, for
   }
 
   return (
-    <Modal title="Buscar na conversa" onClose={onClose} className="chat-search">
+    <Modal title={t("Buscar na conversa")} onClose={onClose} className="chat-search">
       <form className="chat-search-form" role="search" onSubmit={(event) => {
         event.preventDefault();
         if (Array.from(input.trim()).length >= 2) search(input.trim());
       }}>
-        <label>Palavra ou trecho
+        <label>{t("Palavra ou trecho")}
           <input type="search" value={input} maxLength={96} onChange={(event) => setInput(event.target.value)} />
         </label>
-        <button className="primary" disabled={Array.from(input.trim()).length < 2 || (busy && input.trim() === query)}>Buscar</button>
+        <button className="primary" disabled={Array.from(input.trim()).length < 2 || (busy && input.trim() === query)}>{t("Buscar")}</button>
       </form>
-      {busy && <p role="status">Buscando na conversa…</p>}
+      {busy && <p role="status">{t("Buscando na conversa…")}</p>}
       {error && <p className="error" role="alert">{error}</p>}
-      {!!query && !busy && !error && !matches.length && <p role="status">Nenhuma mensagem encontrada para “{query}”.</p>}
-      {!!matches.length && <ul className="chat-search-results" aria-label={`Resultados para ${query}`}>
+      {!!query && !busy && !error && !matches.length && <p role="status">{t("Nenhuma mensagem encontrada para")} “{query}”.</p>}
+      {!!matches.length && <ul className="chat-search-results" aria-label={`${t("Resultados para")} ${query}`}>
         {matches.map((row) => (
           <li key={row.id} className="card">
-            <small><b>{row.sender_id === user.id ? "Você" : contact.name}</b> · {formatDate(row.created_at)}</small>
+            <small><b>{row.sender_id === user.id ? t("Você") : contact.name}</b> · {formatDate(row.created_at)}</small>
             {expanded === row.id ? <p>{row.text}</p> : <p>{row.snippet.before}<mark>{row.snippet.match}</mark>{row.snippet.after}</p>}
             <div className="chat-search-result-actions">
               {row.snippet.clipped && <button type="button" className="secondary" aria-expanded={expanded === row.id}
                 onClick={() => setExpanded((current) => current === row.id ? null : row.id)}>
-                {expanded === row.id ? "Mostrar trecho" : "Ler mensagem inteira"}
+                {expanded === row.id ? t("Mostrar trecho") : t("Ler mensagem inteira")}
               </button>}
-              {onReply && <button type="button" className="secondary" onClick={() => onReply(row)}>Responder a esta mensagem</button>}
+              {onReply && <button type="button" className="secondary" onClick={() => onReply(row)}>{t("Responder a esta mensagem")}</button>}
             </div>
           </li>
         ))}
       </ul>}
-      {cursor && <button type="button" className="secondary" disabled={busy} onClick={() => search(query, cursor)}>Mais resultados</button>}
+      {cursor && <button type="button" className="secondary" disabled={busy} onClick={() => search(query, cursor)}>{t("Mais resultados")}</button>}
     </Modal>
   );
 }

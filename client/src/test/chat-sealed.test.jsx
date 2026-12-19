@@ -1,0 +1,66 @@
+import React from "react";
+import "./setup.js";
+import {test} from "node:test";
+import {File as NativeFile} from "node:buffer";
+import assert from "node:assert/strict";
+import { vi } from "./mocks.js";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import ChatSealed from "../ChatSealed.jsx";
+import { generate, unlock, backupName, pinName, fingerprint } from "../chat-keys.js";
+
+test("o painel só busca o anexo após solicitação e nunca salva uma cópia adulterada",async t=>{
+  const phrase=crypto.randomUUID();
+  const user={id:"a",username:"ana"},peer={id:"b",username:"bia"};
+  const create=async id=>{
+    const secret=await generate(id,phrase);
+    localStorage.setItem(backupName(id),secret);
+    return (await unlock(secret,phrase)).toPublic().armor();
+  };
+  const a=await create(user.id),b=await create(peer.id);
+  localStorage.setItem(pinName("a","b"),await fingerprint(b));
+  localStorage.setItem(pinName("b","a"),await fingerprint(a));
+  const content="Conteúdo protegido",file=new NativeFile([content],"Memo.txt");
+  const saved=[];
+  let envelope,downloads=0;
+  t.mock.method(window.HTMLAnchorElement.prototype,"click",function(){ saved.push(this.download); });
+  vi.stubGlobal("fetch",async(url,opts)=>{
+    if(url==="/api/messages/b/keys") return Response.json({mine:a,theirs:b});
+    if(url==="/api/messages/a/keys") return Response.json({mine:b,theirs:a});
+    if(url==="/api/messages/b/sealed") {
+      envelope=JSON.parse(opts.body);
+      return Response.json({id:"m"});
+    }
+    if(url==="/api/messages/a/sealed/m/attachment") {
+      downloads++;
+      return Response.json({armored:downloads===1 ? "alterado" : envelope.attachment});
+    }
+    throw Error("Chamada inesperada");
+  });
+  const Modal=({children})=><div>{children}</div>;
+  const click=async name=>fireEvent.click(await screen.findByRole("button",{name}));
+  const open=async props=>{
+    const view=render(<ChatSealed {...props} Modal={Modal} onSent={()=>{}}/>);
+    fireEvent.change(await screen.findByLabelText("Frase secreta da chave"),{target:{value:phrase}});
+    await click("Desbloquear nesta janela");
+    return view;
+  };
+  const view=await open({user,peer});
+  const input=await screen.findByLabelText("Anexo protegido opcional");
+  fireEvent.change(input,{target:{files:[file]}});
+  await click("Assinar, criptografar e enviar");
+  await waitFor(()=>assert(envelope?.attachment));
+  assert(!JSON.stringify(envelope).includes(content));
+  view.unmount();
+  await open({user:peer,peer:user,message:{id:"m",sender_id:"a",receiver_id:"b",sealed:{
+    ciphertext:envelope.ciphertext,nonce:envelope.nonce,
+  }}});
+  await click("Verificar assinatura e abrir");
+  await screen.findByText(/Memo.txt/);
+  assert.equal(downloads,0);
+  await click("Verificar e salvar anexo");
+  await screen.findByRole("alert");
+  assert.equal(saved.length,0);
+  await click("Verificar e salvar anexo");
+  await waitFor(()=>assert.deepEqual(saved,["Memo.txt"]));
+  assert.equal(downloads,2);
+});

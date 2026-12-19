@@ -2,12 +2,16 @@
   "name": "datatree",
   "private": true,
   "scripts": {
-    "test": "npm --prefix server test && npm --prefix client test && npm run build && npm run test:pilot",
+    "status": "node test/status.mjs",
+    "test": "npm run status && npm --prefix server test && npm --prefix client test && npm run build && npm run test:pilot",
     "build": "npm --prefix client run build",
     "start:pilot": "node server/src/pilot.js",
     "test:pilot": "node --test test/pilot.test.mjs",
     "backup:pilot": "node server/src/backup-pilot.js",
     "verify:backup:pilot": "node server/src/verify-backup-pilot.js",
-    "invite:pilot": "node server/src/invite-pilot.js"
+    "invite:pilot": "node server/src/invite-pilot.js",
+    "restore:pilot": "node server/src/restore-pilot.js",
+    "e2e": "npm run build && npm --prefix client run e2e",
+    "test:load": "node server/src/benchmark.js"
   }
 }

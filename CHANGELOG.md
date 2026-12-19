@@ -1,0 +1,110 @@
+# Registro de alterações
+
+## Login Google
+
+- Antes do vínculo e do login, a API limita o tamanho da credencial e exige identificador textual válido e confirmação booleana do email. A integração mantém o vínculo pelo identificador do provedor.
+
+## Mensagens agendadas e recuperação
+
+- A migração 6 protege o texto na fila e mantém a consulta exclusiva do remetente. Pedidos simultâneos com a mesma chave criam um único agendamento. A restauração impede reenvios automáticos e permite ao autor rever o texto e escolher outra data.
+
+## Busca e organização de conversas
+
+- Traduções da busca, anexos, figurinhas, denúncias, respostas, encaminhamento e agenda acompanham o idioma sem modificar dados das pessoas.
+
+## Chamadas e captura em inglês
+
+- As chamadas, os controles de gravação, a revisão de mídia e os avisos sobre visualização única acompanham o idioma da interface. A mudança preserva o áudio, o vídeo e a legenda digitada.
+
+## Acessibilidade do chat e da navegação
+
+- Cada seção identifica a aba e a área principal sem gravar buscas ou nomes de contatos no título. O chat identifica os autores para navegação assistida e anuncia mensagens novas sem ler o conteúdo. O foco permanece no campo de escrita.
+
+## Acesso a canais no ambiente de teste
+
+- O participante pode revisar o pedido antes de enviar dados ao checkout de teste, retomar a verificação e cancelar. O servidor confere o pagamento e a permissão atual antes de liberar o conteúdo por 30 dias. O modo local continua disponível por padrão.
+
+## Confirmação de chaves entre abas
+
+- O painel protegido é fechado se outra aba alterar a chave privada armazenada ou a confirmação do contato. A troca do idioma preserva o texto digitado. Os controles de proteção e histórico receberam traduções em inglês.
+
+## Anexos protegidos
+
+- O navegador verifica os limites e recodifica os pixels de fotos JPEG e PNG antes de assinar e cifrar o anexo do chat. A foto original permanece no dispositivo.
+
+## Homologação PostgreSQL
+
+- A exportação traduz padrões literais, índices de busca e filtros parciais compatíveis, com relatório de omissões. O fluxo Linux passa a verificar a importação em um cluster local temporário.
+
+## Idioma do perfil
+
+- Os controles de edição, compartilhamento e rede de contatos e os cartões de links têm versão em inglês. Os dados pessoais e os rascunhos mantêm o conteúdo escolhido pelo titular.
+
+## Mídia na nuvem
+
+- A reprodução com arquivo local ausente usa intervalos da réplica privada do titular. A aplicação autentica a sessão, confere a integridade de cada bloco e interrompe a entrega após revogação.
+
+## Privacidade de menores
+
+- Contas identificadas como menores permanecem privadas, com cartão despublicado e localização desativada. O conteúdo do cartão continua editável. Um antigo seguidor público precisa de aprovação para trocar novas mensagens.
+
+## Ilustração assistida
+
+- A ROOT AI usa um modelo com saída estruturada para compor ilustrações geométricas baixáveis. A integração com serviço de imagens aceita PNG, JPEG ou WebP estático. As respostas do assistente informam ao navegador que não devem ser armazenadas em cache.
+
+## Navegação e recuperação
+
+- A barra inferior permite avançar e voltar por gesto, respeitando a escolha do atalho.
+- O piloto permite cifrar a cópia manual e a automática com uma chave independente. A restauração verifica o material antes de criar a pasta de trabalho e permanece compatível com cópias v2.
+
+## Integrações e privacidade após 43ae735
+
+- A ROOT AI oferece respostas e propostas revisáveis, transcrição consentida e rascunhos de legendas com limites de duração. Os controles do assistente têm tradução inglesa.
+- A API permite consultar e exportar o contrato OpenAPI. O envio de códigos de conta invalida desafios sem entrega. A extensão GitHub verifica a sessão e o cache de mídia distingue revisões.
+- O painel de conversa direta permite proteger WAV PCM curto com OpenPGP. Os relatos e trechos de denúncias de publicações e comentários entram na rotação de campos cifrados.
+- O Playwright distribui as suítes entre pilotos isolados para preservar as cotas da aplicação.
+
+## Atualizações após dd8a3bb
+
+- A consulta do mapa descarta respostas tardias do GPS. A busca local abre vagas completas e eventos, com verificação de visibilidade e exportação iCalendar por página.
+- O player de mensagens usa amostras reais para desenhar as ondas. O envio preserva animações GIF também no Windows. A biblioteca inclui ajuste da velocidade de áudio e revisão local da digitalização.
+- O índice de documentos, os recursos e as denúncias do chat passam a usar campos cifrados com rotação em restauração isolada. Remover o índice cancela o uso do texto em análises pendentes. A consulta de decisões respeita a privacidade dos registros antigos.
+- O piloto oferece backup verificado antes de migrar, mediante configuração. O painel Dev mostra falhas recentes com o identificador da requisição. Testes de comércio usam processo temporário isolado.
+
+## Integração sobre o piloto bd4dce1
+
+Versão de desenvolvimento. A atualização requer cópia verificada dos dados e dos segredos antes de iniciar. Para recuar, restaure a cópia na versão correspondente em um diretório separado. Consulte [implantação](DEPLOYMENT.md) e [arquitetura](ARCHITECTURE.md).
+
+### Conversas, perfil e conteúdo
+
+- O chat reúne captura de voz, câmera, prévia, consumo único transacional, reações, envio agendado, solicitações, presença e chamadas WebRTC. Adicionado painel de texto e anexos pequenos protegidos com OpenPGP. [Limites e chaves](docs/CHAT.md).
+- Contas autodeclaradas de menores exigem amizade mútua nas mensagens diretas e perdem consentimentos de conversa, presença e recibos. A localização permanece restrita.
+- Identidade profissional, cartão e QR, rede privada, busca por região aproximada e descoberta de eventos. Feed com enquetes, carrossel, histórias, rascunhos, edição compartilhada, tópicos, interesses e ocultação.
+- Mídia autenticada com requisições parciais, legendas, histórico, playlists e processamento opcional por FFmpeg. A retomada separa o estado dos vídeos e a janela flutuante pode permanecer ativa quando a guia fica oculta.
+
+### Biblioteca, espaços e assistente
+
+- Biblioteca com pastas, versões, lixeira, compartilhamentos revogáveis, prévias, uploads retomáveis, cópias locais protegidas e réplica S3 opcional. Prévia e download do titular recuperam originais ausentes mediante verificação.
+- Grupos, canais, comunidades, projetos, calendário, tarefas, eventos, catálogo, transmissão e extensões. Cotas e assinaturas de canal com aceite, validade e revogação em teste. Nenhuma cobrança ou distribuição comercial.
+- ROOT AI com adaptadores configuráveis, consentimento, contexto autorizado, limites e histórico protegido. Sem provedor, a interface informa indisponibilidade.
+
+### Plataforma e compatibilidade
+
+- Separação de páginas React e rotas Express, verificações TypeScript incrementais, comunicação por eventos e WebSocket, SQLite com migrações, backup verificado e exportação SQL para homologação.
+- Sessões revogáveis, TOTP, passkeys, limites de uso, validação de upload e auditoria administrativa. Conversão em lotes dos dados de dispositivo e de rascunhos com proteção autenticada.
+- Design monocromático, temas, atalhos, personalização de navegação, tradução inglesa parcial, PWA e empacotamento Android pelo Capacitor. Build e verificações no GitHub Actions.
+- O [relatório de testes](TEST_REPORT.md), a [matriz individual](IMPLEMENTATION_STATUS.md), as [limitações](KNOWN_ISSUES.md) e os [impedimentos externos](BLOCKERS.md) separam o que pode ser reproduzido localmente das pendências de lançamento.
+
+### Rastreabilidade
+
+O [histórico de commits do PR 2](https://github.com/Adlanboy/DataTree/pull/2/commits) e os [arquivos alterados](https://github.com/Adlanboy/DataTree/pull/2/files) acompanham a branch. Para reproduzir a relação completa em uma cópia local com histórico do piloto, execute na raiz
+
+```sh
+git log --reverse --oneline bd4dce1..HEAD
+git diff --name-status bd4dce1..HEAD
+git diff --check bd4dce1..HEAD
+```
+
+### Recuperação de chaves de campos
+
+Acrescentada rotação opcional em restauração verificada para uma pasta nova. O piloto valida a chave usada para abrir bancos rotacionados antes de aceitar escritas. O [procedimento](DEPLOYMENT.md) inclui verificação, teste após login e reversão.

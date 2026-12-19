@@ -1,0 +1,192 @@
+import { useLanguage } from "./Locale.jsx";
+import {ProtectedImageError} from "./protected-image.js";
+import React, { useEffect, useState, useRef } from "react";
+import { api } from "./api.js";
+import { plugins, saveDocument } from "./native-bridge.js";
+import { uploadKey } from "./ChatMedia.jsx";
+import { backupName, fingerprint, generate, normalize, pinName, seal, unlock, readProtectedMessage, openProtectedFile, validProtectedFile } from "./chat-keys.js";
+
+export default function ChatSealed({ Modal, user, peer, message, onClose, onSent }) {
+  const { t } = useLanguage();
+  const storage = backupName(user.id), pin = pinName(user.id,peer.id);
+  const [keys,setKeys] = useState(null);
+  const [saved,setSaved] = useState(() => localStorage.getItem(storage));
+  const [secret,setSecret] = useState("");
+  const [confirmed,setConfirmed] = useState("");
+  const [trusted,setTrusted] = useState(() => localStorage.getItem(pin));
+  const [error,setError] = useState(""),[busy,setBusy] = useState(false);
+  const [draft,setDraft] = useState(""),[plain,setPlain] = useState(null);
+  const [attachment,setAttachment] = useState(null);
+  const pendingDownload = useRef(null), fileInput = useRef(null);
+  const [refresh,setRefresh] = useState(0);
+  const [importFile,setImportFile] = useState(null);
+  const local = useRef(null), retry = useRef(null);
+  const [unlocked,setUnlocked] = useState(false);
+  const mounted = useRef(true);
+  const path = "/messages/"+encodeURIComponent(peer.id);
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    mounted.current = true;
+    function lock() {
+      mounted.current=false;
+      local.current=null;
+      pendingDownload.current?.abort();
+      retry.current=null;
+    }
+    function leave() {
+      lock();
+      close.current?.();
+    }
+    function changed(event) {
+      if (event.storageArea === localStorage && (event.key === null || event.key === pin || event.key === storage))
+        leave();
+    }
+    window.addEventListener("storage",changed);
+    window.addEventListener("pagehide",leave);
+    return () => {
+      lock();
+      window.removeEventListener("storage",changed);
+      window.removeEventListener("pagehide",leave);
+    };
+  },[pin,storage]);
+  useEffect(() => {
+    const controller = new AbortController();
+    api(path+"/keys",{signal:controller.signal}).then(async (data) => {
+      const mine = data.mine && await fingerprint(data.mine);
+      const theirs = data.theirs && await fingerprint(data.theirs);
+      if (!controller.signal.aborted) setKeys({...data,me:mine,peer:theirs});
+    }).catch((e) => { if (!controller.signal.aborted) setError(e.message); });
+    return () => controller.abort();
+  },[path,refresh]);
+  async function run(action) {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try { await action(); }
+    catch (e) {
+      if (mounted.current) setError(e instanceof ProtectedImageError ? t(e.message) : e.status ? e.message : action===saveFile ?
+        t("Não foi possível verificar ou salvar o anexo. Confira a conexão e tente novamente.") :
+        t("Confira as chaves, a frase, a assinatura e o formato do anexo. Nenhum conteúdo foi enviado sem proteção."));
+    }
+    finally { if (mounted.current) setBusy(false); }
+  }
+  async function openKey() {
+    if (importFile && importFile.size>32768) throw new Error("Arquivo de chave muito grande.");
+    const armored = importFile ? await importFile.text() : saved || await generate(user.id,secret);
+    const privateKey = await unlock(armored,secret);
+    if (!mounted.current) return;
+    const publicKey = privateKey.toPublic().armor();
+    if (keys.mine && await fingerprint(publicKey)!==keys.me) throw new Error("Chave de outra conta.");
+    if (!mounted.current) return;
+    // Store before publishing so a storage failure cannot leave an unusable account key.
+    localStorage.setItem(storage,armored);
+    setSaved(armored);
+    setSecret("");
+    if (!keys.mine) {
+      await api("/me/chat-key",{method:"PUT",body:JSON.stringify({publicKey})});
+      setRefresh((value) => value+1);
+    }
+    if (!mounted.current) return;
+    local.current = privateKey;
+    setUnlocked(true);
+  }
+  function download() {
+    const url = URL.createObjectURL(new Blob([saved],{type:"application/pgp-keys"}));
+    const anchor = document.createElement("a");
+    anchor.href=url;
+    anchor.download="datatree-backup.asc";
+    anchor.click();
+    setTimeout(() => URL.revokeObjectURL(url),500);
+  }
+  async function saveFile() {
+    const controller = new AbortController();
+    pendingDownload.current=controller;
+    const {armored}=await api(path+"/sealed/"+encodeURIComponent(message.id)+"/attachment",{signal:controller.signal});
+    if (!mounted.current) return;
+    const {name,data}=await openProtectedFile(local.current,keys.theirs,trusted,message,user.id,armored);
+    if (!mounted.current) return;
+    const blob=new Blob([data],{type:"application/octet-stream"});
+    const documents=plugins()?.DataTreeDocuments;
+    if (documents) return saveDocument(documents,new Response(blob),name,controller.signal);
+    const url=URL.createObjectURL(blob);
+    const anchor=document.createElement("a");
+    anchor.href=url;
+    anchor.download=name;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }
+  async function send() {
+    if (!retry.current) retry.current=await seal(local.current,keys.theirs,trusted,{
+      sender:user.id,recipient:peer.id,nonce:uploadKey(),text:draft.trim() || "Anexo protegido",
+    },attachment);
+    if (!mounted.current) return;
+    await api(path+"/sealed",{method:"POST",body:JSON.stringify(retry.current)});
+    if (mounted.current) onSent();
+  }
+  return <Modal title={t("Texto protegido • OpenPGP")} className="chat-studio" onClose={onClose} busy={busy}>
+    <p>{t("O texto e o anexo enviados nesta janela usam criptografia de ponta a ponta. Destino, horário e tamanho aproximado são visíveis ao servidor. O campo habitual da conversa continua sem essa proteção.")}</p>
+    {error && <p role="alert">{error}</p>}
+    {!keys ? <p role="status">{t("Consultando chaves…")}</p> : <>
+      {keys.me && <p>{t("Sua impressão digital")}<br/><code>{keys.me}</code></p>}
+      {!unlocked && <>
+        {!saved && <label>{t("Importar cópia da chave privada protegida")}
+          <input type="file" accept=".asc" onChange={(e) => setImportFile(e.target.files?.[0])}/></label>}
+        {!keys.mine && <p>{t("Guarde uma cópia da chave privada e sua frase. Não há recuperação da frase nem substituição automática da chave.")}</p>}
+        <label>{t("Frase secreta da chave")}
+          <input type="password" autoComplete="off" value={secret} onChange={(e) => setSecret(e.target.value)}/></label>
+        <button className="primary" type="button"
+          disabled={busy || secret.length<14 || !!(keys.mine && !saved && !importFile)} onClick={() => run(openKey)}>
+          {saved || importFile ? t("Desbloquear nesta janela") : t("Criar e publicar chave pública")}</button>
+        <small>{t("Use 14 ou mais caracteres e uma frase diferente da senha da conta.")}</small>
+      </>}
+      {saved && <button type="button" className="secondary" onClick={download}>{t("Baixar cópia protegida da chave privada")}</button>}
+      {unlocked && keys.me && (!keys.peer ? <p role="status">{t("A outra conta ainda não publicou sua chave.")}</p>
+        : trusted !== keys.peer ? <>
+          {trusted && <p role="alert">{t("A chave mudou. Confirme novamente com a pessoa antes de prosseguir.")}</p>}
+          <label>{t("Peça a @")}{peer.username} {t("a impressão digital por outro canal confiável e digite-a aqui")}
+            <input value={confirmed} autoComplete="off" onChange={(e) => setConfirmed(e.target.value)}/></label>
+          <button className="secondary" type="button" disabled={normalize(confirmed)!==keys.peer}
+            onClick={() => { localStorage.setItem(pin,keys.peer);setTrusted(keys.peer); }}>{t("Confirmar chave de @")}{peer.username}</button>
+        </> : <>
+          <small>{t("Chave verificada de @")}{peer.username}</small>
+          {!message ? <>
+            <label>{t("Texto protegido")}<textarea value={draft} maxLength={5000} disabled={busy}
+              onChange={(e) => { retry.current=null; setDraft(e.target.value); }}/></label>
+            <label>{t("Anexo protegido opcional")}
+              <input ref={fileInput} type="file" accept=".txt,.png,.jpg,.jpeg,.wav" disabled={busy} onChange={e=>{
+                const file=e.target.files?.[0];
+                retry.current=null;
+                setAttachment(file || null);
+                setError("");
+              }}/>
+            </label>
+            <small>{t("TXT UTF-8, PNG, JPEG ou WAV PCM 16 bits sem metadados, até 256 KiB. Para WAV, atualize os dois aparelhos. Fotos estáticas de até 4 megapixels são recodificadas sem os metadados originais antes do envio. O servidor não consegue verificar esses arquivos com antivírus.")}</small>
+            {attachment && <button type="button" disabled={busy} className="secondary" onClick={()=>{
+              fileInput.current.value="";
+              retry.current=null;
+              setAttachment(null);
+              setError("");
+            }}>{t("Retirar anexo")}</button>}
+            {attachment && !validProtectedFile(attachment) && <p role="alert">{t("Escolha um arquivo válido e não vazio. Use um nome simples com até 120 caracteres.")}</p>}
+            <button type="button" className="primary" disabled={busy || (attachment ? !validProtectedFile(attachment) : !draft.trim())}
+              onClick={() => run(send)}>{t("Assinar, criptografar e enviar")}</button>
+          </> : plain ? <>
+            <p className="chat-message-text">{plain.text}</p>
+            {plain.file && <>
+              <p>{plain.file.name} · {Math.ceil(plain.file.size/1024)} KiB</p>
+              <small>{t("Sem varredura de antivírus no servidor. Salve apenas arquivos esperados. A cópia salva ficará sem criptografia do DataTree.")}</small>
+              <button type="button" className="secondary" disabled={busy} onClick={()=>run(saveFile)}>{t("Verificar e salvar anexo")}</button>
+            </>}
+          </> :
+            <button type="button" className="primary" disabled={busy} onClick={() => run(async () => {
+              const text=await readProtectedMessage(local.current,keys.theirs,trusted,message,user.id);
+              if (mounted.current) setPlain(text);
+            })}>{t("Verificar assinatura e abrir")}</button>}
+        </>)}
+    </>}
+    <button type="button" className="secondary" onClick={onClose}>{t("Fechar e bloquear")}</button>
+  </Modal>;
+}

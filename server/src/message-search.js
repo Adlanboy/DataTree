@@ -28,6 +28,8 @@ export function installMessageSearch(app, { db, auth, getUser, text, invalid }) 
   const scan = db.prepare(`SELECT rowid AS position,id,sender_id,text,created_at
     FROM messages INDEXED BY idx_messages_history_pair
     WHERE sender_id=? AND receiver_id=? AND rowid < ?
+    AND deleted_at IS NULL AND (expires_at IS NULL OR expires_at>?)
+    AND NOT EXISTS (SELECT 1 FROM chat_marks WHERE owner_id=? AND message_id=messages.id AND hidden=1)
     AND instr(chat_search_text(text),?)>0 ORDER BY rowid DESC LIMIT ?`);
   app.post("/api/messages/:userId/search", (_req, res, next) => {
     res.set("Cache-Control", "private, no-store");
@@ -46,8 +48,8 @@ export function installMessageSearch(app, { db, auth, getUser, text, invalid }) 
       if (!match) throw invalid("Página da busca inválida.");
       before = match.position;
     }
-    const rows = scan.all(me, other.id, before, query, limit + 1);
-    if (me !== other.id) rows.push(...scan.all(other.id, me, before, query, limit + 1));
+    const rows = scan.all(me, other.id, before, new Date().toISOString(),me, query, limit + 1);
+    if (me !== other.id) rows.push(...scan.all(other.id, me, before, new Date().toISOString(),me, query, limit + 1));
     rows.sort((a, b) => b.position - a.position);
     const page = rows.slice(0, limit);
     return res.json({

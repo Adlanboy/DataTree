@@ -1,0 +1,77 @@
+import React, { useEffect, useState } from "react";
+import { api, token } from "./api.js";
+import { bootNative, plugins } from "./native-bridge.js";
+
+bootNative();
+const path = "/me/android-push";
+
+async function register(push, session) {
+  const listeners = [];
+  let timeout;
+  try {
+    const registered = new Promise((resolve, reject) => {
+      timeout = setTimeout(() => reject(new Error("O registro demorou demais. Tente novamente.")), 20000);
+      listeners.push(push.addListener("registration", ({ value }) => resolve(value)));
+      listeners.push(push.addListener("registrationError", () => reject(new Error("Registro Android indisponível."))));
+      push.register().catch(reject);
+    });
+    const value = await registered;
+    if (!session || session !== token()) throw new Error("A sessão mudou.");
+    await api(path, { method: "PUT", body: JSON.stringify({ token: value }) });
+  } finally {
+    clearTimeout(timeout);
+    for (const listener of listeners) (await listener).remove();
+  }
+}
+
+export function NativeSettings({ user }) {
+  const push = plugins()?.PushNotifications;
+  const configured = Boolean(push && document.querySelector('meta[name="datatree-push"][content="fcm"]'));
+  const [settings, setSettings] = useState(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!configured) return;
+    const controller = new AbortController();
+    api(path, { signal: controller.signal }).then(setSettings).catch((e) => {
+      if (!controller.signal.aborted) setError(e.message);
+    });
+    return () => controller.abort();
+  }, [configured, user.id]);
+
+  async function toggle() {
+    setBusy(true);
+    setError("");
+    const session = token();
+    try {
+      if (settings.enabled) {
+        await api(path, { method: "DELETE" });
+        setSettings({ ...settings, enabled: false });
+        await push.unregister();
+      } else {
+        const permission = await push.requestPermissions();
+        if (permission.receive !== "granted") throw new Error("O Android não permitiu notificações.");
+        if (!session || token() !== session) return;
+        await register(push, session);
+        setSettings({ ...settings, enabled: true });
+      }
+    } catch (e) {
+      setError(e.message || "Não foi possível alterar esta preferência.");
+    } finally { setBusy(false); }
+  }
+
+  if (!plugins()) return null;
+  return <section className="settings card" aria-labelledby="android-alerts">
+    <h2 id="android-alerts">Notificações do Android</h2>
+    {!configured || (settings && !settings.available && !settings.enabled)
+      ? <p>As notificações do sistema estão indisponíveis nesta instalação. Os avisos continuam disponíveis no DataTree.</p>
+      : settings && <>
+        <p>O Firebase Cloud Messaging do Google receberá o identificador deste dispositivo e um aviso genérico, sem nomes nem textos das conversas. A escolha vale para esta sessão.</p>
+        <button type="button" className="secondary" onClick={toggle} disabled={busy}>
+          {busy ? "Salvando…" : settings.enabled ? "Desativar avisos neste aparelho" : "Ativar avisos neste aparelho"}
+        </button>
+      </>}
+    {error && <p role="alert">{error}</p>}
+  </section>;
+}

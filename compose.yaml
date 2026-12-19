@@ -1,0 +1,34 @@
+services:
+  datatree:
+    build:
+      context: .
+      args:
+        MEDIA_TOOLS: ${MEDIA_TOOLS:-1}
+    init: true
+    env_file:
+      - path: ${DATATREE_RUNTIME_ENV:-./deploy/.env.runtime}
+        required: false
+        format: raw
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:size=256m,mode=1777
+    environment:
+      CLIENT_ORIGIN: http://localhost:${DATATREE_PORT:-3000}
+      PILOT_INVITE_ONLY: ${PILOT_INVITE_ONLY:-1}
+      ACCESS_LOG: ${ACCESS_LOG:-0}
+      DATATREE_OCR_LANGUAGE: ${DATATREE_OCR_LANGUAGE:-por}
+      DATATREE_STUN_URL: ${DATATREE_STUN_URL:-}
+    ports:
+      - "127.0.0.1:${DATATREE_PORT:-3000}:3001"
+    volumes:
+      - data:/data
+      - uploads:/uploads
+      - backups:/backups
+    stop_grace_period: 45s
+volumes:
+  data:
+  uploads:
+  backups:

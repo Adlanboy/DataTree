@@ -1,3 +1,4 @@
+import { useLanguage } from "./Locale.jsx";
 import React from "react";
 
 const firstWeek = 7 * 24 * 60 * 60 * 1000;
@@ -23,24 +24,25 @@ const steps = [
 ];
 
 export default function FirstSteps({ expanded, onOpen, onHide, onStep, headingRef }) {
+  const { t } = useLanguage();
   return (
     <section className="first-steps card" aria-labelledby="first-steps-title">
       <div className="first-steps-top">
         <div>
-          <h2 id="first-steps-title" ref={headingRef} tabIndex={-1}>Primeiros passos</h2>
-          <p>Conheça o DataTree no seu ritmo.</p>
+          <h2 id="first-steps-title" ref={headingRef} tabIndex={-1}>{t("Primeiros passos")}</h2>
+          <p>{t("Conheça o DataTree no seu ritmo.")}</p>
         </div>
         <div className="first-steps-actions">
-          {!expanded && <button className="secondary" onClick={onOpen}>Ver guia</button>}
-          <button className="secondary" onClick={onHide}>Ocultar guia</button>
+          {!expanded && <button className="secondary" onClick={onOpen}>{t("Ver guia")}</button>}
+          <button className="secondary" onClick={onHide}>{t("Ocultar guia")}</button>
         </div>
       </div>
       {expanded && <ol className="first-steps-list">
         {steps.map(([target, title, detail, action]) => (
           <li key={target}>
-            <h3>{title}</h3>
-            <p>{detail}</p>
-            <button className="secondary" onClick={() => onStep(target)}>{action}</button>
+            <h3>{t(title)}</h3>
+            <p>{t(detail)}</p>
+            <button className="secondary" onClick={() => onStep(target)}>{t(action)}</button>
           </li>
         ))}
       </ol>}

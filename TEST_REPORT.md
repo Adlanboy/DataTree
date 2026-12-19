@@ -1,0 +1,186 @@
+# Ensaios de integração do DataTree
+
+Base do piloto `bd4dce1`, interface de referência em `83c8f3f`, cobertura adicional de biblioteca em `892681f` e rotação de campos no servidor após `17f6fef`. Execução local com Node 24.22.3 e npm 11.19.1. Bancos, contas e uploads descartáveis. Sem escrita em dados reais, contato com clientes ou cobrança.
+
+## Identidade federada
+
+O teste usa `OAuth2Client.verifyIdToken` da biblioteca oficial com um par RSA efêmero. O teste substitui somente a consulta de certificados do provedor. Verificamos associação, login, remoção, segundo vínculo recusado, assinatura sem chave correspondente, público e emissor divergentes, expiração, tipo incorreto, identificador vazio, email sem confirmação booleana e limite de tamanho. A coincidência do email não dá acesso a uma conta com outro identificador. Os 20 testes específicos de login, agenda, chat e rotação passaram. A configuração de um cliente Google real com origem autorizada continua pendente.
+
+## Migração 6 e agenda
+
+Os 23 testes de ações, rotação e PostgreSQL emulado passaram. A migração conservou 130 registros legados em três lotes. Os testes cobriram alteração de destino, remetente, ID, horário e chave, reversão de rotação, autorização no vencimento e duas solicitações concorrentes com a mesma chave. A entrega válida ocorreu mesmo com um registro adulterado na fila. Os cinco testes de rotação passaram novamente com a suspensão automática de agendamentos na cópia restaurada. O teste da interface exigiu nova data e preservou o rascunho existente.
+
+O PostgreSQL nativo 17.12 importou 102 tabelas, nove linhas e 64 índices adicionais, sem omissões no inventário, com reversão confirmada. O OpenAPI local passou na validação do esquema com 213 caminhos, 264 operações e 24 corpos documentados.
+
+## Busca, anexos e agenda em inglês
+
+O cliente passou em 197 testes. O novo ensaio de idioma conferiu os textos literais da busca, nome de arquivo, filtro da biblioteca, figurinha e consentimento desmarcado da denúncia. No Chromium a pesquisa em inglês recuperou o texto original e o rascunho agendado continuou intacto ao voltar para português. O primeiro teste da agenda procurou o conteúdo pelo texto completo do rótulo que já incluía o valor digitado. A busca por função e nome acessível confirmou o valor no campo (35,6 s para o cenário completo).
+
+## Conversas em dois idiomas
+
+No checkpoint `1b71a22`, passaram 196 testes do cliente, 190 do servidor, seis do piloto e cinco da ponte móvel. O TypeScript, o build web e a sincronização offline passaram. As três auditorias npm retornaram zero vulnerabilidades conhecidas. Os 42 testes de navegador com TURN local passaram em 2,4 min. Em 320 × 640 com CPU quatro vezes mais lenta, o feed levou 811 ms e o cenário 1.571 ms. Na carga local de 200 requisições com concorrência oito houve zero falhas, mediana 9 ms, p95 76 ms e 401 req/s em 499 ms. A carga sintética não determina a capacidade de produção.
+
+Após traduzir o estúdio e as chamadas, os quatro testes de captura e WebRTC passaram em 27,7 s com dispositivos virtuais. Durante a revisão da gravação, o Chromium manteve a URL local do áudio, a velocidade 1,5×, a legenda literal e a opção de uso único ao trocar o idioma. Durante a chamada, o microfone pôde ser reativado em inglês sem perder o vídeo recebido. O contador de segundos usa a função de temporizador fora da região que anuncia mudanças de estado.
+
+## Navegação assistida
+
+No Chromium, o protocolo de acessibilidade confirmou uma região de aviso educado e atômico no chat. Verificamos o autor no histórico, a manutenção do foco, o silêncio no aparelho do remetente e a supressão do aviso enquanto a conversa está silenciada. Os três testes de navegação nas seis áreas passaram com título e nome de região nos temas claro, escuro e AMOLED. O login e as configurações também passaram em todas as severidades dos grupos WCAG 2.0 e 2.1 A e AA cobertos pelo axe-core. A árvore do Chromium não mede a fala ou os gestos no TalkBack.
+
+## Checkout opcional por canal
+
+Passaram os 14 casos de servidor em `channel-checkout`, `spaces` e `stripe-checkout`, os testes de interface de espaços e os quatro cenários de comércio no Chromium (15,6 s). Uma sessão isolada aguardou confirmação mesmo após recarga. O teste conferiu preço, acesso ao conteúdo e estatísticas do criador antes e depois do cancelamento. O servidor rejeitou respostas com indicador `livemode` ativo, total ou referência divergentes e alterações de oferta durante a verificação. Sem contato com o Stripe.
+
+O PostgreSQL 17.12 importou 102 tabelas, oito linhas e 64 índices adicionais sem omitir padrões ou índices e reverteu a transação de teste. O contrato local sem credencial Stripe contém 213 caminhos, 264 operações e 23 corpos descritos. O validador do esquema OpenAPI 3.1 não encontrou erros ou identificadores repetidos.
+
+## Idioma e confiança no chat
+
+O Chromium trocou o idioma pela segunda aba e preservou o rascunho protegido sem traduzi-lo. A reabertura após o bloqueio exigiu novamente a frase. A remoção da confirmação da chave pela outra aba fechou o painel, e o próximo desbloqueio não habilitou envio antes de nova conferência da impressão digital.
+
+## Fotos no painel OpenPGP
+
+O Chromium enviou PNG e JPEG com EXIF sintético entre duas contas. Após a verificação da assinatura e o download, os arquivos mantiveram o nome, formato, dimensões de 48 × 24 e a cor verde dentro da tolerância do JPEG. O leitor Sharp confirmou a ausência do EXIF. A mesma sessão conferiu TXT, WAV e mídia de uso único. Os testes do cliente cobriram dimensões excessivas, PNG animado e cabeçalhos truncados antes de decodificar a foto.
+
+A suíte do servidor com o exportador atualizado passou em 189 testes. As três consultas npm audit retornaram zero avisos conhecidos. O [CI](https://github.com/Adlanboy/DataTree/actions/runs/50369614552) de `76bf7e4` passou com a nova etapa de PostgreSQL no Linux.
+
+## Perfil em inglês e PostgreSQL
+
+Passaram os 41 cenários em Chromium com TURN local em 2,7 min, incluindo o novo fluxo de perfil e cartão em inglês, os 194 testes de cliente, 6 de piloto e 5 móveis. TypeScript, Vite (4,31 s) e sincronização do Capacitor passaram. O teste com CPU limitada em 4× mediu 971 ms até o feed e 1.778 ms no cenário. A carga de 200 requisições locais, com 8 em paralelo, teve zero falhas, mediana de 7 ms, p95 de 85 ms e 397 requisições por segundo em 503 ms. [CI da interface](https://github.com/Adlanboy/DataTree/actions/runs/50368846247) e [Android](https://github.com/Adlanboy/DataTree/actions/runs/50368846542) passaram.
+
+O ensaio específico com PGlite passou nos quatro casos. No PostgreSQL 17.12 nativo, 101 tabelas, oito linhas sintéticas e 64 índices foram importados. A restrição de recurso em aberto impediu duplicação e permitiu outro recurso após a decisão. A exclusão em cascata e o rollback foram verificados. O cluster isolado foi encerrado. A migração ainda não permite trocar o banco do servidor em execução.
+
+## Regressão em c32c37e
+
+O build Vite durou 4,38 s. Passaram a conferência dos 300 itens, TypeScript, 188 testes do servidor, 194 do cliente, 6 do piloto e 5 do pacote Android. A sincronização do Capacitor usou o destino de instalação offline. Em Chromium com TURN local passaram 40 cenários em 2,4 min. O feed em 320 × 640 com CPU desacelerada em 4× apareceu em 850 ms. O cenário levou 1.608 ms. Na carga local houve 200 respostas em 530 ms, 8 requisições simultâneas, nenhuma falha, mediana de 8 ms e p95 de 87 ms. [CI](https://github.com/Adlanboy/DataTree/actions/runs/50368084397) e [Android](https://github.com/Adlanboy/DataTree/actions/runs/50368084390) passaram.
+
+O cenário adicional do perfil em inglês verificou edição, gravação na API, rede de contatos, link de perfil e cartão em rascunho. Os dados sintéticos incluíram textos iguais a nomes de controles traduzidos.
+
+## Reprodução com réplica privada
+
+Passaram os dez testes de mídia e de réplicas em loopback. Uma conta autorizada reproduziu um WAV de mais de 1 MiB depois da retirada do original de teste. Foram conferidos os seis bytes na fronteira entre dois blocos, os três últimos bytes, a resposta completa, HEAD, erros 416, ausência de cookie, outra conta, servidor sem suporte a intervalo, corrupção em byte vizinho, revogação de sessão e retirada da permissão durante a leitura. O arquivo não foi rematerializado no disco. O servidor de objetos local implementa o subconjunto necessário da API S3. Não houve contato com serviço comercial.
+
+## Proteção de menores
+
+Os nove testes de identidade e o cenário do Chromium passaram. Foram conferidos o perfil e o cartão antes e depois da declaração, a recarga, os controles de publicação no editor e nas configurações, o bloqueio pela API, a preservação do rascunho, a aprovação, o envio, a revogação de contato e dois reinícios da proteção em dados legados. A validação usa uma declaração de teste e não atesta a idade de uma pessoa.
+
+## Ilustrações da ROOT AI
+
+O ensaio com Qwen em loopback passou no Chromium. A quinta conta de teste pediu um círculo vermelho e um quadrado azul. O cenário conferiu pixels de centro, fundo e canto interno dos dois PNGs de 512 × 512, os bytes de cada download, o consentimento, a ausência de histórico, a política de cache e o consumo separado de cota. Na primeira versão a forma quadrada cobria todo o fundo. O renderizador agora mantém uma margem. A execução repetida verificou também as tarefas textuais. Os 16 testes específicos do assistente passaram, incluindo a recusa de formas inválidas, coordenadas externas, SVG de provedor e pedido sem autorização. O teste do endpoint de modelo dedicado usou resposta controlada.
+
+## Barra inferior e recuperação de dados
+
+Em `3690676`, passaram 39 cenários Chromium em 2,3 min, 183 testes de servidor, 194 do cliente, 5 do piloto e 5 móveis, TypeScript, build (4,28 s), sincronização Android e [CI](https://github.com/Adlanboy/DataTree/actions/runs/50365656376). O cenário 173 usa eventos de toque em 360 × 720. Verifica o atalho Arquivos, a direção, o limite da primeira aba, cancelamento, dois dedos, deslocamentos curtos e verticais e o retorno por toque. Um arraste vertical seguido de outro horizontal inicialmente falhou por causa da rolagem nativa. A barra passou a reservar o gesto sem impedir zoom. Com CPU limitada em 4× o feed abriu em 726 ms e o cenário terminou em 1.474 ms. A carga local teve 200 respostas em 710 ms, 8 em paralelo, nenhuma falha, mediana de 11 ms e p95 de 73 ms.
+
+O sexto teste do piloto exercita backup cifrado, reinício, restauração e login após a rotação de campos. Cobriu arquivo vazio, arquivo com mais de 1 MiB, diretório aninhado, mídia de uso único excluída do backup, segredo ausente, inválido ou compartilhado com os campos, chave incorreta, bloco e inventário adulterados.
+
+## Regressão em 5765750
+
+- Passaram a conferência da matriz, a verificação TypeScript, o build Vite (3,42 s), 183 testes do servidor, 194 do cliente, 5 do piloto e 5 do projeto móvel. A sincronização do Capacitor usou o destino de teste sem domínio de produção. As auditorias npm dos três pacotes não apontaram vulnerabilidades conhecidas na consulta. O [CI de Linux e Windows](https://github.com/Adlanboy/DataTree/actions/runs/50364652112) e o [build Android](https://github.com/Adlanboy/DataTree/actions/runs/50364652110) passaram.
+- O primeiro ensaio com 38 cenários atingiu o limite de cadastros por minuto em três casos (HTTP 429). O Playwright agora separa interface, social e biblioteca em três pilotos com bancos temporários próprios. A cota de produção foi preservada. Na repetição com Chromium e TURN local passaram os 38 cenários em 2,4 min. Na tela de 320 × 640 com CPU desacelerada em 4×, o feed apareceu em 611 ms e o cenário levou 1.395 ms.
+- Carga local em sessão autenticada com oito requisições simultâneas. As 200 respostas levaram 613 ms no total, sem falhas, com mediana de 7 ms, p95 de 86 ms e 326 requisições por segundo. O resultado é específico do ambiente de teste.
+- Duas contas verificaram o envio e a recuperação de WAV assinado pelo painel OpenPGP. O teste da migração de denúncias do feed usou 130 registros e cobriu lotes, relatos encerrados, dados legados, rotação e adulteração. O servidor passou novamente após a inclusão das verificações de armazenamento.
+- Os ensaios opcionais de SMTPS, GitHub, Workers, Qwen e Whisper descritos abaixo foram executados separadamente com suas dependências. Eles não integram a contagem dos 38 cenários.
+
+## Retomada após dd8a3bb
+
+- **Funcional.** Duas contas no Chromium confirmaram consentimento e revogação do mapa com coordenadas simuladas e blocos locais, detalhes de vagas e eventos por cidade e exportação de agenda em UTC. A API percorreu 65 eventos com horários repetidos e negou a página seguinte depois que o espaço se tornou privado. A câmera recebeu uma foto sintética com EXIF. O teste verificou os pixels, as dimensões, a ausência de EXIF no download e a biblioteca vazia antes da confirmação.
+- **Técnica.** Os testes de restauração e segurança cobriram conversão de dados legados, rotação de chaves, troca indevida de contexto, revogação do índice durante a análise pela IA e duas decisões concorrentes sobre o mesmo recurso. No piloto, a primeira partida com dados, o reinício, a corrupção da cópia e um destino inseguro foram exercitados. A API de operações limitou o histórico a 20 falhas, não expôs os valores da URL, omitiu rotas desativadas no contrato e comprimiu uma resposta grande sem comprimir a de autenticação.
+- **Experiência.** O navegador reproduziu um tom de 440 Hz, desenhou as ondas e respeitou a redução de movimento. Confirmou áudio a 1,5× e liberação ao fechar, lista privada e janela flutuante. O teste da interface de recursos ignorou um resultado tardio após a troca de conta. O painel Dev se recuperou de falha de rede.
+- **Comércio isolado.** Três testes em Chromium verificaram cotas de 1, 15 e 70 GiB com isolamento entre contas, assinatura de teste sem cobrança, retirada do acesso e entrega do arquivo privado após um pedido simulado. A loja manteve o original ao remover a oferta. A execução não usou Stripe, cartão, conta de recebimento nem pagamento real.
+- **Regressões encontradas.** O Windows reteve um GIF aberto durante a troca do arquivo. O decodificador passou a usar uma entrada em memória para esse formato no Windows. A preparação do feed em 53 gravações passou a usar uma transação. A [execução em Linux e Windows](https://github.com/Adlanboy/DataTree/actions/runs/49921688629) confirmou as duas correções. Depois da inclusão do scanner, um teste de upload selecionava a primeira entrada de arquivo do formulário. A correção identifica o seletor de arquivos pelo nome acessível.
+- **Suíte local antes das métricas de alcance.** Com Node 24.22.3 passaram 174 testes no servidor, 191 na interface, 5 no piloto e 5 no módulo móvel. Tipos, build Vite em 3,51 s e sincronização Capacitor passaram. A carga local executou 200 consultas com concorrência 8, zero falhas, mediana de 7 ms, p95 de 75 ms e 408 requisições/s em 491 ms. A amostra curta não estima capacidade em produção. O teste adicional do alcance e a suíte de espaços passaram em 18 casos, incluindo exclusão do histórico, agendamento e deduplicação de visitantes.
+
+## ROOT AI em loopback
+
+- O ensaio opcional [com llama.cpp e Qwen](docs/ROOT_AI.md) usou quatro contas de teste no Chromium. O fluxo confirmou a resposta de uma soma, cota, exclusão e isolamento de histórico (225), consulta por linguagem natural aos nomes de arquivos próprios (226 e 235), leitura e resumo de TXT com cidade e data (227), resumo autorizado de conversa (228), correção de acento (230), tradução de texto (231) e de diálogo (44), legenda para descrição textual (232), classificação de solicitação de senha (236) e perfil com os fatos fornecidos (239).
+- O teste recusou inferência sem consentimento, acesso cruzado a documento e análise de conversa após revogação. No servidor foram testados descarte de buscas alteradas, recusa de identificadores inventados e de ordens do provedor no lugar de classificação e ausência de histórico em caso de recusa.
+- O modelo inicialmente traduziu sexta-feira como sexto dia, inventou um número de pedido e repetiu a solicitação de senha. Após os controles, retornou Friday e a interface mostrou o alerta de credenciais. Atendimento genérico e uma única sugestão de resposta continuam insuficientes. Amostras curtas não demonstram precisão geral, conformidade jurídica nem desempenho em produção.
+
+A rodada com esquemas estruturados verificou uma proposta de pasta sem alteração até a confirmação e conferiu a pasta final por API (233). A consulta por Python encontrou a conta adulta esperada (234). Uma conta comum teve acesso recusado à moderação e a conta de teste Staff recebeu um alerta de credenciais, sem sanção automática (237). A perda de papel durante a análise teve cobertura no servidor. A busca por frutas encontrou um post que só citava banana e uva (241). Em sondagens adicionais o modelo não expandiu corretamente transporte coletivo para ônibus. Este teste valida a integração em uma amostra e não um índice de precisão. A avaliação de sugestões e de atendimento foi repetida após alterações no formato da resposta.
+
+A rodada seguinte no Chromium confirmou duas alternativas diferentes de resposta ao diálogo consentido e uma sugestão de atendimento pedindo o número do pedido (229 e 240). O teste também confirmou o aviso de seleção de modelo de atendimento. A classificação de intenções ainda varia em perguntas semelhantes e as alternativas podem ser genéricas. A validação refere-se à sugestão revisável, sem envio automático, sem consulta a pedidos reais e sem garantia de acurácia comercial. Os testes de servidor rejeitam duplicatas e identificadores inventados e conferem a substituição de texto não confiável por uma mensagem revisada.
+
+## Verificação e recuperação por e-mail
+
+Para 192, 193 e 199, `npm --prefix client run e2e:mail` passou com o build de produção, Chromium e Nodemailer sobre TLS em loopback. O ensaio gera um certificado temporário com OpenSSL, restringe a confiança adicional ao processo isolado e recebe mensagens em memória. Exercita recusa SMTP, reenvio, confirmação, uso único, troca de senha, revogação do token anterior, login e alerta sem senha ou código. Entrega em domínio público, reputação do remetente e filtros antispam ficam fora desse escopo.
+
+## Contrato da API
+
+O documento exportado na configuração padrão passou pelo [esquema oficial OpenAPI 3.1 de 15/09/2025](https://spec.openapis.org/oas/3.1/schema/2025-09-15) com Draft202012Validator, zero erros, 210 caminhos, 261 operações e 21 corpos descritos. O teste do servidor confere identificadores únicos, parâmetros de caminho, esquemas de autenticação e upload, e exclusão de rotas desativadas. O Chromium em 360 px confirmou acesso autenticado, recuperação de queda, consulta por método, download sem token e leitura do JSON (253). Os detalhes de corpos e respostas continuam parciais.
+
+## Evidências anteriores
+
+| Ensaio | Resultado observado | Escopo |
+|---|---|---|
+| `npm --prefix client run typecheck` | passou | Migração gradual para TypeScript. Arquivos legados ainda são JavaScript |
+| `npm test` em 83c8f3f | 164 servidor, 184 cliente e 4 piloto, sem falhas ou testes ignorados | API, componentes, integração, build de produção e recuperação |
+| Reexecução com os novos testes de biblioteca e a verificação da matriz | 165 servidor, 186 cliente e 4 piloto, sem falhas ou testes ignorados | Build de produção e sincronização do Capacitor concluídos |
+| Reexecução após a rotação de campos | 167 servidor e 4 piloto, sem falhas ou testes ignorados | Troca de chave em cópia, reversão após dado inválido, proteção de segredos, novo login e recuperação do rascunho |
+| Playwright com relay TURN local | 19 passaram em 1,4 min | Chromium, piloto real, sessões independentes, WebRTC, acessibilidade, modo offline e recuperação após falhas |
+| Vite | 4,54 s em um build isolado | Pacote de entrada de 386,67 kB, 123,16 kB gzip. Leaflet e OpenPGP em módulos separados |
+| `npm --prefix mobile test` e `npm --prefix mobile run sync` | 5 passaram e sincronização concluída | Host e links, política de armazenamento, integração de arquivos e Gradle |
+| [GitHub Actions Node 22](https://github.com/Adlanboy/DataTree/actions/runs/49669029825) | Ubuntu e Windows passaram em 83c8f3f | Dependências limpas, tipos e suíte principal |
+| [GitHub Actions Android](https://github.com/Adlanboy/DataTree/actions/runs/49669029776) | lint e build de depuração passaram em 83c8f3f | [APK e AAB temporários](https://github.com/Adlanboy/DataTree/actions/runs/49669029776/artifacts/16940012360), sem assinatura comercial |
+| FFmpeg, OCR e legendas | 11 passaram | Vídeo sintético, redução de tamanho, resposta parcial, edição, capa, WebVTT, OCR local, gzip e regras de compartilhamento. Provedor de legendas controlado |
+| ClamAV 1.4.6 | 2 passaram | Base temporária com assinatura inofensiva, amostra aceita, recusa com verificador ou base indisponível |
+| Redis 7.4.12 e mensagens | 14 passaram no ensaio opcional | Presença entre instâncias, expiração, cifragem e revogação em loopback |
+| PostgreSQL via PGlite | 3 passaram | Exportação do esquema integrado e cópia de homologação em transação. A aplicação continua operando em SQLite |
+| Réplicas S3 | 3 passaram | SDK com endpoint local controlado, integridade, leitura concorrente, consentimento, recusa e revogação durante a recuperação |
+| `npm audit` | zero vulnerabilidades conhecidas reportadas nos três conjuntos de dependências | Servidor, cliente e mobile. Não equivale a uma auditoria independente |
+| Contêiner | prontidão HTTP 200 com `MEDIA_TOOLS=0` | Build anterior do piloto em ambiente isolado. Faltou espaço para a variante completa. Ferramentas de mídia testadas separadamente no host |
+
+O [CI Node 22](https://github.com/Adlanboy/DataTree/actions/runs/49669861539) e o [build Android](https://github.com/Adlanboy/DataTree/actions/runs/49669861503) também passaram na referência `17f6fef`. A rotação subsequente mudou o servidor e o teste do piloto. O cliente e o projeto Android foram preservados.
+
+Os ensaios opcionais se sobrepõem à suíte principal. Não some as linhas para obter uma contagem de funcionalidades. A [matriz](IMPLEMENTATION_STATUS.md) distingue a validação no escopo dos testes de validação para produção.
+
+## Desempenho observado
+
+Em uma execução local de `npm run test:load`, 200 requisições autenticadas em 8 fluxos concorrentes terminaram em 565 ms, com zero falhas. Foram 354 requisições por segundo, mediana de 8 ms e percentil 95 de 94 ms. O ensaio alterna feed, conta, notificações, conversas e arquivos usando uma conta e cem posts em SQLite. Rede externa, tráfego prolongado e uploads concorrentes não estão representados.
+
+No Chromium em 320 × 640, toque ativo, movimento reduzido e CPU com desaceleração de 4 vezes, o marcador do feed ocorreu em 660 ms e o cenário instrumentado marcou 1.243 ms. Um cenário de desconexão conservou o rascunho das notas. São observações locais de uma execução, sem equivalência com um aparelho de entrada.
+
+## Revisões e integrações
+
+1. **Funcional.** Chamadas, câmera e microfone usam fontes virtuais. O compartilhamento de tela usa quadros sintéticos entre dois clientes, com recusa, parada e volta à câmera. O chat foi exercitado com bloqueios, edição, encaminhamento entre três contas, denúncia, consumo único concorrente e proteção OpenPGP. A leitura de anexos protegidos foi ajustada para a quebra de linha final. O navegador também cobriu a troca de contas, envio retomável, reprodução por intervalos, grupos, votação, loja de teste e transmissão.
+2. **Técnica.** Foram revistos a ordem de criação de tabelas e gatilhos, autorização após esperas de rede, limites antes do processamento de JSON, revogação de sessões e concessões, verificação de conteúdo, privacidade das notificações, isolamento dos rascunhos e restauração de backup. O teste de migração provocou uma interrupção em 130 rascunhos e verificou retomada e rejeição de troca de cifras. O teste de mídia recusou o acesso após revogação de uma variante já gerada. Um filtro parcial sem casos correspondentes deixou o processo do teste de feed aberto. O processo foi encerrado e o arquivo completo passou na reexecução.
+3. **Experiência.** Foram examinados contraste, foco, nomes acessíveis, teclado, largura e estados de falha. O axe-core percorreu seis áreas em três temas, em 360 × 780. Em acesso e configurações, o ensaio verificou problemas graves e críticos e larguras de 320 a 1.280 pixels. A navegação foi testada com ajuste de fonte, modo compacto e atalho móvel. A janela flutuante foi exercitada com API controlada. Leitores de tela físicos e o seletor nativo de tela continuam pendentes.
+
+## Reprodução
+
+Instale as dependências conforme o [README](README.md), use diretórios descartáveis e mantenha o piloto pessoal parado durante os ensaios.
+
+```sh
+npm run status
+npm --prefix client run typecheck
+npm test
+npm run test:load
+npm --prefix mobile test
+npm --prefix mobile run sync
+go -C test/turn run -mod=readonly .
+DATATREE_TEST_OCR=1 DATATREE_FFMPEG=1 node --test server/test/media.test.js server/test/video-captions.test.js
+DATATREE_TEST_CLAMAV=1 node --test server/test/antivirus.test.js
+npm audit --prefix server
+npm audit --prefix client
+npm audit --prefix mobile
+```
+
+O relay temporário do teste usa somente loopback e credenciais descartáveis. Requer Chromium, Go e a porta 3197 disponível. O teste opcional de mídia precisa de FFmpeg com libx264, Tesseract, idioma inglês e fonte compatível. Consulte [presença](docs/PRESENCE.md), [PostgreSQL](docs/POSTGRES.md), [testes de tela](docs/CHAT_SCREEN.md), [Android](ANDROID_BUILD.md) e [limitações](KNOWN_ISSUES.md).
+
+Não houve uso de pagamentos reais ou serviços comerciais de IA. Os testes de contrato não avaliam a qualidade de modelos, entregas reais de email ou notificações push. [Impedimentos](BLOCKERS.md) detalha os recursos externos e revisões para o lançamento. Não há dados de volume ou preços suficientes para uma estimativa de custo.
+
+## Evidências complementares
+
+- Na revisão `df3b977` passaram o TypeScript, o build Vite em 4,14 s, 175 testes de servidor, 192 de interface, 5 do piloto, 5 móveis e 35 cenários Playwright com relay local. A sincronização Capacitor foi feita sem host configurado. O [CI Node 22](https://github.com/Adlanboy/DataTree/actions/runs/49924944618) e o [Android de teste](https://github.com/Adlanboy/DataTree/actions/runs/49924944773) passaram. No ensaio local com 200 consultas e concorrência de 8, houve zero falhas, mediana de 8 ms, p95 de 95 ms e 366 requisições/s em 546 ms. No Chromium com CPU limitada em 4× e tela de 320 × 640, o feed apareceu em 1074 ms. Não é um ensaio físico.
+- No Chromium o manifesto e os ícones continuaram disponíveis sem rede. O teste inspecionou os sete recursos públicos em Cache Storage, verificou o retorno online e interrompeu o download do módulo Espaços para conferir a navegação e a recuperação. Também verificou a edição do perfil de equipe por seu dono, recusa de outro membro, alcance após apagar histórico e retomada de upload com posição confirmada. O teste do perfil passou ao localizar a caixa de edição e o parágrafo salvo separadamente.
+- Nos quatro testes direcionados seguintes, o mapa manteve os nomes e anúncios originais em interface inglesa. A navegação exibiu ícones vetoriais com nomes acessíveis e aviso de espera lenta. O navegador mediu o estado do botão pressionado e conferiu ausência de movimento dos controles, da transição de seção e do indicador de espera com redução de movimento ativa.
+
+## Integração externa de projetos
+
+Em um projeto privado temporário, o Chromium vinculou `octocat/Hello-World`, recarregou o projeto, leu branch e itens abertos pela API pública do GitHub e removeu o vínculo (292 e 294). A consulta sem participação foi recusada. A primeira execução devolveu 503 porque o Node não usava o proxy exigido pelo ambiente. Com `NODE_USE_ENV_PROXY=1` no Node 24.22.3, o fluxo passou em 6,1 s. Os 11 testes do módulo de espaços incluíram payload inválido e remoção do participante durante a consulta. O ensaio não utiliza token do GitHub nem publica dados no repositório.
+
+## Cache de mídia em borda
+
+O módulo real de distribuição de mídia rodou em Miniflare 4.20260730.0 com origem Express local, duas contas e uploads temporários (258). Para PNG e WebM, a primeira leitura usou HEAD e GET. O acerto de cache repetiu apenas HEAD, com os mesmos bytes e resposta privada. A requisição parcial retornou 206 com os cinco bytes pedidos. Acesso anônimo e leitura após a mudança para privado foram recusados. O teste cobre a lógica do Worker no runtime local. Não houve publicação em CDN externa nem medição de latência entre regiões.
+
+## Voz com inferência local
+
+Em Chromium, FFmpeg e whisper.cpp v1.8.3 com tiny.en, o ensaio de voz passou em chat e biblioteca (43 e 76). O destinatário não conseguiu enviar o áudio do remetente para análise. O remetente autorizou, obteve o trecho esperado sem gravá-lo no histórico e revogou o anexo. A última marca temporária da primeira tentativa extrapolava a amostra de aproximadamente 11 segundos. A correção limita o fim à duração de áudio reportada pelo FFmpeg. A segunda execução conferiu a frase entre blocos, a cota comum de duas operações, o rascunho, a confirmação pelo usuário e a leitura autenticada do WebVTT salvo. Os 15 testes dirigidos de assistente e legendas com FFmpeg habilitado passaram. Veja [instruções e limites](docs/ROOT_AI.md).

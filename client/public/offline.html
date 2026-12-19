@@ -4,32 +4,38 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#111111">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/datatree-192.png">
   <title>DataTree • Sem conexão</title>
   <style>
     :root{color-scheme:light dark;font:16px system-ui,sans-serif}
     body{min-height:100vh;display:grid;place-items:center;margin:0;padding:1.5rem;box-sizing:border-box}
-    main{max-width:28rem}
+    main{width:min(100%,28rem);overflow-wrap:anywhere}
+    form,label{display:grid;gap:.6rem}
+    input,button{font:inherit;padding:.7rem;border:1px solid #888;border-radius:.6rem}
+    button{cursor:pointer}
+    ul{list-style:none;padding:0}
+    li{border-top:1px solid #888;margin-top:1rem}
+    li button{margin:0 .5rem .5rem 0}
     a{display:inline-block;color:inherit;border:1px solid currentColor;border-radius:.6rem;padding:.7rem 1rem}
   </style>
 </head>
 <body>
   <main>
     <p>DataTree</p>
-    <h1>Você está sem conexão</h1>
-    <p>Reconecte-se para acessar o feed, as conversas e os arquivos.</p>
+    <h1>Arquivos offline</h1>
+    <p>Abra cópias salvas neste navegador. A frase offline é diferente da senha da conta.</p>
+    <form id="device-form" autocomplete="off" method="post">
+      <label>Nome de usuário<input id="device-account" required autocomplete="off"></label>
+      <label>Frase offline<input id="device-phrase" type="password" minlength="12" required autocomplete="off"></label>
+      <button type="submit">Desbloquear arquivos</button>
+      <button type="button" id="device-lock">Bloquear</button>
+    </form>
+    <p id="device-status" role="status"></p>
+    <ul id="device-files"></ul>
     <a id="retry-offline" href="/">Tentar novamente</a>
   </main>
-  <script>
-    // The service worker serves this document at the URL the person requested.
-    if (location.pathname === "/") {
-      const retry = document.getElementById("retry-offline");
-      retry.setAttribute("href", location.pathname + location.search + location.hash);
-      retry.addEventListener("click", (event) => {
-        if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-        event.preventDefault();
-        location.reload();
-      });
-    }
-  </script>
+  <script src="/offline-retry.js"></script>
+  <script type="module" src="/offline-reader.js"></script>
 </body>
 </html>

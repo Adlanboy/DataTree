@@ -1,0 +1,24 @@
+{
+	admin off
+	servers {
+		protocols h1 h2
+	}
+}
+
+{$DATATREE_HOST} {
+	header {
+		-Server
+		Strict-Transport-Security "max-age=31536000"
+		Referrer-Policy "no-referrer"
+	}
+	request_body {
+		max_size 60MB
+	}
+	handle /.well-known/assetlinks.json {
+		root * /srv
+		file_server
+	}
+	handle {
+		reverse_proxy 127.0.0.1:3001
+	}
+}

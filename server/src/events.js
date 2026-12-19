@@ -1,6 +1,6 @@
 const heartbeats = 15_000;
 const maxConnectionsPerUser = 6;
-const signals = new Set(["messages", "notifications", "inbox"]);
+const signals = new Set(["messages", "notifications", "inbox", "files"]);
 
 export function createLiveEvents() {
   const channels = new Map();
@@ -46,10 +46,37 @@ export function createLiveEvents() {
     send(": ready\n\n");
   }
 
+  function subscribe(accountId, peer, valid) {
+    const entries = channels.get(accountId) || new Set();
+    if (entries.size >= maxConnectionsPerUser || !valid()) return peer.terminate();
+    channels.set(accountId, entries);
+    let alive = true;
+    peer.on("pong", () => { alive = true; });
+    const close = () => {
+      clearInterval(timer);
+      entries.delete(connection);
+      if (!entries.size) channels.delete(accountId);
+      peer.terminate();
+    };
+    const timer = setInterval(() => {
+      if (!alive || !valid()) return close();
+      alive = false;
+      peer.ping();
+    }, heartbeats);
+    timer.unref?.();
+    const connection = { close, send(_frame, type) {
+      if (!valid() || peer.bufferedAmount > 8192) return close();
+      peer.send(type);
+    }};
+    entries.add(connection);
+    peer.once("close", close);
+    peer.send("resync");
+  }
+
   function signal(accountId, type) {
     if (!signals.has(type)) return;
     for (const connection of channels.get(accountId) || [])
-      connection.send(`event: sync\ndata: ${type}\n\n`);
+      connection.send(`event: sync\ndata: ${type}\n\n`, type);
   }
 
   function closeAll() {
@@ -58,5 +85,5 @@ export function createLiveEvents() {
     }
   }
 
-  return { open, signal, closeAll };
+  return { open, subscribe, signal, closeAll };
 }

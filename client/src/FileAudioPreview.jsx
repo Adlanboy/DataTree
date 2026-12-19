@@ -1,41 +1,49 @@
-import React, { useEffect, useState } from "react";
-import { request } from "./api.js";
+import { useMediaLanguage } from "./media-english.js";
+import React, { useRef, useEffect, useState } from "react";
+import { useMediaSource } from "./media-stream.js";
 
 export default function FileAudioPreview({ file, Modal, onClose, closeLabel = "Voltar aos arquivos" }) {
-  const [src, setSrc] = useState("");
-  const [error, setError] = useState("");
+  const { t, locale } = useMediaLanguage();
+  const player = useRef(null);
+  const [rate, setRate] = useState(1);
   const [attempt, setAttempt] = useState(0);
+  const { source, error, setError } = useMediaSource(file, true, attempt);
+  const src = source?.url;
   useEffect(() => {
-    const controller = new AbortController();
-    const { signal } = controller;
-    let objectUrl;
-    request(file.previewUrl, { cache: "no-store", signal })
-      .then((response) => response.blob())
-      .then((blob) => {
-        if (signal.aborted) return;
-        objectUrl = URL.createObjectURL(blob);
-        setSrc(objectUrl);
-      })
-      .catch((reason) => { if (!signal.aborted) setError(reason.message); });
+    const audio = player.current;
+    if (!audio) return;
     return () => {
-      controller.abort();
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      if (!audio.paused) audio.pause();
+      audio.removeAttribute("src");
+      if (audio.networkState !== 0) audio.load();
     };
-  }, [file.previewUrl, attempt]);
+  }, [src, error]);
   return (
-    <Modal title="Prévia do áudio" className="file-audio-preview" onClose={onClose}>
+    <Modal title={t("Prévia do áudio")} className="file-audio-preview" onClose={onClose}>
       <p>{file.name}</p>
       {error ? <>
         <p className="error" role="alert">{error}</p>
         <button className="secondary" type="button" onClick={() => {
-          setSrc("");
           setError("");
           setAttempt((value) => value + 1);
-        }}>Tentar novamente</button>
-      </> : src ? <audio src={src} controls tabIndex={0} aria-label={file.name}
-        onError={() => setError("O navegador não conseguiu reproduzir este áudio. Você ainda pode baixar o arquivo.")} />
-        : <p role="status">Carregando áudio…</p>}
-      <button className="secondary" type="button" onClick={onClose}>{closeLabel}</button>
+        }}>{t("Tentar novamente")}</button>
+      </> : src ? <>
+        <audio ref={player} src={src} preload="metadata" controls tabIndex={0} aria-label={file.name}
+          onLoadedMetadata={e => { e.currentTarget.playbackRate = rate; }}
+          onRateChange={e => setRate(e.currentTarget.playbackRate)}
+          onError={() => setError(t("O navegador não conseguiu reproduzir este áudio. Você ainda pode baixar o arquivo."))} />
+        <label>{t("Velocidade")}
+          <select value={rate} onChange={e => {
+            player.current.playbackRate = Number(e.target.value);
+            setRate(player.current.playbackRate);
+          }}>
+            {[...new Set([0.5, 1, 1.25, 1.5, 2, rate])].sort((a,b) => a-b).map(speed =>
+              <option key={speed} value={speed}>{speed.toLocaleString(locale)}×</option>)}
+          </select>
+        </label>
+      </>
+        : <p role="status">{t("Carregando áudio…")}</p>}
+      <button className="secondary" type="button" onClick={onClose}>{t(closeLabel)}</button>
     </Modal>
   );
 }

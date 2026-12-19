@@ -7,19 +7,34 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --loader ./src/test/jsx-loader.js --test src/test/*.test.js src/test/*.test.jsx"
+    "test": "node --loader ./src/test/jsx-loader.js --test src/test/*.test.js src/test/*.test.jsx",
+    "e2e": "playwright test",
+    "e2e:root-local": "node e2e-tools/root-local.mjs",
+    "e2e:mail": "node e2e-tools/mail.mjs",
+    "e2e:edge": "node e2e-tools/edge.mjs",
+    "e2e:speech": "node e2e-tools/speech.mjs",
+    "e2e:github": "playwright test --config=e2e-tools/github.config.js",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@simplewebauthn/browser": "^14.2.0",
     "@vitejs/plugin-react": "^4.6.0",
-    "vite": "^6.3.6",
+    "leaflet": "^1.9.4",
+    "lucide-react": "^1.90.0",
+    "openpgp": "^6.3.3",
+    "qrcode.react": "^4.2.0",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "react-dom": "^18.3.1",
+    "vite": "^6.3.6"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.0",
     "@testing-library/react": "^16.3.0",
-    "jsdom": "^26.1.0",
     "esbuild": "^0.25.12",
     "expect": "^30.2.0",
-    "jest-mock": "^30.2.0"
+    "jest-mock": "^30.2.0",
+    "jsdom": "^26.1.0",
+    "typescript": "^7.0.2"
   }
 }
