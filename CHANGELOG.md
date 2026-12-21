@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Prazo da busca local
+
+Os 60 segundos começam no consentimento e abrangem GPS e rede. Suspender e retomar a tela não prolonga a consulta.
+
 ## Importação no PostgreSQL de homologação
 
 O exportador verifica os bytes de texto, limita o tamanho dos lotes, valida as contagens e ajusta as sequências para novas gravações. A API continua usando SQLite.

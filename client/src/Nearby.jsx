@@ -73,26 +73,29 @@ export default function MapView({ user, onOpenProfile, onOpenSettings, onMessage
   useEffect(() => {
     if (user?.identity?.location?.age === "minor") closeSearch();
   },[user?.identity?.location?.age,closeSearch]);
-  useEffect(() => {
-    if (!result && !working) return;
-    function expire() {
-      closeSearch();
-      setError("Busca encerrada por privacidade. Faça uma nova consulta para atualizar.");
-    }
-    const timer = window.setTimeout(expire, 60000);
-    window.addEventListener("pagehide",expire);
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener("pagehide",expire);
-    };
-  },[result,working,closeSearch]);
-
   async function lookAround(mode) {
     if (working) return;
     current.current?.abort();
     const controller = new AbortController();
     current.current = controller;
     const { signal } = controller;
+    // The privacy window starts at consent, including GPS and network latency.
+    const deadline = Date.now() + 60000;
+    function expire() {
+      if (signal.aborted) return;
+      closeSearch();
+      setError("Busca encerrada por privacidade. Faça uma nova consulta para atualizar.");
+    }
+    const checkDeadline = () => { if (Date.now() >= deadline) expire(); };
+    const timer = window.setTimeout(expire, 60000);
+    window.addEventListener("pagehide",expire);
+    document.addEventListener("visibilitychange",checkDeadline);
+    signal.addEventListener("abort", () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("pagehide",expire);
+      document.removeEventListener("visibilitychange",checkDeadline);
+    }, { once:true });
+    let succeeded = false;
     setResult(null);
     setLoadMap(false);
     setFilters(clearFilters);
@@ -108,13 +111,16 @@ export default function MapView({ user, onOpenProfile, onOpenSettings, onMessage
         }
       } else query = mode === "city" ? { city: city.trim() } :
         { latitude: Math.round(user.latitude * 20) / 20, longitude: Math.round(user.longitude * 20) / 20 };
+      checkDeadline();
       if (signal.aborted) return;
       const [data, spaces] = await Promise.all([
         api("/map/discover", { method: "POST", body: JSON.stringify(query), signal }),
         query.city ? api(`/spaces/local?city=${encodeURIComponent(query.city)}`, { signal }).catch(() => null) : [],
       ]);
+      checkDeadline();
       if (signal.aborted) return;
       if (data.needsLocation) return setError("Você ainda não tem uma região salva no perfil.");
+      succeeded = true;
       setResult({ ...data, spaces, city: query.city });
     } catch (failure) {
       if (signal.aborted) return;
@@ -125,6 +131,7 @@ export default function MapView({ user, onOpenProfile, onOpenSettings, onMessage
       else setError("Rede indisponível");
     } finally {
       if (!signal.aborted) setWorking(false);
+      if (!succeeded) controller.abort();
     }
   }
   const change = patch => setFilters(previous => ({ ...previous, ...patch }));

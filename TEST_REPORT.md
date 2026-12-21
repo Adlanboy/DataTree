@@ -2,6 +2,10 @@
 
 Base do piloto `bd4dce1`, interface de referência em `83c8f3f`, cobertura adicional de biblioteca em `892681f` e rotação de campos no servidor após `17f6fef`. Execução local com Node 24.22.3 e npm 11.19.1. Bancos, contas e uploads descartáveis. Sem escrita em dados reais, contato com clientes ou cobrança.
 
+## Prazo da busca local
+
+A regressão completa expôs uma renovação do temporizador entre o carregamento e o resultado. Após o ajuste, os 4 testes de idioma e privacidade do mapa passaram, incluindo resposta após 61 segundos simulados e troca de idioma durante a mesma consulta.
+
 ## Importação no PostgreSQL de homologação
 
 Os 6 testes do exportador passaram com e sem PGlite. No PostgreSQL 17.12 o ensaio local importou 102 tabelas com 2.058 linhas e 65 índices adicionais. Um lote omitido provocou reversão. Oito conexões paralelas obtiveram oito identificadores distintos e só uma contestação aberta foi aceita. Procedimento em [docs/POSTGRES.md](docs/POSTGRES.md).

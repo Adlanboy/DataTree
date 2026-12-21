@@ -27,8 +27,8 @@ test("trocar o idioma não prorroga a consulta nem solicita outra posição",asy
   vi.stubGlobal("fetch",fetch);
   render(<LocaleProvider><LanguagePicker/><MapView user={{latitude:0,longitude:0}}/></LocaleProvider>);
   fireEvent.click(screen.getByRole("button",{name:"Usar região salva"}));
-  await screen.findByText("Nenhum perfil encontrado com estes filtros.");
   const [[key,expire]] = active;
+  await screen.findByText("Nenhum perfil encontrado com estes filtros.");
   switchToEnglish();
   assert.equal(active.size,1);
   assert.equal(active.get(key),expire);
@@ -66,4 +66,19 @@ test("a retirada de um evento se mantém após trocar idioma sem consultar o an�
   assert.equal(screen.getByRole("alert").textContent,"Event unavailable.");
   assert.equal(fetch.mock.calls.length,1);
   assert.equal(screen.queryByRole("link"),null);
+});
+
+test("uma resposta tardia não reabre a busca após suspender o aparelho",async t=>{
+  const start = Date.now();
+  let time = start;
+  t.mock.method(Date,"now",()=>time);
+  let resolve;
+  vi.stubGlobal("fetch",()=>new Promise(done=>{resolve=done;}));
+  render(<LocaleProvider><MapView user={{latitude:0,longitude:0}}/></LocaleProvider>);
+  fireEvent.click(screen.getByRole("button",{name:"Usar região salva"}));
+  time += 61000;
+  await act(async()=>resolve(Response.json({people:[]})));
+  assert.match(screen.getByRole("alert").textContent,/encerrada por privacidade/);
+  assert.equal(screen.queryByText("Nenhum perfil encontrado com estes filtros."),null);
+  assert.equal(screen.getByRole("button",{name:"Usar região salva"}).disabled,false);
 });
