@@ -40,6 +40,7 @@ export function createReplicas(db, uploadDir, config = replicaConfig()) {
     sha256 TEXT, attempts INTEGER NOT NULL DEFAULT 0, try_after INTEGER NOT NULL DEFAULT 0
   );
   CREATE INDEX IF NOT EXISTS idx_replica_owner ON replica_jobs(owner_id,file_id);
+  CREATE INDEX IF NOT EXISTS idx_replica_deleted_file ON replica_jobs(file_id);
   CREATE INDEX IF NOT EXISTS idx_replica_actions ON replica_jobs(scope,operation,try_after);
   CREATE TRIGGER IF NOT EXISTS replica_file_deleted AFTER DELETE ON files
     BEGIN UPDATE replica_jobs SET operation='remove',try_after=0,attempts=0 WHERE file_id=old.id; END;
@@ -47,11 +48,19 @@ export function createReplicas(db, uploadDir, config = replicaConfig()) {
     BEGIN UPDATE replica_jobs SET operation='remove',try_after=0,attempts=0 WHERE owner_id=old.owner_id; END;`);
 
   const optedIn = db.prepare("SELECT scope FROM replica_preferences WHERE owner_id=?");
-  const createJob = db.prepare(`INSERT INTO replica_jobs(object_id,owner_id,file_id,scope,operation)
-    VALUES(?,?,?,?,'put')`);
+  // SQLite calls the non-deterministic function once for each new object.
+  db.function("replica_uuid", () => randomUUID());
+  const enqueueLibrary = db.prepare(`INSERT INTO replica_jobs(object_id,owner_id,file_id,scope,operation)
+    SELECT replica_uuid(),owner_id,id,?,'put' FROM files WHERE owner_id=?`);
+  const enqueueFile = db.prepare(`INSERT INTO replica_jobs(object_id,owner_id,file_id,scope,operation)
+    SELECT replica_uuid(),owner_id,@file,scope,'put' FROM replica_preferences p
+    WHERE owner_id=@owner AND scope=@scope AND NOT EXISTS (
+      SELECT 1 FROM replica_jobs j WHERE j.owner_id=p.owner_id AND j.file_id=@file
+      AND j.scope=p.scope AND j.operation IN ('put','ready')
+    )`);
   const enabled = (owner) => !!config && optedIn.get(owner)?.scope === config.scope;
   function added(file) {
-    if (enabled(file.owner_id)) createJob.run(randomUUID(),file.owner_id,file.id,config.scope);
+    if (config) enqueueFile.run({ file: file.id, owner: file.owner_id, scope: config.scope });
   }
   const setEnabled = db.transaction((owner, value) => {
     if (!value) {
@@ -61,20 +70,23 @@ export function createReplicas(db, uploadDir, config = replicaConfig()) {
     if (enabled(owner)) return;
     if (!config || optedIn.get(owner)) throw new Error("Destinos de réplica incompatíveis.");
     db.prepare("INSERT INTO replica_preferences VALUES (?,?,?)").run(owner,config.scope,new Date().toISOString());
-    for (const file of db.prepare("SELECT owner_id,id FROM files WHERE owner_id=?").all(owner)) added(file);
+    enqueueLibrary.run(config.scope,owner);
   });
+  const counts = db.prepare(`SELECT
+    count(*) FILTER (WHERE operation='ready') AS ready,
+    count(*) FILTER (WHERE operation!='ready') AS pending,
+    count(*) FILTER (WHERE attempts>0) AS retrying
+    FROM replica_jobs WHERE owner_id=?`);
   function status(owner) {
-    if (!config && !optedIn.get(owner)) return null;
-    const rows = db.prepare("SELECT operation,attempts FROM replica_jobs WHERE owner_id=?").all(owner);
+    const preference = optedIn.get(owner);
+    if (!config && !preference) return null;
     return {
-      provider: config?.provider, enabled: enabled(owner), accepted: !!optedIn.get(owner),
-      ready: rows.filter((row) => row.operation === "ready").length,
-      pending: rows.filter((row) => row.operation !== "ready").length,
-      retrying: rows.filter((row) => row.attempts > 0).length,
+      provider: config?.provider, enabled: !!config && preference?.scope === config.scope,
+      accepted: !!preference, ...counts.get(owner),
     };
   }
 
-  let client, busy = false, timer;
+  let client, busy = false, closed = false, timer;
   async function send(job, command, params, signal) {
     const sdk = await import("@aws-sdk/client-s3");
     client ||= new sdk.S3Client(config.client);
@@ -90,12 +102,22 @@ export function createReplicas(db, uploadDir, config = replicaConfig()) {
   });
   const fileFor = db.prepare("SELECT * FROM files WHERE id=? AND owner_id=?");
   const jobFor = db.prepare("SELECT operation FROM replica_jobs WHERE object_id=?");
+  // Exact lookups use idx_replica_actions. Always prioritize revoked objects.
+  const nextJob = db.prepare(`SELECT * FROM replica_jobs WHERE scope=? AND operation=? AND try_after<=?
+    ORDER BY try_after,rowid LIMIT 1`);
   async function drain() {
     if (busy || !config || !db.open) return;
-    const job = db.prepare(`SELECT * FROM replica_jobs WHERE scope=? AND operation<>'ready' AND try_after<=?
-      ORDER BY operation DESC,try_after,rowid LIMIT 1`).get(config.scope, Date.now());
-    if (!job) return;
     busy = true;
+    try {
+      // Bound retries and provider traffic. Keep only one file stream open at a time.
+      for (let i = 0; i < 16 && db.open && !closed; i++) {
+        const now = Date.now();
+        const job = nextJob.get(config.scope,"remove",now) ?? nextJob.get(config.scope,"put",now);
+        if (!job || !(await processJob(job))) break;
+      }
+    } finally { busy = false; }
+  }
+  async function processJob(job) {
     try {
       if (job.operation === "remove") {
         await send(job,"DeleteObjectCommand",{});
@@ -118,14 +140,16 @@ export function createReplicas(db, uploadDir, config = replicaConfig()) {
         } finally { body.destroy(); }
         if (db.open) complete(job.object_id,hash,checks);
       }
+      return true;
     } catch {
       const delay = Math.min(3_600_000, 5000 * 2 ** Math.min(job.attempts,10));
       if (db.open) db.prepare(`UPDATE replica_jobs SET attempts=attempts+1,try_after=?
         WHERE object_id=? AND operation=?`).run(Date.now() + delay,job.object_id,job.operation);
-    } finally { busy = false; }
+      return false;
+    }
   }
   function start() {
-    if (!config || timer) return;
+    if (!config || timer || closed) return;
     timer = setInterval(() => {
       if (!db.open) { clearInterval(timer); client?.destroy(); return; }
       void drain().catch(() => {});
@@ -164,5 +188,5 @@ export function createReplicas(db, uploadDir, config = replicaConfig()) {
       return true;
     } finally { Body.destroy(); await fs.rm(temporary,{force:true}); }
   }
-  return { status, added, setEnabled, restore, stream, drain, start, close: () => { clearInterval(timer); client?.destroy(); } };
+  return { status, added, setEnabled, restore, stream, drain, start, close: () => { closed = true; clearInterval(timer); client?.destroy(); } };
 }

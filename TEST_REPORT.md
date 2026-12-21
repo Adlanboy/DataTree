@@ -2,6 +2,12 @@
 
 Base do piloto `bd4dce1`, interface de referência em `83c8f3f`, cobertura adicional de biblioteca em `892681f` e rotação de campos no servidor após `17f6fef`. Execução local com Node 24.22.3 e npm 11.19.1. Bancos, contas e uploads descartáveis. Sem escrita em dados reais, contato com clientes ou cobrança.
 
+## Fila de réplicas S3
+
+Os 5 testes de réplica passaram em cópia isolada de c976f70 com as alterações da fila. SQLite em memória com 10 mil arquivos confirmou reversão da adesão interrompida e isolamento de titulares. O endpoint local registrou 19 remoções antes dos novos envios em lotes de até 16. O ensaio não mede a vazão de um provedor externo.
+
+Na regressão de proteção de menores passaram 191 testes do servidor, 200 do cliente, 6 do piloto, 5 móveis, análise TypeScript, build, sincronização Android offline e 42 cenários Chromium com TURN local em 3 min. A carga sintética de 200 requisições com concorrência 8 teve zero falhas, mediana de 8 ms, p95 de 89 ms e 363 req/s. O feed em 320 × 640 com CPU desacelerada 4 vezes levou 960 ms. Linux, Windows e os pacotes Android de depuração passaram no GitHub em c976f70.
+
 ## Proteção de localização de menores
 
 Os 16 testes de feed e identidade passaram. A suíte de identidade passou novamente nos 9 casos após restringir a cidade no perfil. A API preservou o dado no SQLite e ocultou lugares antigos e a cidade para um seguidor aprovado. Os 5 cenários Chromium de menores, mapa e feed passaram em 14,6 s, incluindo a publicação do texto de um rascunho sem a marcação de lugar. A idade é autodeclarada.

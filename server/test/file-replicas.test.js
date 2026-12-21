@@ -16,11 +16,49 @@ test("sem configuração não há cliente e produção proíbe HTTP", () => {
   assert.throws(() => replicaConfig({ DATATREE_S3_ENABLED: "1" }), /incompleta/);
 });
 
+test("a adesão em lote é atômica e a fila não duplica arquivos nem mistura titulares", (t) => {
+  const db = new Database(":memory:");
+  t.after(() => db.close());
+  db.exec(`CREATE TABLE users(id TEXT PRIMARY KEY);
+    CREATE TABLE files(id TEXT PRIMARY KEY,owner_id TEXT);
+    INSERT INTO users VALUES('a'),('b');
+    INSERT INTO files VALUES('other','b');
+    WITH RECURSIVE ids(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM ids WHERE n<10000)
+      INSERT INTO files SELECT 'f'||n,'a' FROM ids;`);
+  const replicas = createReplicas(db, "", { scope:"local", provider:"Local" });
+  t.after(() => replicas.close());
+  db.exec(`CREATE TRIGGER unavailable BEFORE INSERT ON replica_jobs WHEN new.file_id='f101'
+    BEGIN SELECT RAISE(ABORT,'interrupted'); END;`);
+  assert.throws(() => replicas.setEnabled.immediate("a",true), /interrupted/);
+  assert.equal(replicas.status("a").accepted, false);
+  assert.equal(replicas.status("a").pending, 0);
+  db.exec("DROP TRIGGER unavailable");
+  replicas.setEnabled.immediate("a",true);
+  replicas.setEnabled.immediate("a",true);
+  replicas.added({id:"f1",owner_id:"a"});
+  replicas.added({id:"other",owner_id:"b"});
+  db.exec(`UPDATE replica_jobs SET operation='ready' WHERE file_id='f1';
+    UPDATE replica_jobs SET attempts=2 WHERE file_id='f2';`);
+  assert.deepEqual(replicas.status("a"), {
+    enabled:true, accepted:true, provider:"Local", ready:1, pending:9999, retrying:1,
+  });
+  assert.equal(replicas.status("b").pending,0);
+  replicas.setEnabled.immediate("a",false);
+  assert.equal(replicas.status("a").retrying,0);
+  replicas.setEnabled.immediate("a",true);
+  assert.deepEqual(db.prepare(`SELECT operation,count(*) AS total FROM replica_jobs
+    GROUP BY operation ORDER BY operation`).all(),[
+    {operation:"put",total:10000}, {operation:"remove",total:10000},
+  ]);
+});
+
 test("S3 local exige consentimento, verifica integridade e remove a cópia ao revogar ou excluir", async (t) => {
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), "dt-storage-"));
   let stored, auth, receivedPath, requests = 0;
+  const methods = [];
   const server = createServer(async (req,res) => {
     requests++;
+    methods.push(req.method);
     auth = req.headers.authorization;
     receivedPath = req.url;
     if (req.method === "PUT") {
@@ -77,6 +115,23 @@ test("S3 local exige consentimento, verifica integridade e remove a cópia ao re
   db.prepare("DELETE FROM files WHERE id='f'").run();
   await replicas.drain();
   assert(!stored);
+
+  // A new consent must not delay cleanup or reuse old keys.
+  db.exec(`WITH RECURSIVE ids(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM ids WHERE n<19)
+    INSERT INTO files SELECT 'batch'||n,'a','privatefile',4 FROM ids;`);
+  replicas.setEnabled("a",false);
+  replicas.setEnabled("a",true);
+  replicas.setEnabled("a",false);
+  replicas.setEnabled("a",true);
+  methods.length=0;
+  await Promise.all([replicas.drain(),replicas.drain()]);
+  assert.deepEqual(methods,Array(16).fill("DELETE"));
+  await replicas.drain();
+  assert.deepEqual(methods.slice(16),[...Array(3).fill("DELETE"),...Array(13).fill("PUT")]);
+  assert.equal(replicas.status("a").ready,13);
+  await replicas.drain();
+  assert.equal(replicas.status("a").ready,19);
+  assert.equal(replicas.status("a").pending,0);
 });
 
 test("prévia e download recuperam só para o titular e respeitam revogação em curso",async t=>{

@@ -49,6 +49,8 @@ Sharp recodifica imagens JPEG, PNG, WebP, TIFF, AVIF e GIF aceitas para descarta
 
 ## Cópias privadas opcionais em S3
 
+A adesão insere a biblioteca em uma única transação e contabiliza o progresso no SQLite. A cada dois segundos o processo tenta até 16 operações em sequência, uma transferência por vez. Remoções elegíveis têm prioridade. Falhas de transferência encerram o lote e o item volta à fila com espera crescente até uma hora. A fila pressupõe um único processo por volume.
+
 Use um bucket privado, sem acesso anônimo e com criptografia em repouso. Restrinja as credenciais ao prefixo `datatree/` e operações PutObject, GetObject e DeleteObject. O padrão mantém cópias remotas desativadas. A configuração exige todas as variáveis abaixo, exceto as indicadas como opcionais.
 
 - `DATATREE_S3_ENABLED=1`

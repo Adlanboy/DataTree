@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Fila de réplicas S3
+
+Ativação e contadores no SQLite, deduplicação por arquivo e titular e até 16 operações por rodada, priorizando revogações.
+
 ## Privacidade de localização
 
 Contas declaradas como menores podem aproveitar o texto de rascunhos sem compartilhar o lugar salvo. A proteção inclui o histórico do feed, a cidade no perfil e a pesquisa do mapa, inclusive para seguidores aprovados.
