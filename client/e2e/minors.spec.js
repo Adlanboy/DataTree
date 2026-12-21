@@ -12,6 +12,10 @@ test("a proteção de menores mantém perfil privado, cartão fora do ar e regi�
   await page.addInitScript(token => localStorage.setItem("datatree_token",token), owner.token);
   await page.goto("/");
   const nav = page.getByRole("navigation", { name:"Navegação principal" });
+  const composer=page.getByPlaceholder("Compartilhe algo com sua rede…");
+  await composer.fill("Texto sem dados de localização");
+  await page.locator(".feed-extra summary").click();
+  await page.getByLabel("Lugar público ou região").fill("Lugar antigo");
   await nav.getByRole("button", { name:"Meu perfil", exact:true }).click();
   const edit = page.getByRole("button", { name:"Editar perfil", exact:true });
   await edit.click();
@@ -26,6 +30,17 @@ test("a proteção de menores mantém perfil privado, cartão fora do ar e regi�
   await expect(age).toHaveCount(0);
   expect((await request.get(publicCard)).status()).toBe(404);
   expect(await (await request.get("/api/me/card", {headers})).json()).toMatchObject({title:card.title,published:false});
+  await nav.getByRole("button",{name:"Feed",exact:true}).click();
+  await expect(composer).toHaveValue("Texto sem dados de localização");
+  await page.locator(".feed-extra summary").click();
+  await expect(page.getByText(/proteção de localização está ativa/)).toBeVisible();
+  await expect(page.getByLabel("Lugar público ou região")).toHaveCount(0);
+  const response=page.waitForResponse(r=>new URL(r.url()).pathname==="/api/posts" && r.request().method()==="POST");
+  await page.getByRole("button",{name:"Publicar",exact:true}).click();
+  const post=await response;
+  expect(post.status()).toBe(201);
+  expect(post.request().postDataJSON()).not.toHaveProperty("place");
+  expect(await post.json()).toMatchObject({place:"",content:"Texto sem dados de localização"});
   await page.reload();
   await nav.getByRole("button", { name:"Meu perfil", exact:true }).click();
   await edit.click();

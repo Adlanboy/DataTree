@@ -1,3 +1,4 @@
+import {minorStatus} from "./security/minors.js";
 import { commentVisibility, foldTerm, migrateFeed, mutual, postVisibility, topic, topicsIn, unblocked } from "./feed-schema.js";
 export { commentVisibility, postVisibility };
 
@@ -6,6 +7,7 @@ const missing = () => Object.assign(new Error("Publicação indisponível."), { 
 
 export function installFeed(app, { db, auth, invalid, now, text, canAccessFile, serializeFile, createNotification }) {
   migrateFeed(db);
+  const minor=minorStatus(db);
   const args = (viewer, extra) => ({ viewer, now: now(), ...extra });
   const visible = db.prepare(`SELECT p.* FROM posts p JOIN users u ON p.author_id=u.id
     WHERE p.id=@post AND ${postVisibility}`);
@@ -47,6 +49,7 @@ export function installFeed(app, { db, auth, invalid, now, text, canAccessFile, 
     const audience = body.audience ?? "profile";
     if (!["profile","friends","close"].includes(audience)) throw invalid("Público inválido.");
     const place = text(body.place ?? "", "Lugar", 100);
+    if (place && minor(post.author_id)) throw invalid("A marcação de lugar está desativada para esta conta.");
     for (const value of [body.story, body.sensitive]) {
       if (value !== undefined && typeof value !== "boolean") throw invalid("Opção de publicação inválida.");
     }
@@ -116,7 +119,7 @@ export function installFeed(app, { db, auth, invalid, now, text, canAccessFile, 
     const mine = post.author_id === viewer;
     const quoted = post.quote_id && find(viewer, post.quote_id);
     return {
-      audience: post.audience, sensitive: !!post.sensitive, place: post.place,
+      audience: post.audience, sensitive: !!post.sensitive, place: post.place && minor(post.author_id) ? "" : post.place,
       publishAt: post.publish_at, storyUntil: post.story_until, highlight: !!post.highlight,
       collaborator: coauthor(post, viewer),
       quote: quoted ? { id: quoted.id, excerpt: quoted.sensitive ? "Conteúdo sensível" : quoted.content.slice(0, 180) } : null,

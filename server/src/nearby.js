@@ -113,6 +113,7 @@ export function installNearby(app, { db, auth, invalid, restriction }) {
       result.places = db.prepare(`SELECT p.id,p.place,u.username FROM posts p JOIN users u ON u.id=p.author_id
         WHERE p.place<>'' AND instr(lower(p.place),lower(@city))>0 AND ${postVisibility}
         AND p.sensitive=0 AND p.story_until IS NULL
+        AND NOT EXISTS (SELECT 1 FROM profile_identity i WHERE i.user_id=p.author_id AND json_extract(i.policy,'$.age')='minor')
         AND NOT EXISTS (SELECT 1 FROM hidden_posts h WHERE h.user_id=@viewer AND h.post_id=p.id)
         ORDER BY p.created_at DESC LIMIT 12`).all({ viewer, now, city });
     }

@@ -27,9 +27,10 @@ export function ComposerOptions({ compose, files, hasImage }) {
       <label>{t("Agendar no horário local")}
         <input type="datetime-local" value={options.schedule || ""} onChange={(event) => set("schedule", event.target.value)} />
       </label>
-      <label>{t("Lugar público ou região")}
-        <input maxLength={100} value={options.place || ""} onChange={(event) => set("place", event.target.value)} />
-      </label>
+      {compose.restrictPlace ? <small>{t("A proteção de localização está ativa. O lugar do rascunho não será publicado.")}</small> :
+        <label>{t("Lugar público ou região")}
+          <input maxLength={100} value={options.place || ""} onChange={(event) => set("place", event.target.value)} />
+        </label>}
       <label>{t("Enquete · 2 a 6 opções, uma por linha")}
         <textarea rows={3} value={options.choices || ""} maxLength={606} onChange={(event) => set("choices", event.target.value)} />
       </label>

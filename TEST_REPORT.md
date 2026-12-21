@@ -2,6 +2,10 @@
 
 Base do piloto `bd4dce1`, interface de referência em `83c8f3f`, cobertura adicional de biblioteca em `892681f` e rotação de campos no servidor após `17f6fef`. Execução local com Node 24.22.3 e npm 11.19.1. Bancos, contas e uploads descartáveis. Sem escrita em dados reais, contato com clientes ou cobrança.
 
+## Proteção de localização de menores
+
+Os 16 testes de feed e identidade passaram. A suíte de identidade passou novamente nos 9 casos após restringir a cidade no perfil. A API preservou o dado no SQLite e ocultou lugares antigos e a cidade para um seguidor aprovado. Os 5 cenários Chromium de menores, mapa e feed passaram em 14,6 s, incluindo a publicação do texto de um rascunho sem a marcação de lugar. A idade é autodeclarada.
+
 ## Câmera e visualização no painel OpenPGP
 
 O cenário em duas contas passou no Chromium com câmera virtual (45,3 s incluindo inicialização). Cobriu troca de câmera, encerramento da captura, recorte quadrado, texto preservado e ausência de envio antes da confirmação. O único envio observado entre os destinos de mídia monitorados foi para a rota de mensagem cifrada. O nome e a legenda não constaram em claro no corpo. O destinatário conferiu a assinatura e viu a foto com as mesmas dimensões. A prévia dos anexos JPEG e PNG também passou. Nos seis testes específicos do estúdio, ocultar a página durante a solicitação de câmera descartou a resposta tardia, liberou o dispositivo e não enviou dados.

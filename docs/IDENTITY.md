@@ -33,6 +33,8 @@ Com consentimento, `POST /api/me/identity-proof` recebe `{"consent":true}` e emi
 
 ## Localização
 
+Quando o titular declara ser menor, só ele recebe a cidade cadastrada nas respostas de perfil. A busca por região deixa de listar seus lugares marcados, inclusive para seguidores aprovados.
+
 Apenas uma ação do usuário inicia a busca por GPS. A tela permite consultar a região salva ou digitar uma cidade. Coordenadas novas são arredondadas em células de 0,05° antes de serem enviadas pelo navegador e na gravação pelo servidor. Nas APIs legadas de mapa só aparecem faixas de distância. A região de terceiros exige autorização separada para marcador em perfil público adulto. É uma área aproximada e ainda pode indicar uma vizinhança. A política admite somente amigos mútuos, uma janela diária em UTC e um prazo de validade configurado na hora local. Sair do mapa desativa marcadores. Limpar a localização também remove as coordenadas.
 
 O modo de menor de idade bloqueia descoberta e retenção de coordenadas. É uma declaração voluntária e não comprova idade. A desativação dessa proteção pelo usuário é vedada no servidor. A revisão responsável e a confirmação de idade exigem um processo antes do lançamento. São permitidas até 15 consultas por conta por minuto e até 36 perfis por resposta. Filtros de profissão, distância e interesses se aplicam aos resultados carregados. A ordenação privilegia faixas de distância e interesses comuns. Bloqueios são avaliados nos dois sentidos. A lista local expira após um minuto. Revogar a visibilidade impede novas consultas e não apaga informações previamente vistas ou copiadas.

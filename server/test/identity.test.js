@@ -233,6 +233,10 @@ test("proteção torna perfil e cartão privados e exige nova aprovação de seg
   await json("/api/me/card",owner,"PUT",draft);
   assert.equal((await call(card,null)).status,200);
   for (const [a,b] of [[owner,viewer],[viewer,owner]]) await json("/api/users/"+b.user.id+"/follow",a,"POST");
+  await patch(owner,{city:"Cidade anterior"});
+  const old=await json("/api/posts",owner,"POST",{content:"Arquivo antigo",place:"Cidade antiga"});
+  const places=async()=> (await json("/api/map/discover",viewer,"POST",{city:"Cidade antiga"})).places;
+  assert.ok((await places()).some(row=>row.id===old.id));
   const saved=await patch(owner,{publicProfile:true,identity:{location:{age:"minor"}}});
   assert.equal(saved.publicProfile,false);
   assert.equal((await call(card,null)).status,404);
@@ -244,6 +248,19 @@ test("proteção torna perfil e cartão privados e exige nova aprovação de seg
   await json(requests,viewer,"POST",{username:owner.user.username});
   await json(review,owner,"PATCH",{action:"approve"});
   assert.equal((await call(profile,viewer)).status,200);
+  assert.equal((await json(profile,viewer)).city,"");
+  assert.equal((await json("/api/me",owner)).city,"Cidade anterior");
+  const post=await json("/api/posts/"+old.id,viewer);
+  assert.equal(post.author.city,"");
+  assert.equal(post.content,"Arquivo antigo");
+  assert.equal(post.place,"");
+  assert.equal(db.prepare("SELECT place FROM posts WHERE id=?").get(old.id).place,"Cidade antiga");
+  assert.deepEqual(await places(),[]);
+  for (const options of [{},{story:true},{publishAt:new Date(Date.now()+60000).toISOString()}]) {
+    const result=await call("/api/posts",owner,"POST",{content:"Rotina",place:"Novo lugar",...options});
+    assert.equal(result.status,400);
+  }
+  assert.equal((await call("/api/posts",owner,"POST",{content:"Sem marcação"})).status,201);
   assert.ok((await send(owner,viewer)).ok);
   await json(review,owner,"PATCH",{action:"revoke"});
   assert.equal((await send(viewer,owner)).status,403);

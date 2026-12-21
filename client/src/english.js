@@ -1,5 +1,6 @@
 // The Portuguese source copy is the fallback key for each message.
 export const english = {
+  "A proteção de localização está ativa. O lugar do rascunho não será publicado.": "Location protection is on. The place in your draft will not be published.",
   "Câmera protegida": "Protected camera",
   "Foto verificada": "Verified photo",
   "Tirar foto protegida": "Take protected photo",
@@ -597,7 +598,7 @@ export const english = {
   "Acesso à conta": "Account access",
   "Adicionar chave de acesso": "Add passkey",
   "Amigos · Seguem um ao outro": "Friends · You follow each other",
-  "Ao salvar, a região será apagada, o perfil ficará privado e o cartão sairá do ar. Mensagens diretas ficam restritas a amigos mútuos aprovados, sem presença, recibos ou análise da conversa por IA. Só uma revisão poderá liberar a proteção.": "Saving will remove your region, make your profile private and unpublish your card. You can only exchange direct messages with approved mutual followers. Activity status, read receipts and AI chat analysis will be off. Removing this protection requires a review.",
+  "Ao salvar, a região será apagada, o perfil ficará privado e o cartão sairá do ar. A cidade do perfil e os lugares marcados nas publicações ficarão ocultos para outras pessoas. Mensagens diretas ficam restritas a amigos mútuos aprovados, sem presença, recibos ou análise da conversa por IA. Só uma revisão poderá liberar a proteção.": "Saving will remove your region, make your profile private and unpublish your card. Your profile city and tagged places in posts will be hidden from others. You can only exchange direct messages with approved mutual followers. Activity status, read receipts and AI chat analysis will be off. Removing this protection requires a review.",
   "Aprovar solicitações de quem eu não sigo": "Review requests from people I don’t follow",
   "Ativar segundo fator": "Enable second factor",
   "Atividade recente": "Recent activity",

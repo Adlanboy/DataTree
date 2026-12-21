@@ -156,7 +156,7 @@ function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
     },
     [],
   );
-  const feedComposer = useFeedComposer(tab === "feed", flash);
+  const feedComposer = useFeedComposer(tab === "feed", flash, user.identity?.location?.age === "minor");
   const notificationsPage = async (signal, cursor) => {
     const query = cursor ? `?before=${encodeURIComponent(cursor)}` : "";
     const response = await request(`/api/notifications${query}`, { signal });

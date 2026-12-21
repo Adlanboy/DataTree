@@ -4,6 +4,8 @@ O editor do feed permite selecionar um arquivo próprio, descrever uma imagem e 
 
 ## Regras de acesso
 
+Para menores declarados, a API recusa marcações de lugar em publicações comuns, agendadas e stories. O editor preserva o texto de rascunhos antigos e omite o lugar no envio. O servidor suprime a marcação de publicações anteriores na leitura, sem alterar o registro original.
+
 - O público padrão respeita o perfil. Amigos mútuos exigem que as duas contas se sigam. Melhores amigos também precisam estar na lista privada do autor. Alterar uma relação afeta próximas consultas, inclusive de citações, salvos e comentários.
 - O servidor verifica o acesso antes da paginação. Posts agendados ficam disponíveis na data definida, sem um processo de envio em segundo plano. Um story permanece visível por 24 horas a partir da publicação. O autor pode rever o arquivo e manter ou remover um destaque. Consumir o conteúdo antes da expiração não impede cópias.
 - A visibilidade de cada arquivo é independente. Um arquivo público continua público mesmo ao ser anexado a um story ou post restrito. Uma imagem privada fica de fora das consultas de terceiros. A interface avisa sobre a diferença.

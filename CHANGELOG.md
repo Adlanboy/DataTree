@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Privacidade de localização
+
+Contas declaradas como menores podem aproveitar o texto de rascunhos sem compartilhar o lugar salvo. A proteção inclui o histórico do feed, a cidade no perfil e a pesquisa do mapa, inclusive para seguidores aprovados.
+
 ## Câmera no painel OpenPGP
 
 - O remetente pode capturar e recortar uma foto no dispositivo, conferir o rascunho e só então assinar e enviar. O destinatário consegue ver fotos verificadas no painel sem fazer download manual.

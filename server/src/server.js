@@ -1,4 +1,4 @@
-import { installMinorSafeguards } from "./security/minors.js";
+import { installMinorSafeguards, minorStatus } from "./security/minors.js";
 import { installOperations } from "./operations.js";
 import { installErasure } from "./security/erasure.js";
 import { installAssistant } from "./ai/assistant.js";
@@ -215,7 +215,7 @@ const publicUser = (row, viewerId) =>
         role: row.role || "Usuário",
         title: row.account_role || "usuario",
         ...(row.id === viewerId ? { permissions: permissions(row) } : {}),
-        city: row.city || "",
+        city: row.city && (row.id === viewerId || !isMinor(row.id)) ? row.city : "",
         website: row.website || "",
         avatarUrl: row.avatar_url || "",
         publicProfile: bool(row.public_profile),
@@ -257,6 +257,8 @@ const { createNotification, readPreferences } = installNotificationDelivery(app,
 });
 
 const identity = installIdentity(app, { db, auth, text, invalid, now, getUser, isFollowing, restriction, createNotification });
+
+const isMinor = minorStatus(db);
 
 // Seed demo data only once.
 if (

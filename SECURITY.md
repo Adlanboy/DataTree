@@ -8,6 +8,8 @@ A opção v3 de [cópias cifradas](DEPLOYMENT.md#cópias-cifradas) autentica o i
 
 ## Contas declaradas como menores
 
+O servidor restringe a cidade do perfil ao titular, rejeita novas marcações de lugar e oculta as anteriores no feed e na descoberta regional. Essa proteção trata campos estruturados. Texto livre, fotos e outros conteúdos publicados pelo usuário ainda podem revelar localização.
+
 A declaração oculta o perfil da pesquisa pública, retira o cartão do ar e apaga a localização do mapa. A inicialização também aplica essas regras a declarações anteriores. A API exige aprovação de acesso ao perfil protegido além da amizade mútua para o envio de mensagens. Revogar o acesso interrompe novos envios. A idade declarada continua sem comprovação independente. O conteúdo já compartilhado, as interações em grupo e a foto de perfil podem continuar visíveis.
 
 ## Controles do piloto

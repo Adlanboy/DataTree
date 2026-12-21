@@ -125,7 +125,7 @@ function usePostDraft({ visible, text, fileId, imageAlt, options, setOptions, pu
 }
 
 // Keep the composer with the signed-in app, not with the Feed screen.
-export function useFeedComposer(visible, onFlash) {
+export function useFeedComposer(visible, onFlash, restrictPlace = false) {
   const [text, setText] = useState("");
   const [fileId, setFileId] = useState("");
   const [imageAlt, setImageAlt] = useState("");
@@ -151,7 +151,7 @@ export function useFeedComposer(visible, onFlash) {
           fileId: fileId || null,
           ...(fileId && imageAlt ? { imageAlt } : {}),
           ...(options.audience ? { audience: options.audience } : {}),
-          ...(options.place ? { place: options.place } : {}),
+          ...(!restrictPlace && options.place ? { place: options.place } : {}),
           ...(options.story ? { story: true } : {}),
           ...(options.sensitive ? { sensitive: true } : {}),
           ...(options.schedule ? { publishAt: new Date(options.schedule).toISOString() } : {}),
@@ -173,7 +173,7 @@ export function useFeedComposer(visible, onFlash) {
       setPublishing(false);
     }
   }
-  return { text, fileId, imageAlt, options, setOptions, publishing, draft, setText, chooseFile, setImageAlt, publish };
+  return { text, fileId, imageAlt, options, setOptions, restrictPlace, publishing, draft, setText, chooseFile, setImageAlt, publish };
 }
 
 export function DraftControls({ state, canSave, publishing, online = true }) {
