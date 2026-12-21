@@ -77,7 +77,7 @@ export default function MapView({ user, onOpenProfile, onOpenSettings, onMessage
     if (!result && !working) return;
     function expire() {
       closeSearch();
-      setError(t("Busca encerrada por privacidade. Faça uma nova consulta para atualizar."));
+      setError("Busca encerrada por privacidade. Faça uma nova consulta para atualizar.");
     }
     const timer = window.setTimeout(expire, 60000);
     window.addEventListener("pagehide",expire);
@@ -85,7 +85,7 @@ export default function MapView({ user, onOpenProfile, onOpenSettings, onMessage
       window.clearTimeout(timer);
       window.removeEventListener("pagehide",expire);
     };
-  },[result,working,closeSearch,t]);
+  },[result,working,closeSearch]);
 
   async function lookAround(mode) {
     if (working) return;
@@ -99,7 +99,14 @@ export default function MapView({ user, onOpenProfile, onOpenSettings, onMessage
     setError("");
     setWorking(true);
     try {
-      const query = mode === "city" ? { city: city.trim() } : mode === "device" ? await browserArea(t) :
+      let query;
+      if (mode === "device") {
+        try { query = await browserArea(); }
+        catch (failure) {
+          if (!signal.aborted) setError(failure.message);
+          return;
+        }
+      } else query = mode === "city" ? { city: city.trim() } :
         { latitude: Math.round(user.latitude * 20) / 20, longitude: Math.round(user.longitude * 20) / 20 };
       if (signal.aborted) return;
       const [data, spaces] = await Promise.all([
@@ -107,10 +114,15 @@ export default function MapView({ user, onOpenProfile, onOpenSettings, onMessage
         query.city ? api(`/spaces/local?city=${encodeURIComponent(query.city)}`, { signal }).catch(() => null) : [],
       ]);
       if (signal.aborted) return;
-      if (data.needsLocation) throw new Error(t("Você ainda não tem uma região salva no perfil."));
+      if (data.needsLocation) return setError("Você ainda não tem uma região salva no perfil.");
       setResult({ ...data, spaces, city: query.city });
     } catch (failure) {
-      if (!signal.aborted) setError(failure.message);
+      if (signal.aborted) return;
+      if (failure.status === 429) setError("Muitas buscas seguidas. Aguarde um minuto.");
+      else if (failure.status === 403) setError("A descoberta não está disponível para esta conta.");
+      else if (failure.status === 400) setError(mode === "city" ? "Informe uma cidade ou região." : "A região informada não é válida.");
+      else if (failure.status) setError("Não foi possível consultar a região. Tente novamente.");
+      else setError("Rede indisponível");
     } finally {
       if (!signal.aborted) setWorking(false);
     }
@@ -148,7 +160,7 @@ export default function MapView({ user, onOpenProfile, onOpenSettings, onMessage
         <p role="status">{t("Procurando pessoas próximas…")}</p>
         <button className="secondary" onClick={closeSearch}>{t("Cancelar consulta")}</button>
       </div>}
-      {error && <p className="error" role="alert">{error}</p>}
+      {error && <p className="error" role="alert">{t(error)}</p>}
       {result && <>
         <h2>{result.city ? `${t("Em")} ${result.city}` : t("Até 50 km da região")}</h2>
         <section className="card region-controls" aria-label={t("Filtros do mapa")}>

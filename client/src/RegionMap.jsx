@@ -18,19 +18,28 @@ function markerNode(people) {
   return icon;
 }
 
+function labelMarkers(markers, t) {
+  for (const {element,rows} of markers) {
+    const label = rows.length > 1 ? `${rows.length} ${t("perfis nesta região")}` : `${t("Perfil de")} ${rows[0].name} ${t("nesta região")}`;
+    element.title = label;
+    element.setAttribute("aria-label", label);
+  }
+}
+
 export default function RegionMap({ region, people, onOpenProfile }) {
   const {t}=useLanguage();
   const holder = useRef(null);
   const mapRef = useRef(null);
   const tileRef = useRef(null);
   const openProfile = useRef(onOpenProfile);
+  const markers = useRef([]);
+  const translate = useRef(t);
   useEffect(() => { openProfile.current = onOpenProfile; },[onOpenProfile]);
   const [fault, setFault] = useState(false);
   const [group, setGroup] = useState([]);
   useEffect(() => {
     const map = L.map(holder.current, { scrollWheelZoom: false, zoomControl: false, minZoom: 2, maxZoom: 13 })
       .setView([region.latitude, region.longitude], 10);
-    L.control.zoom({zoomInTitle:t("Aproximar mapa"),zoomOutTitle:t("Afastar mapa")}).addTo(map);
     mapRef.current = map;
     setFault(false);
     const layer = L.tileLayer(tiles, {
@@ -49,6 +58,14 @@ export default function RegionMap({ region, people, onOpenProfile }) {
       mapRef.current = null;
       tileRef.current = null;
     };
+  },[region]);
+
+  // A language change should not re-center the map or request tiles again.
+  useEffect(() => {
+    translate.current = t;
+    labelMarkers(markers.current, t);
+    const control = L.control.zoom({zoomInTitle:t("Aproximar mapa"),zoomOutTitle:t("Afastar mapa")}).addTo(mapRef.current);
+    return () => control.remove();
   },[region,t]);
 
   useEffect(() => {
@@ -63,6 +80,7 @@ export default function RegionMap({ region, people, onOpenProfile }) {
     function draw() {
       const clusters = [];
       setGroup([]);
+      markers.current = [];
       layer.clearLayers();
       for (const person of marked) {
         const latLng = locate(person.region);
@@ -73,21 +91,22 @@ export default function RegionMap({ region, people, onOpenProfile }) {
       }
       for (const cluster of clusters) {
         const rows = cluster.people;
-        const label = rows.length > 1 ? `${rows.length} ${t("perfis nesta região")}` : `${t("Perfil de")} ${rows[0].name} ${t("nesta região")}`;
         const icon = L.divIcon({ className: "region-marker", html: markerNode(rows), iconSize: [40,40] });
-        const marker = L.marker(cluster.latLng, { icon, title: label });
+        const marker = L.marker(cluster.latLng, { icon });
         marker.on("click", () => rows.length > 1 ? setGroup(rows) : openProfile.current?.(rows[0]));
         marker.addTo(layer);
-        marker.getElement()?.setAttribute("aria-label", label);
+        markers.current.push({element:marker.getElement(),rows});
       }
+      labelMarkers(markers.current, translate.current);
     }
     map.on("zoomend", draw);
     draw();
     return () => {
       map.off("zoomend", draw);
+      markers.current = [];
       layer.remove();
     };
-  }, [region, people,t]);
+  }, [region, people]);
 
   return <>
     <div className="region-map" ref={holder} role="region" aria-label={t("Mapa de áreas aproximadas")} />

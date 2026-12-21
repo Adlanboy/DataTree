@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Idioma e privacidade do mapa
+
+A mudança de idioma preserva o zoom e a posição do mapa, sem renovar o prazo de exposição nem repetir consultas. Marcadores e avisos de falha têm rótulos em inglês.
+
 ## Fila de réplicas S3
 
 Ativação e contadores no SQLite, deduplicação por arquivo e titular e até 16 operações por rodada, priorizando revogações.

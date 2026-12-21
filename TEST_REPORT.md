@@ -2,6 +2,10 @@
 
 Base do piloto `bd4dce1`, interface de referência em `83c8f3f`, cobertura adicional de biblioteca em `892681f` e rotação de campos no servidor após `17f6fef`. Execução local com Node 24.22.3 e npm 11.19.1. Bancos, contas e uploads descartáveis. Sem escrita em dados reais, contato com clientes ou cobrança.
 
+## Idioma e privacidade do mapa
+
+Passaram 11 testes focados do cliente e 3 cenários Chromium em 10,2 s com imagens cartográficas locais de teste. O navegador preservou o mapa durante a troca de idioma. O teste do limite de 60 s usa relógio controlado.
+
 ## Fila de réplicas S3
 
 Os 5 testes de réplica passaram em cópia isolada de c976f70 com as alterações da fila. SQLite em memória com 10 mil arquivos confirmou reversão da adesão interrompida e isolamento de titulares. O endpoint local registrou 19 remoções antes dos novos envios em lotes de até 16. O ensaio não mede a vazão de um provedor externo.

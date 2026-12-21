@@ -1,5 +1,8 @@
+import { mapEnglish } from "./mapEnglish.js";
+
 // The Portuguese source copy is the fallback key for each message.
 export const english = {
+  ...mapEnglish,
   "A proteção de localização está ativa. O lugar do rascunho não será publicado.": "Location protection is on. The place in your draft will not be published.",
   "Câmera protegida": "Protected camera",
   "Foto verificada": "Verified photo",

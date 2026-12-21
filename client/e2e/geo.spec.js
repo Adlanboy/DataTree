@@ -49,6 +49,21 @@ test("mapa usa região arredondada, exige abertura explícita e respeita revoga�
   await page.mouse.move(box.x+box.width*0.4,box.y+box.height/2,{steps:14});
   await page.mouse.up();
   await expect.poll(()=>pane.evaluate(el=>el.style.transform)).not.toBe(before);
+  // Inertia may keep moving the pane after mouseup. It must survive the switch.
+  const panned=await pane.elementHandle();
+  const changeLanguage=lang=>page.evaluate(newValue=>{
+    const key="datatree_language";
+    localStorage.setItem(key,newValue);
+    window.dispatchEvent(new StorageEvent("storage",{key,newValue}));
+  },lang);
+  await changeLanguage("en");
+  const translated=page.getByRole("region",{name:"Approximate area map"});
+  await expect(translated.getByRole("button",{name:"Zoom in",exact:true})).toBeVisible();
+  await expect(translated.locator(".region-marker")).toHaveAttribute("aria-label","Profile of "+owner.user.name+" in this area");
+  expect(await translated.locator(".leaflet-map-pane").evaluate((el,previous)=>el===previous,panned)).toBe(true);
+  expect(await panned.evaluate(el=>el.style.transform)).not.toBe(before);
+  await panned.dispose();
+  await changeLanguage("pt-BR");
   await button("Voltar ao centro da região").click();
   await button("Encerrar consulta").click();
   await expect(map).toHaveCount(0);
