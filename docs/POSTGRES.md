@@ -13,7 +13,7 @@ npm run backup:pilot -- /tmp/datatree-homologacao-backup
 node server/src/export-postgres.js /tmp/datatree-homologacao-backup /tmp/datatree-homologacao.sql
 ```
 
-4. Importe numa **base descartável e vazia** por uma conexão local de homologação com privilégios mínimos. O exemplo presume que essa base local já exista e que a autenticação esteja configurada fora do terminal.
+4. Importe numa **base descartável e vazia** com PostgreSQL 12 ou superior e PL/pgSQL habilitado por uma conexão local de homologação com privilégios mínimos. O exemplo presume que essa base local já exista e que a autenticação esteja configurada fora do terminal.
 
 ```sh
 psql -X --set ON_ERROR_STOP=on --dbname datatree_homologacao --file /tmp/datatree-homologacao.sql
@@ -26,7 +26,9 @@ A cópia SQL tem modo 0600 e deve ser tratada como dado sensível. Valores biná
 
 A ferramenta valida o manifesto SHA-256, executa as verificações de consistência e chaves estrangeiras do SQLite e lê registros em uma transação. Não usa a rede. Gera um comando de criação de esquema novo chamado `datatree_import` e falha se o esquema já existir. Não há comandos de sobrescrita ou remoção do banco de origem. Uma falha de importação deve abortar a transação. Antes de reutilizar o destino, confirme que a transação foi revertida. O retorno operacional consiste em manter o piloto no SQLite original.
 
-- Tipos migrados abrangem TEXT, INTEGER de 64 bits, REAL e BLOB. A coluna de ordenação interna rowid é materializada em tabelas que a utilizam.
+- Tipos migrados abrangem TEXT, INTEGER de 64 bits, REAL e BLOB. A origem deve usar a codificação UTF-8 padrão do DataTree. A exportação rejeita texto com bytes nulos, UTF-8 malformado ou valores binários em colunas de texto.
+- Cada comando de inserção agrupa até 128 registros e até 256 KiB de valores SQL. Registros maiores seguem individualmente. Antes do COMMIT, uma verificação compara a quantidade de linhas de cada tabela com o total lido na origem. Se houver divergência, a transação é abortada. A contagem não detecta a troca de valores entre registros.
+- A coluna de ordenação interna rowid é materializada em tabelas que a utilizam. A sequência de identidade é ajustada ao maior identificador positivo importado. Nas tabelas em que a chave INTEGER PRIMARY KEY é um alias, ela gera a identidade e a coluna rowid é calculada a partir da chave. Para inserir registros novos, omita a coluna de identidade. A sequência pode deixar lacunas após reversões e não representa a ordem dos commits.
 - Chaves primárias, índices únicos simples e compostos, referências, ações de integridade e a unicidade condicional das contestações abertas são traduzidas. O relatório indica outros índices únicos parciais ou de expressão omitidos.
 - O relatório informa quantos índices adicionais foram criados e lista índices e padrões omitidos. O exportador traduz as direções das colunas, a ordenação de valores nulos e filtros simples por presença, ausência e sinalizadores 0 ou 1 combinados com AND. Literais inteiros de 64 bits, decimais e de texto passam pela validação do tipo. Expressões e ordenações específicas do SQLite ficam de fora. O script monta novas definições a partir de metadados validados.
 - Índices derivados FTS5, tabelas internas de pesquisa, gatilhos, padrões calculados e CHECKs não são reproduzidos. O importador rejeita identificadores e tipos desconhecidos. Não executa DDL SQLite fornecida pelo backup.
@@ -43,7 +45,7 @@ npm install --prefix /tmp/datatree-pglite --ignore-scripts @electric-sql/pglite@
 DATATREE_PGLITE_MODULE=/tmp/datatree-pglite/node_modules/@electric-sql/pglite/dist/index.js node --test server/test/postgres.test.js
 ```
 
-Os quatro testes com PGlite cobrem Unicode, bytes, inteiros acima da precisão de Number, referências inválidas, omissões explícitas, índices parciais, valores padrão e reversão de transação.
+A suíte de seis testes inclui a execução do SQL com PGlite. A cobertura abrange Unicode, bytes inválidos, inteiros acima da precisão de Number, referências inválidas, omissões explícitas, índices parciais, valores padrão, geração de identidades, tamanho dos lotes e reversão de transação.
 
 ## Motor nativo
 
@@ -53,6 +55,6 @@ Em Linux, use PostgreSQL com os programas `initdb`, `pg_ctl`, `psql` e `pg_confi
 DATATREE_PG_BIN="$(pg_config --bindir)" node server/scripts/check-postgres.mjs
 ```
 
-O ensaio automatizado cria uma base SQLite sintética e um cluster descartável de PostgreSQL. O banco aceita autenticação local por identidade do sistema operacional e fica restrito a um socket dentro da pasta de teste. Nenhuma conexão TCP é aberta. O teste confere o número de tabelas, uma relação com exclusão em cascata, a restauração dos vínculos via rollback e a unicidade de um recurso aberto por usuário. Ao final encerra apenas o cluster de teste.
+O ensaio automatizado cria uma base SQLite sintética e um cluster descartável de PostgreSQL. O banco aceita autenticação local por identidade do sistema operacional e fica restrito a um socket dentro da pasta de teste. Nenhuma conexão TCP é aberta. O teste confere o número de tabelas, uma relação com exclusão em cascata, a restauração dos vínculos via rollback e a unicidade de um recurso aberto por usuário. A primeira tentativa omite deliberadamente um lote e verifica a ausência do esquema após a falha. Na segunda, o teste confere a contagem e a soma da sequência importada. Oito conexões paralelas solicitam novos identificadores e tentam abrir contestações para a mesma conta. Ao final, o script encerra apenas o cluster de teste.
 
-Na execução local com PostgreSQL 17.12, o exportador produziu 102 tabelas, nove linhas de teste e 64 índices adicionais, sem omissões de índices ou valores padrão no esquema carregado. O resultado se limita ao caminho de homologação. O servidor da aplicação ainda executa sobre SQLite.
+Na execução local com PostgreSQL 17.12, o exportador produziu 102 tabelas, 2.058 linhas de teste e 65 índices adicionais, sem omissões de índices ou valores padrão no esquema carregado. Os 2.048 registros de uso da IA foram agrupados em 16 lotes. A importação incompleta foi revertida. As oito gravações simultâneas obtiveram identificadores distintos acima do máximo importado e houve apenas uma contestação aberta. O resultado se limita ao caminho de homologação. O servidor da aplicação ainda executa sobre SQLite.

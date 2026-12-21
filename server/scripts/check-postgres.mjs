@@ -1,6 +1,7 @@
 // Offline integration. This script never uses a configured server or DATABASE_URL.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { promisify } from "node:util";
+import { execFile, execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { appendFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -15,9 +16,12 @@ const directory = join(root,"cluster");
 const env = { PATH:process.env.PATH, LANG:"C", LC_ALL:"C", HOME:root,
   ...(process.env.LD_LIBRARY_PATH && {LD_LIBRARY_PATH:process.env.LD_LIBRARY_PATH}) };
 const run = (name, args, input) => execFileSync(join(binaries,name),args,{
-  cwd:root,env,input,encoding:"utf8",timeout:60000,
+  cwd:root,env,input,encoding:"utf8",timeout:60000,stdio:"pipe",
 });
-const query = input => run("psql",["-X","-qAt","-w","-v","ON_ERROR_STOP=1","-h",root,"-d","postgres"],input).trim();
+const options = ["-X","-qAt","-w","-v","ON_ERROR_STOP=1","-h",root,"-d","postgres"];
+const query = input => run("psql",options,input).trim();
+const parallelQuery = async sql => (await promisify(execFile)(join(binaries,"psql"),[...options,"-c",sql],
+  {cwd:root,env,timeout:30000})).stdout.trim();
 let started=false;
 try {
   if (!/^\/[a-zA-Z0-9_./-]+$/.test(root) || root.length>80) throw Error("Diretório de teste incompatível.");
@@ -31,6 +35,9 @@ try {
     const insert=db.prepare("INSERT INTO users(id,name,username,email,password_hash,created_at) VALUES(?,?,?,?,?,?)");
     for (const id of ["owner","viewer"]) insert.run(id,"Árvore "+id,id,id+"@example.org",randomBytes(32).toString("hex"),new Date().toISOString());
     db.prepare("INSERT INTO follows VALUES(?,?,?)").run("viewer","owner",new Date().toISOString());
+    db.exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<2048)
+      INSERT INTO root_usage(user_id,at,operation,provider)
+      SELECT 'viewer',i,'translation','local' FROM n;`);
     stats=exportSql(db,line=>{sql+=line;});
   } finally {closeEvents();db.close();}
   assert.deepEqual(stats.omittedUniqueIndexes,[]);
@@ -38,6 +45,13 @@ try {
   appendFileSync(join(directory,"postgresql.conf"),"\nlisten_addresses = ''\nunix_socket_directories = '"+root+"'\n");
   run("pg_ctl",["-D",directory,"-w","-l",join(root,"postgres.log"),"start"]);
   started=true;
+  const lines = /^INSERT INTO datatree_import\."root_usage" .*;$/gm;
+  const batches = sql.match(lines);
+  assert.equal(batches.length,16);
+  // Omitting even one complete statement still produces syntactically valid SQL.
+  // The generated in-transaction cardinality guard must abort the entire import.
+  assert.throws(()=>query(sql.replace(batches[0],"")),e=>/Contagem divergente/.test(e.stderr));
+  assert.equal(query("SELECT count(*) FROM pg_namespace WHERE nspname='datatree_import';"),"0");
   query(sql);
   const tableCount=Number(query("SELECT count(*) FROM pg_tables WHERE schemaname='datatree_import';"));
   assert.equal(tableCount,stats.tables);
@@ -63,7 +77,19 @@ try {
     SELECT count(*) FROM appeals;
     ROLLBACK;
     SELECT count(*) FROM appeals;`),"2\n0");
-  console.log(JSON.stringify({postgres:query("SHOW server_version;"),...stats,rollback:true}));
+  assert.equal(query(schema+`SELECT count(*),sum(at) FROM root_usage;`),"2048|2098176");
+  const writers = 8;
+  const inserts = await Promise.all(Array.from({length:writers},(_,i)=>parallelQuery(schema+`
+    BEGIN;
+    INSERT INTO root_usage(user_id,at,operation,provider) VALUES('viewer',${2049+i},'translation','local') RETURNING rowid;
+    INSERT INTO appeals(id,user_id,message,created_at) VALUES('open-${i}','owner','',50)
+      ON CONFLICT (user_id) WHERE reviewed_at IS NULL DO NOTHING;
+    COMMIT;`)));
+  assert.equal(new Set(inserts).size,writers);
+  assert.ok(inserts.every(id=>Number(id)>2048));
+  assert.equal(query(schema+"SELECT count(*) FROM appeals WHERE reviewed_at IS NULL;"),"1");
+  console.log(JSON.stringify({postgres:query("SHOW server_version;"),...stats,rollback:true,
+    missingBatchRejected:true,batches:batches.length,writers}));
 } finally {
   if (started) run("pg_ctl",["-D",directory,"-w","-m","fast","stop"]);
   rmSync(root,{recursive:true,force:true});

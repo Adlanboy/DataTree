@@ -2,6 +2,10 @@
 
 Base do piloto `bd4dce1`, interface de referência em `83c8f3f`, cobertura adicional de biblioteca em `892681f` e rotação de campos no servidor após `17f6fef`. Execução local com Node 24.22.3 e npm 11.19.1. Bancos, contas e uploads descartáveis. Sem escrita em dados reais, contato com clientes ou cobrança.
 
+## Importação no PostgreSQL de homologação
+
+Os 6 testes do exportador passaram com e sem PGlite. No PostgreSQL 17.12 o ensaio local importou 102 tabelas com 2.058 linhas e 65 índices adicionais. Um lote omitido provocou reversão. Oito conexões paralelas obtiveram oito identificadores distintos e só uma contestação aberta foi aceita. Procedimento em [docs/POSTGRES.md](docs/POSTGRES.md).
+
 ## Preferências privadas do feed
 
 Passaram 103 testes de API, feed, IA e rotação. A migração foi interrompida no 65º titular e retomada em uma base sintética de 130 usuários e 131 coleções. A troca de chave recifrou os 261 registros. Os testes incluem autenticação de valores alterados e uma única abertura da lista de filtros na consulta de 100 comentários.

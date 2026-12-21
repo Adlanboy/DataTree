@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Importação no PostgreSQL de homologação
+
+O exportador verifica os bytes de texto, limita o tamanho dos lotes, valida as contagens e ajusta as sequências para novas gravações. A API continua usando SQLite.
+
 ## Preferências privadas do feed
 
 A migração 7 protege filtros por titular e nomes de coleções de salvos por titular e identificador. A exportação pessoal e a rotação de chaves preservam esses campos.
