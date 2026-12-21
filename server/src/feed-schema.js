@@ -16,7 +16,8 @@ export function foldTerm(input) {
 }
 
 const permittedWords = (value) => `NOT EXISTS (
-  SELECT 1 FROM feed_filters ff WHERE ff.user_id=@viewer AND instr(feed_fold(${value}),ff.term)>0
+  SELECT 1 FROM json_each((SELECT feed_open_filters(user_id,sealed) FROM feed_filters WHERE user_id=@viewer)) ff
+  WHERE instr(feed_fold(${value}),ff.value)>0
 )`;
 
 // Restricted authors can still see their own comments. Re-evaluate on each
@@ -67,10 +68,6 @@ export function migrateFeed(db) {
     for (const [key, type] of Object.entries(additions))
       if (!columns.has(key)) db.exec(`ALTER TABLE posts ADD COLUMN ${key} ${type}`);
     db.exec(`
-      CREATE TABLE IF NOT EXISTS feed_filters (
-        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-        term TEXT NOT NULL, PRIMARY KEY(user_id,term)
-      );
       CREATE TABLE IF NOT EXISTS feed_restrictions (
         owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
         target_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,

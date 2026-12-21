@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Preferências privadas do feed
+
+A migração 7 protege filtros por titular e nomes de coleções de salvos por titular e identificador. A exportação pessoal e a rotação de chaves preservam esses campos.
+
 ## Idioma e privacidade do mapa
 
 A mudança de idioma preserva o zoom e a posição do mapa, sem renovar o prazo de exposição nem repetir consultas. Marcadores e avisos de falha têm rótulos em inglês.

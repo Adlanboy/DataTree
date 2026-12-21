@@ -1,5 +1,9 @@
 # Operação do DataTree
 
+## Atualização para a migração 7
+
+Pare as instâncias antigas e verifique um backup completo antes da troca. Preserve a chave de campos. A primeira inicialização converte os filtros e nomes de coleções em lotes de 64. Se houver interrupção, reinicie a mesma versão com a mesma chave antes de rodar a rotação. Para reverter, restaure a cópia anterior em diretório isolado e reconcilie eventuais escritas posteriores. Mantenha backups legados protegidos.
+
 O piloto serve o build React e a API no mesmo processo Node 24. Cada instância usa uma base SQLite, arquivos locais e um bloqueio de escrita no diretório de dados. Mantenha uma instância por volume. Não monte o diretório de outra instalação nem use armazenamento de rede sem validar a semântica de bloqueios SQLite.
 
 ## Ambientes

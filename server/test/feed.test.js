@@ -190,7 +190,11 @@ test("carousel, drafts and GIF comments honor file visibility and failed writes 
 
 test("personal filters and restrictions affect timelines, comment counts, reports, notifications and data export", async () => {
   await call(friend, "/me/feed-filters", "PUT", { terms: [""] }, 400);
-  await call(friend, "/me/feed-filters", "PUT", { terms: ["#ofensa", "má palavra"] });
+  const filters = await call(friend, "/me/feed-filters", "PUT", { terms: ["má palavra", "#ofensa", "Ma Palavra"] });
+  assert.deepEqual(filters.terms, ["#ofensa", "ma palavra"]);
+  assert.deepEqual((await call(friend, "/me/feed-filters")).terms, filters.terms);
+  assert.deepEqual((await call(friend, "/me/export")).feedFilters, filters.terms.map(term => ({ term })));
+  assert.ok(!JSON.stringify(db.prepare("SELECT * FROM feed_filters").all()).includes("#ofensa"));
   const wordPost = await publish({ content: "No feed #OFENSA" });
   await call(friend, "/posts/" + wordPost.id, "GET", undefined, 404);
   assert.ok(!includes(await call(friend, "/feed"), wordPost));

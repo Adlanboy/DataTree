@@ -1,5 +1,9 @@
 # Segurança e privacidade
 
+## Filtros e coleções privadas
+
+A migração 7 usa o cofre AES-GCM com o identificador do titular como parte do contexto autenticado. Nomes de coleções também incluem o ID da coleção. O índice de nomes antigo recebe IDs opacos. A API compara os nomes em memória entre as coleções da conta. Os vínculos com publicações salvas, os textos publicados e os arquivos de mídia ainda exigem proteção do volume. Cópias antigas e páginas livres do SQLite podem conter dados anteriores à conversão.
+
 Comunique problemas de forma privada aos mantenedores do projeto, com versão, área afetada e impacto observado em dados sintéticos. Não envie tokens, senhas, arquivos pessoais ou segredos do ambiente em issues ou comentários públicos.
 
 ## Backup do piloto

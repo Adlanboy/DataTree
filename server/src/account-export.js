@@ -1,4 +1,5 @@
-export function installAccountExport(app, { db, auth, now, readNotificationPreferences, readProfilePin, readPostDraft }) {
+export function installAccountExport(app, { db, auth, now, readNotificationPreferences, readProfilePin, readPostDraft,
+  readBookmarkCollections, readFeedFilters }) {
   // Explicit projections keep this separate from internal records and admin backups.
   const sections = Object.entries({
     profile: `SELECT id,name,username,email,bio,role AS profession,city,website,
@@ -34,7 +35,6 @@ export function installAccountExport(app, { db, auth, now, readNotificationPrefe
     bookmarks: `SELECT b.post_id AS postId,b.created_at AS createdAt,m.collection_id AS collectionId
       FROM bookmarks b LEFT JOIN bookmark_membership m ON m.owner_id=b.user_id AND m.post_id=b.post_id
       WHERE b.user_id=? ORDER BY b.created_at,b.post_id`,
-    bookmarkCollections: `SELECT id,name FROM bookmark_collections WHERE owner_id=? ORDER BY name_key,id`,
     following: `SELECT following_id AS accountId,created_at AS createdAt FROM follows WHERE follower_id=? ORDER BY created_at,following_id`,
     postImages: `SELECT i.post_id AS postId,i.file_id AS fileId,i.image_alt AS imageAlt,i.position
       FROM post_images i JOIN posts p ON i.post_id=p.id WHERE p.author_id=? ORDER BY i.post_id,i.position`,
@@ -46,7 +46,6 @@ export function installAccountExport(app, { db, auth, now, readNotificationPrefe
     commentLikes: `SELECT comment_id AS commentId FROM comment_likes WHERE user_id=? ORDER BY comment_id`,
     closeFriends: `SELECT user_id AS accountId FROM close_friends WHERE owner_id=? ORDER BY user_id`,
     feedInterests: `SELECT topic FROM feed_interests WHERE user_id=? ORDER BY topic`,
-    feedFilters: `SELECT term FROM feed_filters WHERE user_id=? ORDER BY term`,
     restrictedProfiles: `SELECT target_id AS accountId FROM feed_restrictions WHERE owner_id=? ORDER BY target_id`,
     mutedFeedAccounts: `SELECT target_id AS accountId,created_at AS createdAt FROM feed_mutes WHERE owner_id=? ORDER BY created_at,target_id`,
     blockedAccounts: `SELECT blocked_id AS accountId,created_at AS createdAt FROM message_blocks WHERE blocker_id=? ORDER BY created_at,blocked_id`,
@@ -59,6 +58,8 @@ export function installAccountExport(app, { db, auth, now, readNotificationPrefe
     for (const [key, query] of sections) {
       result[key] = single.has(key) ? query.get(id) ?? null : query.all(id);
     }
+    result.bookmarkCollections = readBookmarkCollections(id);
+    result.feedFilters = readFeedFilters(id).map(term => ({ term }));
     result.postDraft = readPostDraft(id);
     if (result.postDraft) delete result.postDraft.revision;
     result.profile.publicProfile = Boolean(result.profile.publicProfile);

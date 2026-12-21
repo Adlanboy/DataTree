@@ -58,7 +58,27 @@ const migrations = [
       );
       ALTER TABLE chat_schedule ADD COLUMN sealed TEXT;
       CREATE INDEX IF NOT EXISTS idx_chat_schedule ON chat_schedule(send_at) WHERE failed=0;
-    `]
+    `],
+  [7, 'protected_feed_preferences', `
+    CREATE TABLE IF NOT EXISTS feed_filters (
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      term TEXT NOT NULL, PRIMARY KEY(user_id,term)
+    );
+    ALTER TABLE feed_filters RENAME TO legacy_feed_filters;
+    CREATE TABLE feed_filters (
+      user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      sealed TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS bookmark_collections (
+      owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      name_key TEXT NOT NULL,
+      PRIMARY KEY(owner_id,id),
+      UNIQUE(owner_id,name_key)
+    );
+    ALTER TABLE bookmark_collections ADD COLUMN sealed TEXT;
+  `]
 ];
 
 export function migrate(db) {

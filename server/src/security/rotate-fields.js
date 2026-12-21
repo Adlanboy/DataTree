@@ -1,3 +1,4 @@
+import {filterContext,collectionContext} from "./feed-fields.js";
 import {scheduleContext} from "./scheduled-messages.js";
 import {appealContext,reportContext,postReportContext,commentReportContext} from "./case-fields.js";
 import {indexContext} from "./document-index.js";
@@ -25,6 +26,8 @@ export function rotateFields(db,previous,next) {
     ["appeals","sealed",appealContext],
     ["chat_reports","sealed",reportContext],
     ["chat_schedule","sealed",scheduleContext],
+    ["feed_filters","sealed",filterContext],
+    ["bookmark_collections","sealed",collectionContext],
     ["post_reports","sealed",postReportContext],
     ["comment_reports","sealed",commentReportContext],
     ["document_index","sealed",indexContext],

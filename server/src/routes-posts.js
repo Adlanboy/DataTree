@@ -81,7 +81,7 @@ export function installPostRoutes(app, {
     return values;
   }
   installProfileNetwork(app, { db, auth, canSeeUser, invalid, decodeCursor: beforeTimeline, encodeCursor: timelineCursor });
-  const bookmarkCollections = installBookmarkCollections(app, { db, auth, text, id });
+  const bookmarkCollections = installBookmarkCollections(app, { db, auth, text, id, vault });
   const foldBookmarkSearch = (value) => value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
   db.function("bookmark_search_text", { deterministic: true }, foldBookmarkSearch);
   function sendBookmarks(req, res, { collection, before: cursor }, search = null) {
@@ -378,5 +378,5 @@ export function installPostRoutes(app, {
   });
 
   installReports(app, { db, vault, auth, canViewPost, getUser, text, invalid, id, now });
-  return { readProfilePin, readPostDraft: drafts.read };
+  return { readProfilePin, readPostDraft: drafts.read, readBookmarkCollections: bookmarkCollections.list };
 }

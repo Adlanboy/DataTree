@@ -1,3 +1,4 @@
+import { protectFilters } from "./security/feed-fields.js";
 import {minorStatus} from "./security/minors.js";
 import { commentVisibility, foldTerm, migrateFeed, mutual, postVisibility, topic, topicsIn, unblocked } from "./feed-schema.js";
 export { commentVisibility, postVisibility };
@@ -5,8 +6,9 @@ export { commentVisibility, postVisibility };
 const day = 86400000;
 const missing = () => Object.assign(new Error("Publicação indisponível."), { status: 400 });
 
-export function installFeed(app, { db, auth, invalid, now, text, canAccessFile, serializeFile, createNotification }) {
+export function installFeed(app, { db, auth, invalid, now, text, canAccessFile, serializeFile, createNotification, vault }) {
   migrateFeed(db);
+  const terms = protectFilters(db, vault);
   const minor=minorStatus(db);
   const args = (viewer, extra) => ({ viewer, now: now(), ...extra });
   const visible = db.prepare(`SELECT p.* FROM posts p JOIN users u ON p.author_id=u.id
@@ -237,13 +239,12 @@ export function installFeed(app, { db, auth, invalid, now, text, canAccessFile, 
   });
 
   const restricted = db.prepare("SELECT 1 FROM feed_restrictions WHERE owner_id=? AND target_id=?");
-  const terms = db.prepare("SELECT term FROM feed_filters WHERE user_id=? ORDER BY term");
   const listRestricted = db.prepare(`SELECT u.id,CASE WHEN u.public_profile=1 AND ${unblocked("u.id")}
     AND u.banned_at IS NULL AND (u.suspended_until IS NULL OR u.suspended_until<=@now) THEN u.username END AS username
     FROM feed_restrictions fr JOIN users u ON u.id=fr.target_id WHERE fr.owner_id=@viewer
     ORDER BY username,u.id`);
   app.get("/api/me/feed-filters", auth, noCache, (req, res) => {
-    res.json({ terms: terms.all(req.user.id).map(({ term }) => term), restricted: listRestricted.all(args(req.user.id)) });
+    res.json({ terms: terms.read(req.user.id), restricted: listRestricted.all(args(req.user.id)) });
   });
   app.put("/api/me/feed-filters", auth, noCache, (req, res) => {
     const filters = validateList(req.body?.terms, 30).map((entry) => {
@@ -251,12 +252,7 @@ export function installFeed(app, { db, auth, invalid, now, text, canAccessFile, 
       if (term.length < 2 || term.length > 80 || /[\r\n]/.test(term)) throw invalid("Use termos de 2 a 80 caracteres.");
       return term;
     });
-    db.transaction(() => {
-      db.prepare("DELETE FROM feed_filters WHERE user_id=?").run(req.user.id);
-      const insert = db.prepare("INSERT OR IGNORE INTO feed_filters VALUES (?,?)");
-      for (const term of filters) insert.run(req.user.id, term);
-    })();
-    res.json({ terms: terms.all(req.user.id).map(({ term }) => term) });
+    res.json({ terms: terms.replace(req.user.id, filters) });
   });
   app.put("/api/me/feed-restrictions", auth, noCache, (req, res) => {
     const name = text(req.body?.username, "Usuário", 31, { required: true }).replace(/^@/, "").toLowerCase();
@@ -306,7 +302,7 @@ export function installFeed(app, { db, auth, invalid, now, text, canAccessFile, 
       file: file && canAccessFile(viewer, file) ? serializeFile(file) : null };
   }
   return {
-    find, details, save, index, attachComment, commentDetails,
+    find, details, save, index, attachComment, commentDetails, readFilters: terms.read,
     restricted: (owner, actor) => !!restricted.get(owner, actor),
     canReadComment: (viewer, id) => !!db.prepare(`SELECT 1 FROM comments WHERE id=@id AND deleted_at IS NULL
       AND ${commentVisibility("comments")}`).get({ viewer, id }),

@@ -240,7 +240,7 @@ test("busca semântica expande a consulta, respeita a visibilidade atual e não 
     insert.run(id,author.id,"Ônibus e metrô. Texto exclusivo do feed. "+id,now);
   insert.run("private",other.id,"metrô privado",now);
   db.prepare("INSERT INTO hidden_posts VALUES(?,?)").run(reader.id,"hidden");
-  db.prepare("INSERT INTO feed_filters VALUES(?,?)").run(reader.id,"filtered");
+  assert.equal((await request("me/feed-filters",reader.token,{terms:["filtered"]},"PUT")).status,200);
   db.exec(`UPDATE posts SET publish_at='2099-01-01' WHERE id='future';
     UPDATE posts SET sensitive=1 WHERE id='sensitive';
     UPDATE posts SET audience='friends' WHERE id='friends';

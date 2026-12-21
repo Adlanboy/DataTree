@@ -2,6 +2,10 @@
 
 Base do piloto `bd4dce1`, interface de referência em `83c8f3f`, cobertura adicional de biblioteca em `892681f` e rotação de campos no servidor após `17f6fef`. Execução local com Node 24.22.3 e npm 11.19.1. Bancos, contas e uploads descartáveis. Sem escrita em dados reais, contato com clientes ou cobrança.
 
+## Preferências privadas do feed
+
+Passaram 103 testes de API, feed, IA e rotação. A migração foi interrompida no 65º titular e retomada em uma base sintética de 130 usuários e 131 coleções. A troca de chave recifrou os 261 registros. Os testes incluem autenticação de valores alterados e uma única abertura da lista de filtros na consulta de 100 comentários.
+
 ## Idioma e privacidade do mapa
 
 Passaram 11 testes focados do cliente e 3 cenários Chromium em 10,2 s com imagens cartográficas locais de teste. O navegador preservou o mapa durante a troca de idioma. O teste do limite de 60 s usa relógio controlado.
