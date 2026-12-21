@@ -27,9 +27,13 @@ O link individual `/?profile=usuario` exige sessão. O nome escolhido no cadastr
 
 ## Verificação de nome
 
+A opção de confirmar faixa etária começa desmarcada. Apenas com autorização adicional o pedido inclui `ageConsent=true` e o link recebe `age_band=under_18`. O provedor deve devolver `under_18` booleano no comprovante somente nesse fluxo. Não envie data de nascimento nem documento. Um valor verdadeiro aciona a mesma proteção da declaração de menoridade na transação de consumo. Um valor falso não promove a conta, não habilita GPS e não reverte restrições. A remoção do selo também não as reverte.
+
+Os desafios e selos dependem da origem HTTPS e chave pública configuradas. Um comprovante tem validade máxima de dez minutos. Desafios e selos anteriores à migração 8 ou ligados a outro emissor exigem nova verificação. O uso de uma autoridade real depende de homologação de privacidade, identificação e revogação.
+
 A implantação precisa de um verificador confiável com URL HTTPS em `IDENTITY_PROVIDER` e chave pública RSA PEM de pelo menos 2048 bits em `IDENTITY_PUBLIC_KEY`. Sem configuração válida, a solicitação responde 503. Nenhum verificador de produção foi contratado ou testado.
 
-Com consentimento, `POST /api/me/identity-proof` recebe `{"consent":true}` e emite um link com desafio aleatório válido por dez minutos. O titular valida o nome no serviço escolhido pela implantação e retorna um JWT assinado ao campo de comprovante. O provedor deve emitir JWT RS256 com `iss` igual à origem do provedor, `aud=datatree-profile`, `nonce` recebido, `iat`, `exp`, `name` igual ao nome da conta e `identity_verified=true`. O endpoint `PUT` consome o desafio uma única vez. `DELETE` cancela o selo. Alterar o nome cancela a verificação e o selo expira em 90 dias. O banco guarda o prazo, sem arquivar o comprovante ou documentos. Antes de ativar, revise a identificação do titular pelo provedor, riscos de compartilhamento de desafio, revogação e base legal.
+Com consentimento, `POST /api/me/identity-proof` recebe `{"consent":true}` e emite um link com desafio aleatório válido por dez minutos. O titular valida o nome no serviço escolhido pela implantação e retorna um JWT assinado ao campo de comprovante. O provedor deve emitir JWT RS256 com `iss` igual à origem do provedor, `aud=datatree-profile`, `nonce` recebido, `iat`, `exp`, `name` igual ao nome da conta e `identity_verified=true`. O endpoint `PUT` consome o desafio uma única vez. `DELETE` cancela o selo. Alterar o nome cancela a verificação e o selo expira em 90 dias. O banco guarda o prazo, o vínculo com o emissor e a política de proteção aplicável. Não arquiva o comprovante nem documentos. Antes de ativar, revise a identificação do titular pelo provedor, riscos de compartilhamento de desafio, revogação e base legal.
 
 ## Localização
 

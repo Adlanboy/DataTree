@@ -2,6 +2,12 @@
 
 Base do piloto `bd4dce1`, interface de referência em `83c8f3f`, cobertura adicional de biblioteca em `892681f` e rotação de campos no servidor após `17f6fef`. Execução local com Node 24.22.3 e npm 11.19.1. Bancos, contas e uploads descartáveis. Sem escrita em dados reais, contato com clientes ou cobrança.
 
+## Comprovante de nome e faixa etária
+
+Passaram 11 testes de identidade e um teste de migração legada idempotente. Chromium verificou o fluxo de duas autorizações, selo, privacidade, retirada do cartão e permanência da proteção após remover o selo em 5,5 s. O emissor usou uma chave efêmera local. Não houve verificação de documento ou acesso a uma autoridade real. OpenAPI 3.1 passou com 213 caminhos, 264 operações e 28 corpos documentados.
+
+Antes da migração 8, a regressão passou com 197 testes do servidor, 205 do cliente, 6 do piloto, 5 móveis e 42 cenários em Chromium com TURN, incluindo a foto protegida com prazo assinado. TypeScript, build e sincronização offline passaram. Em 200 requisições sintéticas com concorrência 8, houve zero falhas, mediana de 12 ms e p95 de 69 ms.
+
 ## Validade assinada no painel OpenPGP
 
 Os 197 testes do servidor e 205 do cliente passaram. A cobertura inclui validade inválida, recusa do anexo após expiração, repetição sem prorrogação, conferência do prazo com assinaturas OpenPGP reais e bloqueio ao retomar o aparelho. OpenAPI 3.1 validado com 213 caminhos, 264 operações e 26 corpos documentados.

@@ -283,3 +283,57 @@ test("reinício protege declarações antigas sem remover o cartão salvo",async
   assert.equal(card.title,"Anterior");
   assert.equal(card.published,false);
 });
+
+test("a confirmação de faixa etária exige opção separada e nunca retira a proteção",async()=>{
+  const person=await register("faixa-verificada"),id=person.user.id;
+  const path="/api/me/identity-proof";
+  const begin=async ageConsent=>new URL((await json(path,person,"POST",{consent:true,ageConsent})).url);
+  const sign=(url,under_18)=>jwt.sign({
+    nonce:url.searchParams.get("nonce"),name:person.user.name,identity_verified:true,under_18,
+  },privateKey,{algorithm:"RS256",issuer:"https://verify.example.test",audience:"datatree-profile",expiresIn:300});
+  const confirm=(url,age)=>call(path,person,"PUT",{proof:sign(url,age)});
+  await patch(person,{publicProfile:true,showOnMap:true,latitude:10,longitude:10,
+    identity:{skills:"Design",location:{age:"adult",marker:true}}});
+  const nameOnly=await begin(false);
+  assert.equal(nameOnly.searchParams.has("age_band"),false);
+  assert.equal((await confirm(nameOnly,true)).status,400);
+  const url=await begin(true);
+  assert.equal(url.searchParams.get("age_band"),"under_18");
+  assert.equal((await confirm(url,"true")).status,400);
+  const before=await json("/api/me",person);
+  assert.equal(before.identity.verified,false);
+  assert.equal(before.publicProfile,true);
+  const result=await confirm(url,true);
+  assert.equal(result.status,200);
+  assert.match(result.headers.get("cache-control"),/no-store/);
+  assert.equal((await result.json()).protectedLocation.age,"minor");
+  const proof=db.prepare("SELECT * FROM profile_proofs WHERE user_id=?").get(id);
+  assert.equal(proof.nonce,null);
+  assert.equal(proof.age_consent,0);
+  assert.ok(proof.verified_scope);
+  const after=await json("/api/me",person);
+  assert.equal(after.identity.verified,true);
+  assert.equal(after.identity.skills,"Design");
+  assert.equal(after.showOnMap,false);
+  assert.equal(after.latitude,null);
+  assert.equal(after.longitude,null);
+  assert.equal(after.identity.location.marker,false);
+  await json(path,person,"DELETE");
+  assert.equal((await confirm(await begin(true),false)).status,200);
+  assert.equal((await json("/api/me",person)).identity.location.age,"minor");
+  assert.equal((await call("/api/me/profile",person,"PATCH",{publicProfile:true})).status,400);
+});
+
+test("o selo e o desafio não sobrevivem à troca de autoridade",async()=>{
+  const person=await register("autoridade-qa"),id=person.user.id;
+  const path="/api/me/identity-proof";
+  const {url}=await json(path,person,"POST",{consent:true});
+  const proof=jwt.sign({nonce:new URL(url).searchParams.get("nonce"),name:person.user.name,identity_verified:true},
+    privateKey,{algorithm:"RS256",issuer:"https://verify.example.test",audience:"datatree-profile",expiresIn:300});
+  db.prepare("UPDATE profile_proofs SET challenge_scope='old' WHERE user_id=?").run(id);
+  assert.equal((await call(path,person,"PUT",{proof})).status,400);
+  db.prepare("UPDATE profile_proofs SET verified_until=?, verified_scope='old' WHERE user_id=?").run(Date.now()+86400000,id);
+  assert.equal((await json("/api/me",person)).identity.verified,false);
+  db.prepare("UPDATE profile_proofs SET verified_scope=NULL WHERE user_id=?").run(id);
+  assert.equal((await json("/api/me",person)).identity.verified,false);
+});

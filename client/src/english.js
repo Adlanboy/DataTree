@@ -3,6 +3,9 @@ import { mapEnglish } from "./mapEnglish.js";
 // The Portuguese source copy is the fallback key for each message.
 export const english = {
   ...mapEnglish,
+  "Também autorizo confirmar se tenho menos de 18 anos, sem enviar minha data de nascimento ao DataTree.": "I also allow verification of whether I am under 18 without sending my date of birth to DataTree.",
+  "Se o verificador indicar menos de 18 anos, o perfil ficará privado, o cartão sairá do ar e a localização será apagada. Remover o selo não desativa a proteção.": "If the verifier reports you are under 18, your profile will become private, your card will be unpublished and your location will be cleared. Removing the badge will not disable protection.",
+  "Nome verificado. A proteção para menores está ativa e o perfil está privado.": "Name verified. Protection for minors is active and your profile is private.",
   "Validade da mensagem protegida": "Protected message lifetime",
   "O prazo inclui o anexo e começa ao enviar. Cópias já salvas não expiram.": "The timer starts when you send and includes the attachment. Saved copies do not expire.",
   "Prazo inválido ou expirado. Confira a hora do aparelho e selecione o prazo novamente.": "Invalid or expired deadline. Check your device clock and choose a duration again.",

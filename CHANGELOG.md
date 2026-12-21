@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Comprovante de nome e faixa etária
+
+A migração 8 associa o selo e o desafio à origem e à chave pública do verificador. A faixa etária tem autorização separada. Uma confirmação de menoridade aplica as restrições de perfil, mapa, cartão e contato na mesma transação. Uma declaração posterior de maioridade ou a remoção do selo não retira as restrições.
+
 ## Validade assinada no painel OpenPGP
 
 Texto e anexo podem expirar juntos. A janela bloqueia o conteúdo ao vencer o prazo, inclusive na volta de uma suspensão. O servidor impede prorrogação por repetição do mesmo envio.

@@ -9,7 +9,7 @@ import express from "express";
 // Independent of the production pilot. Never accept a data path or payment key.
 if (!process.send || process.env.NODE_ENV!=="test") throw Error("Exige o executor de testes.");
 const lab=process.argv[2];
-if (!["commerce","checkout","root-local","mail","edge","speech"].includes(lab)) throw Error("Laboratório inválido.");
+if (!["commerce","checkout","root-local","mail","edge","speech","identity"].includes(lab)) throw Error("Laboratório inválido.");
 const directory=mkdtempSync(join(tmpdir(),"dt-"+lab+"-"));
 process.on("exit",()=>rmSync(directory,{recursive:true,force:true,maxRetries:3}));
 Object.assign(process.env,{DATA_DIR:join(directory,"data"),UPLOAD_DIR:join(directory,"uploads"),
@@ -42,6 +42,7 @@ if(lab==="root-local") Object.assign(process.env,{
 });
 if(lab==="speech") Object.assign(process.env,{ROOT_AI_URL:"http://127.0.0.1:18888/v1",ROOT_AI_MODEL:"whisper",
   ROOT_AI_AUDIO_MODEL:"tiny.en",DATATREE_FFMPEG:"1"});
+if(lab==="identity") process.env.IDENTITY_PROVIDER="https://verify.example.test/verify";
 if(lab==="edge") process.env.DATATREE_PUBLIC_MEDIA_EDGE="1";
 if(lab==="mail") {
   const port=Number(process.argv[3]);

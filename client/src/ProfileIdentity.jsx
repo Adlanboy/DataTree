@@ -212,6 +212,7 @@ export function FollowRequests({ user, onUser, onOpenProfile }) {
 export function Proof({ user, onUser }) {
   const { t } = useLanguage();
   const [consent, setConsent] = useState(false);
+  const [ageConsent,setAgeConsent] = useState(false);
   const [proof,setProof] = useState("");
   const [url,setUrl] = useState("");
   const [busy,setBusy] = useState(false);
@@ -222,13 +223,20 @@ export function Proof({ user, onUser }) {
     setBusy(true);
     try {
       const data = await api("/me/identity-proof", {
-        method, body: method === "DELETE" ? undefined : JSON.stringify(method === "POST" ? { consent } : { proof }),
+        method, body: method === "DELETE" ? undefined : JSON.stringify(method === "POST" ? { consent, ageConsent } : { proof }),
       });
       if (method === "POST") setUrl(data.url);
       else {
         setUrl("");
         setConsent(false);
+        setAgeConsent(false);
         setProof("");
+        if (data.protectedLocation) {
+          onUser(current=>({...current, publicProfile:false, showOnMap:false, latitude:null, longitude:null,
+            identity:{...current.identity, verified:true, card:false, location:data.protectedLocation}}));
+          setMessage(t("Nome verificado. A proteção para menores está ativa e o perfil está privado."));
+          return;
+        }
         onUser(current => ({ ...current, identity: { ...current.identity, verified: data.verified } }));
         setMessage(data.verified ? t("Nome verificado por 90 dias.") : t("Verificação removida."));
       }
@@ -241,9 +249,13 @@ export function Proof({ user, onUser }) {
     {user.identity?.verified
       ? <button className="secondary" disabled={busy} onClick={() => submit("DELETE")}>{t("Remover verificação")}</button>
       : <>
-        <label><input type="checkbox" checked={consent} onChange={event => {
-          setConsent(event.target.checked); setUrl(""); setProof("");
+        <label><input type="checkbox" checked={consent} disabled={busy} onChange={event => {
+          setConsent(event.target.checked); setAgeConsent(false); setUrl(""); setProof("");
         }} /> {t("Autorizo o uso de um código temporário pelo verificador.")}</label>
+        {consent && <label><input type="checkbox" checked={ageConsent} disabled={busy} onChange={event=>{
+          setAgeConsent(event.target.checked); setUrl(""); setProof("");
+        }}/> {t("Também autorizo confirmar se tenho menos de 18 anos, sem enviar minha data de nascimento ao DataTree.")}</label>}
+        {consent && ageConsent && <small>{t("Se o verificador indicar menos de 18 anos, o perfil ficará privado, o cartão sairá do ar e a localização será apagada. Remover o selo não desativa a proteção.")}</small>}
         <button className="secondary" disabled={!consent || busy} onClick={() => submit("POST")}>{t("Gerar código de verificação")}</button>
         {consent && url && <>
           <a href={url} target="_blank" rel="noopener noreferrer">{t("Validar nome em")} {new URL(url).hostname} ↗</a>

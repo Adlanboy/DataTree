@@ -6,5 +6,5 @@
 - A prévia Office preserva o conteúdo suportado, sem garantir diagramação original. O histórico binário é manual. A retomada de envios requer a janela aberta e o mesmo processo. Uma falha de processo pode exigir novo envio.
 - A escala atual é de um servidor por volume SQLite. O cache em borda, as cópias S3, a fila de processamento e o Redis não fornecem alta disponibilidade completa. O suporte PostgreSQL é de exportação para homologação.
 - Eventos temporários de privacidade e quotas em memória têm limites por processo. A operação requer HTTPS, segredos protegidos e gerenciamento de backups cifrados. Parte da navegação, API e inicialização do esquema ainda é legada.
-- Selo de identidade, serviços comerciais, notificações remotas e qualidade dos modelos de IA exigem validação externa. A política de idade ainda depende de declaração. Consulte [impedimentos](BLOCKERS.md).
+- Selo de identidade, serviços comerciais, notificações remotas e qualidade dos modelos de IA exigem validação externa. A política de idade depende de declaração ou de afirmação assinada por verificador autorizado. A confirmação externa ainda não foi homologada. Consulte [impedimentos](BLOCKERS.md).
 - O fluxo de compras e assinaturas é uma simulação restrita a desenvolvimento e teste. Nenhuma assinatura, venda ou licença financeira real foi criada.

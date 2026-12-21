@@ -1,6 +1,8 @@
 # Operação do DataTree
 
-## Atualização para a migração 7
+## Atualização para as migrações 7 e 8
+
+Se a versão de destino já contém a migração 8, a atualização também vincula verificações novas à origem e à chave do provedor. Teste em uma cópia antes de atualizar. Selos antigos ficam preservados na base sem atribuição retroativa de autoridade e deixam de ser exibidos até nova verificação. A troca de chave ou origem exige nova validação. Consulte [identidade](docs/IDENTITY.md).
 
 Pare as instâncias antigas e verifique um backup completo antes da troca. Preserve a chave de campos. A primeira inicialização converte os filtros e nomes de coleções em lotes de 64. Se houver interrupção, reinicie a mesma versão com a mesma chave antes de rodar a rotação. Para reverter, restaure a cópia anterior em diretório isolado e reconcilie eventuais escritas posteriores. Mantenha backups legados protegidos.
 

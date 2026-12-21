@@ -7,6 +7,8 @@ const passkey={key:id,response:{type:'object',writeOnly:true}};
 const provider={type:'string',format:'uri',description:'Origem exibida pelo servidor.'};
 const cents={type:'integer',minimum:0,maximum:1000000};
 const schemas={
+  'post /api/me/identity-proof':[{consent:{const:true}},{ageConsent:{type:'boolean',default:false}}],
+  'put /api/me/identity-proof':[{proof:{type:'string',minLength:1,maxLength:4096,writeOnly:true}}],
   '/api/me/chat-key':[{publicKey:{type:'string',maxLength:8192}}],
   '/api/messages/{contact}/sealed':[
     {nonce:{type:'string',pattern:'^[a-f0-9]{32}$'},ciphertext:{type:'string',maxLength:32768}},
@@ -68,12 +70,13 @@ export function openapi(app,flags={}) {
       }
       if (method==='get' && url==='/api/v1/spaces') operation.parameters=[{name:'before',in:'query',schema:id}];
       if(stream && url.endsWith('/stream')) operation.parameters=parameters.concat({name:'Range',in:'header',schema:{type:'string'}});
+      const body=schemas[method+' '+url] ?? schemas[url];
       if (method==='put' && url==='/api/upload-parts/{key}/{offset}') {
         operation.requestBody={required:true,description:'Bloco sem compressão de 1 MiB ou restante do arquivo.',
           content:{'application/octet-stream':{schema:{type:'string',format:'binary'}}}};
-      } else if (schemas[url] && (['post','patch','put'].includes(method) ||
+      } else if (body && (['post','patch','put'].includes(method) ||
           (method==='delete' && url==='/api/me/security/passkey/{id}'))) {
-        const [required,optional]=schemas[url];
+        const [required,optional]=body;
         const type=required.file?'multipart/form-data':url==='/api/shared-files/{token}'?'application/x-www-form-urlencoded':'application/json';
         const schema={type:'object',required:Object.keys(required),properties:{...required,...optional}};
         if(url==='/api/assistant/contacts/{id}') schema.allOf=[{if:{properties:{allow:{const:true}}},then:{required:['provider']}}];

@@ -78,6 +78,16 @@ const migrations = [
       UNIQUE(owner_id,name_key)
     );
     ALTER TABLE bookmark_collections ADD COLUMN sealed TEXT;
+  `],
+  [8, 'verification_authority', `
+    CREATE TABLE IF NOT EXISTS profile_proofs(
+      user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      nonce TEXT, expires INTEGER, verified_until INTEGER
+    );
+    ALTER TABLE profile_proofs ADD COLUMN challenge_scope TEXT;
+    ALTER TABLE profile_proofs ADD COLUMN verified_scope TEXT;
+    ALTER TABLE profile_proofs ADD COLUMN age_consent INTEGER NOT NULL DEFAULT 0;
+
   `]
 ];
 

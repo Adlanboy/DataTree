@@ -16,6 +16,7 @@ Envie JSON com `Content-Type: application/json` e, para operações privadas, `A
 | GET /api/auth/options e GET /api/auth/methods | Cadastro por convite, email, Google e passkeys configurados. |
 | POST /api/auth/register | `name`, `username`, `email`, `password` e eventual `inviteCode`. Cria conta comum. |
 | POST /api/auth/login | Email e senha. Se o servidor devolver `OTP_REQUIRED`, exija um novo código e envie no campo `otp`. A resposta de sucesso inclui token e usuário. |
+| POST, PUT e DELETE /api/me/identity-proof | Com `consent=true`, gere o desafio. `ageConsent` é opcional e separado. Use PUT com `proof` assinado e DELETE para remover o selo. [Contrato do verificador](docs/IDENTITY.md). |
 | GET /api/me e GET /api/me/security | Identidade autenticada, sessões e eventos. |
 | DELETE /api/me/security/sessions/:id | Revoga uma sessão da própria conta. |
 | GET /api/me/export | Exporta dados do titular. Proteja o arquivo baixado. |

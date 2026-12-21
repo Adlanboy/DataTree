@@ -63,7 +63,13 @@ export function installIdentity(app, { db, auth, text, invalid, now, getUser, is
         DELETE FROM profile_requests WHERE user_id=NEW.id;
       END;
   `);
-  const isVerified = installVerification(app,{ db,auth,invalid });
+  const isVerified = installVerification(app,{ db,auth,invalid,protectMinor(id) {
+    const account=getUser(id);
+    write(account,{ location:{age:"minor"} },undefined,{public_profile:0,show_on_map:0});
+    db.prepare("UPDATE users SET public_profile=0,show_on_map=0,latitude=NULL,longitude=NULL WHERE id=?").run(id);
+    db.prepare("UPDATE profile_cards SET published=0 WHERE user_id=?").run(id);
+    return read(account).location;
+  }});
   const stored = db.prepare(`SELECT i.resume,i.policy,c.token FROM users u
       LEFT JOIN profile_identity i ON i.user_id=u.id LEFT JOIN profile_covers c ON c.user_id=u.id WHERE u.id=?`);
   const access = db.prepare("SELECT 1 FROM profile_access WHERE user_id=? AND viewer_id=?");
