@@ -1,5 +1,11 @@
 // The Portuguese source copy is the fallback key for each message.
 export const english = {
+  "Câmera protegida": "Protected camera",
+  "Foto verificada": "Verified photo",
+  "Tirar foto protegida": "Take protected photo",
+  "A foto fica neste aparelho até você assinar e enviar. O lado maior terá até 720 pixels.": "The photo stays on this device until you sign and send it. The longer side will be at most 720 pixels.",
+  "Usar esta foto": "Use this photo",
+  "Verificar e ver aqui": "Verify and view here",
   "Até 9 segundos. A gravação fica neste aparelho até você assinar e enviar.": "Up to 9 seconds. The recording stays on this device until you sign and send it.",
   "Não foi possível preparar o áudio protegido. Tente uma gravação mais curta ou anexe um WAV.": "Could not prepare protected audio. Try a shorter recording or attach a WAV.",
   "Preparando áudio…": "Preparing audio…",

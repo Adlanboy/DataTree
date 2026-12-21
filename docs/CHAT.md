@@ -23,6 +23,12 @@ No painel OpenPGP com ambas as chaves conferidas, selecione **Gravar áudio prot
 
 Na outra conta, abra o texto protegido e confirme a assinatura. **Verificar e ouvir aqui** busca o anexo, verifica o vínculo com a mensagem, a assinatura e o formato do áudio antes de reproduzir. É possível mudar de velocidade. Fechar o painel interrompe a reprodução e revoga o endereço temporário. **Verificar e salvar anexo** continua disponível como opção separada. O áudio salvo no aparelho fica fora da proteção do painel.
 
+### Foto protegida
+
+No painel OpenPGP com as chaves conferidas, escolha **Tirar foto protegida**. É possível alternar a câmera, fotografar, revisar, recortar o centro da imagem ou tentar de novo. O lado maior terá no máximo 720 pixels. O limite do anexo é 256 KiB. Para usar a galeria, selecione o arquivo estático no campo de anexo do painel. **Usar esta foto** preserva o texto digitado e inclui a foto no rascunho. Confirme em **Assinar, criptografar e enviar**. A câmera não grava uma cópia na biblioteca.
+
+No destino, abra a mensagem, confira a assinatura e use **Verificar e ver aqui**. O cliente confere o vínculo com a mensagem e a assinatura, valida dimensões e formato e só então prepara a imagem para exibição. Fechar revoga a URL temporária. O destinatário ainda pode salvar uma cópia ou capturar a tela. Este modo não tem visualização única.
+
 ### Anexos protegidos
 
 Depois de confirmar as chaves, selecione **Anexo protegido opcional** na janela de texto protegido. É possível enviar um TXT UTF-8, PNG, JPEG ou WAV PCM de 16 bits de até 256 KiB, com ou sem texto. No envio de uma imagem estática PNG ou JPEG, o navegador recodifica os pixels antes da assinatura para retirar EXIF, GPS e miniaturas da origem. O JPEG pode perder qualidade. O limite é de quatro megapixels e 8.192 pixels por dimensão. O tamanho máximo vale antes e depois da conversão. Remova informações sensíveis visíveis na imagem e no nome do arquivo. Clientes anteriores podem manter metadados ao enviar. O arquivo não passa pelo processamento da biblioteca ou varredura de antivírus no servidor. Só salve anexos esperados de contatos confiáveis. A cópia que você salvar no dispositivo já estará decifrada.

@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Câmera no painel OpenPGP
+
+- O remetente pode capturar e recortar uma foto no dispositivo, conferir o rascunho e só então assinar e enviar. O destinatário consegue ver fotos verificadas no painel sem fazer download manual.
+
 ## Áudio no painel OpenPGP
 
 - O microfone permite gravar até nove segundos para revisão local antes de assinar e enviar. O destinatário pode verificar e ouvir sem salvar uma cópia. A gravação comum continua separada.

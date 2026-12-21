@@ -160,7 +160,7 @@ export function CaptureButton({ camera, ...props }) {
   </button>;
 }
 
-export function ChatStudio({ ModeModal, mode, text, onClose, onRecord, onSend, onPrivateAudio }) {
+export function ChatStudio({ ModeModal, mode, text, onClose, onRecord, onSend, onProtectedMedia }) {
   const { t } = useLanguage();
   const video = useRef(null), photo = useRef(null), stream = useRef(null), recorder = useRef(null);
   const active = useRef(0);
@@ -173,6 +173,7 @@ export function ChatStudio({ ModeModal, mode, text, onClose, onRecord, onSend, o
   const [once,setOnce] = useState(false);
   const [error,setError] = useState("");
   const camera = mode === "camera";
+  const protectedPhoto = camera && !!onProtectedMedia;
   const kind = media?.type.split("/")[0];
   const [src,setSrc] = useState("");
   const recording = ["recording","paused"].includes(phase);
@@ -188,10 +189,10 @@ export function ChatStudio({ ModeModal, mode, text, onClose, onRecord, onSend, o
     const timer = setInterval(() => setDuration((n) => n+1),1000);
     return () => clearInterval(timer);
   },[phase]);
-  const maxSeconds = onPrivateAudio ? protectedSeconds : 300;
+  const maxSeconds = onProtectedMedia ? protectedSeconds : 300;
   useEffect(() => { if (duration >= maxSeconds && recording) finish(); },[duration, maxSeconds]);
   useEffect(() => {
-    if (!onPrivateAudio) return;
+    if (!onProtectedMedia) return;
     const hide = () => {
       if (document.hidden && !media) {
         closeDevice();
@@ -200,7 +201,7 @@ export function ChatStudio({ ModeModal, mode, text, onClose, onRecord, onSend, o
     };
     document.addEventListener("visibilitychange",hide);
     return () => document.removeEventListener("visibilitychange",hide);
-  }, [onPrivateAudio,media,onClose]);
+  }, [onProtectedMedia,media,onClose]);
   useEffect(() => {
     start(camera ? "photo" : "audio",facing);
     return closeDevice;
@@ -266,7 +267,7 @@ export function ChatStudio({ ModeModal, mode, text, onClose, onRecord, onSend, o
         const mime = (handle.mimeType || chunks[0]?.type || "").split(";")[0];
         const filename = (camera ? "video" : "audio") + "." + (mime.split("/")[1] || "webm");
         const file = new File(chunks,filename,{type:mime});
-        if (!onPrivateAudio) return select(file);
+        if (!onProtectedMedia) return select(file);
         end(current);
         stream.current = null;
         setPhase("finishing");
@@ -311,21 +312,24 @@ export function ChatStudio({ ModeModal, mode, text, onClose, onRecord, onSend, o
     const attempt = active.current;
     const frame = document.createElement("canvas");
     const side = Math.min(w,h);
-    frame.width = crop ? Math.min(1920,side) : w;
-    frame.height = crop ? frame.width : h;
+    // Bound both canvas memory and the signed attachment for protected captures.
+    const scale = protectedPhoto ? Math.min(1,720 / Math.max(w,h)) : 1;
+    frame.width = crop ? Math.min(1920,side) : Math.max(1,Math.round(w*scale));
+    frame.height = crop ? frame.width : Math.max(1,Math.round(h*scale));
     const ctx = frame.getContext("2d");
     if (crop) ctx.drawImage(source,(w-side)/2,(h-side)/2,side,side,0,0,frame.width,frame.height);
-    else ctx.drawImage(source,0,0,w,h);
+    else ctx.drawImage(source,0,0,frame.width,frame.height);
     frame.toBlob((blob) => {
       if (attempt !== active.current) return;
       if (blob) select(new File([blob],"foto.jpg",{type:"image/jpeg"}));
       else setError(t("Não foi possível criar a imagem."));
-    },"image/jpeg",0.92);
+    },"image/jpeg",protectedPhoto ? 0.84 : 0.92);
   }
-  return <ModeModal title={camera ? t("Câmera e galeria") : t("Mensagem de voz")} onClose={onClose} className="chat-studio">
+  return <ModeModal title={protectedPhoto ? t("Câmera protegida") : camera ? t("Câmera e galeria") : t("Mensagem de voz")} onClose={onClose} className="chat-studio">
     {error && <p role="alert">{error}</p>}
-    {onPrivateAudio && <small>{t("Até 9 segundos. A gravação fica neste aparelho até você assinar e enviar.")}</small>}
-    {onPrivateAudio && phase === "finishing" && <p role="status">{t("Preparando áudio…")}</p>}
+    {protectedPhoto && <small>{t("A foto fica neste aparelho até você assinar e enviar. O lado maior terá até 720 pixels.")}</small>}
+    {onProtectedMedia && !camera && <small>{t("Até 9 segundos. A gravação fica neste aparelho até você assinar e enviar.")}</small>}
+    {onProtectedMedia && phase === "finishing" && <p role="status">{t("Preparando áudio…")}</p>}
     {phase === "opening" && <p role="status">{t("Aguardando acesso ao dispositivo…")}</p>}
     {camera && !media && phase !== "error" && <video muted playsInline autoPlay ref={video} aria-label={t("Câmera")}
       onLoadedData={({currentTarget: el}) => {
@@ -335,21 +339,21 @@ export function ChatStudio({ ModeModal, mode, text, onClose, onRecord, onSend, o
     {phase === "camera" && <div className="chat-tool-row">
       <button type="button" className="secondary" onClick={() => start("photo",facing === "environment" ? "user" : "environment")}>{t("Alternar câmera")}</button>
       <button type="button" className="primary" disabled={!frameReady} onClick={() => snapshot(false)}>{t("Fotografar")}</button>
-      <button type="button" className="secondary" onClick={() => start("video",facing)}>{t("Gravar vídeo com som")}</button>
+      {!protectedPhoto && <button type="button" className="secondary" onClick={() => start("video",facing)}>{t("Gravar vídeo com som")}</button>}
     </div>}
     {recording && <div className="chat-tool-row">
       <span><span role="status">{phase === "paused" ? t("Pausada") : t("Gravando")}</span> · <span role="timer">{duration}s</span></span>
       <button type="button" className="secondary" onClick={pause}>{phase === "paused" ? t("Retomar") : t("Pausar")}</button>
       <button type="button" className="primary" onClick={finish}>{t("Parar e revisar")}</button>
     </div>}
-    {!recording && camera && !media && <label>{t("Escolher da galeria")}
+    {!onProtectedMedia && !recording && camera && !media && <label>{t("Escolher da galeria")}
       <input type="file" accept="image/*,video/*" onChange={(e) => select(e.target.files?.[0])}/>
     </label>}
     {media && <>
       {src && <Preview key={src} src={src} kind={kind} label={t("Revisar gravação ou mídia")} imageRef={photo} />}
       {kind === "image" && <button type="button" className="secondary" onClick={() => snapshot(true)}>{media.type === "image/gif" ? t("Recortar como foto estática") : t("Recortar quadrado central")}</button>}
-      {onPrivateAudio ? <button type="button" className="primary" onClick={() => onPrivateAudio(media)}>
-        {t("Usar esta gravação")}
+      {onProtectedMedia ? <button type="button" className="primary" onClick={() => onProtectedMedia(media)}>
+        {camera ? t("Usar esta foto") : t("Usar esta gravação")}
       </button> : <>
       <label>{t("Legenda")}<input maxLength={5000} value={caption} onChange={(e) => setCaption(e.target.value)}/></label>
       <label className="chat-option-check"><input type="checkbox" checked={once} onChange={(e) => setOnce(e.target.checked)}/>

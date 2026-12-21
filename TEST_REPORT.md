@@ -2,6 +2,10 @@
 
 Base do piloto `bd4dce1`, interface de referência em `83c8f3f`, cobertura adicional de biblioteca em `892681f` e rotação de campos no servidor após `17f6fef`. Execução local com Node 24.22.3 e npm 11.19.1. Bancos, contas e uploads descartáveis. Sem escrita em dados reais, contato com clientes ou cobrança.
 
+## Câmera e visualização no painel OpenPGP
+
+O cenário em duas contas passou no Chromium com câmera virtual (45,3 s incluindo inicialização). Cobriu troca de câmera, encerramento da captura, recorte quadrado, texto preservado e ausência de envio antes da confirmação. O único envio observado entre os destinos de mídia monitorados foi para a rota de mensagem cifrada. O nome e a legenda não constaram em claro no corpo. O destinatário conferiu a assinatura e viu a foto com as mesmas dimensões. A prévia dos anexos JPEG e PNG também passou. Nos seis testes específicos do estúdio, ocultar a página durante a solicitação de câmera descartou a resposta tardia, liberou o dispositivo e não enviou dados.
+
 ## Voz protegida e regressão
 
 No conjunto integrado anterior à captura de voz protegida passaram 191 testes de servidor, 198 de cliente, seis do piloto e cinco da ponte móvel. Os 42 cenários do Chromium com TURN local passaram em 3,0 min. Em 320 × 640 com CPU desacelerada quatro vezes, o feed levou 963 ms e o cenário 1.772 ms. A carga de 200 requisições com oito simultâneas registrou zero falhas, mediana de 8 ms, p95 de 81 ms e 386 req/s em 518 ms. O commit `469d7fb` passou nos fluxos de CI de Linux, Windows e Android.

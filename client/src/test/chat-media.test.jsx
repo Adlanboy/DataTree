@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { vi } from "./mocks.js";
 import { render,screen,fireEvent,waitFor,within } from "@testing-library/react";
 import { Messages } from "../main.jsx";
+import { ChatStudio } from "../ChatMedia.jsx";
 
 const contact = {id:"their",name:"Ana",username:"ana"};
 const me = {id:"mine",name:"Bia",username:"bia"};
@@ -126,4 +127,31 @@ it("GIF da galeria mantém formato no envio e avisa que o recorte é estático",
   fireEvent.click(await button("Enviar mídia"));
   await waitFor(()=>assert.ok(requests.find(r=>r.url.endsWith("/upload"))));
   assert.equal(requests.find(r=>r.url.endsWith("/upload")).opts.body.get("file").type,"image/gif");
+});
+
+it("a câmera privada cancela quando a página fica oculta e libera a permissão tardia sem enviar",async()=>{
+  let grant;
+  const attach=vi.fn(),send=vi.fn(),close=vi.fn();
+  navigator.mediaDevices.getUserMedia=vi.fn(()=>new Promise(resolve=>{grant=resolve;}));
+  const ModeModal=({children})=><section>{children}</section>;
+  const view=render(<ChatStudio ModeModal={ModeModal} mode="camera" text="" onRecord={vi.fn()}
+    onSend={send} onClose={close} onProtectedMedia={attach}/>);
+  assert.equal(navigator.mediaDevices.getUserMedia.mock.calls[0][0].audio,false);
+  assert.equal(screen.queryByLabelText("Escolher da galeria"),null);
+  assert.equal(screen.queryByText("Gravar vídeo com som"),null);
+  const previous=Object.getOwnPropertyDescriptor(document,"hidden");
+  try {
+    Object.defineProperty(document,"hidden",{value:true,configurable:true});
+    fireEvent(document,new window.Event("visibilitychange"));
+    assert.equal(close.mock.calls.length,1);
+  } finally {
+    if(previous) Object.defineProperty(document,"hidden",previous);
+    else delete document.hidden;
+  }
+  view.unmount();
+  grant({getTracks:()=>[{stop:stopTrack}]});
+  await waitFor(()=>assert.equal(stopTrack.mock.calls.length,1));
+  assert.equal(attach.mock.calls.length,0);
+  assert.equal(send.mock.calls.length,0);
+  assert.deepEqual(requests,[]);
 });

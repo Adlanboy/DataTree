@@ -5,7 +5,7 @@ import {tone} from "./fixtures.js";
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 
-test.use({permissions:["microphone"],launchOptions:{
+test.use({permissions:["microphone","camera"],launchOptions:{
   ...(existsSync("/usr/bin/chromium") ? {executablePath:"/usr/bin/chromium"} : {}),
   args:["--use-fake-device-for-media-stream"],
 }});
@@ -169,6 +169,9 @@ test("conversa em dois dispositivos, autorização, mídia única e texto proteg
       await unlock(viewer);
       await button(viewer,"Verificar assinatura e abrir").click();
       await expect(viewer.getByText(name,{exact:false})).toBeVisible();
+      await expect(viewer.getByAltText("Foto verificada")).toHaveCount(0);
+      await button(viewer,"Verificar e ver aqui").click();
+      await expect(viewer.getByAltText("Foto verificada")).toHaveJSProperty("naturalWidth",48);
       const saving=mobile.waitForEvent("download");
       await button(viewer,"Verificar e salvar anexo").click();
       const result=await saving;
@@ -249,6 +252,46 @@ test("conversa em dois dispositivos, autorização, mídia única e texto proteg
     await button(viewer,"Fechar e bloquear").click();
     await expect.poll(()=>mobile.evaluate(src=>window.testWaves.has(src),localURL)).toBe(false);
     expect(await playing.evaluate(audio=>audio.paused)).toBe(true);
+    const capture=await options(page);
+    await unlock(capture);
+    captured.length=0;
+    page.on("request",watch);
+    await capture.getByLabel("Texto protegido",{exact:true}).fill("Minha imagem privada");
+    await button(capture,"Tirar foto protegida").click();
+    const camera=capture.getByRole("region",{name:"Câmera protegida"});
+    await expect(camera.locator("video")).toHaveJSProperty("readyState",4);
+    await expect(button(camera,"Gravar vídeo com som")).toHaveCount(0);
+    await button(camera,"Alternar câmera").click();
+    await expect(camera.locator("video")).toHaveJSProperty("readyState",4);
+    const track=await camera.locator("video").evaluateHandle(el=>el.srcObject.getVideoTracks()[0]);
+    await button(camera,"Fotografar").click();
+    const image=camera.locator("img");
+    await expect(image).toBeVisible();
+    expect(await track.evaluate(track=>track.readyState)).toBe("ended");
+    await button(camera,"Recortar quadrado central").click();
+    await expect.poll(()=>image.evaluate(el=>el.naturalWidth>0 && el.naturalWidth===el.naturalHeight)).toBeTruthy();
+    const side=await image.evaluate(el=>el.naturalWidth);
+    expect(side).toBeLessThanOrEqual(720);
+    await button(camera,"Usar esta foto").click();
+    await expect(capture.getByRole("textbox",{name:"Texto protegido"})).toHaveValue("Minha imagem privada");
+    expect(captured).toHaveLength(0);
+    await button(capture,"Assinar, criptografar e enviar").click();
+    await expect(protectedItems).toHaveCount(6);
+    page.off("request",watch);
+    expect(captured).toHaveLength(1);
+    expect(captured[0].path).toMatch(/\/sealed$/);
+    expect(captured[0].body).not.toContain("foto.jpg");
+    expect(captured[0].body).not.toContain("Minha imagem privada");
+    await protectedItems.last().click();
+    await unlock(viewer);
+    await button(viewer,"Verificar assinatura e abrir").click();
+    await expect(viewer.getByText("Minha imagem privada")).toBeVisible();
+    await button(viewer,"Verificar e ver aqui").click();
+    const photo=viewer.getByAltText("Foto verificada");
+    await expect(photo).toHaveJSProperty("naturalWidth",side);
+    await expect(photo).toHaveJSProperty("naturalHeight",side);
+    await button(viewer,"Fechar e bloquear").click();
+    await expect(photo).toHaveCount(0);
     const editing=await options(page);
     await unlock(editing);
     const draft="Texto protegido";
