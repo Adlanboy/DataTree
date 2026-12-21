@@ -275,6 +275,7 @@ test("conversa em dois dispositivos, autorização, mídia única e texto proteg
     await button(camera,"Usar esta foto").click();
     await expect(capture.getByRole("textbox",{name:"Texto protegido"})).toHaveValue("Minha imagem privada");
     expect(captured).toHaveLength(0);
+    await capture.getByLabel("Validade da mensagem protegida").selectOption("3600");
     await button(capture,"Assinar, criptografar e enviar").click();
     await expect(protectedItems).toHaveCount(6);
     page.off("request",watch);
@@ -286,6 +287,9 @@ test("conversa em dois dispositivos, autorização, mídia única e texto proteg
     await unlock(viewer);
     await button(viewer,"Verificar assinatura e abrir").click();
     await expect(viewer.getByText("Minha imagem privada")).toBeVisible();
+    const deadline=JSON.parse(captured[0].body).expiresAt;
+    expect(Date.parse(deadline)).toBeGreaterThan(Date.now());
+    await expect(viewer.locator("time")).toHaveAttribute("datetime",deadline);
     await button(viewer,"Verificar e ver aqui").click();
     const photo=viewer.getByAltText("Foto verificada");
     await expect(photo).toHaveJSProperty("naturalWidth",side);

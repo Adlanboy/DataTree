@@ -32,6 +32,7 @@ export default function ChatSealed({ Modal, user, peer, message, onClose, onSent
   const [trusted,setTrusted] = useState(() => localStorage.getItem(pin));
   const [error,setError] = useState(""),[busy,setBusy] = useState(false);
   const [draft,setDraft] = useState(""),[plain,setPlain] = useState(null);
+  const [ttl,setTtl] = useState(0);
   const [capturing,setCapturing] = useState(null);
   const [preview,setPreview] = useState(null);
   const [attachment,setAttachment] = useState(null);
@@ -60,14 +61,20 @@ export default function ChatSealed({ Modal, user, peer, message, onClose, onSent
       if (event.storageArea === localStorage && (event.key === null || event.key === pin || event.key === storage))
         leave();
     }
+    const deadline = message?.expires_at ? Date.parse(message.expires_at) : null;
+    const check = () => { if (deadline !== null && !(deadline > Date.now())) leave(); };
+    const timer = deadline !== null ? window.setTimeout(leave,Math.max(0,deadline-Date.now())) : null;
+    document.addEventListener("visibilitychange",check);
     window.addEventListener("storage",changed);
     window.addEventListener("pagehide",leave);
     return () => {
       lock();
+      if (timer !== null) window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange",check);
       window.removeEventListener("storage",changed);
       window.removeEventListener("pagehide",leave);
     };
-  },[pin,storage]);
+  },[pin,storage,message?.expires_at]);
   useEffect(() => {
     const controller = new AbortController();
     api(path+"/keys",{signal:controller.signal}).then(async (data) => {
@@ -83,7 +90,7 @@ export default function ChatSealed({ Modal, user, peer, message, onClose, onSent
     setError("");
     try { await action(); }
     catch (e) {
-      if (mounted.current) setError(e instanceof ProtectedImageError ? t(e.message) : e.status ? e.message : action===saveFile || action===previewHere ?
+      if (mounted.current) setError(e instanceof ProtectedImageError ? t(e.message) : e.status ? t(e.message) : action===saveFile || action===previewHere ?
         t("Não foi possível verificar ou salvar o anexo. Confira a conexão e tente novamente.") :
         t("Confira as chaves, a frase, a assinatura e o formato do anexo. Nenhum conteúdo foi enviado sem proteção."));
     }
@@ -151,6 +158,7 @@ export default function ChatSealed({ Modal, user, peer, message, onClose, onSent
     if (capturing) return;
     if (!retry.current) retry.current=await seal(local.current,keys.theirs,trusted,{
       sender:user.id,recipient:peer.id,nonce:uploadKey(),text:draft.trim() || "Anexo protegido",
+      ...(ttl ? {expiresAt:new Date(Date.now()+ttl*1000).toISOString()} : {}),
     },attachment);
     if (!mounted.current) return;
     await api(path+"/sealed",{method:"POST",body:JSON.stringify(retry.current)});
@@ -191,6 +199,16 @@ export default function ChatSealed({ Modal, user, peer, message, onClose, onSent
                 setAttachment(file);
                 setCapturing(null);
               }}/> : <>
+            {keys.supportsExpiry && <label>{t("Validade da mensagem protegida")}
+              <select value={ttl} disabled={busy} onChange={e=>{
+                retry.current=null;
+                setTtl(Number(e.target.value));
+              }}>
+                <option value="0">{t("Sem limite")}</option><option value="60">{t("1 minuto")}</option>
+                <option value="3600">{t("1 hora")}</option><option value="86400">{t("1 dia")}</option>
+              </select>
+            </label>}
+            {ttl>0 && <small>{t("O prazo inclui o anexo e começa ao enviar. Cópias já salvas não expiram.")}</small>}
             {!attachment && <div className="chat-tool-row">
               <button type="button" className="secondary" disabled={busy}
                 onClick={()=>{setError("");setCapturing("audio");}}>{t("Gravar áudio protegido")}</button>
@@ -218,6 +236,7 @@ export default function ChatSealed({ Modal, user, peer, message, onClose, onSent
               onClick={() => run(send)}>{t("Assinar, criptografar e enviar")}</button>
             </>}
           </> : plain ? <>
+            {message.expires_at && <small>{t("Expira")} <time dateTime={message.expires_at}>{new Date(message.expires_at).toLocaleString()}</time></small>}
             <p className="chat-message-text">{plain.text}</p>
             {plain.file && <>
               <p>{plain.file.name} · {Math.ceil(plain.file.size/1024)} KiB</p>

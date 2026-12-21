@@ -7,6 +7,11 @@ const passkey={key:id,response:{type:'object',writeOnly:true}};
 const provider={type:'string',format:'uri',description:'Origem exibida pelo servidor.'};
 const cents={type:'integer',minimum:0,maximum:1000000};
 const schemas={
+  '/api/me/chat-key':[{publicKey:{type:'string',maxLength:8192}}],
+  '/api/messages/{contact}/sealed':[
+    {nonce:{type:'string',pattern:'^[a-f0-9]{32}$'},ciphertext:{type:'string',maxLength:32768}},
+    {attachment:{type:'string',maxLength:393216},expiresAt:{type:'string',format:'date-time',description:'UTC ISO com milissegundos. Até 24 horas no futuro.'}}
+  ],
   '/api/messages/{contact}/schedule':[{text:{type:'string',minLength:1,maxLength:5000},sendAt:{type:'string',format:'date-time'}}],
   '/api/spaces/{spaceId}/subscription/price':[{cents}],
   '/api/spaces/{spaceId}/subscription':[{}, {cents,creatorId:id}],

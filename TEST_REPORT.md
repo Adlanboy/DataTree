@@ -2,6 +2,10 @@
 
 Base do piloto `bd4dce1`, interface de referência em `83c8f3f`, cobertura adicional de biblioteca em `892681f` e rotação de campos no servidor após `17f6fef`. Execução local com Node 24.22.3 e npm 11.19.1. Bancos, contas e uploads descartáveis. Sem escrita em dados reais, contato com clientes ou cobrança.
 
+## Validade assinada no painel OpenPGP
+
+Os 197 testes do servidor e 205 do cliente passaram. A cobertura inclui validade inválida, recusa do anexo após expiração, repetição sem prorrogação, conferência do prazo com assinaturas OpenPGP reais e bloqueio ao retomar o aparelho. OpenAPI 3.1 validado com 213 caminhos, 264 operações e 26 corpos documentados.
+
 ## Prazo da busca local
 
 A regressão completa expôs uma renovação do temporizador entre o carregamento e o resultado. Após o ajuste, os 4 testes de idioma e privacidade do mapa passaram, incluindo resposta após 61 segundos simulados e troca de idioma durante a mesma consulta.

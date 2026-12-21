@@ -80,6 +80,7 @@ export async function seal(own,other,pinned,body,file=null) {
     encryptionKeys:own.getFingerprint()===key.getFingerprint() ? [key] : [key,own.toPublic()],
   };
   const result={nonce:body.nonce};
+  if (body.expiresAt) result.expiresAt=body.expiresAt;
   if (file) {
     if (!validProtectedFile(file)) throw Error("Anexo inválido.");
     let binary=new Uint8Array(await file.arrayBuffer());
@@ -105,6 +106,9 @@ export async function readProtectedMessage(own,other,pinned,row,me) {
     config:{maxDecompressedMessageSize:32768},
   });
   const body=JSON.parse(data);
+  if ((body.expiresAt ?? null)!==(row.expires_at ?? null) ||
+      (body.expiresAt != null && !(Date.parse(body.expiresAt)>Date.now())))
+    throw new Error("O prazo da mensagem expirou ou foi alterado.");
   if (body.sender!==row.sender_id || body.recipient!==row.receiver_id ||
       body.nonce!==row.sealed.nonce || typeof body.text!=="string" || body.text.length>5000)
     throw new Error("A assinatura não corresponde a esta mensagem.");

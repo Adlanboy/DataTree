@@ -3,6 +3,9 @@ import { mapEnglish } from "./mapEnglish.js";
 // The Portuguese source copy is the fallback key for each message.
 export const english = {
   ...mapEnglish,
+  "Validade da mensagem protegida": "Protected message lifetime",
+  "O prazo inclui o anexo e começa ao enviar. Cópias já salvas não expiram.": "The timer starts when you send and includes the attachment. Saved copies do not expire.",
+  "Prazo inválido ou expirado. Confira a hora do aparelho e selecione o prazo novamente.": "Invalid or expired deadline. Check your device clock and choose a duration again.",
   "A proteção de localização está ativa. O lugar do rascunho não será publicado.": "Location protection is on. The place in your draft will not be published.",
   "Câmera protegida": "Protected camera",
   "Foto verificada": "Verified photo",

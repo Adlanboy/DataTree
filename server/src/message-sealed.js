@@ -39,7 +39,7 @@ export function installSealed(app,{db,auth,getUser,canSendMessage,saveMessage,no
   app.get("/api/messages/:contact/keys",auth,noStore,(req,res) => {
     const me=req.user.id, other=getUser(req.params.contact);
     if (!other || !canSendMessage(me,other)) return denied(res);
-    res.json({mine:key.get(me)?.armored || null,theirs:key.get(other.id)?.armored || null});
+    res.json({supportsExpiry:true,mine:key.get(me)?.armored || null,theirs:key.get(other.id)?.armored || null});
   });
   // Downloads require a current grant and an exact participant pair. Never join
   // this blob into chat list, activity, search, notifications or AI context.
@@ -54,13 +54,13 @@ export function installSealed(app,{db,auth,getUser,canSendMessage,saveMessage,no
     res.json(file);
   });
   const used = db.prepare("SELECT count(*) AS files,coalesce(sum(bytes),0) AS bytes FROM chat_sealed_files WHERE owner_id=?");
-  const prior = db.prepare(`SELECT s.message_id,s.ciphertext,m.receiver_id,f.armored FROM chat_sealed s
+  const prior = db.prepare(`SELECT s.message_id,s.ciphertext,m.receiver_id,m.expires_at,f.armored FROM chat_sealed s
     JOIN messages m ON m.id=s.message_id LEFT JOIN chat_sealed_files f ON f.message_id=s.message_id
     WHERE s.owner_id=? AND s.nonce=?`);
-  const submit = db.transaction((from,to,nonce,ciphertext,attachment) => {
+  const submit = db.transaction((from,to,nonce,ciphertext,attachment,expiresAt) => {
     const previous = prior.get(from,nonce);
     if (previous) return previous.receiver_id===to && previous.ciphertext===ciphertext &&
-      previous.armored===attachment ? {id:previous.message_id} : null;
+      previous.expires_at===expiresAt && previous.armored===attachment ? {id:previous.message_id} : null;
     if (attachment) {
       const current=used.get(from);
       if (current.files>=100 || current.bytes+attachment.length>quota)
@@ -68,6 +68,10 @@ export function installSealed(app,{db,auth,getUser,canSendMessage,saveMessage,no
     }
     const message = {id:id(),sender_id:from,receiver_id:to,text:"",created_at:now(),read_at:null};
     saveMessage(message,null,null);
+    if (expiresAt) {
+      message.expires_at=expiresAt;
+      db.prepare("UPDATE messages SET expires_at=? WHERE id=?").run(expiresAt,message.id);
+    }
     db.prepare("INSERT INTO chat_sealed(message_id,owner_id,nonce,ciphertext) VALUES (?,?,?,?)")
       .run(message.id,from,nonce,ciphertext);
     if (attachment) db.prepare("INSERT INTO chat_sealed_files(message_id,owner_id,armored,bytes) VALUES (?,?,?,?)")
@@ -85,7 +89,17 @@ export function installSealed(app,{db,auth,getUser,canSendMessage,saveMessage,no
     const attachment = req.body?.attachment ?? null;
     if (attachment!==null && (typeof attachment!=="string" || attachment.length>maxAttachment || !messagePattern.test(attachment)))
       throw invalid("Envelope de anexo inválido ou muito grande.");
-    const sent = submit.immediate(me,other.id,nonce,ciphertext,attachment);
+    // An absolute deadline is also covered by the signature on the client.
+    // Retries must never extend the life of a message or its attachment.
+    const expiresAt = req.body.expiresAt ?? null;
+    if (expiresAt !== null) {
+      const deadline = typeof expiresAt === "string" ? Date.parse(expiresAt) : NaN;
+      const remaining = deadline - Date.now();
+      if (!Number.isFinite(deadline) || new Date(deadline).toISOString() !== expiresAt ||
+          remaining <= 0 || remaining > 86400000)
+        throw invalid("Prazo inválido ou expirado. Confira a hora do aparelho e selecione o prazo novamente.");
+    }
+    const sent = submit.immediate(me,other.id,nonce,ciphertext,attachment,expiresAt);
     if (!sent) return res.status(409).json({error:"Esta identificação já foi usada."});
     if (sent.message) notify(sent.message);
     res.status(sent.message ? 201 : 200).json({id:sent.id});

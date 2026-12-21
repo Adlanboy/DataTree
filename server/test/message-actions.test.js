@@ -391,3 +391,36 @@ test("GIF animado mantém os quadros apenas para os participantes autorizados",a
   await update(from,sent.data.id,"delete",true);
   assert.equal((await call(to,path)).status,404);
 });
+
+test("a validade protegida é fixa, inclui o anexo e não permite reenvio após expirar",async()=>{
+  const sender=await register("timer_writer"),reader=await register("timer_reader");
+  const publicKey="-----BEGIN PGP PUBLIC KEY BLOCK-----\n\nQQ==\n-----END PGP PUBLIC KEY BLOCK-----";
+  for (const account of [sender,reader])
+    assert.equal((await call(account,"/me/chat-key","PUT",{publicKey})).status,204);
+  const route="/messages/"+reader.id;
+  assert.equal((await call(sender,route+"/keys")).data.supportsExpiry,true);
+  const armor="-----BEGIN PGP MESSAGE-----\n\nQQ==\n-----END PGP MESSAGE-----";
+  const expiresAt=new Date(Date.now()+60000).toISOString();
+  const data={ciphertext:armor,attachment:armor,nonce:key(),expiresAt};
+  const submit=value=>call(sender,route+"/sealed","POST",value);
+  for (const invalid of [true,123,"",new Date(0).toISOString(),new Date(Date.now()+90000000).toISOString()])
+    assert.equal((await submit({...data,expiresAt:invalid})).status,400);
+  const result=await submit(data);
+  assert.equal(result.status,201);
+  const {id}=result.data;
+  assert.equal((await submit(data)).data.id,id);
+  assert.equal((await submit({...data,expiresAt:null})).status,409);
+  assert.equal((await submit({...data,expiresAt:new Date(Date.now()+3600000).toISOString()})).status,409);
+  const [received]=await history(reader,sender);
+  assert.equal(received.expires_at,expiresAt);
+  const read=()=>call(reader,"/messages/"+sender.id+"/sealed/"+id+"/attachment");
+  assert.equal((await read()).status,200);
+  db.prepare("UPDATE messages SET expires_at=? WHERE id=?").run(new Date(0).toISOString(),id);
+  assert.equal((await read()).status,404);
+  assert.equal((await submit(data)).status,409);
+  for (const [viewer,peer] of [[reader,sender],[sender,reader]]) {
+    const [removed]=await history(viewer,peer);
+    assert.ok(removed.removed);
+    assert.equal(removed.sealed,undefined);
+  }
+});

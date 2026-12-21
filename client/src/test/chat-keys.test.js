@@ -19,6 +19,15 @@ test("OpenPGP protege texto, exige assinaturas, vínculo com a conversa e chaves
   await assert.rejects(unseal(b,pubB,pinB,row,"b"));
   await assert.rejects(unseal(b,pubA,pinA,{...row,receiver_id:"c"},"b"));
   await assert.rejects(seal(a,pubB,pinA,body));
+  const expiresAt=new Date(Date.now()+60000).toISOString();
+  const timed={...row,expires_at:expiresAt,sealed:await seal(a,pubB,pinB,{...body,expiresAt})};
+  assert.equal(timed.sealed.expiresAt,expiresAt);
+  assert.equal(await unseal(b,pubA,pinA,timed,"b"),body.text);
+  await assert.rejects(unseal(b,pubA,pinA,{...timed,expires_at:null},"b"),/prazo/);
+  await assert.rejects(unseal(b,pubA,pinA,{...timed,expires_at:new Date(Date.now()+3600000).toISOString()},"b"),/prazo/);
+  const past=new Date(Date.now()-1000).toISOString();
+  const old={...row,expires_at:past,sealed:await seal(a,pubB,pinB,{...body,expiresAt:past})};
+  await assert.rejects(unseal(b,pubA,pinA,old,"b"),/prazo/);
 });
 
 test("anexo OpenPGP assinado exige integridade, par e nonce sem divulgar nome ou conteúdo",async()=>{

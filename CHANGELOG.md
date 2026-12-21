@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Validade assinada no painel OpenPGP
+
+Texto e anexo podem expirar juntos. A janela bloqueia o conteúdo ao vencer o prazo, inclusive na volta de uma suspensão. O servidor impede prorrogação por repetição do mesmo envio.
+
 ## Prazo da busca local
 
 Os 60 segundos começam no consentimento e abrangem GPS e rede. Suspender e retomar a tela não prolonga a consulta.

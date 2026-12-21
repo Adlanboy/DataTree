@@ -27,6 +27,9 @@ Envie JSON com `Content-Type: application/json` e, para operações privadas, `A
 |---|---|
 | GET /api/feed e POST /api/posts | Consultar feed ou publicar com `content`, arquivo próprio opcional em `fileId` e descrição `imageAlt`. Veja [feed](docs/FEED.md). |
 | GET /api/public/cards/:username | Cartão público conforme regras de visibilidade. [Perfil e localização](docs/IDENTITY.md). |
+| PUT /api/me/chat-key e GET /api/messages/:contact/keys | Cadastre apenas a chave pública em `publicKey`. Confira as impressões por um canal independente. Só ofereça prazo protegido com `supportsExpiry=true`. |
+| POST /api/messages/:contact/sealed | `nonce` hexadecimal de 32 caracteres, `ciphertext` e `attachment` opcional em ASCII armor. `expiresAt` opcional em UTC ISO com milissegundos, futuro de até 24 h, também no conteúdo assinado. Repetir o mesmo envelope não renova o prazo. |
+| GET /api/messages/:contact/sealed/:id/attachment | Anexo protegido do participante autorizado. A API nega acesso se houver remoção ou expiração. |
 | GET /api/conversations e POST /api/messages | Envie `to`, `text`, `replyToId` ou `attachmentFileId` conforme o caso. `ttl` em segundos admite 60, 3600 ou 86400 para texto simples. Preserve a mesma chave hexadecimal de 32 caracteres em `X-Message-Key` ao repetir uma tentativa. |
 | POST /api/messages/upload | Multipart com `file`, `to`, legenda em `text` e `once=1` para mídia de uso único. |
 | POST /api/messages/once/:id/consume | Só o destinatário, após confirmação. Consumo irreversível mesmo se a rede cair. Não repetir automaticamente. |

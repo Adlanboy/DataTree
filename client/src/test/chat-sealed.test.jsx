@@ -64,3 +64,22 @@ test("o painel só busca o anexo após solicitação e nunca salva uma cópia ad
   await waitFor(()=>assert.deepEqual(saved,["Memo.txt"]));
   assert.equal(downloads,2);
 });
+
+test("a janela protegida bloqueia ao voltar de uma suspensão após o prazo",async t=>{
+  const now=Date.now();
+  let clock=now,closed=0;
+  t.mock.method(Date,"now",()=>clock);
+  vi.stubGlobal("fetch",async()=>Response.json({mine:null,theirs:null}));
+  const Modal=({children})=><div>{children}</div>;
+  const view=render(<ChatSealed Modal={Modal} user={{id:"a"}} peer={{id:"b"}} onClose={()=>closed++}
+    message={{expires_at:new Date(now+60000).toISOString()}}/>);
+  clock+=59000;
+  fireEvent(document,new Event("visibilitychange"));
+  assert.equal(closed,0);
+  clock+=1000;
+  fireEvent(document,new Event("visibilitychange"));
+  assert.equal(closed,1);
+  view.unmount();
+  fireEvent(document,new Event("visibilitychange"));
+  assert.equal(closed,1);
+});
