@@ -13,7 +13,7 @@ test("revisão do checkout, abertura explícita do link de teste e retorno ao gr
   const link="https://checkout.stripe.com/c/pay/cs_test_local";
   const calls=[];
   vi.stubGlobal("fetch",async(url,options)=>{
-    if (url===root){
+    if (url===root+"?passes=1"){
       const plan=checkout.order?.paid ? "plus":"free";
       return Response.json({stats:{},sandbox:true,plan,extraGiB:0,limit:plans[plan].bytes,plans,checkout});
     }
