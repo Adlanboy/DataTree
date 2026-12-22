@@ -61,3 +61,8 @@ jobs:
           path: |
             mobile/android/app/build/outputs/apk/debug/*.apk
             mobile/android/app/build/outputs/bundle/debug/*.aab
+      - name: Verificar abertura do APK offline e recriação da tela no Android 35
+        if: ${{ !vars.DATATREE_HOST || vars.DATATREE_HOST == 'datatree.invalid' }}
+        timeout-minutes: 14
+        working-directory: mobile/android
+        run: bash ../scripts/emulator-ci.sh
