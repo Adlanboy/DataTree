@@ -13,7 +13,7 @@ Cada linha descreve o que falta para operar o recurso fora do ambiente de teste.
 | 43, 44, 76, 225–241 | Qwen para texto e ilustrações geométricas, Whisper em inglês para áudio e legendas no Chromium, consentimento e isolamento | Avaliação de qualidade e privacidade, modelos de áudio em português e provedor dedicado de imagens e configuração operacional. As sugestões e a seleção de intenção do modelo pequeno variam conforme a formulação. Sem credenciais de produção. |
 | 118–137 | Leaflet, posição aproximada e controles locais | Testes em GPS físico e provedor de blocos cartográficos adequado ao volume e à atribuição. |
 | 161, 255–259 | SQLite, exportação PostgreSQL, Redis local, réplica S3 e cache de borda testáveis isoladamente | Validar recuperação externa, infraestrutura de produção e revogação. O servidor ainda requer SQLite e uma réplica de aplicação por volume. |
-| 270, 272–274 | CI Android gerou APK e AAB debug | Configuração FCM, domínio HTTPS, App Links, assinatura de distribuição e dispositivo físico de baixa memória. Não há SDK 36 local. |
+| 270, 272–274 | CI Android gerou APK e AAB debug, transporte FCM testado localmente com falhas e revogação | Configuração FCM, domínio HTTPS, App Links, assinatura de distribuição e dispositivo físico de baixa memória. Não há SDK 36 local. |
 | 276–278, 287, 297–299 | Planos e passes de canal testados com respostas controladas, loja local | Governança comercial, faturamento e provedor de pagamentos em sandbox. Sem transações reais. |
 | Lançamento | PR em revisão | Revisões independente de segurança, acessibilidade, retenção e LGPD, autorização e infraestrutura operacional. Não foi feita publicação. |
 

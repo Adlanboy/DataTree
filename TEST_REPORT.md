@@ -2,6 +2,12 @@
 
 Base do piloto `bd4dce1`, interface de referência em `83c8f3f`, cobertura adicional de biblioteca em `892681f` e rotação de campos no servidor após `17f6fef`. Execução local com Node 24.22.3 e npm 11.19.1. Bancos, contas e uploads descartáveis. Sem escrita em dados reais, contato com clientes ou cobrança.
 
+## Entrega de notificações no Android
+
+Os 6 testes de push passaram com transporte controlado, cobrindo prazos, HTTP 429, 500 e 503, erro definitivo, remoção pelo provedor, leitura, silêncio, restrição, bloqueio, troca de conta e revogação. A suíte de servidor de 204 testes passou antes do cenário adicional de revalidação da transação. Entrega física por FCM segue pendente.
+
+Na revisão 3b31833, passaram 202 testes do servidor, 210 do cliente, 6 do piloto, 6 móveis, TypeScript, build web em 4,20 s, sincronização Android e 43 cenários Chromium em 3,4 min. A carga local teve 200 requisições com concorrência 8, sem falhas, mediana de 10 ms e p95 de 112 ms. GitHub Actions aprovou Linux, Windows e [pacotes de depuração](https://github.com/Adlanboy/DataTree/actions/runs/50988249994/artifacts/17517377042).
+
 ## Dependências de teste e empacotamento
 
 A auditoria identificou GHSA-wp8c-jm64-5g84 e GHSA-rwwr-mcmf-whxp nas ferramentas do cliente e da CLI móvel. Após as atualizações, npm audit informou zero vulnerabilidades conhecidas nas três árvores. A troca de jsdom revelou duas falhas de leitura dos rótulos das enquetes. Os testes focados do feed e dos grupos passaram depois da correção, mantendo as asserções originais. Confirmados o uso de plist pelo Capacitor e simple-plist e a sincronização offline.

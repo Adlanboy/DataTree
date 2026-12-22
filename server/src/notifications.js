@@ -4,18 +4,28 @@ import { installNotificationPreferences } from "./notification-preferences.js";
 // The identity and feed policies are evaluated at delivery time, after all
 // modules have registered their routes. No content travels over the live event.
 export function installNotificationDelivery(app, {
-  db, auth, invalid, secret, liveEvents, id, now, blocked, restricted,
+  db, auth, invalid, secret, liveEvents, id, now, blocked, restricted, pushSender,
 }) {
   const notificationPreferences = installNotificationPreferences(app, { db, auth, invalid });
-  const sendAndroidPush = installAndroidPush(app, { db, auth, secret });
+  const unread=db.prepare("SELECT actor_id,type,link FROM notifications WHERE id=? AND user_id=? AND read_at IS NULL");
+  const permitted=(user,actor,type)=> user!==actor && !notificationPreferences.isMuted(user,type) &&
+    (!actor || (!blocked(user,actor) && (!["like","comment","repost"].includes(type) || !restricted(user,actor))));
+  const eligible=(user,notice)=>{
+    const row=unread.get(notice,user);
+    if (!row || !permitted(user,row.actor_id,row.type)) return false;
+    if (row.type==="message" && row.actor_id && !row.link?.startsWith("space:"))
+      return !db.prepare("SELECT 1 FROM chat_notification_mutes WHERE owner_id=? AND contact_id=?").get(user,row.actor_id);
+    return true;
+  };
+  const sendAndroidPush = installAndroidPush(app, { db, auth, secret, eligible, send:pushSender });
   const createNotification = (userId, actorId, type, message, link = "") => {
-    if (actorId && ["like", "comment", "repost"].includes(type) && restricted(userId, actorId)) return;
-    if (userId === actorId || (actorId && blocked(userId, actorId)) || notificationPreferences.isMuted(userId, type)) return;
+    if (!permitted(userId,actorId,type)) return;
+    const notice=id();
     db.prepare(
       "INSERT INTO notifications (id,user_id,actor_id,type,message,link,created_at) VALUES (?,?,?,?,?,?,?)",
-    ).run(id(), userId, actorId, type, message, link, now());
+    ).run(notice, userId, actorId, type, message, link, now());
     liveEvents.signal(userId, "notifications");
-    sendAndroidPush(userId);
+    sendAndroidPush(userId,notice);
   };
   return { createNotification, readPreferences: notificationPreferences.read };
 }

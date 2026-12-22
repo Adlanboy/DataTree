@@ -49,6 +49,8 @@ A verificação Android só funciona após hospedar `https://DOMINIO/.well-known
 
 ### Notificações opcionais
 
+O servidor envia apenas um aviso genérico. Antes do envio e após obter autorização do provedor, verifica se a notificação ainda existe, está pendente e é permitida. Para HTTP 429, 500 ou 503, o processo mantém até 128 novas tentativas agendadas na memória, sem guardar o token em claro na fila. Há no máximo duas repetições por registro, com espera de pelo menos 60 s no caso de limite de cota. A janela total é de cinco minutos. Reiniciar o processo descarta as tentativas pendentes. O histórico no aplicativo permanece disponível.
+
 1. Cadastre o pacote do ambiente no projeto Firebase correspondente. Coloque a configuração do cliente em `mobile/android/app/google-services.json`, ignorada pelo Git, e repita o build. A configuração do cliente será incorporada ao aplicativo, portanto não use credenciais de servidor nesse arquivo.
 2. No servidor, defina `DATATREE_FCM_CREDENTIALS` como o caminho absoluto para o JSON privado de uma conta de serviço dedicada com permissão mínima de envio FCM. Monte o arquivo somente para leitura fora do repositório. A API Firebase Cloud Messaging HTTP v1 deve estar habilitada.
 3. Na conta de teste, abra as configurações e ative as notificações. Valide a recusa e a concessão do Android, a entrega com a tela bloqueada, o toque para abrir as notificações, a desativação e a revogação da sessão.

@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Entrega de notificações no Android
+
+A API revalida avisos, permissões, sessão e dispositivo antes do envio. O cliente FCM respeita Retry-After para recusas transitórias e limita tentativas. Uma transação revertida não dispara push.
+
 ## Dependências de teste e empacotamento
 
 jsdom 27.4.0 usa parse5 8.1.1. A CLI do Capacitor mantém a série 8 com plist 5.0.1 fixado por override. Enquetes de grupos e feed têm nomes acessíveis explícitos para opção e contagem.
