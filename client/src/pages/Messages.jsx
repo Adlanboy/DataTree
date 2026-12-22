@@ -15,6 +15,15 @@ import { TranscribeSentAudio, CaptureButton, ChatStudio, ChatPlayer, SingleView 
 import { ChatMore, ChatRequests, ChatText, Activity, MessageMenu, useChatStatus } from "../ChatTools.jsx";
 import { fmtSize, fmtDate, browserIsOnline, ProtectedImage, Avatar, PageTitle, Modal } from "./Shared.jsx";
 
+function conversationPreview(contact,t) {
+  switch (contact.lastKind) {
+    case "sealed": return t("Mensagem protegida");
+    case "removed": return t("Mensagem removida");
+    case "attachment": return t("Enviou um anexo");
+    default: return contact.lastText || t("Conversa iniciada");
+  }
+}
+
 const mergeMessages = (rows) => [...new Map(rows.map((row) => [row.id, row])).values()];
 
 function chatTimeline(rows, locale) {
@@ -548,7 +557,7 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
               <div>
                 <b>{c.name}{c.pinned && <small className="conversation-flag">{t("Fixada")}</small>}
                   {c.muted && <small className="conversation-flag">{t("Silenciada")}</small>}</b>
-                <span>{session.hasDraft(c.id) ? t("Rascunho") : (c.lastText || t("Conversa iniciada"))}</span>
+                <span>{session.hasDraft(c.id) ? t("Rascunho") : conversationPreview(c,t)}</span>
               </div>
               {c.unreadCount > 0 && <strong className="conversation-badge">
                 <span aria-hidden="true">{c.unreadCount > 99 ? "99+" : c.unreadCount}</span>

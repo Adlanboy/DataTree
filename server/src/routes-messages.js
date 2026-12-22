@@ -82,23 +82,31 @@ export function installMessageRoutes(app, {
     const rows = db.prepare(`SELECT u.id,u.name,u.username,u.avatar_url,
       v.archived,v.wallpaper,(p.contact_id IS NOT NULL) AS pinned,
       (m.contact_id IS NOT NULL) AS muted,
-      (SELECT CASE WHEN m2.deleted_at IS NOT NULL OR m2.expires_at<=@now OR
+      CASE WHEN m2.deleted_at IS NOT NULL OR m2.expires_at<=@now OR
           EXISTS (SELECT 1 FROM chat_marks k WHERE k.owner_id=@me AND k.message_id=m2.id AND k.hidden=1)
-          THEN 'Mensagem removida' WHEN EXISTS (SELECT 1 FROM chat_sealed WHERE message_id=m2.id)
-          THEN 'Mensagem protegida' WHEN m2.body_sealed IS NULL THEN 'Enviou um anexo' ELSE chat_open_body(m2.id,m2.sender_id,m2.receiver_id,m2.created_at,m2.body_sealed) END FROM messages m2
-        WHERE (m2.sender_id=u.id AND m2.receiver_id=@me) OR (m2.sender_id=@me AND m2.receiver_id=u.id)
-        ORDER BY m2.created_at DESC,m2.rowid DESC LIMIT 1) lastText,
-      (SELECT created_at FROM messages m3 WHERE (m3.sender_id=u.id AND m3.receiver_id=@me)
-        OR (m3.sender_id=@me AND m3.receiver_id=u.id) ORDER BY m3.created_at DESC LIMIT 1) lastAt,
+        THEN 'removed' WHEN EXISTS (SELECT 1 FROM chat_sealed WHERE message_id=m2.id)
+        THEN 'sealed' WHEN m2.body_sealed IS NULL THEN 'attachment' ELSE 'text' END lastKind,
+      m2.created_at lastAt,m2.id message_id,m2.sender_id,m2.receiver_id,m2.body_sealed,
       (SELECT COUNT(*) FROM messages incoming WHERE incoming.sender_id=u.id
         AND incoming.receiver_id=@me AND incoming.sender_id<>@me AND incoming.read_at IS NULL) unreadCount
-      FROM users u LEFT JOIN chat_view v ON v.owner_id=@me AND v.contact_id=u.id
+      FROM users u JOIN messages m2 ON m2.rowid=(
+        SELECT item FROM (SELECT rowid AS item,created_at FROM messages WHERE sender_id=u.id AND receiver_id=@me
+        UNION ALL SELECT rowid,created_at FROM messages WHERE sender_id=@me AND receiver_id=u.id
+        ORDER BY created_at DESC,item DESC LIMIT 1))
+      LEFT JOIN chat_view v ON v.owner_id=@me AND v.contact_id=u.id
       LEFT JOIN chat_pins p ON p.owner_id=@me AND p.contact_id=u.id
       LEFT JOIN chat_notification_mutes m ON m.owner_id=@me AND m.contact_id=u.id
       WHERE u.id IN (SELECT receiver_id FROM messages WHERE sender_id=@me
         UNION SELECT sender_id FROM messages WHERE receiver_id=@me)
       ORDER BY pinned DESC,p.rowid DESC,lastAt DESC,u.id`).all({ me: req.user.id, now: now() });
-    res.json(rows.map((row) => ({ ...row, archived: Boolean(row.archived), pinned: Boolean(row.pinned), muted: Boolean(row.muted) })));
+    const labels = {removed:"Mensagem removida",sealed:"Mensagem protegida",attachment:"Enviou um anexo"};
+    res.json(rows.map(({message_id,sender_id,receiver_id,body_sealed,...row}) => ({
+      ...row,
+      lastText: row.lastKind === "text"
+        ? bodies.open({id:message_id,sender_id,receiver_id,created_at:row.lastAt,body_sealed})
+        : labels[row.lastKind],
+      archived: Boolean(row.archived), pinned: Boolean(row.pinned), muted: Boolean(row.muted),
+    })));
   });
   const canSendMessage = installMessagePrivacy(app, {
     db, auth, getUser, restriction, invalid, now,

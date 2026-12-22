@@ -260,6 +260,7 @@ export const english = {
   "Fixada": "Pinned",
   "Silenciada": "Muted",
   "Rascunho": "Draft",
+  "Enviou um anexo": "Sent an attachment",
   "Conversa iniciada": "Conversation started",
   "1 mensagem não lida": "1 unread message",
   "mensagens não lidas": "unread messages",

@@ -52,13 +52,18 @@ const key = () => randomBytes(16).toString("hex");
 const send = (from,to,text,extra) => call(from,"/messages","POST",{to:to.id,text,...extra});
 const update = (person,id,action,value) => call(person,"/messages/item/"+id,"PATCH",{action,value});
 const history = async (person,other) => (await call(person,"/messages/"+other.id)).data;
+async function checkPreview(viewer,contact,expectedKind,expectedText) {
+  const row=(await call(viewer,"/conversations")).data.find(item=>item.id===contact.id);
+  assert.deepEqual([row.lastKind,row.lastText],[expectedKind,expectedText]);
+  for (const field of ["body_sealed","message_id","sender_id","receiver_id"]) assert.ok(!Object.hasOwn(row,field));
+}
 const consume = (person,id) => call(person,"/messages/once/"+id+"/consume","POST");
-async function once(type, token=key(), bytes=mediaBytes[type]) {
+async function once(type, token=key(), bytes=mediaBytes[type],caption="Legenda") {
   const form=new FormData();
   form.set("file",new Blob([bytes],{type}),"captura."+type.split("/")[1]);
   form.set("to",b.id);
   form.set("once","1");
-  form.set("text","Legenda");
+  form.set("text",caption);
   return call(a,"/messages/upload","POST",form,{"X-Upload-Key":token});
 }
 for (const type of ["image/png","audio/wav","video/mp4"]) {
@@ -75,6 +80,7 @@ for (const type of ["image/png","audio/wav","video/mp4"]) {
     assert.equal((await consume(null,data.id)).status,401);
     assert.equal((await consume(c,data.id)).status,404);
     assert.equal((await consume(a,data.id)).status,404);
+    await checkPreview(b,a,"text","Legenda");
     const opens=await Promise.all([consume(b,data.id),consume(b,data.id),consume(b,data.id)]);
     assert.deepEqual(opens.map((item) => item.status).sort(),[200,404,404]);
     const result=opens.find((item) => item.status===200);
@@ -86,6 +92,14 @@ for (const type of ["image/png","audio/wav","video/mp4"]) {
     assert.deepEqual(fs.readdirSync(path.join(process.env.UPLOAD_DIR,".chat-once")),[]);
   });
 }
+test("prévia distingue um anexo sem legenda de texto idêntico ao aviso",async () => {
+  const {data,status}=await once("image/png",key(),mediaBytes["image/png"],"");
+  assert.equal(status,201);
+  await checkPreview(b,a,"attachment","Enviou um anexo");
+  assert.equal((await update(a,data.id,"delete")).status,200);
+  assert.equal((await send(a,b,"Enviou um anexo")).status,201);
+  await checkPreview(b,a,"text","Enviou um anexo");
+});
 test("mídia inválida, expirada, bloqueada e retirada",async () => {
   assert.equal((await once("audio/wav",key(),"invalid")).status,400);
   const expired=(await once("image/png")).data.id;
@@ -121,6 +135,8 @@ test("edição, reações, marcadores privados e remoção respeitam a dupla",as
   assert.deepEqual(sent.reactions,["👍"]);
   assert.equal((await update(b,id,"delete")).status,404);
   assert.ok((await update(b,id,"hide",true)).data.removed);
+  await checkPreview(b,a,"removed","Mensagem removida");
+  await checkPreview(a,b,"text","Revista");
   assert.equal((await history(b,a)).at(-1).text,undefined);
   assert.equal((await history(a,b)).at(-1).text,"Revista");
   assert.equal((await call(b,"/messages/"+a.id+"/original/"+id)).status,404);
@@ -242,6 +258,7 @@ test("contrato de envelopes não aceita chaves privadas, texto aberto ou ediçã
   const {id}=result.data;
   assert.equal((await update(a,id,"edit","Outro texto")).status,400);
   assert.equal(db.prepare("SELECT text FROM messages WHERE id=?").get(id).text,"");
+  await checkPreview(b,a,"sealed","Mensagem protegida");
   assert.deepEqual((await history(b,a)).at(-1).sealed,envelope);
   assert.ok(!(await history(c,a)).some((row) => row.id===id));
   assert.ok((await update(a,id,"delete")).data.removed);

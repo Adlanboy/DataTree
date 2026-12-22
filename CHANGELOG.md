@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Avisos traduzidos sem alterar conteúdo pessoal
+
+A lista de conversas indica o tipo de prévia para separar avisos de legendas e mensagens pessoais mesmo com textos idênticos. O cliente traduz 18 descrições de notificações conhecidas pelo tipo e pela frase integral.
+
 ## Idioma do feed, das configurações e da moderação
 
 A troca de idioma abrange publicação e edição, rascunhos, comentários, enquetes, salvos, denúncias, instalação, preferências, edição de arquivos, exportação e diagnóstico de conexão. Preserva nomes, textos pessoais e seleções em andamento.

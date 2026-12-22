@@ -1,4 +1,5 @@
 import { useLanguage } from "../Locale.jsx";
+import { notificationText } from "../notificationText.js";
 import React, { useState } from "react";
 import { fmtDate, PageTitle } from "./Shared.jsx";
 
@@ -64,7 +65,7 @@ function Notifications({ items, unreadCount, filter, onFilter, onMarkAll, older,
                       ...n, target: { kind: "profile", person: n.actor },
                     })}>{n.actor.name}</button>{" "}
                   </> : n.actor?.name && <b>{n.actor.name} </b>}
-                  {n.message}
+                  {notificationText(n, locale)}
                 </div>
                 <small>{fmtDate(n.createdAt,locale)}{!n.read && " · " + t("Não lida")}</small>
                 <div className="notification-row-actions">

@@ -1,5 +1,6 @@
 import React from "react";
 import "./setup.js";
+import {LocaleProvider, LanguagePicker} from "../Locale.jsx";
 import { describe, it, beforeEach } from "node:test";
 import { expect } from "expect";
 import { vi } from "./mocks.js";
@@ -66,6 +67,17 @@ beforeEach(() => {
 });
 
 describe("messages", () => {
+  it("translates preview labels without changing matching user messages or legacy rows", async () => {
+    const rows = ["text","attachment","sealed","removed",undefined].map((lastKind,i) => ({
+      id:String(i),name:"Pessoa "+i,username:"contato"+i,lastKind,lastText:"Mensagem removida",
+    }));
+    api.mockImplementation(async route => route==="/conversations" ? rows : []);
+    render(<LocaleProvider><LanguagePicker/><Messages user={currentUser} onFlash={vi.fn()} /></LocaleProvider>);
+    await screen.findByText("Enviou um anexo");
+    fireEvent.change(screen.getByLabelText("Idioma"),{target:{value:"en"}});
+    expect(screen.getAllByText("Mensagem removida")).toHaveLength(2);
+    for (const label of ["Message removed","Sent an attachment","Encrypted message"]) expect(screen.getByText(label)).toBeTruthy();
+  });
   it("switches between the mobile conversation list and thread without losing the current draft", async () => {
     api.mockImplementation(async (route) => route === "/conversations" ? [alice] : []);
     const { container } = render(<Messages user={currentUser} onFlash={vi.fn()} />);
