@@ -8,7 +8,7 @@ for delay in 0 60 120; do
     echo "Maven Central limitou downloads. Nova tentativa em $delay segundos."
     sleep "$delay"
   fi
-  if ./gradlew --no-daemon lintDebug assembleDebug bundleDebug assembleDebugAndroidTest 2>&1 | tee "$log"; then
+  if ./gradlew --no-daemon lintDebug assembleDebug bundleDebug :app:assembleDebugAndroidTest 2>&1 | tee "$log"; then
     exit 0
   else
     code=$?
