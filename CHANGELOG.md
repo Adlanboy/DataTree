@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Verificação de localização em duas leituras
+
+O cenário de geolocalização reproduz uma permissão tardia e confere o perfil após salvar a leitura mais recente.
+
 ## Cancelamento de downloads na ponte Android
 
 A ponte cancela leituras em espera, libera o fluxo e fecha o documento aberto. Se o pedido já estiver cancelado, o seletor de documentos nem chega a abrir.

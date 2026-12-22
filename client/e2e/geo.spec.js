@@ -71,6 +71,37 @@ test("mapa usa região arredondada, exige abertura explícita e respeita revoga�
   await button("Usar localização uma vez").click();
   await expect(page.getByText("Nenhum perfil encontrado com estes filtros.")).toBeVisible();
   await expect(marker).toHaveCount(0);
+
+  await test.step("cancelar o GPS no editor impede o uso da resposta anterior",async()=>{
+    await page.getByRole("navigation",{name:"Navegação principal"}).getByRole("button",{name:"Meu perfil",exact:true}).click();
+    await button("Editar perfil").click();
+    const latitude=page.getByRole("spinbutton",{name:"Latitude"});
+    const longitude=page.getByRole("spinbutton",{name:"Longitude"});
+    await expect(latitude).toHaveValue("");
+    await page.evaluate(()=>{
+      // Retain one callback to reproduce a delayed permission dialog. The next
+      // request goes through Chromium's permission and geolocation service.
+      const geo=navigator.geolocation;
+      Object.defineProperty(geo,"getCurrentPosition",{configurable:true,value:success=>{
+        delete geo.getCurrentPosition;
+        window.finishFirstReading=()=>success({coords:{latitude:41.129,longitude:8.337}});
+      }});
+    });
+    await button("Preencher região do aparelho").click();
+    await button("Cancelar localização").click();
+    await button("Preencher região do aparelho").click();
+    await expect(latitude).toHaveValue("-5.8");
+    await page.evaluate(()=>window.finishFirstReading());
+    await expect(latitude).toHaveValue("-5.8");
+    await expect(longitude).toHaveValue("-35.2");
+    const saved=page.waitForResponse(r=>r.url().endsWith("/api/me/profile")&&r.request().method()==="PATCH");
+    await button("Salvar perfil").click();
+    const response=await saved;
+    expect(response.status()).toBe(200);
+    const rounded={latitude:-5.8,longitude:-35.2,showOnMap:false};
+    expect(response.request().postDataJSON()).toMatchObject(rounded);
+    expect(await (await request.get("/api/me",{headers:viewer.headers})).json()).toMatchObject(rounded);
+  });
 });
 
 test("busca por cidade abre vagas e eventos, exporta horário UTC e respeita retirada do diretório",async({page,request})=>{

@@ -2,6 +2,10 @@
 
 Base do piloto `bd4dce1`, interface de referência em `83c8f3f`, cobertura adicional de biblioteca em `892681f` e rotação de campos no servidor após `17f6fef`. Execução local com Node 24.22.3 e npm 11.19.1. Bancos, contas e uploads descartáveis. Sem escrita em dados reais, contato com clientes ou cobrança.
 
+## Verificação de localização em duas leituras
+
+Passaram os três testes de geolocalização no Chromium com API local. Depois de cancelar uma leitura, o cenário obteve outra posição pelo navegador, entregou a primeira resposta com atraso e confirmou a região arredondada e invisível no PATCH e em uma nova consulta autenticada.
+
 ## Cancelamento de downloads na ponte Android
 
 Sete testes móveis passaram no Node. O novo cenário verifica uma fonte sem resposta e confirma uma abertura e um fechamento sem escrita, inclusive ao tentar iniciar outra transferência já cancelada. Falta verificar o comportamento do provedor de documentos em aparelho real.
