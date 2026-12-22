@@ -1,7 +1,9 @@
+import { libraryEnglish } from "./libraryEnglish.js";
 import { mapEnglish } from "./mapEnglish.js";
 
 // The Portuguese source copy is the fallback key for each message.
 export const english = {
+  ...libraryEnglish,
   ...mapEnglish,
   "Também autorizo confirmar se tenho menos de 18 anos, sem enviar minha data de nascimento ao DataTree.": "I also allow verification of whether I am under 18 without sending my date of birth to DataTree.",
   "Se o verificador indicar menos de 18 anos, o perfil ficará privado, o cartão sairá do ar e a localização será apagada. Remover o selo não desativa a proteção.": "If the verifier reports you are under 18, your profile will become private, your card will be unpublished and your location will be cleared. Removing the badge will not disable protection.",

@@ -44,9 +44,11 @@ function fileKind(file) {
   }
   return "other";
 }
-const compareNames = new Intl.Collator("pt-BR", { numeric: true, sensitivity: "base" });
+const nameCollators = new Map(["pt-BR", "en"].map(locale =>
+  [locale, new Intl.Collator(locale, { numeric: true, sensitivity: "base" })]));
 const normalized = (value) => value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-export function filterFiles(files, query, folder, access = "all", order = "recent", kind = "all") {
+export function filterFiles(files, query, folder, access = "all", order = "recent", kind = "all", locale = "pt-BR") {
+  const compareNames = nameCollators.get(locale) ?? nameCollators.get("pt-BR");
   const words = normalized(query).trim().split(/\s+/).filter(Boolean);
   const matches = files.filter((file) => {
     if (folder !== allFolders && folderName(file) !== folder.slice("folder:".length)) return false;

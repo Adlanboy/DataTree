@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Biblioteca em inglês
+
+A troca de idioma conserva seleção, edições e nomes de arquivos e pastas. Os controles de filtros, versões, prévia de texto e compartilhamento têm rótulos em inglês.
+
 ## Comprovante de nome e faixa etária
 
 A migração 8 associa o selo e o desafio à origem e à chave pública do verificador. A faixa etária tem autorização separada. Uma confirmação de menoridade aplica as restrições de perfil, mapa, cartão e contato na mesma transação. Uma declaração posterior de maioridade ou a remoção do selo não retira as restrições.

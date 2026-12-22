@@ -1,3 +1,4 @@
+import { useLanguage } from "../Locale.jsx";
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api, downloadFile } from "../api.js";
@@ -13,9 +14,14 @@ import { Loading, fmtSize, ProtectedImage, PageTitle, Modal } from "./Shared.jsx
 
 const fileSelectionLimit = 50;
 
+// In the feed “Público” labels the audience selector. Here it means public access.
+const accessName = (value, t, locale) => value === "public" && locale === "en"
+  ? "Public" : fileAccessLabels[value] ? t(fileAccessLabels[value]) : value;
+
 const LibraryPanel = React.lazy(() => import("../LibraryPanel.jsx"));
 
 function Files({ live, username, onFlash, refresh, online = true, filters, onFilters }) {
+  const { t, locale } = useLanguage();
   const [files, setFiles] = useState([]),
     [organizing, setOrganizing] = useState(null),
     [emptyFolders, setEmptyFolders] = useState([]),
@@ -33,9 +39,9 @@ function Files({ live, username, onFlash, refresh, online = true, filters, onFil
   const { query: fileSearch, folder, access: accessFilter, order: fileOrder, kind: kindFilter = "all" } = filters ?? localFilters;
   const setFilters = onFilters ?? setLocalFilters;
   const changeFilter = (key, value) => setFilters((previous) => ({ ...previous, [key]: value }));
-  const folders = [...new Set([...emptyFolders, ...files.map(folderName).filter(Boolean)])].sort((a, b) => a.localeCompare(b, "pt-BR"));
+  const folders = [...new Set([...emptyFolders, ...files.map(folderName).filter(Boolean)])].sort((a, b) => a.localeCompare(b, locale));
   const effectiveFolder = folder === unfiled || folders.includes(folder.slice("folder:".length)) ? folder : allFolders;
-  const visible = filterFiles(files, fileSearch, effectiveFolder, accessFilter, fileOrder, kindFilter);
+  const visible = filterFiles(files, fileSearch, effectiveFolder, accessFilter, fileOrder, kindFilter, locale);
   const activeFolderName = effectiveFolder !== allFolders && effectiveFolder !== unfiled
     ? effectiveFolder.slice("folder:".length) : "";
   const selectedIds = new Set(selectedFiles);
@@ -92,11 +98,11 @@ function Files({ live, username, onFlash, refresh, online = true, filters, onFil
     };
   }, [refresh,live]);
   const remove = async (file) => {
-    if (!confirm(`Mover ${file.name} para a lixeira? Os vínculos com publicações e mensagens serão removidos.`)) return;
+    if (!confirm(t("Mover {name} para a lixeira? Os vínculos com publicações e mensagens serão removidos.").replace("{name}", () => file.name))) return;
     try {
       await api(`/files/${file.id}`, { method: "DELETE" });
       await load();
-      onFlash("Arquivo na lixeira.");
+      onFlash(t("Arquivo na lixeira."));
     } catch (e) {
       onFlash(e.message);
     }
@@ -108,77 +114,79 @@ function Files({ live, username, onFlash, refresh, online = true, filters, onFil
           {(files.length > 0 || selecting) && <button type="button" className="secondary" onClick={() => {
             setSelecting((active) => !active);
             setSelectedFiles([]);
-          }}>{selecting ? "Cancelar seleção" : "Selecionar arquivos"}</button>}
-          {!selecting && <button className="secondary" onClick={() => setOrganizing({})}>Organizar</button>}
-          {!selecting && <button className="primary" onClick={() => setOpen(true)}>＋ Enviar arquivos</button>}
+          }}>{selecting ? t("Cancelar seleção") : t("Selecionar arquivos")}</button>}
+          {!selecting && <button className="secondary" onClick={() => setOrganizing({})}>{t("Organizar")}</button>}
+          {!selecting && <button className="primary" onClick={() => setOpen(true)}>{t("＋ Enviar arquivos")}</button>}
         </div>
       </PageTitle>
       {selecting && <div className="file-selection-toolbar">
         <div role="status">
-          {selection.length} de até {fileSelectionLimit} arquivos selecionados
+          {selection.length} {t("de até")} {fileSelectionLimit} {t("arquivos selecionados")}
           {hiddenSelected > 0 && <span className="file-selection-hidden">
-            {hiddenSelected === 1 ? "1 arquivo selecionado fora do filtro." : `${hiddenSelected} arquivos selecionados fora do filtro.`}
+            {hiddenSelected === 1 ? t("1 arquivo selecionado fora do filtro.") : `${hiddenSelected} ${t("arquivos selecionados fora do filtro.")}`}
           </span>}
         </div>
         <div className="file-selection-actions">
           <button type="button" className="secondary" disabled={!visiblePending.length || overSelectionLimit}
-            onClick={selectVisibleFiles}>Selecionar visíveis</button>
+            onClick={selectVisibleFiles}>{t("Selecionar visíveis")}</button>
           {hiddenSelected > 0 && <button type="button" className="secondary"
-            onClick={() => setSelectedFiles((ids) => ids.filter((id) => visibleIds.has(id)))}>Desmarcar fora do filtro</button>}
+            onClick={() => setSelectedFiles((ids) => ids.filter((id) => visibleIds.has(id)))}>{t("Desmarcar fora do filtro")}</button>}
           <button type="button" className="primary" disabled={!selection.length || !online}
-            onClick={() => setMoving(selection)}>Mover selecionados</button>
+            onClick={() => setMoving(selection)}>{t("Mover selecionados")}</button>
         </div>
-        {overSelectionLimit && <small>Refine os filtros ou desmarque arquivos para selecionar até {fileSelectionLimit}.</small>}
+        {overSelectionLimit && <small>{t("Refine os filtros ou desmarque arquivos para selecionar até")} {fileSelectionLimit}.</small>}
       </div>}
       <div className="file-library-filters">
-        <label>Buscar nos meus arquivos
-          <input type="search" placeholder="Nome, pasta ou tag…" value={fileSearch}
+        <label>{t("Buscar nos meus arquivos")}
+          <input type="search" placeholder={t("Nome, pasta ou tag…")} value={fileSearch}
             onChange={(e) => changeFilter("query", e.target.value)} />
         </label>
-        <label>Pasta
+        <label>{t("Pasta")}
           <select value={effectiveFolder} onChange={(e) => changeFilter("folder", e.target.value)}>
-            <option value={allFolders}>Todas as pastas</option>
-            <option value={unfiled}>Sem pasta</option>
+            <option value={allFolders}>{t("Todas as pastas")}</option>
+            <option value={unfiled}>{t("Sem pasta")}</option>
             {folders.map((name) => <option value={`folder:${name}`} key={name}>{name}</option>)}
           </select>
         </label>
-        <label>Acesso
+        <label>{t("Acesso")}
           <select value={accessFilter} onChange={(event) => changeFilter("access", event.target.value)}>
-            <option value="all">Qualquer acesso</option>
-            {Object.entries(fileAccessLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            <option value="all">{t("Qualquer acesso")}</option>
+            {Object.keys(fileAccessLabels).map((value) => <option key={value} value={value}>{accessName(value, t, locale)}</option>)}
           </select>
         </label>
-        <label>Tipo de arquivo
+        <label>{t("Tipo de arquivo")}
           <select value={kindFilter} onChange={(event) => changeFilter("kind", event.target.value)}>
-            <option value="all">Todos os tipos</option>
-            {Object.entries(fileKindLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            <option value="all">{t("Todos os tipos")}</option>
+            {Object.entries(fileKindLabels).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}
           </select>
         </label>
-        <label>Ordenar por
+        <label>{t("Ordenar por")}
           <select value={fileOrder} onChange={(event) => changeFilter("order", event.target.value)}>
-            <option value="recent">Mais recentes</option>
-            <option value="name">Nome (A–Z)</option>
-            <option value="size">Maior tamanho</option>
+            <option value="recent">{t("Mais recentes")}</option>
+            <option value="name">{t("Nome (A–Z)")}</option>
+            <option value="size">{t("Maior tamanho")}</option>
           </select>
         </label>
         {activeFolderName && !selecting && <button type="button" className="secondary" disabled={!online}
           onClick={() => setRenamingFolder({
             name: activeFolderName, count: files.filter((file) => folderName(file) === activeFolderName).length,
-          })}>Renomear pasta</button>}
+          })}>{t("Renomear pasta")}</button>}
         {(fileSearch || effectiveFolder !== allFolders || accessFilter !== "all" || fileOrder !== "recent" || kindFilter !== "all") &&
-          <button className="secondary" onClick={() => setFilters(defaultLibraryFilters)}>Limpar filtros</button>}
+          <button className="secondary" onClick={() => setFilters(defaultLibraryFilters)}>{t("Limpar filtros")}</button>}
       </div>
       <div className="file-toolbar">
-        <span role="status">{fetching ? "Carregando seus arquivos…" : `${visible.length} de ${files.length} arquivo(s)`}</span>
-        <small>Até 50 MB por arquivo · público, seguidores ou privado</small>
+        <span role="status">{fetching ? t("Carregando seus arquivos…") :
+          t(files.length === 1 ? "{visible} de 1 arquivo" : "{visible} de {total} arquivos")
+            .replace("{visible}", visible.length).replace("{total}", files.length)}</span>
+        <small>{t("Até 50 MB por arquivo · público, seguidores ou privado")}</small>
       </div>
       {loadError && <div className="error" role="alert">{loadError} <button className="secondary"
-        onClick={() => { setFetching(true); setLoadError(""); load(); }}>Tentar novamente</button></div>}
+        onClick={() => { setFetching(true); setLoadError(""); load(); }}>{t("Tentar novamente")}</button></div>}
       <div className="file-grid">
         {visible.map((file) => (
           <div className="file-card card" key={file.id} data-selected={selecting && selectedIds.has(file.id)}>
             {selecting && <label className="file-selection-target">
-              <input type="checkbox" aria-label={`Selecionar ${file.name}`} checked={selectedIds.has(file.id)}
+              <input type="checkbox" aria-label={t("Selecionar") + " " + file.name} checked={selectedIds.has(file.id)}
                 disabled={selection.length >= fileSelectionLimit && !selectedIds.has(file.id)}
                 onChange={(event) => {
                   const checked = event.target.checked;
@@ -194,22 +202,22 @@ function Files({ live, username, onFlash, refresh, online = true, filters, onFil
             <div className="file-info">
               <b title={file.name}>{file.name}</b>
               <span>
-                {fmtSize(file.size)} · {fileAccessLabels[file.visibility] || file.visibility}
+                {fmtSize(file.size)} · {accessName(file.visibility, t, locale)}
               </span>
               <small>
-                {file.folder || "Sem pasta"}
+                {file.folder || t("Sem pasta")}
                 {file.tags ? ` · ${file.tags}` : ""}
               </small>
             </div>
             {!selecting && <div className="file-actions">
-              <button type="button" aria-label={`Mais opções de ${file.name}`} onClick={() => setOrganizing(file)}>···</button>
+              <button type="button" aria-label={t("Mais opções de") + " " + file.name} onClick={() => setOrganizing(file)}>···</button>
               {(file.type === "text/plain" || /^(image|video|audio)\//.test(file.type || "")) && file.previewUrl &&
-                <button type="button" className="file-preview-button" aria-label={`Visualizar ${file.name}`}
+                <button type="button" className="file-preview-button" aria-label={t("Visualizar") + " " + file.name}
                   onClick={() => setPreviewing(file)}>◉</button>}
               {file.visibility === "public" && <button className="file-share-button"
-                aria-label={`Compartilhar ${file.name}`} onClick={() => setSharing(file)}>↗</button>}
+                aria-label={t("Compartilhar") + " " + file.name} onClick={() => setSharing(file)}>↗</button>}
               <button
-                aria-label={`Baixar ${file.name}`}
+                aria-label={t("Baixar") + " " + file.name}
                 onClick={() =>
                   downloadFile(file).catch((e) => onFlash(e.message))
                 }
@@ -217,13 +225,13 @@ function Files({ live, username, onFlash, refresh, online = true, filters, onFil
                 ↓
               </button>
               <button
-                aria-label={`Editar ${file.name}`}
+                aria-label={t("Editar") + " " + file.name}
                 onClick={() => setEditing(file)}
               >
                 ✎
               </button>
               <button
-                aria-label={`Excluir ${file.name}`}
+                aria-label={t("Excluir") + " " + file.name}
                 onClick={() => remove(file)}
               >
                 ×
@@ -233,8 +241,8 @@ function Files({ live, username, onFlash, refresh, online = true, filters, onFil
         ))}
         {!visible.length && !fetching && !loadError && (
           <div className="empty">{files.length
-            ? "Nenhum arquivo bate com estes filtros."
-            : "Nenhum arquivo ainda. Envie o primeiro."}</div>
+            ? t("Nenhum arquivo bate com estes filtros.")
+            : t("Nenhum arquivo ainda. Envie o primeiro.")}</div>
         )}
       </div>
       {organizing && <React.Suspense fallback={<Loading />}><LibraryPanel username={username} files={files} selected={organizing} fmtSize={fmtSize} load={load}
@@ -251,7 +259,7 @@ function Files({ live, username, onFlash, refresh, online = true, filters, onFil
             if (sent) load();
             if (!remaining) {
               setOpen(false);
-              onFlash(sent === 1 ? "Arquivo enviado." : `${sent} arquivos enviados.`);
+              onFlash(sent === 1 ? t("Arquivo enviado.") : `${sent} ${t("arquivos enviados.")}`);
             }
           }}
         />
@@ -264,7 +272,7 @@ function Files({ live, username, onFlash, refresh, online = true, filters, onFil
           setFiles((rows) => rows.map((file) => folderName(file) === source ? { ...file, folder: destination } : file));
           changeFilter("folder", `folder:${destination}`);
           setRenamingFolder(null);
-          onFlash("Pasta renomeada.");
+          onFlash(t("Pasta renomeada."));
           void load();
         }} />}
       {moving && <MoveFiles Modal={Modal} files={moving} folders={folders} online={online}
@@ -275,7 +283,7 @@ function Files({ live, username, onFlash, refresh, online = true, filters, onFil
           setMoving(null);
           setSelectedFiles([]);
           setSelecting(false);
-          onFlash(ids.size === 1 ? "Arquivo movido." : `${ids.size} arquivos movidos.`);
+          onFlash(ids.size === 1 ? t("Arquivo movido.") : `${ids.size} ${t("arquivos movidos.")}`);
           void load();
         }} />}
       {sharing && <FileShare Modal={Modal} key={sharing.id} file={sharing} onClose={() => setSharing(null)} />}
@@ -284,7 +292,7 @@ function Files({ live, username, onFlash, refresh, online = true, filters, onFil
       : previewing.type?.startsWith("audio/") ?
         <FileAudioPreview key={previewing.id} file={previewing} Modal={Modal} onClose={() => setPreviewing(null)} />
       : previewing.type?.startsWith("video/") ? createPortal(
-        <Modal title="Prévia do vídeo" className="file-video-viewer" onClose={() => setPreviewing(null)}>
+        <Modal title={t("Prévia do vídeo")} className="file-video-viewer" onClose={() => setPreviewing(null)}>
           <p className="file-video-name">{previewing.name}</p>
           <ProtectedVideo key={previewing.id} file={previewing} muted={false} loop={false} retry />
         </Modal>, document.body,
@@ -297,7 +305,7 @@ function Files({ live, username, onFlash, refresh, online = true, filters, onFil
           onDone={() => {
             setEditing(null);
             load();
-            onFlash("Arquivo atualizado.");
+            onFlash(t("Arquivo atualizado."));
           }}
         />
       )}
@@ -306,6 +314,7 @@ function Files({ live, username, onFlash, refresh, online = true, filters, onFil
 }
 
 function EditFile({ file, onClose, onDone, onFlash }) {
+  const { t, locale } = useLanguage();
   const [f, setF] = useState(file),
     [busy, setBusy] = useState(false);
   const save = async () => {
@@ -330,10 +339,10 @@ function EditFile({ file, onClose, onDone, onFlash }) {
     }
   };
   return (
-    <Modal title="Personalizar arquivo" onClose={onClose}>
+    <Modal title={t("Personalizar arquivo")} onClose={onClose}>
       <input
         maxLength={255}
-        aria-label="Nome do arquivo"
+        aria-label={t("Nome do arquivo")}
         value={f.name}
         onChange={(e) =>
           setF({
@@ -343,7 +352,8 @@ function EditFile({ file, onClose, onDone, onFlash }) {
         }
       />
       <input
-        placeholder="Pasta"
+        aria-label={t("Pasta")}
+        placeholder={t("Pasta")}
         value={f.folder}
         onChange={(e) =>
           setF({
@@ -353,7 +363,8 @@ function EditFile({ file, onClose, onDone, onFlash }) {
         }
       />
       <input
-        placeholder="Tags"
+        aria-label={t("Tags")}
+        placeholder={t("Tags")}
         value={f.tags}
         onChange={(e) =>
           setF({
@@ -363,7 +374,8 @@ function EditFile({ file, onClose, onDone, onFlash }) {
         }
       />
       <textarea
-        placeholder="Descrição"
+        aria-label={t("Descrição")}
+        placeholder={t("Descrição")}
         value={f.description}
         onChange={(e) =>
           setF({
@@ -373,6 +385,7 @@ function EditFile({ file, onClose, onDone, onFlash }) {
         }
       />
       <select
+        aria-label={t("Acesso")}
         value={f.visibility}
         onChange={(e) =>
           setF({
@@ -381,16 +394,16 @@ function EditFile({ file, onClose, onDone, onFlash }) {
           })
         }
       >
-        <option value="private">Somente eu</option>
-        <option value="followers">Seguidores</option>
-        <option value="public">Público</option>
+        <option value="private">{t("Somente eu")}</option>
+        <option value="followers">{t("Seguidores")}</option>
+        <option value="public">{accessName("public", t, locale)}</option>
       </select>
       <button
         disabled={busy || !f.name.trim()}
         className="primary full"
         onClick={save}
       >
-        {busy ? "Salvando…" : "Salvar alterações"}
+        {busy ? t("Salvando…") : t("Salvar alterações")}
       </button>
     </Modal>
   );
