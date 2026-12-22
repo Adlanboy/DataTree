@@ -12,6 +12,8 @@ O [build 50368846542](https://github.com/Adlanboy/DataTree/actions/runs/50368846
 
 ## Preparar e verificar
 
+Use Node.js 24 ou, no mínimo, 22.14. O pacote fixa `plist` em 5.0.1 para corrigir a dependência transitiva da CLI 8.7.1. Ao atualizar o Capacitor, revise o override e rode o teste de leitura e gravação antes de removê-lo.
+
 Use Node 24, JDK 21, Android SDK Platform 36, Build Tools compatíveis com o Android Gradle Plugin 8.13, Android Platform Tools e o Android System WebView atualizado. Configure `JAVA_HOME`, `ANDROID_HOME` e `PATH` para essas instalações. O responsável pela conta deve revisar as licenças do SDK.
 
 Na raiz do projeto, em um terminal POSIX, execute

@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Dependências de teste e empacotamento
+
+jsdom 27.4.0 usa parse5 8.1.1. A CLI do Capacitor mantém a série 8 com plist 5.0.1 fixado por override. Enquetes de grupos e feed têm nomes acessíveis explícitos para opção e contagem.
+
 ## Proteção do histórico direto no SQLite
 
 A migração 9 cifra mensagens diretas e legendas comuns. A abertura de cada registro exige a chave correta e os mesmos remetente, destinatário, identificador e horário. Novas bases e bases antigas verificadas recebem um marcador autenticado antes da conversão em lotes.

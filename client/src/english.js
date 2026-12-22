@@ -880,6 +880,8 @@ export const english = {
   "Agendada": "Scheduled",
   "Sensível": "Sensitive",
   "Enquete": "Poll",
+  "voto": "vote",
+  "votos": "votes",
   "Carrossel": "Carousel",
   "Salvar automaticamente na minha conta": "Automatically save to my account",
   "Salvar rascunho": "Save draft",

@@ -2,6 +2,10 @@
 
 Base do piloto `bd4dce1`, interface de referência em `83c8f3f`, cobertura adicional de biblioteca em `892681f` e rotação de campos no servidor após `17f6fef`. Execução local com Node 24.22.3 e npm 11.19.1. Bancos, contas e uploads descartáveis. Sem escrita em dados reais, contato com clientes ou cobrança.
 
+## Dependências de teste e empacotamento
+
+A auditoria identificou GHSA-wp8c-jm64-5g84 e GHSA-rwwr-mcmf-whxp nas ferramentas do cliente e da CLI móvel. Após as atualizações, npm audit informou zero vulnerabilidades conhecidas nas três árvores. A troca de jsdom revelou duas falhas de leitura dos rótulos das enquetes. Os testes focados do feed e dos grupos passaram depois da correção, mantendo as asserções originais. Confirmados o uso de plist pelo Capacitor e simple-plist e a sincronização offline.
+
 ## Proteção do histórico direto no SQLite
 
 A regressão local passou em 210 testes do cliente, 202 do servidor, 6 do piloto, 5 móveis e 43 cenários Chromium em 3,4 min com TURN local. A execução de servidor e piloto foi repetida após vincular a chave na inicialização. Passaram análise TypeScript, build de produção em 4,38 s e sincronização Capacitor offline. A carga local registrou 200 requisições, concorrência 8, zero falhas, mediana de 9 ms e p95 de 116 ms. A máquina também executava testes em paralelo. Esta medida não caracteriza capacidade de produção.

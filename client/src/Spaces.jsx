@@ -111,7 +111,7 @@ function Entry({ row, detail, user, run, busy, sandbox, onFlash, onOpenProfile, 
       {t("Baixar")} {row.file.name}</button>}
     {row.post && <a href={"/?post=" + encodeURIComponent(row.post.id)}>{t("Ver publicação ·")} {row.post.content}</a>}
     {row.results?.map(({ label, count }, i) => <button key={label} className="secondary sp-choice"
-      aria-pressed={row.choice === i} disabled={busy} onClick={() => action("vote", { choice: i })}>
+      aria-label={`${label} ${count}`} aria-pressed={row.choice === i} disabled={busy} onClick={() => action("vote", { choice: i })}>
       <span>{label}</span><b>{count}</b></button>)}
     {row.kind === "task" && <div className="sp-row">
       <strong>{row.done ? t("Concluída") : t("Em andamento")}</strong>

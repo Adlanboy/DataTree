@@ -2,7 +2,9 @@
   "name": "datatree-android",
   "private": true,
   "version": "2.0.0",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22.14"
+  },
   "scripts": {
     "sync": "node scripts/sync.mjs",
     "test": "node --test test/*.test.mjs",
@@ -19,5 +21,8 @@
   },
   "devDependencies": {
     "@capacitor/cli": "8.7.1"
+  },
+  "overrides": {
+    "plist": "5.0.1"
   }
 }

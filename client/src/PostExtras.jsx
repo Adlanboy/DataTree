@@ -3,6 +3,7 @@ import React, { useState } from "react";
 import { api } from "./api.js";
 
 export function Poll({ post, onFlash }) {
+  const { t } = useLanguage();
   const [result, setResult] = useState(null);
   const [busy, setBusy] = useState(false);
   const options = result ?? post.poll;
@@ -16,9 +17,9 @@ export function Poll({ post, onFlash }) {
     finally { setBusy(false); }
   }
   return <fieldset className="feed-forms feed-poll" disabled={busy}>
-    <legend>Enquete · {total} {total === 1 ? "voto" : "votos"}</legend>
+    <legend>{t("Enquete")} · {total} {t(total === 1 ? "voto" : "votos")}</legend>
     {options.map(({ position, votes, selected, label }) => <button type="button" className="secondary"
-      key={position} aria-pressed={selected} onClick={() => vote(position)}>
+      key={position} aria-label={`${label} ${votes}`} aria-pressed={!!selected} onClick={() => vote(position)}>
       <span>{selected ? "✓ " : ""}{label}</span><b>{votes}</b>
     </button>)}
   </fieldset>;
