@@ -2,6 +2,10 @@
 
 Base do piloto `bd4dce1`, interface de referência em `83c8f3f`, cobertura adicional de biblioteca em `892681f` e rotação de campos no servidor após `17f6fef`. Execução local com Node 24.22.3 e npm 11.19.1. Bancos, contas e uploads descartáveis. Sem escrita em dados reais, contato com clientes ou cobrança.
 
+## Cancelamento de downloads na ponte Android
+
+Sete testes móveis passaram no Node. O novo cenário verifica uma fonte sem resposta e confirma uma abertura e um fechamento sem escrita, inclusive ao tentar iniciar outra transferência já cancelada. Falta verificar o comportamento do provedor de documentos em aparelho real.
+
 ## Revisão de pedidos de canal no ambiente de teste
 
 Passaram 13 testes do servidor e 10 da interface de espaços e checkout. Os cenários usam o modo de teste, com revalidação da participação, validade e cancelamento. Não houve cobrança ou repasse.

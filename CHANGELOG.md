@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Cancelamento de downloads na ponte Android
+
+A ponte cancela leituras em espera, libera o fluxo e fecha o documento aberto. Se o pedido já estiver cancelado, o seletor de documentos nem chega a abrir.
+
 ## Revisão de pedidos de canal no ambiente de teste
 
 O painel de assinaturas mostra pedidos do titular com valor e vencimento e abre o canal para revisão ou cancelamento. Consultar a lista não chama o provedor nem gera links de pagamento.

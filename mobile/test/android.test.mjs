@@ -59,7 +59,7 @@ test("document transfer cancels without a write and closes a failed stream", asy
   await assert.rejects(saveDocument(documents, new Response("test"), "test.txt"), /No space/);
   assert.equal(closed, 1);
   const controller = new AbortController();
-  controller.abort();
+  documents.create = async () => { controller.abort(); };
   await assert.rejects(saveDocument(documents, new Response("test"), "test.txt", controller.signal), { name: "AbortError" });
   assert.equal(closed, 2);
 });
@@ -73,4 +73,27 @@ test("Gradle wrapper is pinned and Android never requests broad storage or backg
   assert.doesNotMatch(manifest, /EXTERNAL_STORAGE|BACKGROUND_LOCATION|READ_MEDIA_/);
   assert.match(manifest, /android:usesCleartextTraffic="false"/);
   assert.match(manifest, /android:allowBackup="false"/);
+});
+
+test("cancellation stops a stalled Android download and never launches a pre-cancelled picker", { timeout:3000 }, async () => {
+  const controller = new AbortController();
+  const events = [];
+  const documents = {
+    async create() { events.push("open"); },
+    async append() { events.push("write"); },
+    async finish() { events.push("close"); },
+  };
+  let waiting;
+  const reading = new Promise(resolve => { waiting=resolve; });
+  const response = new Response(new ReadableStream({
+    pull() { waiting(); },
+    cancel() { events.push("cancel"); },
+  }, { highWaterMark:0 }));
+  const transfer = saveDocument(documents,response,"test.pdf",controller.signal);
+  await reading;
+  controller.abort();
+  await assert.rejects(transfer,{ name:"AbortError" });
+  assert.equal(response.body.locked,false);
+  await assert.rejects(saveDocument(documents,new Response("x"),"test.pdf",controller.signal),{ name:"AbortError" });
+  assert.deepEqual(events,["open","cancel","close"]);
 });

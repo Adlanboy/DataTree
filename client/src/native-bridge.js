@@ -68,12 +68,17 @@ export function bootNative() {
 export async function saveDocument(documents, response, name, signal) {
   const reader = response.body.getReader();
   let opened = false;
+  // Aborting must wake a pending read even if the source stalls indefinitely.
+  const cancelRead = () => { void reader.cancel().catch(() => {}); };
+  signal?.addEventListener("abort", cancelRead, { once:true });
   try {
+    signal?.throwIfAborted();
     await documents.create({ name });
     opened = true;
     for (;;) {
       signal?.throwIfAborted();
       const { value, done } = await reader.read();
+      signal?.throwIfAborted();
       if (done) break;
       // Bound bridge messages and memory usage, independently of the file size.
       for (let offset = 0; offset < value.length; offset += 16384) {
@@ -85,6 +90,7 @@ export async function saveDocument(documents, response, name, signal) {
     await reader.cancel().catch(() => {});
     if (error.code !== "CANCEL") throw error;
   } finally {
+    signal?.removeEventListener("abort", cancelRead);
     reader.releaseLock();
     if (opened) await documents.finish();
   }

@@ -41,6 +41,8 @@ Troque o domínio reservado pelo endereço que controla. No Windows PowerShell, 
 
 ## Permissões e integrações
 
+O seletor de documentos grava o download em partes. Cancelar a transferência interrompe a leitura dos dados. Se a interrupção ocorrer após a escolha do destino, o provedor de documentos poderá manter um arquivo parcial. Verifique o tamanho antes de usar o arquivo.
+
 A câmera e o microfone são usados pelo chat via `getUserMedia` e `MediaRecorder`, com solicitações do WebView na origem confiável. A galeria e a biblioteca usam seletores de arquivos. Downloads usam o seletor de destino Android e gravação em blocos de 16 KiB, sem acesso geral ao armazenamento. Uma interrupção ao gravar pode deixar um arquivo parcial no destino escolhido. A localização é solicitada pelo mapa somente durante o uso. O app usa o compartilhamento do sistema, retorno por botão, vibração discreta e eventos de visibilidade para suspender sincronizações em segundo plano. As notificações remotas dependem do Firebase.
 
 ### App Links
