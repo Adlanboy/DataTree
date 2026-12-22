@@ -9,22 +9,42 @@ const bands = [
   [50, "De 15 a 50 km"],
 ];
 
-export function browserArea(t=value=>value) {
+export function browserArea(t=value=>value, signal) {
   return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason);
     if (!window.isSecureContext || !navigator.geolocation) {
-      reject(new Error(t("A localização do aparelho exige HTTPS ou acesso por localhost.")));
-      return;
+      return reject(new Error(t("A localização do aparelho exige HTTPS ou acesso por localhost.")));
     }
-    navigator.geolocation.getCurrentPosition(
-      ({ coords }) => resolve({
-        latitude: Math.round(coords.latitude * 20) / 20,
-        longitude: Math.round(coords.longitude * 20) / 20,
-      }),
-      (error) => reject(new Error(t(error.code === 1
+    // The platform timeout may exclude time waiting for permission. Retire
+    // callbacks even if the permission sheet stays open or the page freezes.
+    const deadline = Date.now() + 30000;
+    const timeout = window.setTimeout(() => fail(),30000);
+    let finished = false;
+    function finish(action,value) {
+      if (finished) return;
+      finished = true;
+      window.clearTimeout(timeout);
+      signal?.removeEventListener("abort",cancel);
+      action(value);
+    }
+    function cancel() { finish(reject,signal.reason); }
+    function fail(error) {
+      finish(reject,new Error(t(error?.code === 1
         ? "Permissão de localização não concedida. Você pode usar uma região salva."
-        : "Não deu pra localizar o aparelho. Tente novamente ou use uma região salva."))),
-      { enableHighAccuracy: false, maximumAge: 60000, timeout: 8000 },
-    );
+        : "Não deu pra localizar o aparelho. Tente novamente ou use uma região salva.")));
+    }
+    signal?.addEventListener("abort",cancel,{once:true});
+    try {
+      navigator.geolocation.getCurrentPosition(position => {
+        if (finished) return;
+        if (Date.now() >= deadline) return fail();
+        const { latitude, longitude } = position?.coords || {};
+        if (!Number.isFinite(latitude) || Math.abs(latitude)>90 ||
+            !Number.isFinite(longitude) || Math.abs(longitude)>180)
+          return finish(reject,new Error(t("Localização inválida. Tente novamente.")));
+        finish(resolve,{ latitude:Math.round(latitude*20)/20, longitude:Math.round(longitude*20)/20 });
+      },fail,{enableHighAccuracy:false,maximumAge:60000,timeout:8000});
+    } catch { fail(); }
   });
 }
 
@@ -104,7 +124,7 @@ export default function MapView({ user, onOpenProfile, onOpenSettings, onMessage
     try {
       let query;
       if (mode === "device") {
-        try { query = await browserArea(); }
+        try { query = await browserArea(undefined,signal); }
         catch (failure) {
           if (!signal.aborted) setError(failure.message);
           return;

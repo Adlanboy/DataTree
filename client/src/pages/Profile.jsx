@@ -236,6 +236,21 @@ function Profile({ user, onUser, onFlash, onOpenProfile, onOpenCard }) {
     [posts, setPosts] = useState([]);
   const [pinBusy, setPinBusy] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const areaRequest = useRef(null);
+  const cancelArea = () => {
+    areaRequest.current?.abort();
+    areaRequest.current = null;
+    setLocating(false);
+  };
+  useEffect(() => {
+    setLocating(false);
+    window.addEventListener("pagehide",cancelArea);
+    return () => {
+      window.removeEventListener("pagehide",cancelArea);
+      areaRequest.current?.abort();
+      areaRequest.current = null;
+    };
+  }, [user.id, user.identity?.location?.age, editing]);
   const pinRequest = useRef(null);
   useEffect(() => () => pinRequest.current?.abort(), []);
   async function togglePin(post) {
@@ -289,16 +304,19 @@ function Profile({ user, onUser, onFlash, onOpenProfile, onOpenCard }) {
     }
   };
   const pickArea = async () => {
-    if (locating) return;
+    if (areaRequest.current || user.identity?.location?.age === "minor") return;
+    const controller = new AbortController();
+    areaRequest.current = controller;
     setSaveError("");
     setLocating(true);
     try {
-      const region = await browserArea();
+      const region = await browserArea(undefined,controller.signal);
+      if (controller.signal.aborted) return;
       setForm((current) => ({ ...current, ...region }));
     } catch (failure) {
-      setSaveError(t(failure.message));
+      if (!controller.signal.aborted) setSaveError(t(failure.message));
     } finally {
-      setLocating(false);
+      if (areaRequest.current === controller) cancelArea();
     }
   };
   const save = async () => {
@@ -480,6 +498,7 @@ function Profile({ user, onUser, onFlash, onOpenProfile, onOpenCard }) {
                 </>}
               </div>
             </fieldset>
+            {locating && <button type="button" className="secondary" onClick={cancelArea}>{t("Cancelar localização")}</button>}
             {saveError && <div className="error" role="alert">{saveError}</div>}
             <div className="profile-editor-actions">
               <button type="button" className="secondary" disabled={saving || locating} onClick={() => setEditing(false)}>{t("Cancelar")}</button>

@@ -157,3 +157,29 @@ it("identidade é compartilhada via mensagem e QR sem repassar parâmetros priva
   await screen.findByText("Perfil enviado para @maria.");
   assert.deepEqual(sent,{to:"u1",text:"@meu\nhttp://localhost:5173/?profile=meu"});
 });
+
+it("rejeita GPS inválido, cancela a espera e descarta uma autorização tardia",async()=>{
+  Object.defineProperty(window,"isSecureContext",{value:true,configurable:true});
+  const callbacks=[];
+  vi.stubGlobal("navigator",{geolocation:{getCurrentPosition:(ok,fail,opts)=>{
+    assert.equal(opts.enableHighAccuracy,false);
+    callbacks.push(ok);
+  }}});
+  for(const coords of [{latitude:91,longitude:0},{latitude:0,longitude:-181},{latitude:NaN,longitude:10},null]) {
+    const pending=browserArea();
+    callbacks.shift()({coords});
+    await assert.rejects(pending,/inválida/);
+  }
+  const controller=new AbortController();
+  const pending=browserArea(undefined,controller.signal);
+  controller.abort();
+  await assert.rejects(pending,{name:"AbortError"});
+  callbacks.shift()({get coords(){assert.fail("não deve acessar uma posição após o cancelamento")}});
+  const late=browserArea();
+  const now=Date.now;
+  try {
+    Date.now=()=>now()+31000;
+    callbacks.shift()({coords:{latitude:0,longitude:0}});
+  } finally {Date.now=now;}
+  await assert.rejects(late,/Não deu pra localizar/);
+});

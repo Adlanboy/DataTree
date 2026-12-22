@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Cancelamento de localização no perfil
+
+É possível cancelar a espera por localização sem fechar o editor. O mapa e o editor ignoram leituras inválidas e limitam a 30 segundos a espera total pela autorização. O navegador mantém controle sobre o diálogo de permissão.
+
 ## Migração 11 dos cartões de perfil
 
 Título, descrição, tema e links de cartões publicados e rascunhos ficam cifrados por titular. As rotas autorizadas, a contagem de cliques, a retirada do ar e a exportação pessoal continuam disponíveis. Verifique a cópia e preserve a chave original antes de atualizar.

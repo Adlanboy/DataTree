@@ -289,6 +289,22 @@ describe("session", () => {
     expect(document.activeElement).toBe(edit);
     fireEvent.click(edit);
 
+    const secure=Object.getOwnPropertyDescriptor(window,"isSecureContext");
+    let complete;
+    try {
+      Object.defineProperty(window,"isSecureContext",{value:true,configurable:true});
+      vi.stubGlobal("navigator",{geolocation:{getCurrentPosition:ok=>{complete=ok;}}});
+      fireEvent.click(screen.getByRole("button",{name:"Preencher região do aparelho"}));
+      fireEvent.click(screen.getByRole("button",{name:"Cancelar localização"}));
+      complete({coords:{latitude:5,longitude:10}});
+      await Promise.resolve();
+      expect(screen.getByRole("spinbutton",{name:"Latitude"}).value).toBe("");
+      expect(screen.getByRole("button",{name:"Salvar perfil"}).disabled).toBe(false);
+    } finally {
+      if (secure) Object.defineProperty(window,"isSecureContext",secure);
+      else delete window.isSecureContext;
+    }
+
     fireEvent.click(screen.getByRole("checkbox", { name: "Mostrar no mapa" }));
     fireEvent.click(screen.getByRole("button", { name: "Salvar perfil" }));
     expect(screen.getByRole("alert").textContent).toMatch(/Informe latitude e longitude/);
