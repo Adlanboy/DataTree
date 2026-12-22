@@ -20,10 +20,23 @@ hw.lcd.density=320
 PROFILE
 adb start-server
 if adb devices | grep -q '^emulator-5554'; then exit 2; fi
-acceleration=off
-if [[ -r /dev/kvm && -w /dev/kvm ]]; then acceleration=on; fi
+# Hosted runners may expose KVM to the kvm group. Run just the emulator as
+# the same unprivileged runner with this group. Never change device permissions.
+launch=("$ANDROID_HOME/emulator/emulator")
+acceleration=on
+if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+  if [[ -c /dev/kvm && $(stat -c %G /dev/kvm) == kvm ]] &&
+     sudo -n -u "$(id -un)" -g kvm -- test -w /dev/kvm; then
+    launch=(sudo -n -u "$(id -un)" -g kvm -- env "ANDROID_HOME=$ANDROID_HOME"
+      "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" "HOME=$HOME" "$ANDROID_HOME/emulator/emulator")
+  else
+    # Emulator 37 requires explicit opt-in to software CPU emulation.
+    acceleration=off
+    export ANDROID_I_WANT_MY_TCG=yes
+  fi
+fi
 echo "Aceleração do AVD = $acceleration"
-emulator -avd DataTreeTest -port 5554 -no-snapshot -no-audio -no-boot-anim -no-window \
+"${launch[@]}" -avd DataTreeTest -port 5554 -no-snapshot -no-audio -no-boot-anim -no-window \
   -camera-front none -camera-back none -gpu swiftshader_indirect -cores 2 -memory 1536 \
   -accel "$acceleration" >"$RUNNER_TEMP/avd.log" 2>&1 &
 pid=$!
