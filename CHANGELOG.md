@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Resiliência do build Android
+
+A integração contínua reutiliza o cache Gradle. Se o Maven Central limitar as requisições, a compilação pode tentar novamente após 60 e 120 segundos.
+
 ## Biblioteca em inglês
 
 A troca de idioma conserva seleção, edições e nomes de arquivos e pastas. Os controles de filtros, versões, prévia de texto e compartilhamento têm rótulos em inglês.

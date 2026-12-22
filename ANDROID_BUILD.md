@@ -70,3 +70,7 @@ A [execução 49113570500](https://github.com/Adlanboy/DataTree/actions/runs/491
 A revisão `83c8f3f` também passou no [build Android 49669029776](https://github.com/Adlanboy/DataTree/actions/runs/49669029776). O [artefato de depuração](https://github.com/Adlanboy/DataTree/actions/runs/49669029776/artifacts/16940012360) contém APK e AAB e tem retenção limitada. Esses pacotes servem para instalação de teste. A conexão com um ambiente real depende do domínio escolhido no build. Não houve assinatura comercial ou envio à Play Store.
 
 A [execução 49669861503](https://github.com/Adlanboy/DataTree/actions/runs/49669861503) sobre `17f6fef` confirmou o empacotamento com a matriz de requisitos e os testes adicionais. [Baixar artefato de depuração dessa revisão](https://github.com/Adlanboy/DataTree/actions/runs/49669861503/artifacts/16940993171).
+
+## Limitação temporária de downloads
+
+O workflow usa o cache Gradle do setup-java. O script de CI repete o mesmo comando apenas quando o log acusa HTTP 429 no Maven Central, com pausas de 60 e 120 segundos. Se as três tentativas falharem, a execução termina com erro. A validação de lint, APK e AAB continua obrigatória. Não troque a origem dos pacotes nem desative validações para resolver esse limite.

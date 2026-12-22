@@ -24,6 +24,11 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+          cache: gradle
+          cache-dependency-path: |
+            mobile/android/**/*.gradle
+            mobile/android/gradle/wrapper/gradle-wrapper.properties
+            mobile/package-lock.json
       - name: Verificar SDK e instalar dependências
         run: |
           test -f "$ANDROID_HOME/platforms/android-36/android.jar"
@@ -39,7 +44,7 @@ jobs:
       - name: Gerar e inspecionar APK e AAB de teste
         working-directory: mobile/android
         run: |
-          ./gradlew --no-daemon lintDebug assembleDebug bundleDebug
+          bash ../scripts/debug-ci.sh
           apk=app/build/outputs/apk/debug/app-debug.apk
           aab=app/build/outputs/bundle/debug/app-debug.aab
           unzip -tq "$apk"
