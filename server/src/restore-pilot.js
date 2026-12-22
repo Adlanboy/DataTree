@@ -2,6 +2,7 @@ import {backupKey,verifySnapshot} from "./pilot-encrypted-backup.js";
 import {cp,mkdir,realpath,stat,rename,writeFile,readFile} from "node:fs/promises";
 import path from "node:path";
 import Database from "better-sqlite3";
+import {finishRestoredFields} from "./security/upgrade-restored-fields.js";
 import {rotateFields} from "./security/rotate-fields.js";
 import {migrate} from "./migrations.js";
 import {verifyBackup,backupFormat,backupInventory} from "./pilot-backup-integrity.js";
@@ -37,7 +38,10 @@ try {
     if(option==="--rotate-fields") {
       const oldKey=process.env.FIELD_SECRET || process.env.JWT_SECRET ||
         await readFile(path.join(destination,"data",".jwt-secret"),"utf8");
+      if (!has("users")) throw Error("Base sem cadastro de contas para rotação.");
+      db.pragma("secure_delete = ON");
       const count=rotateFields(db,oldKey,process.env.NEXT_FIELD_SECRET);
+      finishRestoredFields(db,process.env.NEXT_FIELD_SECRET);
       console.log("Campos protegidos novamente na cópia:",count);
     }
     db.transaction(()=>{
@@ -50,6 +54,8 @@ try {
       if(has("chat_schedule")) db.exec("UPDATE chat_schedule SET failed=1 WHERE failed=0");
       if(has("chat_once")) db.exec("UPDATE chat_once SET stored_name=NULL, expires=0");
     })();
+    if (db.pragma("integrity_check",{simple:true})!=="ok"||db.pragma("foreign_key_check").length)
+      throw Error("Falha de integridade após atualizar a cópia.");
   } finally {db.close();}
   const files=await backupInventory(destination);
   const marker=path.join(destination,"backup.json");

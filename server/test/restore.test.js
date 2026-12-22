@@ -14,7 +14,7 @@ test('restauração confere cópia, recusa destino usado e backup adulterado',()
   try {
     mkdirSync(data);mkdirSync(uploads);
     const db=new Database(path.join(data,'datatree.sqlite'));
-    db.exec("CREATE TABLE files(stored_name TEXT);INSERT INTO files VALUES('single');CREATE TABLE sessions(revoked_at INTEGER); INSERT INTO sessions VALUES(NULL)");
+    db.exec("CREATE TABLE files(id TEXT PRIMARY KEY,stored_name TEXT);INSERT INTO files VALUES('original','single');CREATE TABLE sessions(revoked_at INTEGER); INSERT INTO sessions VALUES(NULL)");
     db.close();writeFileSync(path.join(uploads,'single'),'temporary');
     const copied=run('backup',backup);assert.equal(copied.status,0,copied.stderr);
     const result=run('restore',backup,dest);assert.equal(result.status,0,result.stderr);

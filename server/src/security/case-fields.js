@@ -17,7 +17,7 @@ export function protectCases(db,vault,table) {
   if (!db.prepare("PRAGMA table_info("+table+")").all().some(c=>c.name==="sealed"))
     db.exec("ALTER TABLE "+table+" ADD COLUMN sealed TEXT");
   const read=db.prepare("SELECT rowid AS rid,* FROM "+table+
-    " WHERE sealed IS NULL"+(chat?" AND reviewed_at IS NULL":"")+" AND rowid>=? ORDER BY rowid LIMIT 64");
+    " WHERE sealed IS NULL"+(chat?" AND reviewed_at IS NULL":"")+" AND rowid>=? ORDER BY rowid LIMIT 64").safeIntegers();
   const excerpt=chat?"excerpt":"content_snapshot";
   const update=db.prepare("UPDATE "+table+" SET sealed=?,"+
     (appeal?"message='',decision=NULL":"details='',"+excerpt+"=NULL")+" WHERE rowid=?");
@@ -27,9 +27,10 @@ export function protectCases(db,vault,table) {
       const data=appeal ? {message:row.message,decision:row.decision} : {details:row.details,excerpt:row[excerpt]};
       update.run(seal(row,data),row.rid);
     }
-    return rows.length===64 ? rows.at(-1).rid+1 : null;
+    const last=rows.at(-1)?.rid;
+    return rows.length===64 && last<(1n<<63n)-1n ? last+1n : null;
   });
-  let cursor=Number.MIN_SAFE_INTEGER;
+  let cursor=-(1n<<63n);
   while(cursor!==null) cursor=batch.immediate(cursor);
   return {open,seal};
 }

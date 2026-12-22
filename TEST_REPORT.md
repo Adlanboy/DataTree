@@ -2,6 +2,10 @@
 
 Base do piloto `bd4dce1`, interface de referência em `83c8f3f`, cobertura adicional de biblioteca em `892681f` e rotação de campos no servidor após `17f6fef`. Execução local com Node 24.22.3 e npm 11.19.1. Bancos, contas e uploads descartáveis. Sem escrita em dados reais, contato com clientes ou cobrança.
 
+## Proteção do destino na restauração offline
+
+Passaram 14 testes de recuperação, rotação e piloto. A cópia de origem continuou verificável. No destino, a leitura das notas e opções da enquete com a chave nova e a verificação dos filtros e rascunhos dispensaram iniciar a API. Os 7 testes de rotação passaram novamente com rascunho no menor rowid de 64 bits.
+
 ## Migração 10 para conteúdo dos espaços
 
 Passaram 14 testes de espaços e 6 de rotação. A conversão de 130 enquetes retomou após interrupção no segundo lote. Foram verificados troca de contexto, proteção das opções, reenvio, citações e restauração de tarefa com nova chave. A base do teste de recuperação passou a incluir as chaves referenciadas pelo esquema real. PostgreSQL 17.12 recebeu 103 tabelas, 2.062 registros e 65 índices adicionais em homologação, com 8 escritores, rejeição de lote ausente e reversão verificadas.

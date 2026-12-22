@@ -218,3 +218,51 @@ test("o primeiro vínculo rejeita uma chave incompatível sem marcar a base ante
   bindFieldKey(db,vault(other));
   check(db,other);
 });
+
+test("o destino rotacionado termina a proteção legada antes de emitir o manifesto", async t=>{
+  const root=mkdtempSync(path.join(tmpdir(),"dt-legacy-key-"));
+  t.after(()=>rmSync(root,{recursive:true,force:true}));
+  const [data,uploads,backup,other]=["data","files","backup","dest"].map(dir=>path.join(root,dir));
+  mkdirSync(data); mkdirSync(uploads);
+  const old=secret(), next=secret();
+  const db=new Database(path.join(data,"datatree.sqlite"));
+  db.exec(`CREATE TABLE users(id TEXT PRIMARY KEY); INSERT INTO users VALUES ('u');
+    CREATE TABLE files(id TEXT PRIMARY KEY,stored_name TEXT);
+    CREATE TABLE posts(id TEXT PRIMARY KEY);
+    CREATE TABLE spaces(id TEXT PRIMARY KEY); INSERT INTO spaces VALUES ('g');
+    CREATE TABLE messages(id TEXT PRIMARY KEY,sender_id TEXT,receiver_id TEXT,created_at TEXT,text TEXT);
+    INSERT INTO messages VALUES ('m','u','u','2026','minha nota');
+    CREATE TABLE space_entries(id TEXT PRIMARY KEY,space_id TEXT,author_id TEXT,kind TEXT,created_at TEXT,body TEXT,options TEXT);
+    INSERT INTO space_entries VALUES ('e','g','u','poll','2026','Votação','["chá","café"]');
+    CREATE TABLE post_drafts(owner_id TEXT PRIMARY KEY,content TEXT,file_id TEXT,revision TEXT,updated_at TEXT);
+    INSERT INTO post_drafts(rowid,owner_id,content,file_id,revision,updated_at) VALUES (-9223372036854775808,'u','original',NULL,'r','2026');
+    CREATE TABLE feed_filters(user_id TEXT,term TEXT); INSERT INTO feed_filters VALUES ('u','privado');`);
+  db.close();
+  for (const [script,...args] of [["backup",backup],["restore",backup,other,"--rotate-fields"]]) {
+    const file=fileURLToPath(new URL("../src/"+script+"-pilot.js",import.meta.url));
+    const result=spawnSync(process.execPath,[file,...args],{encoding:"utf8",env:{...process.env,
+      PILOT_DATA_DIR:data,PILOT_UPLOAD_DIR:uploads,FIELD_SECRET:old,NEXT_FIELD_SECRET:next}});
+    assert.equal(result.status,0);
+  }
+  await verifyBackup(backup);
+  await verifyBackup(other);
+  const copy=new Database(path.join(other,"data","datatree.sqlite"),{readonly:true});
+  t.after(()=>copy.close());
+  const {messageContext}=await import("../src/security/message-body.js");
+  const {spaceContext}=await import("../src/security/space-content.js");
+  const {filterContext}=await import("../src/security/feed-fields.js");
+  const fields=vault(next);
+  const poll=copy.prepare("SELECT * FROM space_entries").get();
+  assert.equal(poll.body,"");
+  assert.equal(poll.options,null);
+  assert.deepEqual(JSON.parse(fields.open(poll.content_sealed,spaceContext(poll))),{body:"Votação",options:'["chá","café"]'});
+  const msg=copy.prepare("SELECT * FROM messages").get();
+  assert.equal(msg.text,"");
+  assert.equal(fields.open(msg.body_sealed,messageContext(msg)),"minha nota");
+  const filter=copy.prepare("SELECT * FROM feed_filters").get();
+  assert.deepEqual(JSON.parse(fields.open(filter.sealed,filterContext(filter))),["privado"]);
+  assert.equal(copy.prepare("SELECT count(*) FROM sqlite_master WHERE name='legacy_feed_filters'").pluck().get(),0);
+  const draft=copy.prepare("SELECT * FROM post_drafts").get();
+  assert.equal(draft.content,"");
+  assert.ok(draft.sealed);
+});

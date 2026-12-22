@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Proteção do destino na restauração offline
+
+A restauração com troca de chave converte campos antigos ainda em aberto na cópia de destino antes de gerar o manifesto. A verificação de integridade e vínculos volta a rodar após as migrações. Rascunhos e denúncias aceitam identificadores de linha de 64 bits durante a conversão.
+
 ## Migração 10 para conteúdo dos espaços
 
 Mensagens de grupo, tarefas, enquetes com opções e conteúdo exclusivo de assinantes passam pelo cofre de campos do servidor. O servidor verifica as permissões antes de apresentar o conteúdo. O catálogo mantém a busca existente.

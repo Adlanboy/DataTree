@@ -7,11 +7,6 @@ export function installPostDrafts(app, { db, auth, text, id, invalid, now, vault
     file_id TEXT REFERENCES files(id) ON DELETE SET NULL,
     revision TEXT NOT NULL, updated_at TEXT NOT NULL
   )`);
-  if (!db.prepare("PRAGMA table_info(post_drafts)").all().some((column) => column.name === "image_alt")) {
-    db.exec("ALTER TABLE post_drafts ADD COLUMN image_alt TEXT NOT NULL DEFAULT ''");
-  }
-  if (!db.prepare("PRAGMA table_info(post_drafts)").all().some((column) => column.name === "options"))
-    db.exec("ALTER TABLE post_drafts ADD COLUMN options TEXT NOT NULL DEFAULT '{}'");
   const read = protectDrafts(db, vault);
   const findRevision = db.prepare("SELECT revision FROM post_drafts WHERE owner_id=?");
   const removeDraft = db.prepare("DELETE FROM post_drafts WHERE owner_id=? AND revision=?");
@@ -78,10 +73,15 @@ const context = (owner,revision) => JSON.stringify(["post-draft-v1",owner,revisi
 const sealDraft = (vault,owner,revision,body) => vault.seal(JSON.stringify(body),context(owner,revision));
 
 export function protectDrafts(db,vault) {
+  if (!db.prepare("PRAGMA table_info(post_drafts)").all().some((column) => column.name === "image_alt")) {
+    db.exec("ALTER TABLE post_drafts ADD COLUMN image_alt TEXT NOT NULL DEFAULT ''");
+  }
+  if (!db.prepare("PRAGMA table_info(post_drafts)").all().some((column) => column.name === "options"))
+    db.exec("ALTER TABLE post_drafts ADD COLUMN options TEXT NOT NULL DEFAULT '{}'");
   if (!db.prepare("PRAGMA table_info(post_drafts)").all().some(column=>column.name==="sealed"))
     db.exec("ALTER TABLE post_drafts ADD COLUMN sealed TEXT");
   // Resume upgrades after interruption. Keep only the revision and file relation in clear text.
-  const batch=db.prepare("SELECT rowid AS rid,* FROM post_drafts WHERE rowid>? AND sealed IS NULL ORDER BY rowid LIMIT 64");
+  const batch=db.prepare("SELECT rowid AS rid,* FROM post_drafts WHERE rowid>=? AND sealed IS NULL ORDER BY rowid LIMIT 64").safeIntegers();
   const write=db.prepare("UPDATE post_drafts SET content='',image_alt='',options='{}',sealed=? WHERE rowid=?");
   const migrate=db.transaction(cursor=>{
     const rows=batch.all(cursor);
@@ -91,9 +91,10 @@ export function protectDrafts(db,vault) {
       });
       write.run(sealed,row.rid);
     }
-    return rows.at(-1)?.rid;
+    const last=rows.at(-1)?.rid;
+    return rows.length===64 && last<(1n<<63n)-1n ? last+1n : undefined;
   });
-  let cursor=0;
+  let cursor=-(1n<<63n);
   do { cursor=migrate.immediate(cursor); } while(cursor!==undefined);
 
   const find=db.prepare("SELECT file_id,revision,updated_at,sealed FROM post_drafts WHERE owner_id=?");
