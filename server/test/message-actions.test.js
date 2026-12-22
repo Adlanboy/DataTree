@@ -100,9 +100,16 @@ test("mídia inválida, expirada, bloqueada e retirada",async () => {
 });
 test("edição, reações, marcadores privados e remoção respeitam a dupla",async () => {
   const {data:{id}}=await send(a,b,"Inicial");
+  const stored=()=>db.prepare("SELECT text,body_sealed FROM messages WHERE id=?").get(id);
+  const initial=stored();
+  assert.equal(initial.text,"");
+  assert.ok(initial.body_sealed && !initial.body_sealed.includes("Inicial"));
   assert.equal((await update(c,id,"favorite",true)).status,404);
   assert.equal((await update(b,id,"edit","Não")).status,404);
   assert.equal((await update(a,id,"edit","Revista")).data.text,"Revista");
+  assert.equal(stored().text,"");
+  assert.notEqual(stored().body_sealed,initial.body_sealed);
+  assert.equal((await call(b,"/conversations")).data.find(row=>row.id===a.id).lastText,"Revista");
   assert.equal((await update(b,id,"reaction","texto livre")).status,400);
   assert.equal((await update(b,id,"reaction","👍")).status,200);
   for (const action of ["favorite","pinned"]) assert.ok((await update(b,id,action,true)).data[action]);
@@ -110,6 +117,7 @@ test("edição, reações, marcadores privados e remoção respeitam a dupla",as
   assert.equal((await call(a,"/messages/"+b.id+"/marked")).data.length,0);
   const sent=(await history(a,b)).at(-1);
   assert.equal(sent.favorite,undefined);
+  assert.ok(!Object.hasOwn(sent,"body_sealed"));
   assert.deepEqual(sent.reactions,["👍"]);
   assert.equal((await update(b,id,"delete")).status,404);
   assert.ok((await update(b,id,"hide",true)).data.removed);
@@ -119,6 +127,7 @@ test("edição, reações, marcadores privados e remoção respeitam a dupla",as
   assert.deepEqual((await call(b,"/messages/"+a.id+"/search","POST",{query:"Revista"})).data.matches,[]);
   assert.deepEqual((await call(c,"/messages/"+a.id+"/refresh","POST",{ids:[id]})).data,[]);
   assert.ok((await update(a,id,"delete")).data.removed);
+  assert.deepEqual(stored(),{text:"",body_sealed:null});
   assert.equal((await history(a,b)).at(-1).text,undefined);
 });
 test("arquivamento, papel de parede, presença opcional, entrega e leitura",async () => {

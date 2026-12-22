@@ -25,12 +25,12 @@ export function installMessageSearch(app, { db, auth, getUser, text, invalid }) 
   db.function("chat_search_text", { deterministic: true }, fold);
   const position = db.prepare(`SELECT rowid AS position FROM messages WHERE id=?
     AND ((sender_id=? AND receiver_id=?) OR (sender_id=? AND receiver_id=?))`);
-  const scan = db.prepare(`SELECT rowid AS position,id,sender_id,text,created_at
+  const scan = db.prepare(`SELECT rowid AS position,id,sender_id,chat_open_body(id,sender_id,receiver_id,created_at,body_sealed) AS text,created_at
     FROM messages INDEXED BY idx_messages_history_pair
     WHERE sender_id=? AND receiver_id=? AND rowid < ?
     AND deleted_at IS NULL AND (expires_at IS NULL OR expires_at>?)
     AND NOT EXISTS (SELECT 1 FROM chat_marks WHERE owner_id=? AND message_id=messages.id AND hidden=1)
-    AND instr(chat_search_text(text),?)>0 ORDER BY rowid DESC LIMIT ?`);
+    AND body_sealed IS NOT NULL AND instr(chat_search_text(chat_open_body(id,sender_id,receiver_id,created_at,body_sealed)),?)>0 ORDER BY rowid DESC LIMIT ?`);
   app.post("/api/messages/:userId/search", (_req, res, next) => {
     res.set("Cache-Control", "private, no-store");
     next();

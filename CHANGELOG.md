@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Proteção do histórico direto no SQLite
+
+A migração 9 cifra mensagens diretas e legendas comuns. A abertura de cada registro exige a chave correta e os mesmos remetente, destinatário, identificador e horário. Novas bases e bases antigas verificadas recebem um marcador autenticado antes da conversão em lotes.
+
 ## Resiliência do build Android
 
 A integração contínua reutiliza o cache Gradle. Se o Maven Central limitar as requisições, a compilação pode tentar novamente após 60 e 120 segundos.

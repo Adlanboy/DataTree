@@ -1,7 +1,7 @@
 import { protectCases } from "./security/case-fields.js";
 import { permissions, canModerate } from "./moderation.js";
 
-export function installMessageReports(app,{db,vault,auth,invalid,text,id,now,getUser},redact) {
+export function installMessageReports(app,{db,bodies,vault,auth,invalid,text,id,now,getUser},redact) {
   db.exec(`CREATE TABLE IF NOT EXISTS chat_reports (
     id TEXT PRIMARY KEY, message_id TEXT UNIQUE REFERENCES messages(id) ON DELETE CASCADE,
     details TEXT NOT NULL, excerpt TEXT, created_at TEXT NOT NULL, reviewed_at TEXT
@@ -25,7 +25,7 @@ export function installMessageReports(app,{db,vault,auth,invalid,text,id,now,get
     const count = db.prepare(`SELECT COUNT(*) AS n FROM chat_reports r JOIN messages m ON m.id=r.message_id
       WHERE m.receiver_id=? AND r.created_at>?`).get(me,new Date(Date.now()-86400000).toISOString());
     if (count.n>=12) return res.status(429).json({error:"Limite diário de denúncias atingido."});
-    const excerpt=req.body.includeText && !row.expires_at && row.text ? row.text.slice(0,500) : null;
+    const excerpt=req.body.includeText && !row.expires_at && row.body_sealed ? bodies.open(row).slice(0,500) : null;
     const report={id:id(),message_id:row.id};
     db.prepare("INSERT INTO chat_reports(id,message_id,details,created_at,sealed) VALUES (?,?,'',?,?)")
       .run(report.id,row.id,now(),fields.seal(report,{details,excerpt}));

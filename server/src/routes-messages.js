@@ -1,3 +1,4 @@
+import { protectMessages } from "./security/message-body.js";
 import { rejectRepeated } from "./security/spam.js";
 import crypto from "crypto";
 import fs from "fs";
@@ -14,7 +15,7 @@ export function installMessageRoutes(app, {
   UPLOAD_DIR, liveEvents, db, invalid, text, bodyText, now, id, getUser,
   createNotification, repetitionDelay, auth, upload, insertFile, vault
 }) {
-  // ---------- Messages ----------
+  const bodies = protectMessages(db,vault);
   db.exec("CREATE INDEX IF NOT EXISTS idx_messages_unread_inbox ON messages(receiver_id,sender_id) WHERE read_at IS NULL");
   db.exec(`CREATE TABLE IF NOT EXISTS chat_pins (
     owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -84,7 +85,7 @@ export function installMessageRoutes(app, {
       (SELECT CASE WHEN m2.deleted_at IS NOT NULL OR m2.expires_at<=@now OR
           EXISTS (SELECT 1 FROM chat_marks k WHERE k.owner_id=@me AND k.message_id=m2.id AND k.hidden=1)
           THEN 'Mensagem removida' WHEN EXISTS (SELECT 1 FROM chat_sealed WHERE message_id=m2.id)
-          THEN 'Mensagem protegida' WHEN m2.text='' THEN 'Enviou um anexo' ELSE m2.text END FROM messages m2
+          THEN 'Mensagem protegida' WHEN m2.body_sealed IS NULL THEN 'Enviou um anexo' ELSE chat_open_body(m2.id,m2.sender_id,m2.receiver_id,m2.created_at,m2.body_sealed) END FROM messages m2
         WHERE (m2.sender_id=u.id AND m2.receiver_id=@me) OR (m2.sender_id=@me AND m2.receiver_id=u.id)
         ORDER BY m2.created_at DESC,m2.rowid DESC LIMIT 1) lastText,
       (SELECT created_at FROM messages m3 WHERE (m3.sender_id=u.id AND m3.receiver_id=@me)
@@ -103,16 +104,16 @@ export function installMessageRoutes(app, {
     db, auth, getUser, restriction, invalid, now,
     onChange: (userId) => liveEvents.signal(userId, "messages"),
   });
-  const chatActions = installChatActions(app, { vault, db, auth, uploadDir: UPLOAD_DIR, liveEvents, text, invalid, getUser,
+  const chatActions = installChatActions(app, { bodies, vault, db, auth, uploadDir: UPLOAD_DIR, liveEvents, text, invalid, getUser,
     canSendMessage, now, id, restriction, serializeMessage, saveMessage: (...args) => sendChatMessage(...args), notify: notifyChat });
   const messageReplies = createMessageReplies(db);
 
   const insertChatMessage = db.prepare(
-    "INSERT INTO messages (id,sender_id,receiver_id,text,created_at,reply_to_id) VALUES (@id,@sender_id,@receiver_id,@text,@created_at,@replyId)",
+    "INSERT INTO messages (id,sender_id,receiver_id,text,body_sealed,created_at,reply_to_id) VALUES (@id,@sender_id,@receiver_id,'',@body,@created_at,@replyId)",
   );
   const sendChatMessage = db.transaction((message, replyId, fileId) => {
     if (fileId !== null && !messageAttachments.owns(fileId, message.sender_id)) return false;
-    insertChatMessage.run({ ...message, replyId });
+    insertChatMessage.run({ ...message, body:bodies.seal(message,message.text), replyId });
     if (fileId !== null) messageAttachments.add(message.id, fileId);
     return true;
   });
@@ -123,7 +124,7 @@ export function installMessageRoutes(app, {
     if (message.removed) return message;
     return messageAttachments.withAttachment(messageReplies.withReply(message, me));
   }
-  const chatOriginal = db.prepare(`SELECT id,sender_id,text,created_at FROM messages WHERE id=? AND deleted_at IS NULL
+  const chatOriginal = db.prepare(`SELECT id,sender_id,chat_open_body(id,sender_id,receiver_id,created_at,body_sealed) AS text,created_at FROM messages WHERE id=? AND deleted_at IS NULL
     AND (expires_at IS NULL OR expires_at>?)
     AND ((sender_id=? AND receiver_id=?) OR (sender_id=? AND receiver_id=?))`);
   app.get("/api/messages/:userId/original/:messageId", auth, (req, res) => {
@@ -191,7 +192,7 @@ export function installMessageRoutes(app, {
     JOIN messages m ON m.id=r.message_id AND m.sender_id=r.sender_id
     WHERE r.sender_id=? AND r.send_key=?`);
   const addChatSendReceipt = db.prepare("INSERT INTO chat_send_receipts(sender_id,send_key,payload_hash,message_id) VALUES (?,?,?,?)");
-  const forwardSource = db.prepare(`SELECT m.text,m.sender_id,a.file_id FROM messages m
+  const forwardSource = db.prepare(`SELECT chat_open_body(m.id,m.sender_id,m.receiver_id,m.created_at,m.body_sealed) AS text,m.sender_id,a.file_id FROM messages m
     LEFT JOIN message_attachments a ON a.message_id=m.id
     WHERE m.id=@id AND (m.sender_id=@me OR m.receiver_id=@me)
       AND m.deleted_at IS NULL AND m.expires_at IS NULL
@@ -296,7 +297,7 @@ export function installMessageRoutes(app, {
       };
       const prior = sendNewChatFile.immediate(prepared, file, req.get("X-Upload-Key"), temporary, savedPath);
       if (prior) {
-        if (temporary !== chatActions.once.exists(prior.id) || prior.receiver_id !== prepared.other.id || prior.text !== prepared.message.text ||
+        if (temporary !== chatActions.once.exists(prior.id) || prior.receiver_id !== prepared.other.id || bodies.open(prior) !== prepared.message.text ||
             prior.reply_to_id !== (prepared.replyTo?.id ?? null))
           return res.status(409).json({ error: "Esse envio já foi concluído com outra mensagem. Confira a conversa." });
         return res.json(serializeMessage(prior));

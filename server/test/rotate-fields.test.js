@@ -12,7 +12,7 @@ import {protectDevices} from "../src/security/devices.js";
 import {protectDrafts} from "../src/post-drafts.js";
 import {protectSchedule} from "../src/security/scheduled-messages.js";
 import {vault} from "../src/security/vault.js";
-import {rotateFields,verifyFieldKey} from "../src/security/rotate-fields.js";
+import {bindFieldKey,rotateFields,verifyFieldKey} from "../src/security/rotate-fields.js";
 import {verifyBackup} from "../src/pilot-backup-integrity.js";
 
 const secret=()=>randomBytes(32).toString("hex");
@@ -190,4 +190,20 @@ test("agenda legada preserva lotes e falhas, associa o destino e aceita rotaçã
   assert.equal(rotateFields(db,old,next),266);
   assert.equal(legacy.read(read.get()),null);
   assert.equal(protectSchedule(db,vault(next)).read(read.get()),"mensagem 129");
+});
+
+test("o primeiro vínculo rejeita uma chave incompatível sem marcar a base anterior", t=>{
+  const db=new Database(":memory:");
+  t.after(()=>db.close());
+  const key=secret(), other=secret();
+  prepare(db,key);
+  assert.throws(()=>bindFieldKey(db,vault(other)),/incompatível/);
+  assert.equal(db.prepare("SELECT name FROM sqlite_master WHERE name='field_key_check'").get(),undefined);
+  bindFieldKey(db,vault(key));
+  bindFieldKey(db,vault(key));
+  check(db,key);
+  assert.throws(()=>bindFieldKey(db,vault(other)),/incompatível/);
+  rotateFields(db,key,other);
+  bindFieldKey(db,vault(other));
+  check(db,other);
 });

@@ -64,6 +64,8 @@ O documento OpenAPI da instância está em **Configurações → Segurança e di
 
 ## Backup, atualização e recuperação
 
+**Antes de atualizar para a migração 9**, confirme que a chave de campos permanece a mesma e verifique um backup completo em uma pasta isolada. O servidor vincula a chave ao banco e protege o histórico de conversas diretas em lotes. Se o piloto usava a chave de sessão como chave de campos, troque-a apenas pelo procedimento de [rotação em cópia](DEPLOYMENT.md). O [painel OpenPGP](docs/CHAT.md) oferece a opção separada de criptografia de ponta a ponta.
+
 Para uma cópia automática no primeiro reinício de cada dia UTC, configure `PILOT_BACKUP_DIR` com uma pasta absoluta privada e cifrada, já existente fora do projeto, dos dados e dos uploads. Consulte [operação e retenção](DEPLOYMENT.md).
 
 Pare a instância antes de copiar dados. Os dois destinos abaixo precisam ser diretórios novos fora do projeto. Para cifrar também o conteúdo e o inventário, defina `PILOT_BACKUP_REQUIRE_ENCRYPTION=1` e forneça `PILOT_BACKUP_KEY` pelo gerenciador de segredos, conforme o [guia de recuperação](DEPLOYMENT.md#cópias-cifradas). Sem essas variáveis o formato padrão verifica somente a integridade. Use um volume privado cifrado para restaurar.

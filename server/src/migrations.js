@@ -87,7 +87,16 @@ const migrations = [
     ALTER TABLE profile_proofs ADD COLUMN challenge_scope TEXT;
     ALTER TABLE profile_proofs ADD COLUMN verified_scope TEXT;
     ALTER TABLE profile_proofs ADD COLUMN age_consent INTEGER NOT NULL DEFAULT 0;
-
+  `],
+  [9, 'encrypted_direct_messages', `
+    CREATE TABLE IF NOT EXISTS messages (
+      id TEXT PRIMARY KEY, sender_id TEXT NOT NULL, receiver_id TEXT NOT NULL,
+      text TEXT NOT NULL, created_at TEXT NOT NULL, read_at TEXT,
+      FOREIGN KEY (sender_id) REFERENCES users(id) ON DELETE CASCADE,
+      FOREIGN KEY (receiver_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+    ALTER TABLE messages ADD COLUMN body_sealed TEXT;
+    CREATE INDEX pending_message_bodies ON messages(id) WHERE text<>'' AND body_sealed IS NULL;
   `]
 ];
 

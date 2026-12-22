@@ -26,7 +26,9 @@ export function installAccountExport(app, { db, auth, now, readNotificationPrefe
     backupConsent: `SELECT accepted_at AS acceptedAt FROM replica_preferences WHERE owner_id=?`,
     videoCollections: `SELECT title,file_id AS fileId FROM video_collections WHERE viewer_id=? ORDER BY title,rowid`,
     videoHistory: `SELECT file_id AS fileId,position,watched_at AS watchedAt FROM video_history WHERE viewer_id=? ORDER BY watched_at DESC`,
-    sentMessages: `SELECT id,receiver_id AS receiverId,text,reply_to_id AS replyToId,created_at AS createdAt,
+    sentMessages: `SELECT id,receiver_id AS receiverId,
+      CASE WHEN deleted_at IS NULL AND (expires_at IS NULL OR expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+        THEN chat_open_body(id,sender_id,receiver_id,created_at,body_sealed) ELSE '' END AS text,reply_to_id AS replyToId,created_at AS createdAt,
       (SELECT file_id FROM message_attachments WHERE message_id=messages.id) AS attachmentFileId
       FROM messages WHERE sender_id=? ORDER BY created_at,id`,
     comments: `SELECT id,post_id AS postId,parent_id AS parentId,text,created_at AS createdAt,edited_at AS editedAt

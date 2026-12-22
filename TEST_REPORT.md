@@ -2,6 +2,14 @@
 
 Base do piloto `bd4dce1`, interface de referência em `83c8f3f`, cobertura adicional de biblioteca em `892681f` e rotação de campos no servidor após `17f6fef`. Execução local com Node 24.22.3 e npm 11.19.1. Bancos, contas e uploads descartáveis. Sem escrita em dados reais, contato com clientes ou cobrança.
 
+## Proteção do histórico direto no SQLite
+
+A regressão local passou em 210 testes do cliente, 202 do servidor, 6 do piloto, 5 móveis e 43 cenários Chromium em 3,4 min com TURN local. A execução de servidor e piloto foi repetida após vincular a chave na inicialização. Passaram análise TypeScript, build de produção em 4,38 s e sincronização Capacitor offline. A carga local registrou 200 requisições, concorrência 8, zero falhas, mediana de 9 ms e p95 de 116 ms. A máquina também executava testes em paralelo. Esta medida não caracteriza capacidade de produção.
+
+Os testes simularam interrupção na 65ª mensagem de um histórico de 130 e retomada sem perda. Trocar remetente, destinatário, horário ou ID impede a leitura. Uma falha na última linha reverteu a rotação e a segunda tentativa íntegra recifrou os 130 textos. Abertura com chave diferente foi recusada sem marcar a base antiga. Os 202 testes do servidor passaram. A rodada no PostgreSQL 17.12 incluiu 103 tabelas, 2.061 linhas sintéticas e 65 índices, com reversão e 8 conexões concorrentes.
+
+O GitHub concluiu o build de depuração Android em 26ed8a8 após a falha do Maven Central na execução anterior. [Pacotes de teste](https://github.com/Adlanboy/DataTree/actions/runs/50986850146/artifacts/17517312166), retenção de sete dias.
+
 ## Resiliência do build Android
 
 A execução 50922742961 do GitHub falhou ao obter dependências com HTTP 429. Ensaios isolados com respostas simuladas confirmaram recuperação na segunda tentativa, três tentativas no limite persistente e interrupção imediata em falha de lint.

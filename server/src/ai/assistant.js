@@ -126,9 +126,9 @@ export function installAssistant(app,{db,auth,documents,vault,invalid,text,uploa
     } else if (dialog) {
       if (typeof contactId!=='string'||!hasPair(user,contactId)||!consent(user,contactId)||!consent(contactId,user))
         return res.status(403).json({error:'Todos os participantes precisam autorizar o uso da conversa.'});
-      const dialogue=()=>db.prepare(`SELECT CASE WHEN sender_id=@me THEN 'eu' ELSE 'contato' END AS pessoa,substr(text,1,500) AS texto
+      const dialogue=()=>db.prepare(`SELECT CASE WHEN sender_id=@me THEN 'eu' ELSE 'contato' END AS pessoa,substr(chat_open_body(m.id,m.sender_id,m.receiver_id,m.created_at,m.body_sealed),1,500) AS texto
         FROM messages m WHERE ((sender_id=@me AND receiver_id=@other) OR (sender_id=@other AND receiver_id=@me))
-        AND deleted_at IS NULL AND expires_at IS NULL AND text<>''
+        AND deleted_at IS NULL AND expires_at IS NULL AND body_sealed IS NOT NULL
         AND NOT EXISTS(SELECT 1 FROM chat_marks WHERE owner_id IN (@me,@other) AND message_id=m.id AND hidden=1)
         AND NOT EXISTS(SELECT 1 FROM chat_once WHERE message_id=m.id)
         AND NOT EXISTS(SELECT 1 FROM chat_sealed WHERE message_id=m.id)

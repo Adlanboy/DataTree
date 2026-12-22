@@ -52,7 +52,8 @@ export function installChatActions(app, options) {
     }
     const flags = marks.all(row.id);
     const mine = flags.find((flag) => flag.owner_id === me);
-    const message = { ...row };
+    const { body_sealed, ...message } = row;
+    if (body_sealed !== undefined) message.text = options.bodies.open(row);
     const envelope = sealed.read(row.id);
     if (envelope?.ciphertext) message.sealed = envelope;
     for (const key of ["deleted_at","delivered_at","expires_at","edited_at"]) {
@@ -73,7 +74,7 @@ export function installChatActions(app, options) {
     for (const user of new Set([sender_id,receiver_id])) liveEvents.signal(user, "messages");
   }
   const redact = db.transaction((row) => {
-    db.prepare("UPDATE messages SET text='',deleted_at=?,expires_at=NULL,reply_to_id=NULL WHERE id=?").run(now(), row.id);
+    db.prepare("UPDATE messages SET text='',body_sealed=NULL,deleted_at=?,expires_at=NULL,reply_to_id=NULL WHERE id=?").run(now(), row.id);
     db.prepare("DELETE FROM chat_marks WHERE message_id=?").run(row.id);
     db.prepare("DELETE FROM message_attachments WHERE message_id=?").run(row.id);
     sealed.clear(row.id);
@@ -102,7 +103,7 @@ export function installChatActions(app, options) {
       if (!canSendMessage(me,getUser(other))) return null;
       if (sealed.read(key)) throw invalid("Texto protegido não pode ser editado.");
       const next = text(value,"Mensagem",5000,{ required: true });
-      db.prepare("UPDATE messages SET text=?,edited_at=? WHERE id=?").run(next,now(),key);
+      db.prepare("UPDATE messages SET body_sealed=?,edited_at=? WHERE id=?").run(options.bodies.seal(row,next),now(),key);
     } else {
       if (!Object.hasOwn(changeMark,action)) throw invalid("Ação desconhecida.");
       if (action === "reaction") {
