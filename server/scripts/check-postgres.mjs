@@ -30,7 +30,7 @@ try {
   Object.assign(process.env,env,{DATA_DIR:join(root,"source"),UPLOAD_DIR:join(root,"files"),
     JWT_SECRET:randomBytes(32).toString("hex"),SEED_DEMO:"false",NODE_ENV:"test",DATATREE_USE_LOCAL_ENV:"false"});
   const {db,closeEvents}=await import("../src/server.js");
-  let sql="", stats;
+  let sql="", stats, encrypted;
   try {
     const insert=db.prepare("INSERT INTO users(id,name,username,email,password_hash,created_at) VALUES(?,?,?,?,?,?)");
     for (const id of ["owner","viewer"]) insert.run(id,"Árvore "+id,id,id+"@example.org",randomBytes(32).toString("hex"),new Date().toISOString());
@@ -38,6 +38,10 @@ try {
     db.exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<2048)
       INSERT INTO root_usage(user_id,at,operation,provider)
       SELECT 'viewer',i,'translation','local' FROM n;`);
+    db.prepare("INSERT INTO messages(id,sender_id,receiver_id,created_at,text) VALUES (?,?,?,?,?)")
+      .run("m","owner","viewer",new Date().toISOString(),"nota de homologação");
+    encrypted=db.prepare("SELECT body_sealed FROM messages WHERE id='m'").pluck().get();
+    assert.ok(encrypted && !encrypted.includes("nota"));
     stats=exportSql(db,line=>{sql+=line;});
   } finally {closeEvents();db.close();}
   assert.deepEqual(stats.omittedUniqueIndexes,[]);
@@ -78,6 +82,14 @@ try {
     ROLLBACK;
     SELECT count(*) FROM appeals;`),"2\n0");
   assert.equal(query(schema+`SELECT count(*),sum(at) FROM root_usage;`),"2048|2098176");
+  const imported=query(schema+"SELECT body_sealed FROM messages WHERE id='m' AND text='';");
+  assert.ok(encrypted===imported);
+  assert.throws(()=>query(schema+"UPDATE messages SET text='aberto' WHERE id='m';"),e=>/check constraint/.test(e.stderr));
+  assert.throws(()=>query(schema+`
+    INSERT INTO spaces(id,owner_id,kind,name,description,city,public,directory,created_at)
+      VALUES ('g','owner','group','Grupo','','',0,0,'2026');
+    INSERT INTO space_entries(id,space_id,author_id,kind,body,created_at)
+      VALUES ('e','g','owner','message','aberto','2026');`),e=>/check constraint/.test(e.stderr));
   const writers = 8;
   const inserts = await Promise.all(Array.from({length:writers},(_,i)=>parallelQuery(schema+`
     BEGIN;
@@ -89,7 +101,7 @@ try {
   assert.ok(inserts.every(id=>Number(id)>2048));
   assert.equal(query(schema+"SELECT count(*) FROM appeals WHERE reviewed_at IS NULL;"),"1");
   console.log(JSON.stringify({postgres:query("SHOW server_version;"),...stats,rollback:true,
-    missingBatchRejected:true,batches:batches.length,writers}));
+    missingBatchRejected:true,protectedColumns:true,batches:batches.length,writers}));
 } finally {
   if (started) run("pg_ctl",["-D",directory,"-w","-m","fast","stop"]);
   rmSync(root,{recursive:true,force:true});

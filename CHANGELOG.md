@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Restrições da homologação PostgreSQL
+
+A exportação confere colunas de 11 tabelas do DataTree antes de gerar SQL e aplica restrições equivalentes no destino. A inspeção recusa filtros antigos e conteúdo restrito que ainda esteja em colunas abertas. Essa verificação estrutural não autentica a cifra.
+
 ## Proteção do destino na restauração offline
 
 A restauração com troca de chave converte campos antigos ainda em aberto na cópia de destino antes de gerar o manifesto. A verificação de integridade e vínculos volta a rodar após as migrações. Rascunhos e denúncias aceitam identificadores de linha de 64 bits durante a conversão.

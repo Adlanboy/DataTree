@@ -177,3 +177,28 @@ test("homologação rejeita UTF-8 inválido, bytes nulos e BLOB armazenado como 
   exportSql(db,line=>sql+=line);
   assert.match(sql,/efbfbd/);
 });
+
+test("homologação rejeita conversões incompletas antes de escrever SQL e protege as colunas legadas", t=>{
+  const db=new Database(":memory:");
+  t.after(()=>db.close());
+  db.exec(`CREATE TABLE users(id TEXT PRIMARY KEY);
+    CREATE TABLE messages(id TEXT PRIMARY KEY,text TEXT,body_sealed TEXT);
+    CREATE TABLE space_entries(kind TEXT,body TEXT,options TEXT,content_sealed TEXT);
+    INSERT INTO messages VALUES('m','nota privada',NULL);
+    INSERT INTO space_entries VALUES('poll','','["opção"]','conteúdo');`);
+  let sql="";
+  const run=()=>exportSql(db,part=>{sql+=part;});
+  assert.throws(run,/proteção de campos.*messages/);
+  db.exec("UPDATE messages SET text='',body_sealed='valor'");
+  assert.throws(run,/proteção de campos.*space_entries/);
+  db.exec("UPDATE space_entries SET options=NULL,content_sealed=NULL");
+  assert.throws(run,/proteção de campos/);
+  db.exec("UPDATE space_entries SET content_sealed='valor'; CREATE TABLE feed_filters(term TEXT)");
+  assert.throws(run,/proteção de campos.*feed_filters/);
+  assert.equal(sql,"");
+  db.exec(`ALTER TABLE feed_filters RENAME COLUMN term TO sealed;
+    INSERT INTO space_entries VALUES('product','Catálogo',NULL,NULL);`);
+  run();
+  assert.match(sql,/CHECK \(\(text = ''\) IS TRUE\)/);
+  assert.match(sql,/options IS NULL AND length\(content_sealed\)>0/);
+});

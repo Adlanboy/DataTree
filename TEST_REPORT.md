@@ -2,6 +2,10 @@
 
 Base do piloto `bd4dce1`, interface de referência em `83c8f3f`, cobertura adicional de biblioteca em `892681f` e rotação de campos no servidor após `17f6fef`. Execução local com Node 24.22.3 e npm 11.19.1. Bancos, contas e uploads descartáveis. Sem escrita em dados reais, contato com clientes ou cobrança.
 
+## Restrições da homologação PostgreSQL
+
+Passaram os 7 testes do exportador. No PostgreSQL 17.12, 103 tabelas, 2.063 linhas e 65 índices adicionais foram importados sem omissões registradas. O texto cifrado foi preservado. O banco recusou gravar texto aberto em conversa direta e mensagem de grupo. A reversão de importação incompleta e os 8 escritores concorrentes passaram.
+
 ## Proteção do destino na restauração offline
 
 Passaram 14 testes de recuperação, rotação e piloto. A cópia de origem continuou verificável. No destino, a leitura das notas e opções da enquete com a chave nova e a verificação dos filtros e rascunhos dispensaram iniciar a API. Os 7 testes de rotação passaram novamente com rascunho no menor rowid de 64 bits.

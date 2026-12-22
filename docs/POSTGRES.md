@@ -6,7 +6,7 @@ O DataTree continua executando sobre SQLite. O utilitário `server/src/export-po
 
 1. Inicialize o piloto em diretórios descartáveis com dados de teste e encerre-o.
 2. Faça um backup v2 em um diretório privado fora do repositório. O exportador lê somente backups v2 verificados. Para partir de uma cópia cifrada v3, restaure-a em volume privado separado com o utilitário do piloto e use o inventário v2 da pasta restaurada antes de reabrir o banco.
-3. Gere o script em outro diretório protegido, também fora do Git. Exija um destino novo. Nunca publique o script ou o backup.
+3. Se a origem for antiga, conclua a proteção de campos numa restauração isolada com rotação ou no piloto de teste e gere novo backup após encerrar a instância. Gere o script em outro diretório protegido, também fora do Git. Exija um destino novo. Nunca publique o script ou o backup.
 
 ```sh
 npm run backup:pilot -- /tmp/datatree-homologacao-backup
@@ -31,7 +31,7 @@ A ferramenta valida o manifesto SHA-256, executa as verificações de consistên
 - A coluna de ordenação interna rowid é materializada em tabelas que a utilizam. A sequência de identidade é ajustada ao maior identificador positivo importado. Nas tabelas em que a chave INTEGER PRIMARY KEY é um alias, ela gera a identidade e a coluna rowid é calculada a partir da chave. Para inserir registros novos, omita a coluna de identidade. A sequência pode deixar lacunas após reversões e não representa a ordem dos commits.
 - Chaves primárias, índices únicos simples e compostos, referências, ações de integridade e a unicidade condicional das contestações abertas são traduzidas. O relatório indica outros índices únicos parciais ou de expressão omitidos.
 - O relatório informa quantos índices adicionais foram criados e lista índices e padrões omitidos. O exportador traduz as direções das colunas, a ordenação de valores nulos e filtros simples por presença, ausência e sinalizadores 0 ou 1 combinados com AND. Literais inteiros de 64 bits, decimais e de texto passam pela validação do tipo. Expressões e ordenações específicas do SQLite ficam de fora. O script monta novas definições a partir de metadados validados.
-- Índices derivados FTS5, tabelas internas de pesquisa, gatilhos, padrões calculados e CHECKs não são reproduzidos. O importador rejeita identificadores e tipos desconhecidos. Não executa DDL SQLite fornecida pelo backup.
+- Índices derivados FTS5, tabelas internas de pesquisa, gatilhos, padrões calculados e CHECKs da origem não são reproduzidos. O exportador aplica regras próprias fixas para as colunas protegidas. O importador rejeita identificadores e tipos desconhecidos. Não executa DDL SQLite fornecida pelo backup.
 - Arquivos em disco permanecem no backup. O banco contém suas referências. Não execute tarefas de entrega ou processamento a partir dessa cópia.
 
 Antes de adotar PostgreSQL no servidor, será necessário migrar os repositórios síncronos, as transações imediatas, a paginação por rowid, a pesquisa FTS5, o uso de PRAGMA, os gatilhos e a semântica de conflito. Defina uma estratégia de transação para consumo único, convites e atualização de cotas. Teste migrações e restauração em instalação PostgreSQL real, com carga concorrente, isolamento de usuários e comparação de registros.
@@ -60,3 +60,10 @@ O ensaio automatizado cria uma base SQLite sintética e um cluster descartável 
 Na execução local com PostgreSQL 17.12, o exportador produziu 102 tabelas, 2.058 linhas de teste e 65 índices adicionais, sem omissões de índices ou valores padrão no esquema carregado. Os 2.048 registros de uso da IA foram agrupados em 16 lotes. A importação incompleta foi revertida. As oito gravações simultâneas obtiveram identificadores distintos acima do máximo importado e houve apenas uma contestação aberta. O resultado se limita ao caminho de homologação. O servidor da aplicação ainda executa sobre SQLite.
 
 Após a introdução do marcador de chave e da migração 9, a nova execução com PostgreSQL 17.12 importou 103 tabelas, 2.061 linhas e 65 índices adicionais, sem omissões de índices ou valores padrão e com reversão verificada. A coluna de mensagens permanece cifrada no destino. As funções de leitura e os gatilhos de escrita do servidor SQLite não são portados pelo exportador.
+
+
+### Colunas protegidas
+
+Antes de escrever SQL, a exportação confere campos de mensagens diretas, itens dos espaços, agenda, coleções, rascunhos, recursos, denúncias, sessões e histórico de segurança. Também recusa filtros não migrados. O destino aplica CHECKs específicos a 11 tabelas. As verificações detectam texto em colunas que deveriam estar vazias ou marcadores ausentes. Não usam as chaves, não verificam a autenticidade dos envelopes e não substituem a autorização da API. Eventos, produtos, vagas e serviços do catálogo mantêm suas colunas de busca.
+
+O ensaio local após a migração 10 carregou 103 tabelas, 2.063 registros e 65 índices adicionais no PostgreSQL 17.12. Conferiu a igualdade de um envelope de mensagem, rejeitou uma atualização de texto direto e uma inserção de grupo em aberto e manteve a reversão e os 8 escritores concorrentes.

@@ -66,6 +66,40 @@ function partialFilter(db, idx, columns) {
   return " WHERE " + conditions.join(" AND ");
 }
 
+// Fixed application rules shared by the source preflight and destination.
+// Never translate an expression or trigger supplied by a backup.
+const protectedColumns = new Map([
+  ["messages", "text = ''"],
+  ["space_entries", `kind IN ('event','job','service','product') OR
+    (kind IN ('message','task','poll','premium') AND body = '' AND options IS NULL AND length(content_sealed)>0)`],
+  ["chat_schedule", "text = '' AND length(sealed)>0"],
+  ["post_drafts", "content = '' AND image_alt = '' AND options = '{}' AND length(sealed)>0"],
+  ["bookmark_collections", "name = '' AND length(sealed)>0"],
+  ["appeals", "message = '' AND decision IS NULL"],
+  ["chat_reports", "details = '' AND excerpt IS NULL"],
+  ["post_reports", "details = '' AND content_snapshot IS NULL"],
+  ["comment_reports", "details = '' AND content_snapshot IS NULL"],
+  ["sessions", "device_protected = 1"],
+  ["security_events", "device_protected = 1"],
+]);
+
+function protectStaging(db, table) {
+  const rule = protectedColumns.get(table.name);
+  const pending = () => new Error("Conclua a proteção de campos em cópia isolada antes de exportar " + table.name + ".");
+  if (table.name === "legacy_feed_filters" ||
+      (table.name === "feed_filters" && !table.columns.some(c => c.name === "sealed"))) throw pending();
+  if (!rule) return;
+  let invalid;
+  try {
+    invalid = db.prepare(`SELECT 1 FROM ${quote(table.name)} WHERE (${rule}) IS NOT TRUE LIMIT 1`).get();
+  } catch (error) {
+    if (error.code !== "SQLITE_ERROR") throw error;
+    throw pending();
+  }
+  if (invalid) throw pending();
+  table.definition.push(`CHECK ((${rule}) IS TRUE)`);
+}
+
 function describe(db, table) {
   const columns = db.prepare("SELECT * FROM pragma_table_xinfo(?) ORDER BY cid").all(table.name);
   const rowid = !table.wr;
@@ -162,6 +196,7 @@ export function exportSql(db, write) {
       WHERE schema='main' AND type='table' AND name NOT GLOB 'sqlite_*' AND name<>'dt_search_keys'
       ORDER BY name`).all().map(table => describe(db,table));
     if (!tables.some(t=>t.name==="users")) throw new Error("Não foi encontrado o esquema do DataTree.");
+    for (const table of tables) protectStaging(db,table);
     line("BEGIN;");
     line("SET LOCAL search_path TO pg_catalog;");
     line("CREATE SCHEMA datatree_import;");
