@@ -1,3 +1,4 @@
+import { minorStatus } from "./security/minors.js";
 import { protectSpaceContent } from "./security/space-content.js";
 import { installSubscriptions } from "./space-subscriptions.js";
 import { createRepetitionFilter, rejectRepeated } from "./security/spam.js";
@@ -39,8 +40,11 @@ export function installSpaces(app, {
   const entry = db.prepare("SELECT * FROM space_entries WHERE id=? AND space_id=?");
   const fileById = db.prepare("SELECT * FROM files WHERE id=?");
 
-  const policy = db.prepare("SELECT policy FROM profile_identity WHERE user_id=?");
-  const canUseLocation = (id) => JSON.parse(policy.get(id)?.policy || "{}").age !== "minor";
+  const isMinor = minorStatus(db);
+  const canUseLocation = (id) => !isMinor(id);
+  function checkCity(user,city) {
+    if (city && isMinor(user)) throw invalid("A proteção de localização impede informar a cidade.");
+  }
   const creator = db.prepare("SELECT 1 FROM space_creators WHERE user_id=?");
   const order = db.prepare("SELECT * FROM space_test_orders WHERE entry_id=? AND user_id=?");
   const subscriber = db.prepare("SELECT expires_at,cents FROM space_test_subscriptions WHERE space_id=? AND user_id=? AND expires_at>?");
@@ -104,6 +108,8 @@ export function installSpaces(app, {
   };
   function serialize(row, current, viewer) {
     if (!row || (!current.member && (!current.public || !guestEntries.includes(row.kind)))) return null;
+    if (current.public && ["event","job"].includes(row.kind) && viewer!==row.author_id && isMinor(row.author_id))
+      return null;
     if (!current.member && ["event", "job"].includes(row.kind) &&
         ![viewer, current.owner.id, row.author_id].every(canUseLocation)) return null;
     const author = contact(viewer, row.author_id);
@@ -206,6 +212,7 @@ export function installSpaces(app, {
     const name = text(body.name, "Nome", 100, { required: true });
     const description = text(body.description ?? "", "Descrição", 800);
     const city = text(body.city ?? "", "Cidade", 80);
+    checkCity(me,city);
     const published = body.public === true;
     const listed = body.directory === true;
     if ((published && !req.account.public_profile) || (listed && !published))
@@ -242,6 +249,8 @@ export function installSpaces(app, {
     const eligible = db.prepare(`SELECT * FROM space_entries WHERE space_id=@id
       AND (@member OR kind IN ('event','job','product','service'))
       AND (kind=@kind OR @kind='')
+      AND (NOT @published OR kind NOT IN ('event','job') OR author_id=@viewer OR
+        NOT EXISTS (SELECT 1 FROM profile_identity WHERE user_id=author_id AND json_extract(policy,'$.age')='minor'))
       AND (@before='' OR ${boundary})
       AND (kind<>'premium' OR @sub)
       AND NOT EXISTS (SELECT 1 FROM message_blocks WHERE
@@ -250,7 +259,7 @@ export function installSpaces(app, {
     const enrolled = !!creator.get(current.owner.id);
     const offersPass = commerceSandbox() && current.member && current.kind === "channel" && enrolled;
     const subscription = offersPass && subscriber.get(current.id, viewer, now());
-    const entries = eligible.all({ id: current.id, member: +current.member, before, date: (calendar ? anchor?.starts_at : anchor?.created_at) ?? "",
+    const entries = eligible.all({ id: current.id, member: +current.member, published: +current.public, before, date: (calendar ? anchor?.starts_at : anchor?.created_at) ?? "",
       viewer, kind, sub: +(commerceSandbox() && (current.mine || !!subscription)) });
     const results = entries.slice(0, limit).map((row) => serialize(row, current, viewer)).filter(Boolean);
     const participants = current.member ? people.all(current.id).map((p) => contact(viewer, p.user_id)).filter(Boolean) : [];
@@ -300,10 +309,11 @@ export function installSpaces(app, {
     const name = text(body.name, "Nome", 100, { required: true });
     const description = text(body.description ?? "", "Descrição", 800);
     const city = text(body.city ?? "", "Cidade", 80);
+    checkCity(req.user.id,city);
     const published = body.public === true && !!req.account.public_profile;
     if (published && !req.space.public) throw invalid("Crie um novo espaço para compartilhar publicamente.");
-    db.prepare("UPDATE spaces SET name=?,description=?,city=?,public=?,directory=? WHERE id=?")
-      .run(name, description, city, +published, +(published && body.directory === true), req.space.id);
+    db.prepare("UPDATE spaces SET name=?,description=?,city=COALESCE(?,city),public=?,directory=? WHERE id=?")
+      .run(name, description, canUseLocation(req.user.id) ? city : null, +published, +(published && body.directory === true), req.space.id);
     res.status(204).end();
   });
   app.post(rows, locate, members, (req, res) => {
@@ -317,6 +327,8 @@ export function installSpaces(app, {
       return forbidden(res);
     if (shop.includes(kind) && group.kind !== "store") return forbidden(res);
     if (kind === "premium" && !(commerceSandbox() && creator.get(me) && group.kind === "channel"))
+      return forbidden(res);
+    if (group.public && ["event","job"].includes(kind) && isMinor(me))
       return forbidden(res);
     if (guestEntries.includes(kind) && group.public && body.sharePublicly !== true)
       throw invalid("Confirme a divulgação pública do item.");

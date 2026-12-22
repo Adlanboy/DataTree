@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Proteção de localização nos espaços
+
+Contas com proteção de menores criam espaços privados sem informar cidade. Em espaços públicos, anúncios de vagas e eventos anteriores dessas contas permanecem disponíveis para o autor e somem para os demais membros. A colaboração e a agenda de espaços privados continuam disponíveis.
+
 ## Assinaturas no painel de espaços
 
 O participante confere validade, valor aceito e criador, abre o canal e pode cancelar. O criador vê contagens e totais simulados por canal, sem nomes de assinantes. A consulta é privada, sob demanda e exclusiva do sandbox.

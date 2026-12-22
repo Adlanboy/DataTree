@@ -2,6 +2,7 @@ import { useLanguage } from "./Locale.jsx";
 
 // Loaded with Spaces. Only interface labels and trusted catalog strings belong here.
 const labels = {
+  "A proteção de localização mantém o espaço privado e oculta a cidade.": "Location protection keeps the space private and hides its city.",
   "Minhas assinaturas de teste": "My test subscriptions",
   "Sem renovação automática. Abra o canal para ver o conteúdo ou cancelar.": "No automatic renewal. Open a channel to view its content or cancel.",
   "Acesso até": "Access until",

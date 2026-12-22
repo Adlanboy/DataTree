@@ -196,3 +196,22 @@ test("assinaturas mostram o preço aceito e o total por canal sem traduzir os no
   assert.equal(screen.queryByText("My test subscriptions"),null);
   assert.equal(screen.queryByText("Test subscriptions by channel"),null);
 });
+
+test("a proteção de localização mantém colaboração e retira a divulgação de vagas e eventos públicos", async () => {
+  const young = {...user,identity:{location:{age:"minor"}}};
+  vi.stubGlobal("fetch",async(url) => Response.json(url==="/api/spaces/account" ? account :
+    {...group,kind:"community",mine:false,public:true}));
+  const {container}=render(<Spaces initialSpace={id} user={young} onFlash={()=>{}} />);
+  await screen.findByText(group.name);
+  await waitFor(()=>{
+    const select=container.querySelector('select[name="kind"]');
+    assert.ok(select);
+    const choices=Array.from(select.options,o=>o.value);
+    for (const name of ["task","poll","message"]) assert.ok(choices.includes(name));
+    for (const name of ["job","event"]) assert.ok(!choices.includes(name));
+  });
+  fireEvent.click(button("Criar"));
+  assert.ok(screen.getByText(/proteção de localização mantém o espaço privado/));
+  assert.equal(container.querySelector('input[name="city"]'),null);
+  assert.equal(screen.queryByLabelText(/Público para a comunidade/),null);
+});

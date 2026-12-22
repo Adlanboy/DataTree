@@ -18,12 +18,12 @@ export const entryKinds = {
 };
 export const formatDate = (value, locale = "pt-BR") => new Date(value).toLocaleString(locale, { dateStyle: "short", timeStyle: "short" });
 
-export function SpaceForm({ initial, parent, onSave, busy }) {
+export function SpaceForm({ initial, parent, onSave, busy, restricted }) {
   const { t } = useSpaceLanguage();
   const [published, setPublished] = useState(initial?.public || false);
   return <form className="sp-form" onSubmit={(event) => {
     event.preventDefault();
-    onSave({ ...fields(event.currentTarget), parent, public: published });
+    onSave({ ...fields(event.currentTarget), parent, public: !restricted && published });
   }}>
     {!initial && <label>{t("Formato")}<select name="kind" defaultValue={parent ? "project" : "group"}>
       {Object.entries(groupKinds).filter(([id]) => !parent || id === "project")
@@ -31,11 +31,12 @@ export function SpaceForm({ initial, parent, onSave, busy }) {
     </select></label>}
     <label>{t("Nome")}<input name="name" required maxLength={100} defaultValue={initial?.name} /></label>
     <label>{t("Descrição")}<textarea name="description" rows={3} maxLength={800} defaultValue={initial?.description} /></label>
-    <label>{t("Cidade ou região")}<input name="city" maxLength={80} defaultValue={initial?.city} /></label>
+    {restricted ? <small>{t("A proteção de localização mantém o espaço privado e oculta a cidade.")}</small>
+      : <label>{t("Cidade ou região")}<input name="city" maxLength={80} defaultValue={initial?.city} /></label>}
     {parent ? <small>{t("As pessoas do grupo que aceitam mensagens receberão convites. O projeto será privado.")}</small>
-      : (!initial || initial.public) && <label className="sp-check"><input type="checkbox" checked={published}
+      : !restricted && (!initial || initial.public) && <label className="sp-check"><input type="checkbox" checked={published}
         onChange={(event) => setPublished(event.target.checked)} />{t("Público para a comunidade DataTree")}</label>}
-    {published && <>
+    {!restricted && published && <>
       <small>{t("Qualquer pessoa cadastrada pode entrar. A cidade, as vagas, os eventos e o catálogo ficam visíveis na busca.")}</small>
       <label className="sp-check"><input name="directory" type="checkbox" defaultChecked={initial?.directory} />
         {t("Permitir acesso ao nome, tipo e descrição na API externa sem login")}</label>

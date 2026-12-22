@@ -2,6 +2,10 @@
 
 Base do piloto `bd4dce1`, interface de referência em `83c8f3f`, cobertura adicional de biblioteca em `892681f` e rotação de campos no servidor após `17f6fef`. Execução local com Node 24.22.3 e npm 11.19.1. Bancos, contas e uploads descartáveis. Sem escrita em dados reais, contato com clientes ou cobrança.
 
+## Proteção de localização nos espaços
+
+Os 23 testes focados de identidade e espaços, os 9 de interface dos espaços e a criação de espaço privado no Chromium passaram. Foram conferidos paginação, link, busca, leitura pelo autor e bloqueio de novas divulgações. O teste do checkout passou após corrigir a URL esperada da consulta do painel. A limpeza do banco no teste de restauração foi ajustada para fechar o arquivo antes da remoção no Windows.
+
 ## Assinaturas no painel de espaços
 
 Passaram 14 testes de API, 8 de interface e os 4 cenários Chromium de comércio. As verificações incluem preço alterado, expiração, bloqueio, acesso em produção e cancelamento em duas sessões. A homologação do PostgreSQL importou o índice adicional por titular e validade, totalizando 66 índices e 2.063 linhas em 103 tabelas. Não houve compra ou uso de credenciais externas.

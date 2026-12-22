@@ -107,3 +107,8 @@ O teste de comércio inicia, em loopback, um processo separado com dados descart
 A busca por cidade mostra a comunidade e os anúncios locais. A abertura da vaga ou do evento recarrega o conteúdo mediante autorização. Em Ver no espaço, escolha Evento para ordenar toda a agenda pela data de início. Use Exportar eventos desta página para obter um arquivo iCalendar em UTC. Ao abrir um evento pelo mapa também é possível salvar apenas aquela data. Arquivos já baixados não são revogados remotamente.
 
 O painel distingue posts publicados e agendados. Contas alcançadas inclui uma vez cada visitante nos registros de visualização das publicações do titular, excluindo a própria conta e itens removidos ou ainda agendados. O número pode diminuir ao apagar históricos. O painel não divulga uma lista de visitantes.
+
+
+### Proteção de localização
+
+Com a proteção de menores ativa, o servidor recusa o cadastro de cidade e a divulgação de vagas e eventos em espaços públicos. O formulário de criação mantém a opção privada e não solicita região. Uma edição sem a cidade preserva o campo antigo oculto. Em espaços públicos, anúncios locais anteriores do autor protegido deixam de aparecer para terceiros, inclusive na agenda dos participantes e por link. O autor conserva o acesso pela lista do espaço. A agenda privada continua disponível. Pessoas com acesso podem copiar o que viram antes da mudança. A proteção não interpreta endereços digitados como texto livre.

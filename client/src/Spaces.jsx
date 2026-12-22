@@ -13,7 +13,7 @@ const shop = ["product", "service"];
 const visible = ["event", "job", ...shop];
 const spacePath = (id) => "/?space=" + encodeURIComponent(id);
 
-function Composer({ detail, origin, clear, sandbox, run, busy, onFlash }) {
+function Composer({ detail, restricted, origin, clear, sandbox, run, busy, onFlash }) {
   const { t } = useSpaceLanguage();
   const [kind, setKind] = useState(origin ? "task" : detail.kind === "store" ? "service" : "message");
   const [files, setFiles] = useState(null);
@@ -28,6 +28,7 @@ function Composer({ detail, origin, clear, sandbox, run, busy, onFlash }) {
     return () => controller.abort();
   }, [attach, kind, !!files]);
   const types = Object.entries(entryKinds).filter(([name]) => {
+    if (restricted && detail.public && ["event","job"].includes(name)) return false;
     if (name === "premium") return sandbox && detail.creator && detail.kind === "channel";
     if (shop.includes(name)) return detail.kind === "store";
     return !origin || name === "task";
@@ -171,7 +172,7 @@ function Room(props) {
       {sandbox && detail.member && detail.creator && detail.kind === "channel" &&
         <ChannelPass detail={detail} run={run} busy={busy}/>}
       {detail.mine && <details><summary>{t("Editar perfil do espaço")}</summary>
-        <SpaceForm initial={detail} busy={busy} onSave={(data) => run(path, "PATCH", data)} />
+        <SpaceForm restricted={props.restricted} initial={detail} busy={busy} onSave={(data) => run(path, "PATCH", data)} />
       </details>}
       {detail.member && <details><summary>{t("Participantes ·")} {detail.participants.length}</summary>
         {detail.mine && <form className="sp-form" onSubmit={async (e) => {
@@ -192,7 +193,7 @@ function Room(props) {
       <Ownership detail={detail} busy={busy} run={run} />
       {detail.mine && detail.kind === "group" && <>
         <button className="secondary" onClick={() => setProject(!project)}>{project ? t("Cancelar") : t("Criar projeto com o grupo")}</button>
-        {project && <SpaceForm parent={detail.id} busy={busy} onSave={(data) => run("", "POST", data)} />}
+        {project && <SpaceForm restricted={props.restricted} parent={detail.id} busy={busy} onSave={(data) => run("", "POST", data)} />}
       </>}
       <SpaceExtensions detail={detail} busy={busy} run={run} />
       {spaceExtensions.filter((ext) => ext.Panel && ext.enabled(detail)).map(({ id, Panel }) =>
@@ -227,6 +228,7 @@ function Room(props) {
 
 export default function Spaces({ user, onOpenProfile, onMessage, onFlash, live, initialSpace }) {
   const { t } = useSpaceLanguage();
+  const restricted = user.identity?.location?.age === "minor";
   const initial = ["new","account"].includes(initialSpace) || /^[0-9a-f-]{36}$/.test(initialSpace) ? initialSpace : home;
   const [view, setView] = useState(initial);
   const [account, setAccount] = useState(null);
@@ -305,7 +307,7 @@ export default function Spaces({ user, onOpenProfile, onMessage, onFlash, live, 
     </nav>
     {error && <div role="alert">{error} <button className="secondary" onClick={() => { setBefore(""); setRefresh((n) => n + 1); }}>
       {t("Tentar novamente")}</button></div>}
-    {view === "new" && <section className="card"><SpaceForm busy={busy} onSave={(data) => run("", "POST", data)} /></section>}
+    {view === "new" && <section className="card"><SpaceForm restricted={restricted} busy={busy} onSave={(data) => run("", "POST", data)} /></section>}
     {view === "catalog" && <Marketplace open={open} />}
     {view === "account" && account && <CreatorPanel {...{ account, user, busy, run, open }} />}
     {view === home && <>
@@ -323,7 +325,7 @@ export default function Spaces({ user, onOpenProfile, onMessage, onFlash, live, 
         {!groups.length && <p>{t("Nenhum espaço encontrado. Você pode criar um grupo privado ou uma comunidade pública.")}</p>}
       </div>}
     </>}
-    {room && detail && <Room key={detail.id} {...{ user, detail, busy, onOpenProfile, onMessage, onFlash, run, before, filter }}
+    {room && detail && <Room key={detail.id} {...{ user, restricted, detail, busy, onOpenProfile, onMessage, onFlash, run, before, filter }}
       refresh={() => setRefresh((n) => n + 1)} sandbox={!!account?.sandbox} browse={() => open(home)} setFilter={(next) => { setFilter(next); setBefore(""); }}
       page={setBefore} />}
     {!error && ((view === home && !groups) || (room && !detail) || (view === "account" && !account))

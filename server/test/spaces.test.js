@@ -402,3 +402,31 @@ test("agenda compartilhada pagina por início e ID sem perder empates, revoga ac
   await call(owner,space,"PATCH",{name:"agenda",public:false});
   await call(other,next,"GET",undefined,404);
 });
+
+test("proteção de localização cobre espaços, agenda pública, links e membros já inscritos",async()=>{
+  const person=await account("leitorprotegido");
+  const group=await create("community",{public:true,city:"Campinas"});
+  await call(person,group+"/membership","PUT");
+  const data={startsAt:"2100-04-01T12:00:00.000Z",sharePublicly:true,text:"Visita à exposição"};
+  const event=await add(group,"event",data,person);
+  await add(group,"job",{text:"Guia da visita",sharePublicly:true},person);
+  assert.equal((await call(owner,group)).entries.length,2);
+  await call(person,"/me/profile","PATCH",{identity:{location:{age:"minor"}}},200);
+  const hidden=await call(owner,group);
+  assert.equal(hidden.entries.length,0);
+  assert.deepEqual((await call(owner,group+"?kind=event")).entries,[]);
+  await call(owner,group+"?kind=event&before="+event.id,"GET",undefined,404);
+  await call(other,group+"/entries/"+event.id,"GET",undefined,404);
+  assert.equal((await call(person,group)).entries.length,2);
+  assert.equal((await call(person,group)).city,"");
+  assert.equal((await call(other,"/spaces/catalog?q=exposi")).items.length,0);
+  await add(group,"event",data,person,403);
+  await add(group,"job",{sharePublicly:true},person,403);
+  await add(group,"message",{text:"Leitura do grupo"},person);
+  assert.equal((await call(owner,group)).entries[0].text,"Leitura do grupo");
+  const props={kind:"group",name:"Leitura"};
+  await call(person,"/spaces","POST",{...props,city:"Campinas"},400);
+  const own=await call(person,"/spaces","POST",props,201);
+  await call(person,"/spaces/"+own.id,"PATCH",{...props,city:"Campinas"},400);
+  await add("/spaces/"+own.id,"event",{...data,sharePublicly:false},person);
+});

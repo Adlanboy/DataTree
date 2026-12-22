@@ -50,4 +50,11 @@ test("a proteção de menores mantém perfil privado, cartão fora do ar e regi�
   await page.getByRole("button", {name:"Cancelar",exact:true}).click();
   await page.getByRole("button", {name:"Configurações",exact:true}).first().click();
   await expect(page.getByRole("button", {name:"Tornar perfil público"})).toBeDisabled();
+  await page.goto("/?space=new");
+  await expect(page.getByText(/proteção de localização mantém o espaço privado/)).toBeVisible();
+  await expect(page.locator(".space-hub input[name=city]")).toHaveCount(0);
+  await expect(page.getByLabel(/Público para a comunidade/)).toHaveCount(0);
+  await page.locator(".space-hub input[name=name]").fill("Equipe de leitura");
+  await page.getByRole("button",{name:"Criar espaço",exact:true}).click();
+  await expect(page.getByRole("link",{name:"Link do espaço"})).toBeVisible();
 });
