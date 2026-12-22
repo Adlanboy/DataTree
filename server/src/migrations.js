@@ -123,6 +123,22 @@ const migrations = [
     WHEN NEW.kind IN ('message','task','poll','premium')
       AND (NEW.content_sealed IS NULL OR NEW.body<>'' OR NEW.options IS NOT NULL)
     BEGIN SELECT RAISE(ABORT,'Use o campo protegido do espaço.'); END;
+  `],
+  [11,"profile-card-fields",`
+    CREATE TABLE IF NOT EXISTS profile_cards (
+      user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      title TEXT NOT NULL, description TEXT NOT NULL,
+      theme TEXT NOT NULL, links TEXT NOT NULL,
+      published INTEGER NOT NULL DEFAULT 0 CHECK(published IN (0,1))
+    );
+    ALTER TABLE profile_cards ADD COLUMN sealed TEXT;
+    CREATE INDEX pending_card_fields ON profile_cards(user_id) WHERE sealed IS NULL;
+    CREATE TRIGGER encrypt_card_insert BEFORE INSERT ON profile_cards
+    WHEN NEW.sealed IS NULL OR length(NEW.sealed)=0 OR NEW.title<>'' OR NEW.description<>'' OR NEW.theme<>'' OR NEW.links<>'[]'
+    BEGIN SELECT RAISE(ABORT,'Use o campo protegido do cartão.'); END;
+    CREATE TRIGGER encrypt_card_update BEFORE UPDATE OF title,description,theme,links,sealed ON profile_cards
+    WHEN NEW.sealed IS NULL OR length(NEW.sealed)=0 OR NEW.title<>'' OR NEW.description<>'' OR NEW.theme<>'' OR NEW.links<>'[]'
+    BEGIN SELECT RAISE(ABORT,'Use o campo protegido do cartão.'); END;
   `]
 ];
 

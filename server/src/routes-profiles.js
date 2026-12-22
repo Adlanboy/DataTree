@@ -7,11 +7,11 @@ import { restriction, installModeration } from "./moderation.js";
 export function installProfileRoutes(app, {
   db, invalid, text, bodyText, webUrl, now, id, bool, publicUser,
   getUser, isFollowing, canSeeUser, createNotification, identity,
-  auth, userWithStats
+  cardFields, auth, userWithStats
 }) {
   // ---------- Profile ----------
   installModeration(app, { db, auth, getUser, publicUser, text, invalid, id, now });
-  const unpublishCard = installCards(app, { db, auth, invalid, text, restriction });
+  const unpublishCard = installCards(app, { cardFields, db, auth, invalid, text, restriction });
   app.get("/api/me", auth, (req, res) => {
     const u = getUser(req.user.id);
     if (!u) return res.status(404).json({ error: "Usuário não encontrado." });

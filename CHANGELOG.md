@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Migração 11 dos cartões de perfil
+
+Título, descrição, tema e links de cartões publicados e rascunhos ficam cifrados por titular. As rotas autorizadas, a contagem de cliques, a retirada do ar e a exportação pessoal continuam disponíveis. Verifique a cópia e preserve a chave original antes de atualizar.
+
 ## Proteção de contatos após alteração de faixa etária
 
 A política de contatos é compartilhada pelo chat, pelo feed e pelas notificações sociais. Um vínculo público anterior à proteção precisa de aprovação para esses acessos.

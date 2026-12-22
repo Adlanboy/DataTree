@@ -1,3 +1,4 @@
+import { protectCards } from "./card-fields.js";
 import { protectDrafts } from "../post-drafts.js";
 import { protectCases } from "./case-fields.js";
 import { protectDevices } from "./devices.js";
@@ -14,6 +15,7 @@ export function finishRestoredFields(db, key) {
   const fields = vault(key);
   verifyFieldKey(db,fields);
   const table = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?");
+  protectCards(db,fields);
   protectDevices(db,fields);
   protectFilters(db,fields);
   protectCollections(db,fields);

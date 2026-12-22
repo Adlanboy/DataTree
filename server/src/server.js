@@ -11,6 +11,7 @@ import { migrate } from "./migrations.js";
 import { installAccounts } from "./security/accounts.js";
 import { createRepetitionFilter } from "./security/spam.js";
 import { installTransport, limiter } from "./security/transport.js";
+import { protectCards } from "./security/card-fields.js";
 import { bindFieldKey } from "./security/rotate-fields.js";
 import { vault } from "./security/vault.js";
 import { attachSockets } from "./sockets.js";
@@ -199,6 +200,7 @@ CREATE INDEX IF NOT EXISTS idx_files_owner ON files(owner_id, created_at DESC);
 `);
 migrateModeration(db);
 migrate(db);
+const cardFields = protectCards(db,fields);
 const postColumns = db.prepare("PRAGMA table_info(posts)").all().map((column) => column.name);
 if (!postColumns.includes("edited_at")) db.exec("ALTER TABLE posts ADD COLUMN edited_at TEXT");
 if (!postColumns.includes("edit_version")) db.exec("ALTER TABLE posts ADD COLUMN edit_version INTEGER NOT NULL DEFAULT 0");
@@ -460,7 +462,7 @@ app.get("/api/health", (req, res) =>
 
 installCredentials(app, { db, accounts, respond: sendSession, id, now, text, invalid });
 
-installProfileRoutes(app, {
+installProfileRoutes(app, { cardFields,
   db, invalid, text, bodyText, webUrl, now, id, bool, publicUser,
   getUser, isFollowing, canSeeUser, createNotification, identity,
   auth, userWithStats
@@ -495,7 +497,7 @@ installSpaces(app, {db,vault:fields,auth,accounts,repetitionDelay,canAccessFile,
 installErasure(app,{db,auth,accounts,uploadDir:UPLOAD_DIR});
 installNearby(app, { db, auth, invalid, restriction });
 installMinorSafeguards(db);
-installAccountExport(app, { db, auth, now, readNotificationPreferences: readPreferences, readProfilePin, readPostDraft,
+installAccountExport(app, { cardFields, db, auth, now, readNotificationPreferences: readPreferences, readProfilePin, readPostDraft,
   readBookmarkCollections, readFeedFilters: feed.readFilters });
 
 app.use("/api", (req, res) =>

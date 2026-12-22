@@ -1,3 +1,4 @@
+import {cardContext} from "./card-fields.js";
 import {spaceContext} from "./space-content.js";
 import {messageContext} from "./message-body.js";
 import {filterContext,collectionContext} from "./feed-fields.js";
@@ -19,6 +20,7 @@ export function verifyFieldKey(db,fields) {
 }
 
 const operations=[
+  ["profile_cards","sealed",cardContext],
   ["appeals","sealed",appealContext],
   ["chat_reports","sealed",reportContext],
   ["messages","body_sealed",messageContext],

@@ -1,8 +1,8 @@
 # Operação do DataTree
 
-## Atualização para as migrações 7 a 10
+## Atualização para as migrações 7 a 11
 
-A atualização também exige a chave original de campos. Na ausência de `FIELD_SECRET`, preserve `JWT_SECRET` ou a chave local do piloto. Pare versões antigas, verifique o backup e reserve espaço para o diário SQLite e o histórico cifrado. O processo autentica um valor por coluna protegida em bases antigas antes de registrar o marcador da chave. Se a chave for recusada, restaure a configuração original. Não remova o marcador. A conversão das mensagens diretas (9) e dos textos restritos dos espaços (10) usa lotes de 64 e retoma na inicialização seguinte. Nunca volte a um binário antigo sobre a base convertida. Teste histórico, busca, exportação, reenvio, votação e leitura de tarefas antes da troca.
+A atualização também exige a chave original de campos. Na ausência de `FIELD_SECRET`, preserve `JWT_SECRET` ou a chave local do piloto. Pare versões antigas, verifique o backup e reserve espaço para o diário SQLite e o histórico cifrado. O processo autentica um valor por coluna protegida em bases antigas antes de registrar o marcador da chave. Se a chave for recusada, restaure a configuração original. Não remova o marcador. A conversão das mensagens diretas (9), dos textos restritos dos espaços (10) e dos cartões de perfil (11) usa lotes de 64 e retoma na inicialização seguinte. Nunca volte a um binário antigo sobre a base convertida. Teste histórico, busca, exportação, reenvio, votação, leitura de tarefas, cartões públicos e rascunhos privados antes da troca.
 
 Se a versão de destino já contém a migração 8, a atualização também vincula verificações novas à origem e à chave do provedor. Teste em uma cópia antes de atualizar. Selos antigos ficam preservados na base sem atribuição retroativa de autoridade e deixam de ser exibidos até nova verificação. A troca de chave ou origem exige nova validação. Consulte [identidade](docs/IDENTITY.md).
 

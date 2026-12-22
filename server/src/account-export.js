@@ -1,4 +1,4 @@
-export function installAccountExport(app, { db, auth, now, readNotificationPreferences, readProfilePin, readPostDraft,
+export function installAccountExport(app, { cardFields, db, auth, now, readNotificationPreferences, readProfilePin, readPostDraft,
   readBookmarkCollections, readFeedFilters }) {
   // Explicit projections keep this separate from internal records and admin backups.
   const sections = Object.entries({
@@ -9,7 +9,7 @@ export function installAccountExport(app, { db, auth, now, readNotificationPrefe
     identityProof: `SELECT verified_until AS verifiedUntil FROM profile_proofs WHERE user_id=?`,
     requestedAccess: `SELECT user_id AS accountId,requested_at AS requestedAt FROM profile_requests WHERE viewer_id=?`,
     approvedViewers: `SELECT viewer_id AS accountId FROM profile_access WHERE user_id=?`,
-    profileCard: `SELECT title,description,theme,links,published FROM profile_cards WHERE user_id=?`,
+    profileCard: `SELECT user_id,sealed,published FROM profile_cards WHERE user_id=?`,
     posts: `SELECT id,content,file_id AS fileId,image_alt AS imageAlt,audience,place,sensitive,publish_at AS publishAt,
       story_until AS storyUntil,highlight,quote_id AS quoteId,created_at AS createdAt,edited_at AS editedAt
       FROM posts WHERE author_id=? ORDER BY created_at,id`,
@@ -70,8 +70,7 @@ export function installAccountExport(app, { db, auth, now, readNotificationPrefe
       ...JSON.parse(result.identity.resume), location: JSON.parse(result.identity.location),
     };
     if (result.profileCard) {
-      result.profileCard.links = JSON.parse(result.profileCard.links);
-      result.profileCard.published = Boolean(result.profileCard.published);
+      result.profileCard = { ...cardFields.open(result.profileCard), published:Boolean(result.profileCard.published) };
     }
     result.pinnedPostId = readProfilePin(id);
     result.notificationPreferences = readNotificationPreferences(id);

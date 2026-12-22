@@ -70,6 +70,7 @@ function partialFilter(db, idx, columns) {
 // Fixed application rules shared by the source preflight and destination.
 // Never translate an expression or trigger supplied by a backup.
 const protectedColumns = new Map([
+  ["profile_cards", "title = '' AND description = '' AND theme = '' AND links = '[]' AND length(sealed)>0"],
   ["messages", "text = ''"],
   ["space_entries", `kind IN ('event','job','service','product') OR
     (kind IN ('message','task','poll','premium') AND body = '' AND options IS NULL AND length(content_sealed)>0)`],

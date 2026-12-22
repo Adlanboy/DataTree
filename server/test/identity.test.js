@@ -271,7 +271,9 @@ test("reinício protege declarações antigas sem remover o cartão salvo",async
   const id=account.user.id;
   await patch(account,{identity:{location:{age:"minor"}}});
   db.prepare("UPDATE users SET public_profile=1,show_on_map=1,latitude=1,longitude=2 WHERE id=?").run(id);
-  db.prepare("INSERT INTO profile_cards VALUES(?, 'Anterior', '', 'claro', '[]', 1)").run(id);
+  const draft={title:"Anterior",description:"Somente eu",theme:"claro",links:[],published:false};
+  await json("/api/me/card",account,"PUT",draft);
+  db.prepare("UPDATE profile_cards SET published=1 WHERE user_id=?").run(id);
   installMinorSafeguards(db);
   installMinorSafeguards(db);
   const me=await json("/api/me",account);
@@ -281,6 +283,10 @@ test("reinício protege declarações antigas sem remover o cartão salvo",async
   assert.equal(me.showOnMap,false);
   const card=await json("/api/me/card",account);
   assert.equal(card.title,"Anterior");
+  assert.deepEqual((await json("/api/me/export",account)).profileCard,draft);
+  const saved=db.prepare("SELECT * FROM profile_cards WHERE user_id=?").get(id);
+  assert.equal(saved.description,"");
+  assert.ok(saved.sealed.length>0);
   assert.equal(card.published,false);
 });
 
