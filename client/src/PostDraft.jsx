@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { api } from "./api.js";
 
 function usePostDraft({ visible, text, fileId, imageAlt, options, setOptions, publishing, setText, setFileId, setImageAlt, onFlash }) {
+  const { t } = useLanguage();
   const [draft, setDraft] = useState(undefined);
   const [revision, setRevision] = useState(null);
   const [attempt, setAttempt] = useState(0);
@@ -42,7 +43,7 @@ function usePostDraft({ visible, text, fileId, imageAlt, options, setOptions, pu
     if ((text.trim() || fileId || Object.keys(options).length) && (text !== draft.content ||
         (fileId || null) !== draft.fileId || (imageAlt || "") !== (draft.imageAlt || "") ||
         JSON.stringify(options) !== JSON.stringify(draft.options || {})) &&
-        !confirm("Retomar o rascunho salvo no lugar do que está escrito aqui?")) return;
+        !confirm(t("Retomar o rascunho salvo no lugar do que está escrito aqui?"))) return;
     setOptions(draft.options || {});
     setText(draft.content);
     setFileId(draft.fileId || "");
@@ -57,7 +58,7 @@ function usePostDraft({ visible, text, fileId, imageAlt, options, setOptions, pu
   async function save(automatic = false) {
     if (working || publishing || draft === undefined || (!text.trim() && !fileId)) return;
     if (revision && draft?.revision !== revision) return;
-    if (draft && !revision && (automatic || !confirm("Substituir o rascunho guardado pelo texto atual?"))) return;
+    if (draft && !revision && (automatic || !confirm(t("Substituir o rascunho guardado pelo texto atual?")))) return;
     setWorking(true);
     setError("");
     try {
@@ -70,7 +71,7 @@ function usePostDraft({ visible, text, fileId, imageAlt, options, setOptions, pu
       mutation.current++;
       setDraft(data.draft);
       setRevision(data.draft.revision);
-      if (!automatic) onFlash("Rascunho guardado na sua conta.");
+      if (!automatic) onFlash(t("Rascunho guardado na sua conta."));
     } catch (failure) {
       setError(failure.message);
       if (failure.code === "DRAFT_CONFLICT") conflicts();
@@ -79,7 +80,7 @@ function usePostDraft({ visible, text, fileId, imageAlt, options, setOptions, pu
     }
   }
   async function discard() {
-    if (working || !draft || !confirm("Descartar o rascunho guardado na sua conta?")) return;
+    if (working || !draft || !confirm(t("Descartar o rascunho guardado na sua conta?"))) return;
     const removing = draft.revision;
     setWorking(true);
     setError("");
@@ -89,7 +90,7 @@ function usePostDraft({ visible, text, fileId, imageAlt, options, setOptions, pu
       setDraft(null);
       setAuto(false);
       if (revision === removing) setRevision(null);
-      onFlash("Rascunho descartado. O texto aberto não foi apagado.");
+      onFlash(t("Rascunho descartado. O texto aberto não foi apagado."));
     } catch (failure) {
       setError(failure.message);
       if (failure.code === "DRAFT_CONFLICT") conflicts();
@@ -126,6 +127,7 @@ function usePostDraft({ visible, text, fileId, imageAlt, options, setOptions, pu
 
 // Keep the composer with the signed-in app, not with the Feed screen.
 export function useFeedComposer(visible, onFlash, restrictPlace = false) {
+  const { t } = useLanguage();
   const [text, setText] = useState("");
   const [fileId, setFileId] = useState("");
   const [imageAlt, setImageAlt] = useState("");
@@ -165,7 +167,7 @@ export function useFeedComposer(visible, onFlash, restrictPlace = false) {
       setText("");
       chooseFile("");
       onPublished();
-      onFlash(options.schedule ? "Publicação agendada." : options.story ? "Story publicado." : "Publicação criada.");
+      onFlash(t(options.schedule ? "Publicação agendada." : options.story ? "Story publicado." : "Publicação criada."));
     } catch (failure) {
       if (!draft.publishFailure(failure)) onFlash(failure.message);
     } finally {
@@ -183,19 +185,19 @@ export function DraftControls({ state, canSave, publishing, online = true }) {
   return (
     <div className="composer-draft">
       {state.error && <p className="error" role="alert">{state.error} {state.draft === undefined &&
-        <button className="secondary" disabled={!online} onClick={state.retry}>Tentar carregar rascunho</button>}</p>}
-      {state.draft && <p>{active ? "Editando o rascunho guardado." : "Há um rascunho guardado na sua conta."}</p>}
-      {state.stale && <p>O rascunho guardado mudou. Retome a versão salva ou mantenha este texto como uma nova publicação.</p>}
+        <button className="secondary" disabled={!online} onClick={state.retry}>{t("Tentar carregar rascunho")}</button>}</p>}
+      {state.draft && <p>{t(active ? "Editando o rascunho guardado." : "Há um rascunho guardado na sua conta.")}</p>}
+      {state.stale && <p>{t("O rascunho guardado mudou. Retome a versão salva ou mantenha este texto como uma nova publicação.")}</p>}
       <label className="feed-choice"><input type="checkbox" checked={state.auto} disabled={disabled}
         onChange={(event) => state.setAuto(event.target.checked)} />{t("Salvar automaticamente na minha conta")}</label>
-      {state.auto && state.draft && !active && <p>Retome o rascunho salvo ou substitua manualmente para ativar a gravação.</p>}
-      {state.auto && state.working && <p role="status">Guardando…</p>}
+      {state.auto && state.draft && !active && <p>{t("Retome o rascunho salvo ou substitua manualmente para ativar a gravação.")}</p>}
+      {state.auto && state.working && <p role="status">{t("Guardando…")}</p>}
       <div className="composer-draft-actions">
         <button type="button" className="secondary" onClick={state.save}
           disabled={!online || disabled || !canSave || state.draft === undefined || state.stale}>{t("Salvar rascunho")}</button>
         {state.draft && !active && <button type="button" className="secondary" disabled={disabled} onClick={state.resume}>{t("Retomar rascunho")}</button>}
         {state.draft && <button type="button" className="secondary" disabled={!online || disabled} onClick={state.discard}>{t("Descartar rascunho salvo")}</button>}
-        {state.stale && <button type="button" className="secondary" disabled={disabled} onClick={state.unlink}>Manter meu texto separado</button>}
+        {state.stale && <button type="button" className="secondary" disabled={disabled} onClick={state.unlink}>{t("Manter meu texto separado")}</button>}
       </div>
     </div>
   );

@@ -23,7 +23,7 @@ function VerifiedMedia({blob}) {
 }
 
 export default function ChatSealed({ Modal, user, peer, message, onClose, onSent }) {
-  const { t } = useLanguage();
+  const { t, locale } = useLanguage();
   const storage = backupName(user.id), pin = pinName(user.id,peer.id);
   const [keys,setKeys] = useState(null);
   const [saved,setSaved] = useState(() => localStorage.getItem(storage));
@@ -236,7 +236,7 @@ export default function ChatSealed({ Modal, user, peer, message, onClose, onSent
               onClick={() => run(send)}>{t("Assinar, criptografar e enviar")}</button>
             </>}
           </> : plain ? <>
-            {message.expires_at && <small>{t("Expira")} <time dateTime={message.expires_at}>{new Date(message.expires_at).toLocaleString()}</time></small>}
+            {message.expires_at && <small>{t("Expira")} <time dateTime={message.expires_at}>{new Date(message.expires_at).toLocaleString(locale)}</time></small>}
             <p className="chat-message-text">{plain.text}</p>
             {plain.file && <>
               <p>{plain.file.name} · {Math.ceil(plain.file.size/1024)} KiB</p>

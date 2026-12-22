@@ -24,8 +24,8 @@ const fmtSize = (b) =>
       ? `${(b / 1024).toFixed(1)} KB`
       : `${(b / 1024 ** 2).toFixed(1)} MB`;
 
-const fmtDate = (d) =>
-  new Date(d).toLocaleString(document.documentElement.lang || "pt-BR", {
+const fmtDate = (d, locale) =>
+  new Date(d).toLocaleString(locale || document.documentElement.lang || "pt-BR", {
     day: "2-digit",
     month: "2-digit",
     hour: "2-digit",
@@ -44,6 +44,7 @@ function subscribeToNetwork(notify) {
 }
 
 function ProtectedImage({ file, imageAlt, onClose }) {
+  const { t } = useLanguage();
   const [src, setSrc] = useState(""),
     [error, setError] = useState(""),
     [open, setOpen] = useState(false),
@@ -102,9 +103,9 @@ function ProtectedImage({ file, imageAlt, onClose }) {
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
   }, [file.previewUrl, attempt]);
-  const imageError = () => setError("Não foi possível exibir esta imagem.");
+  const imageError = () => setError(t("Não foi possível exibir esta imagem."));
   const viewer = (open || fileViewer) && createPortal(
-    <Modal title={fileViewer ? "Prévia da imagem" : "Imagem da publicação"} onClose={() => {
+    <Modal title={fileViewer ? t("Prévia da imagem") : t("Imagem da publicação")} onClose={() => {
       closeViewer();
       onClose?.();
     }} className="post-image-viewer">
@@ -112,20 +113,20 @@ function ProtectedImage({ file, imageAlt, onClose }) {
         {error} {fileViewer && <button type="button" className="secondary" onClick={() => {
           setOriginal(false);
           setAttempt((value) => value + 1);
-        }}>Tentar novamente</button>}
+        }}>{t("Tentar novamente")}</button>}
       </div> : src ? <>
-        <div className="post-image-viewer-actions" role="group" aria-label="Tamanho da imagem">
-          <button className="secondary" type="button" aria-pressed={!original} onClick={() => setOriginal(false)}>Ajustar à tela</button>
-          <button className="secondary" type="button" aria-pressed={original} onClick={() => setOriginal(true)}>Tamanho original</button>
+        <div className="post-image-viewer-actions" role="group" aria-label={t("Tamanho da imagem")}>
+          <button className="secondary" type="button" aria-pressed={!original} onClick={() => setOriginal(false)}>{t("Ajustar à tela")}</button>
+          <button className="secondary" type="button" aria-pressed={original} onClick={() => setOriginal(true)}>{t("Tamanho original")}</button>
         </div>
-        <div className="post-image-viewer-stage" data-original={original} tabIndex={0} aria-label="Área da imagem">
+        <div className="post-image-viewer-stage" data-original={original} tabIndex={0} aria-label={t("Área da imagem")}>
           <img src={src} alt={alt} onError={imageError} />
         </div>
-      </> : <p role="status">Carregando imagem…</p>}
+      </> : <p role="status">{t(t("Carregando imagem…"))}</p>}
       <div className="post-image-viewer-footer">
         <small>{file.name}</small>
         {file.downloadUrl && <button className="secondary" type="button" aria-disabled={saving} onClick={saveImage}>
-          {saving ? "Baixando…" : "Baixar imagem"}
+          {saving ? t("Baixando…") : t("Baixar imagem")}
         </button>}
       </div>
       {viewerError && <p className="error" role="alert">{viewerError}</p>}
@@ -139,8 +140,8 @@ function ProtectedImage({ file, imageAlt, onClose }) {
           setOriginal(false);
           setViewerError("");
           setOpen(true);
-        }}>Ampliar imagem</button>
-      </div> : <div className="image-preview-loading">{error || "Carregando imagem…"}</div>}
+        }}>{t("Ampliar imagem")}</button>
+      </div> : <div className="image-preview-loading">{error || t("Carregando imagem…")}</div>}
       {viewer}
     </>
   );

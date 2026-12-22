@@ -720,10 +720,10 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
                             </>}
                           </div>}
                           <div className="chat-bubble-footer">
-                            {clock && <small><time dateTime={m.created_at} aria-label={fmtDate(m.created_at)}>{clock}</time></small>}
+                            {clock && <small><time dateTime={m.created_at} aria-label={fmtDate(m.created_at,locale)}>{clock}</time></small>}
                             {!m.removed && <small>
                               {m.edited_at && (t("Editada ·") + " ")}{m.pinned && (t("Fixada ·") + " ")}{m.favorite && "★ "}
-                              {m.expires_at && (t("Expira") + " ") + fmtDate(m.expires_at)}
+                              {m.expires_at && (t("Expira") + " ") + fmtDate(m.expires_at,locale)}
                               {m.sender_id===user.id && (m.read_at ? (" " + t("Lida")) : m.delivered_at ? (" " + t("Entregue")) : (" " + t("Enviada")))}
                             </small>}
                             {!m.removed && <div className="chat-message-actions">

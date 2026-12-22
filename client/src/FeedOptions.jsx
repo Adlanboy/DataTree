@@ -34,23 +34,23 @@ export function ComposerOptions({ compose, files, hasImage }) {
       <label>{t("Enquete · 2 a 6 opções, uma por linha")}
         <textarea rows={3} value={options.choices || ""} maxLength={606} onChange={(event) => set("choices", event.target.value)} />
       </label>
-      <small>Use #assunto e @usuario no texto da publicação. Os anexos conservam o acesso definido na biblioteca, mesmo depois que o story expira.</small>
+      <small>{t("Use #assunto e @usuario no texto da publicação. Os anexos conservam o acesso definido na biblioteca, mesmo depois que o story expira.")}</small>
       {hasImage && <>
-        <label>Adicionar foto ao carrossel
+        <label>{t("Adicionar foto ao carrossel")}
           <select value="" disabled={images.length >= 9} onChange={(event) => event.target.value &&
             set("images", [...images, { id: event.target.value, alt: "" }])}>
-            <option value="">Escolha até mais nove fotos</option>
+            <option value="">{t("Escolha até mais nove fotos")}</option>
             {files.filter((file) => file.type?.startsWith("image/") && file.id !== fileId && !images.some((extra) => extra.id === file.id))
               .map((file) => <option key={file.id} value={file.id}>{file.name}</option>)}
           </select>
         </label>
         {images.map((image, i) => <div key={image.id} className="feed-line">
-          <label>{files.find((file) => file.id === image.id)?.name || "Imagem indisponível"} · texto alternativo
+          <label>{files.find((file) => file.id === image.id)?.name || t("Imagem indisponível")} · {t("texto alternativo")}
             <input value={image.alt} maxLength={300} onChange={(event) =>
               set("images", images.map((row, at) => at === i ? { ...row, alt: event.target.value } : row))} />
           </label>
           <button type="button" className="secondary" onClick={() => set("images", images.filter((row) => row.id !== image.id))}>
-            Remover foto {i + 2}</button>
+            {t("Remover foto")} {i + 2}</button>
         </div>)}
       </>}
     </fieldset>
@@ -92,7 +92,7 @@ export function FeedControls({ scope, onScope, onFlash, bump, online }) {
       if (body?.username) setFriend("");
       setAttempt((i) => i + 1);
       bump();
-      onFlash(message);
+      onFlash(t(message));
     } catch (reason) { setError(reason.message); }
     finally { setBusy(false); }
   }
@@ -101,39 +101,39 @@ export function FeedControls({ scope, onScope, onFlash, bump, online }) {
       {Object.entries(scopes).map(([key, label]) => <button key={key} aria-pressed={scope === key}
         className={scope === key ? "active" : ""} onClick={() => onScope(key)}>{t(label)}</button>)}
     </nav>
-    {scope.startsWith("#") && <p role="status">Publicações sobre <b>{scope}</b></p>}
+    {scope.startsWith("#") && <p role="status">{t("Publicações sobre")} <b>{scope}</b></p>}
     {scope === "history" && <div className="feed-line">
-      <small>As leituras ficam na sua conta e entram no alcance agregado dos autores.</small>
+      <small>{t("As leituras ficam na sua conta e entram no alcance agregado dos autores.")}</small>
       <button type="button" className="secondary" disabled={busy || !online}
-        onClick={() => confirm("Limpar o seu histórico de leituras?") && update("/me/post-history", null, "Histórico apagado.")}>{t("Limpar histórico")}</button>
+        onClick={() => confirm(t("Limpar o seu histórico de leituras?")) && update("/me/post-history", null, "Histórico apagado.")}>{t("Limpar histórico")}</button>
     </div>}
-    {scope === "interests" && <p>Defina os assuntos de interesse abaixo para filtrar por hashtags.</p>}
+    {scope === "interests" && <p>{t("Defina os assuntos de interesse abaixo para filtrar por hashtags.")}</p>}
     <button className="feed-link" type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
       {t("Em alta, interesses e melhores amigos")}
     </button>
     {error && <div role="alert" className="error">{error}
-      {open && <button type="button" className="secondary" onClick={() => setAttempt((i) => i + 1)}>Tentar de novo</button>}</div>}
+      {open && <button type="button" className="secondary" onClick={() => setAttempt((i) => i + 1)}>{t("Tentar de novo")}</button>}</div>}
     {open && !prefs && !error && <p role="status">{t("Carregando…")}</p>}
     {open && prefs && <fieldset disabled={busy || !online} className="feed-forms card">
-      <strong>Em alta nos últimos sete dias</strong>
+      <strong>{t("Em alta nos últimos sete dias")}</strong>
       <div className="feed-line">
         {prefs.trending.map(({ topic, count }) => <button key={topic} className="secondary" type="button"
           onClick={() => onScope("#" + topic)}>#{topic} · {count}</button>)}
-        {!prefs.trending.length && <small>Ainda não há assuntos em alta.</small>}
+        {!prefs.trending.length && <small>{t("Ainda não há assuntos em alta.")}</small>}
       </div>
-      <label>Meus interesses · separe com espaços
-        <input value={tags} onChange={(event) => setTags(event.target.value)} placeholder="#arquitetura #fotografia" />
+      <label>{t("Meus interesses · separe com espaços")}
+        <input value={tags} onChange={(event) => setTags(event.target.value)} placeholder={t("#arquitetura #fotografia")} />
       </label>
       <button className="secondary" type="button" onClick={() => update("/feed/interests",
-        { topics: tags.split(/[\s,]+/).filter(Boolean) }, "Interesses atualizados.")}>Guardar interesses</button>
-      <label>Melhores amigos · somente amizades mútuas
-        <input value={friend} onChange={(event) => setFriend(event.target.value)} placeholder="@usuario" />
+        { topics: tags.split(/[\s,]+/).filter(Boolean) }, "Interesses atualizados.")}>{t("Guardar interesses")}</button>
+      <label>{t("Melhores amigos · somente amizades mútuas")}
+        <input value={friend} onChange={(event) => setFriend(event.target.value)} placeholder={t("@usuario")} />
       </label>
       <button className="secondary" type="button" disabled={!friend.trim()} onClick={() =>
-        update("/feed/friends", { username: friend }, "Adicionado aos melhores amigos.")}>Adicionar à lista</button>
+        update("/feed/friends", { username: friend }, "Adicionado aos melhores amigos.")}>{t("Adicionar à lista")}</button>
       <div className="feed-line">
         {prefs.friends.map((person) => <button key={person.id} type="button" className="secondary"
-          onClick={() => update("/feed/friends/" + person.id, null, "Removido da lista.")}>Remover @{person.username}</button>)}
+          onClick={() => update("/feed/friends/" + person.id, null, "Removido da lista.")}>{t("Remover @")}{person.username}</button>)}
       </div>
     </fieldset>}
   </>;

@@ -11,6 +11,7 @@ function Explore({
   currentUserId,
   onFollowChange,
 }) {
+  const { t } = useLanguage();
   const [users, setUsers] = useState([]),
     [loading, setLoading] = useState(false);
   useEffect(() => {
@@ -34,10 +35,10 @@ function Explore({
     <>
       <PageTitle kicker="DESCOBRIR" title="Explore" />
       <div className="tabs">
-        <button className="active">Pessoas</button>
+        <h2 className="eyebrow">{t("Pessoas")}</h2>
       </div>
       {loading ? (
-        <div className="empty">Buscando…</div>
+        <div className="empty">{t("Buscando…")}</div>
       ) : (
         <div className="people-grid">
           {users.map((u) => (
@@ -51,7 +52,7 @@ function Explore({
             />
           ))}
           {!users.length && (
-            <div className="empty">Nenhuma pessoa encontrada.</div>
+            <div className="empty">{t("Nenhuma pessoa encontrada.")}</div>
           )}
         </div>
       )}
@@ -109,7 +110,7 @@ function PersonCard({
         {user.role}
         {user.city ? ` · ${user.city}` : ""}
       </small>
-      <p>{user.bio || "Sem bio."}</p>
+      <p>{user.bio || t("Sem bio.")}</p>
       {user.id !== currentUserId && (
         <button
           className={following ? "secondary" : "primary"}

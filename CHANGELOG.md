@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Idioma do feed, das configurações e da moderação
+
+A troca de idioma abrange publicação e edição, rascunhos, comentários, enquetes, salvos, denúncias, instalação, preferências, edição de arquivos, exportação e diagnóstico de conexão. Preserva nomes, textos pessoais e seleções em andamento.
+
 ## Entrega de notificações no Android
 
 A API revalida avisos, permissões, sessão e dispositivo antes do envio. O cliente FCM respeita Retry-After para recusas transitórias e limita tentativas. Uma transação revertida não dispara push.

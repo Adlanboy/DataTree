@@ -1,3 +1,4 @@
+import { useLanguage } from "./Locale.jsx";
 import React, { useEffect, useState } from "react";
 import { api, token } from "./api.js";
 import { bootNative, plugins } from "./native-bridge.js";
@@ -25,6 +26,7 @@ async function register(push, session) {
 }
 
 export function NativeSettings({ user }) {
+  const { t } = useLanguage();
   const push = plugins()?.PushNotifications;
   const configured = Boolean(push && document.querySelector('meta[name="datatree-push"][content="fcm"]'));
   const [settings, setSettings] = useState(null);
@@ -63,15 +65,15 @@ export function NativeSettings({ user }) {
 
   if (!plugins()) return null;
   return <section className="settings card" aria-labelledby="android-alerts">
-    <h2 id="android-alerts">Notificações do Android</h2>
+    <h2 id="android-alerts">{t("Notificações do Android")}</h2>
     {!configured || (settings && !settings.available && !settings.enabled)
-      ? <p>As notificações do sistema estão indisponíveis nesta instalação. Os avisos continuam disponíveis no DataTree.</p>
+      ? <p>{t("As notificações do sistema estão indisponíveis nesta instalação. Os avisos continuam disponíveis no DataTree.")}</p>
       : settings && <>
-        <p>O Firebase Cloud Messaging do Google receberá o identificador deste dispositivo e um aviso genérico, sem nomes nem textos das conversas. A escolha vale para esta sessão.</p>
+        <p>{t("O Firebase Cloud Messaging do Google receberá o identificador deste dispositivo e um aviso genérico, sem nomes nem textos das conversas. A escolha vale para esta sessão.")}</p>
         <button type="button" className="secondary" onClick={toggle} disabled={busy}>
-          {busy ? "Salvando…" : settings.enabled ? "Desativar avisos neste aparelho" : "Ativar avisos neste aparelho"}
+          {busy ? t("Salvando…") : settings.enabled ? t("Desativar avisos neste aparelho") : t("Ativar avisos neste aparelho")}
         </button>
       </>}
-    {error && <p role="alert">{error}</p>}
+    {error && <p role="alert">{t(error)}</p>}
   </section>;
 }

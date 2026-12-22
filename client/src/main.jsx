@@ -466,7 +466,7 @@ function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
                   currentUser={user} onOpenProfile={openProfile} onMessage={startMessage}
                   onFollowChange={relationshipChanged} onFlash={flash} />
               ) : (
-                <div className="empty" role="alert">Esse link de perfil não é válido.</div>
+                <div className="empty" role="alert">{t("Esse link de perfil não é válido.")}</div>
               )}
             </>
           )}
@@ -628,6 +628,7 @@ function Root() {
 }
 
 function SessionRoot({ theme, onThemeChange }) {
+  const { t } = useLanguage();
   const installApp = useInstallApp();
   useEffect(()=>{
     const update=e=>{ if(e.key==="datatree_token" || e.key===null) window.location.reload(); };
@@ -697,15 +698,15 @@ function SessionRoot({ theme, onThemeChange }) {
     return (
       <div className="loading-screen">
         <img src={logo} alt="DataTree" />
-        <span>Carregando DataTree…</span>
+        <span>{t("Carregando DataTree…")}</span>
       </div>
     );
   if (error)
     return (
       <div className="loading-screen">
-        <p role="alert">{error}</p>
+        <p role="alert">{t(error)}</p>
         <button className="primary" disabled={!online} onClick={() => setAttempt((n) => n + 1)}>
-          Tentar novamente
+          {t("Tentar novamente")}
         </button>
       </div>
     );

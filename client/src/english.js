@@ -1,8 +1,16 @@
+import { interfaceEnglish } from "./interfaceEnglish.js";
+import { modEnglish } from "./modEnglish.js";
+import { feedEnglish } from "./feedEnglish.js";
+import { socialEnglish } from "./socialEnglish.js";
 import { libraryEnglish } from "./libraryEnglish.js";
 import { mapEnglish } from "./mapEnglish.js";
 
 // The Portuguese source copy is the fallback key for each message.
 export const english = {
+  ...interfaceEnglish,
+  ...modEnglish,
+  ...feedEnglish,
+  ...socialEnglish,
   ...libraryEnglish,
   ...mapEnglish,
   "Também autorizo confirmar se tenho menos de 18 anos, sem enviar minha data de nascimento ao DataTree.": "I also allow verification of whether I am under 18 without sending my date of birth to DataTree.",

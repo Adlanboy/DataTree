@@ -9,7 +9,7 @@ const notificationFilters = [
 
 function Notifications({ items, unreadCount, filter, onFilter, onMarkAll, older, olderBusy, onOlder, online,
   onOpenNotification, onMarkNotification, onFlash, onPreferences }) {
-  const { t } = useLanguage();
+  const { t, locale } = useLanguage();
   const [busy, setBusy] = useState(false);
   const visible = items.filter((notice) => (filter.type === "all" || filter.type === notice.type) &&
     (!filter.unread || !notice.read));
@@ -66,7 +66,7 @@ function Notifications({ items, unreadCount, filter, onFilter, onMarkAll, older,
                   </> : n.actor?.name && <b>{n.actor.name} </b>}
                   {n.message}
                 </div>
-                <small>{fmtDate(n.createdAt)}{!n.read && " · " + t("Não lida")}</small>
+                <small>{fmtDate(n.createdAt,locale)}{!n.read && " · " + t("Não lida")}</small>
                 <div className="notification-row-actions">
                   {label && <button className="secondary" onClick={() => onOpenNotification(n)}>{label}</button>}
                   {!n.read && <button className="secondary" onClick={() => onMarkNotification(n)}>{t("Marcar como lida")}</button>}

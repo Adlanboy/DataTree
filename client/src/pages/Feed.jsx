@@ -11,7 +11,7 @@ import PostEdit from "../PostEdit.jsx";
 import CommentThreads from "../CommentThreads.jsx";
 import ImageAltField from "../ImageAltField.jsx";
 import { ComposerOptions, FeedControls, Caption, useVisit } from "../FeedOptions.jsx";
-import { Poll, Gallery, Byline, PostTools, CommentAttachment } from "../PostExtras.jsx";
+import { Poll, Gallery, Byline, PostTools, CommentAttachment, fileAudience } from "../PostExtras.jsx";
 import { DraftControls } from "../PostDraft.jsx";
 import { fmtSize, fmtDate, browserIsOnline, ProtectedImage, Avatar, PageTitle, Modal } from "./Shared.jsx";
 
@@ -183,7 +183,7 @@ function Feed({ user, onFlash, refresh, bump, onOpenProfile, scope, onScope, onE
             </button>
           </div>
           {error && <div className="error" role="alert">
-            {hasCurrentPage ? "Não foi possível atualizar. O feed já carregado continua abaixo." : error}{" "}
+            {hasCurrentPage ? t("Não foi possível atualizar. O feed já carregado continua abaixo.") : error}{" "}
             <button type="button" className="secondary" disabled={!online || loading} onClick={bump}>{t("Tentar novamente")}</button>
           </div>}
           {!hasCurrentPage ? !error && (
@@ -217,24 +217,23 @@ function Feed({ user, onFlash, refresh, bump, onOpenProfile, scope, onScope, onE
             <b>{user.name}</b>
             <span>@{user.username}</span>
             <p>
-              {user.bio || "Complete seu perfil para aparecer melhor na rede."}
+              {user.bio || t("Complete seu perfil para aparecer melhor na rede.")}
             </p>
             <div className="stats">
               <strong>
                 {user.followers || 0}
-                <small>seguidores</small>
+                <small>{t("seguidores")}</small>
               </strong>
               <strong>
                 {user.following || 0}
-                <small>seguindo</small>
+                <small>{t("seguindo")}</small>
               </strong>
             </div>
           </div>
           <div className="card tip">
             <b>DataTree</b>
             <p>
-              Publique conteúdo e arquivos. Cada arquivo tem sua própria regra
-              de acesso.
+              {t("Publique conteúdo e arquivos. Cada arquivo tem sua própria regra de acesso.")}
             </p>
           </div>
         </aside>
@@ -244,7 +243,7 @@ function Feed({ user, onFlash, refresh, bump, onOpenProfile, scope, onScope, onE
 }
 
 function Post({ post, onFlash, onScope, scope, onHide, refreshFeed, onOpenProfile, currentUserId, onDelete, onUpdate, videoMode = false, savedView = false, openComments = false, targetCommentId, targetCommentLabel, onTogglePin, pinBusy = false }) {
-  const { t } = useLanguage();
+  const { t, locale } = useLanguage();
   const likeDescription = React.useId();
   const context = usePostActions(!videoMode);
   const article = useRef(null);
@@ -382,14 +381,14 @@ function Post({ post, onFlash, onScope, scope, onHide, refreshFeed, onOpenProfil
     }
   };
   const remove = async () => {
-    if (deleting || !confirm("Excluir esta publicação?")) return;
+    if (deleting || !confirm(t("Excluir esta publicação?"))) return;
     setDeleting(true);
     try {
       await api(`/posts/${post.id}`, {
         method: "DELETE",
       });
       onDelete?.();
-      onFlash("Publicação excluída.");
+      onFlash(t("Publicação excluída."));
     } catch (e) {
       onFlash(e.message);
     } finally {
@@ -403,13 +402,13 @@ function Post({ post, onFlash, onScope, scope, onHide, refreshFeed, onOpenProfil
       url.hash = "";
       url.searchParams.set("post", post.id);
       if (navigator.share) {
-        await navigator.share({ title: `Publicação de ${post.author.name}`, url: url.toString() });
+        await navigator.share({ title: `${t("Publicação de")} ${post.author.name}`, url: url.toString() });
         return;
       }
       if (!navigator.clipboard?.writeText)
-        throw new Error("O navegador não permite copiar o link neste endereço.");
+        throw new Error(t("O navegador não permite copiar o link neste endereço."));
       await navigator.clipboard.writeText(url.toString());
-      onFlash("Link copiado.");
+      onFlash(t("Link copiado."));
     } catch (e) {
       if (e.name !== "AbortError") onFlash(e.message);
     }
@@ -421,7 +420,7 @@ function Post({ post, onFlash, onScope, scope, onHide, refreshFeed, onOpenProfil
       const data = await api(`/posts/${post.id}/repost`, { method: "POST" });
       setReposted(data.reposted); setReposts(data.reposts);
       onUpdate?.({ reposted: data.reposted, reposts: data.reposts });
-      onFlash(data.reposted ? "Publicação repostada no feed." : "Repostagem desfeita.");
+      onFlash(t(data.reposted ? "Publicação repostada no feed." : "Repostagem desfeita."));
     } catch (e) { onFlash(e.message); }
     finally { setReposting(false); }
   };
@@ -434,7 +433,7 @@ function Post({ post, onFlash, onScope, scope, onHide, refreshFeed, onOpenProfil
       });
       setBookmarked(data.bookmarked);
       onUpdate?.({ bookmarked: data.bookmarked });
-      onFlash(data.bookmarked ? "Adicionado aos seus Salvos." : "Removido dos seus Salvos.");
+      onFlash(t(data.bookmarked ? "Adicionado aos seus Salvos." : "Removido dos seus Salvos."));
     } catch (error) {
       onFlash(error.message);
     } finally {
@@ -463,7 +462,7 @@ function Post({ post, onFlash, onScope, scope, onHide, refreshFeed, onOpenProfil
     setDeleting(true);
     try {
       await api(`/moderation/posts/${post.id}/remove`, { method: "POST", body: JSON.stringify({ reason: removalReason }) });
-      onDelete?.(); onFlash("Publicação removida pela moderação.");
+      onDelete?.(); onFlash(t("Publicação removida pela moderação."));
     } catch (e) { onFlash(e.message); }
     finally { setDeleting(false); }
   };
@@ -477,9 +476,9 @@ function Post({ post, onFlash, onScope, scope, onHide, refreshFeed, onOpenProfil
         reportButton && ["Denunciar publicação", () => setReporting(true), reported],
       ]} />}
       {(post.pinned || onTogglePin) && <div className="post-pin-controls">
-        {post.pinned && <span className="profile-pin-badge"><span aria-hidden="true">◆ </span>Fixada no perfil</span>}
+        {post.pinned && <span className="profile-pin-badge"><span aria-hidden="true">◆ </span>{t("Fixada no perfil")}</span>}
         {onTogglePin && <button type="button" className="secondary" disabled={pinBusy} onClick={onTogglePin}>
-          {post.pinned ? "Desafixar do perfil" : "Fixar no perfil"}
+          {t(post.pinned ? "Desafixar do perfil" : "Fixar no perfil")}
         </button>}
       </div>}
       <div className="post-head">
@@ -490,14 +489,14 @@ function Post({ post, onFlash, onScope, scope, onHide, refreshFeed, onOpenProfil
         >
           <b>{post.author.name}</b>
           <span>
-            @{post.author.username} · {fmtDate(post.createdAt)}
-            {revision.editedAt && <span className="post-edited"> · Editada</span>}
+            @{post.author.username} · {fmtDate(post.createdAt, locale)}
+            {revision.editedAt && <span className="post-edited"> · {t("Editada")}</span>}
           </span>
         </button>
         <TitleBadge title={post.author.title} />
         {videoMode && bookmarkButton}
         {videoMode && reportButton}
-        {post.canRemove && <button className="more" onClick={() => setRemoving(!removing)}>Derrubar</button>}
+        {post.canRemove && <button className="more" onClick={() => setRemoving(!removing)}>{t("Derrubar")}</button>}
         {(currentUserId === post.author.id || (state.collaborator?.accepted && currentUserId === state.collaborator.id)) && (
           <button className="more post-edit-button" onClick={() => setEditingPost(true)}
             aria-label={isVideo ? t("Editar legenda") : t("Editar publicação")}>{t("Editar")}</button>
@@ -509,7 +508,7 @@ function Post({ post, onFlash, onScope, scope, onHide, refreshFeed, onOpenProfil
             disabled={deleting}
             onClick={remove}
           >
-            Excluir
+            {t("Excluir")}
           </button>
         )}
       </div>
@@ -518,14 +517,14 @@ function Post({ post, onFlash, onScope, scope, onHide, refreshFeed, onOpenProfil
           setRevision(saved);
           onUpdate?.(saved);
           setEditingPost(false);
-          onFlash("Publicação atualizada.");
+          onFlash(t("Publicação atualizada."));
         }} />}
       {reporting && <ReportDialog Modal={Modal} post={post} onClose={() => setReporting(false)} onSent={() => {
         setReported(true);
         setReporting(false);
-        onFlash("Denúncia recebida pela moderação.");
+        onFlash(t("Denúncia recebida pela moderação."));
       }} />}
-      {removing && <form className="post-removal" onSubmit={moderate}><label>Motivo da remoção<input required maxLength={1000} value={removalReason} onChange={(e) => setRemovalReason(e.target.value)} /></label><button className="danger" disabled={deleting || !removalReason.trim()}>Confirmar remoção</button><button type="button" className="secondary" onClick={() => setRemoving(false)}>Cancelar</button></form>}
+      {removing && <form className="post-removal" onSubmit={moderate}><label>{t("Motivo da remoção")}<input required maxLength={1000} value={removalReason} onChange={(e) => setRemovalReason(e.target.value)} /></label><button className="danger" disabled={deleting || !removalReason.trim()}>{t("Confirmar remoção")}</button><button type="button" className="secondary" onClick={() => setRemoving(false)}>{t("Cancelar")}</button></form>}
       {concealed ? <div className="feed-warning">
         <b>{t("Conteúdo sensível")}</b>
         <button type="button" className="secondary" onClick={() => setRevealed(true)}>{t("Ver conteúdo")}</button>
@@ -536,7 +535,7 @@ function Post({ post, onFlash, onScope, scope, onHide, refreshFeed, onOpenProfil
       <Gallery post={post} imageAlt={revision.imageAlt} Image={ProtectedImage} />
       {post.fileUnavailable && (
         <p className="privacy-note">
-          Você não tem acesso ao anexo desta publicação.
+          {t("Você não tem acesso ao anexo desta publicação.")}
         </p>
       )}
       {post.file && (
@@ -553,7 +552,7 @@ function Post({ post, onFlash, onScope, scope, onHide, refreshFeed, onOpenProfil
             <div>
               <b>{post.file.name}</b>
               <small>
-                {fmtSize(post.file.size)} · {post.file.visibility}
+                {fmtSize(post.file.size)} · {fileAudience(post.file.visibility, t)}
               </small>
             </div>
             <strong>↓</strong>
@@ -588,14 +587,14 @@ function Post({ post, onFlash, onScope, scope, onHide, refreshFeed, onOpenProfil
         <div className="comments">
           {targetCommentId && commentsReady && !comments.some((row) => row.id === targetCommentId && !row.deleted) &&
             <p className="comment-target-note" role="status">
-              {targetCommentLabel ? "O comentário deste link" : "O comentário desta notificação"} não está mais disponível.
+              {t(targetCommentLabel ? "O comentário deste link não está mais disponível." : "O comentário desta notificação não está mais disponível.")}
             </p>}
           <CommentThreads canPin={currentUserId === post.author.id} onRefresh={refreshComments} Image={ProtectedImage} comments={comments} busy={sending} currentUserId={currentUserId} postId={post.id}
             Modal={Modal} onFlash={onFlash} targetCommentId={targetCommentId} targetCommentLabel={targetCommentLabel}
             onSaved={(patch) => {
               setComments((rows) => rows.map((row) => row.id === patch.id ? { ...row, ...patch } : row));
               refreshComments().catch(() => { /* The confirmed edit already appears in the thread. */ });
-              onFlash("Comentário atualizado.");
+              onFlash(t("Comentário atualizado."));
             }} onRemoved={(id) => {
               setComments((rows) => rows.some((row) => row.parentId === id && !row.deleted)
                 ? rows.map((row) => row.id === id ? { id, deleted: true } : row)
@@ -604,17 +603,17 @@ function Post({ post, onFlash, onScope, scope, onHide, refreshFeed, onOpenProfil
               if (reply?.id === id) setReply(null);
               commentInput.current?.focus();
               refreshComments().catch(() => { /* The confirmed removal already appears in the thread. */ });
-              onFlash("Comentário apagado.");
+              onFlash(t("Comentário apagado."));
             }} onReply={(target) => {
             setReply(target);
             commentInput.current?.focus();
           }} />
-          {reply && <div className="comment-reply-target" role="group" aria-label="Resposta a comentário">
-            <span>Respondendo ao comentário de <b>{reply.user?.name || "Conta"}</b></span>
+          {reply && <div className="comment-reply-target" role="group" aria-label={t("Resposta a comentário")}>
+            <span>{t("Respondendo ao comentário de")} <b>{reply.user?.name || t("Conta")}</b></span>
             <button type="button" className="secondary" disabled={sending} onClick={() => {
               setReply(null);
               commentInput.current?.focus();
-            }}>Cancelar resposta</button>
+            }}>{t("Cancelar resposta")}</button>
           </div>}
           <CommentAttachment fileId={commentFile} onChange={setCommentFile} disabled={sending} />
           <div className="comment-compose">
@@ -627,10 +626,10 @@ function Post({ post, onFlash, onScope, scope, onHide, refreshFeed, onOpenProfil
                 if (e.key === "Enter" && !e.nativeEvent.isComposing)
                   sendComment();
               }}
-              placeholder={reply ? "Escreva sua resposta…" : "Escreva um comentário…"}
+              placeholder={t(reply ? "Escreva sua resposta…" : "Escreva um comentário…")}
             />
             <button disabled={sending || !comment.trim()} onClick={sendComment}>
-              {sending ? "Enviando…" : "Enviar"}
+              {t(sending ? "Enviando…" : "Enviar")}
             </button>
           </div>
         </div>
@@ -640,10 +639,15 @@ function Post({ post, onFlash, onScope, scope, onHide, refreshFeed, onOpenProfil
 }
 
 function SharedPost({ postId, user, onFlash, onOpenProfile, openComments = false, targetCommentId, targetCommentLabel }) {
+  const { t } = useLanguage();
+  const [deleted, setDeleted] = useState(false);
   const [post, setPost] = useState(null),
     [error, setError] = useState("");
   useEffect(() => {
     const controller = new AbortController();
+    setDeleted(false);
+    setError("");
+    setPost(null);
     api(`/posts/${encodeURIComponent(postId)}`, {
       signal: controller.signal,
     })
@@ -656,8 +660,8 @@ function SharedPost({ postId, user, onFlash, onOpenProfile, openComments = false
   return (
     <>
       <PageTitle kicker="REDE" title="Publicação" />
-      {error ? (
-        <div className="empty" role="alert">{error}</div>
+      {error || deleted ? (
+        <div className="empty" role="alert">{deleted ? t("Publicação excluída.") : error}</div>
       ) : post ? (
         <Post
           post={post}
@@ -669,11 +673,11 @@ function SharedPost({ postId, user, onFlash, onOpenProfile, openComments = false
           targetCommentLabel={targetCommentLabel}
           onDelete={() => {
             setPost(null);
-            setError("Publicação excluída.");
+            setDeleted(true);
           }}
         />
       ) : (
-        <div className="empty">Carregando publicação…</div>
+        <div className="empty">{t("Carregando publicação…")}</div>
       )}
     </>
   );
