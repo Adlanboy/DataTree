@@ -337,3 +337,46 @@ test("o selo e o desafio não sobrevivem à troca de autoridade",async()=>{
   db.prepare("UPDATE profile_proofs SET verified_scope=NULL WHERE user_id=?").run(id);
   assert.equal((await json("/api/me",person)).identity.verified,false);
 });
+
+test("proteção revalida menções, melhores amigos, convites e edição em colaboração", async () => {
+  const young=await register("autor-jovem"), owner=await register("autor-adulto");
+  for (const [a,b] of [[owner,young],[young,owner]]) await json("/api/users/"+b.user.id+"/follow",a,"POST");
+  const handle={username:young.user.username};
+  const post=async(content, audience="profile")=>"/api/posts/"+(await json("/api/posts",owner,"POST",{content,audience})).id;
+  const invite=(path)=>path+"/collaboration";
+  const friends=async()=> (await json("/api/feed/preferences",owner)).friends;
+  const mentions=async()=> (await json("/api/notifications",young)).filter(n=>n.message.includes("mencionou"));
+  const mention=()=>post("Oi @"+young.user.username);
+  await json("/api/feed/friends",owner,"PUT",handle);
+  const privatePost=await post("Interno","close"), joint=await post("Em conjunto"), pending=await post("Convite");
+  await json(invite(joint),owner,"PUT",handle);
+  await json(invite(joint),young,"PUT",{accept:true});
+  await json(invite(pending),owner,"PUT",handle);
+  assert.equal((await json(privatePost,young)).content,"Interno");
+
+  await patch(young,{identity:{location:{age:"minor"}}});
+  const open=await mention();
+  assert.equal((await mentions()).length,0);
+  assert.deepEqual(await friends(),[]);
+  assert.equal((await call(privatePost,young)).status,404);
+  assert.equal((await call(invite(open),owner,"PUT",handle)).status,400);
+  assert.equal((await call(invite(pending),young,"PUT",{accept:true})).status,400);
+  const edit={editVersion:0,content:"Editado"};
+  assert.equal((await call(joint,young,"PATCH",edit)).status,404);
+  assert.deepEqual((await json(joint,owner)).collaborator,{unavailable:true});
+  assert.equal((await json(joint,young)).collaborator,null);
+
+  await json("/api/me/follow-requests",owner,"POST",handle);
+  const review="/api/me/follow-requests/"+owner.user.id;
+  await json(review,young,"PATCH",{action:"approve"});
+  await mention();
+  assert.equal((await mentions()).length,1);
+  assert.equal((await friends())[0].id,young.user.id);
+  assert.equal((await json(privatePost,young)).content,"Interno");
+  assert.equal((await json(joint,young,"PATCH",edit)).content,"Editado");
+  await json(review,young,"PATCH",{action:"revoke"});
+  await mention();
+  assert.equal((await mentions()).length,1);
+  assert.equal((await call(joint,young,"PATCH",{...edit,editVersion:1})).status,404);
+  assert.equal((await call(invite(joint),owner,"DELETE")).status,204);
+});

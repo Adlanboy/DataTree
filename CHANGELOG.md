@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Proteção de contatos após alteração de faixa etária
+
+A política de contatos é compartilhada pelo chat, pelo feed e pelas notificações sociais. Um vínculo público anterior à proteção precisa de aprovação para esses acessos.
+
 ## Conferência do conteúdo na importação PostgreSQL
 
 A importação compara um resumo SHA-256 incremental por tabela antes de confirmar a transação. Diferenças de valores interrompem a carga mesmo com a quantidade correta de linhas.

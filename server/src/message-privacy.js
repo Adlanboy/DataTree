@@ -1,4 +1,4 @@
-import { minorStatus } from "./security/minors.js";
+import { minorStatus, protectedContactPolicy } from "./security/minors.js";
 import { createPresence } from "./presence.js";
 
 export function migrateMessageBlocks(db) {
@@ -45,18 +45,13 @@ export function installMessagePrivacy(app, { db, auth, getUser, restriction, inv
   const protectedResponse = (_req, res, next) => { res.set("Cache-Control", "private, no-store"); next(); };
 
   const minor=minorStatus(db);
-  const approved=db.prepare("SELECT 1 FROM profile_access WHERE user_id=? AND viewer_id=?");
+  const protectedContact=protectedContactPolicy(db,minor);
   function canSend(senderId, target) {
     if (senderId === target.id) return !restriction(target);
     if (blocked.get(senderId, target.id) || blocked.get(target.id, senderId) || restriction(target)) return false;
     if (target.message_policy === "none") return false;
-    const youngSender=minor(senderId), youngRecipient=minor(target.id);
-    if (youngSender || youngRecipient) {
-      // An old public follow is not approval to contact a protected account.
-      return !!follows.get(senderId,target.id) && !!follows.get(target.id,senderId)
-        && (!youngSender || !!approved.get(senderId,target.id))
-        && (!youngRecipient || !!approved.get(target.id,senderId));
-    }
+    const protectedDecision=protectedContact(senderId,target.id);
+    if (protectedDecision !== null) return protectedDecision;
     if (target.chat_requests_only && !follows.get(target.id,senderId))
       return requestState.get(senderId,target.id)?.state==="accepted";
     return target.message_policy !== "following" || !!follows.get(target.id, senderId);

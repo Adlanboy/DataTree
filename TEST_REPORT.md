@@ -2,6 +2,10 @@
 
 Base do piloto `bd4dce1`, interface de referência em `83c8f3f`, cobertura adicional de biblioteca em `892681f` e rotação de campos no servidor após `17f6fef`. Execução local com Node 24.22.3 e npm 11.19.1. Bancos, contas e uploads descartáveis. Sem escrita em dados reais, contato com clientes ou cobrança.
 
+## Proteção de contatos após alteração de faixa etária
+
+Passaram os 25 testes de identidade, feed e push Android com API local. A cobertura inclui conteúdo e convites anteriores, aceitação, nova tentativa de entrega e retirada da aprovação. A garantia depende da declaração ou da validação de idade.
+
 ## Conferência do conteúdo na importação PostgreSQL
 
 Passaram oito testes com PGlite e o ensaio isolado em PostgreSQL 17.12 com 103 tabelas, 2.063 linhas, 66 índices adicionais e 8 escritores. Lote ausente e alteração de conteúdo com a mesma contagem causaram reversão. A aplicação permanece em SQLite.

@@ -1,3 +1,5 @@
+import { approvedMutual } from "./security/minors.js";
+
 // Only the author may read a scheduled post or retrieve an expired story from
 // their archive. Keep this predicate ahead of LIMIT in every reader.
 export const unblocked = (other) => `NOT EXISTS (
@@ -6,10 +8,7 @@ export const unblocked = (other) => `NOT EXISTS (
     (blocked_id=@viewer AND blocker_id=${other})
 )`;
 
-export const mutual = (other) => `EXISTS (
-  SELECT 1 FROM follows a JOIN follows b ON a.follower_id=b.following_id AND b.follower_id=a.following_id
-  WHERE a.follower_id=@viewer AND a.following_id=${other}
-)`;
+export const mutual = (other) => approvedMutual("@viewer",other);
 
 export function foldTerm(input) {
   return (input || "").normalize("NFKD").replace(/[\p{M}\p{Cf}]/gu, "").toLowerCase().trim();

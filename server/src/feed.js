@@ -1,5 +1,5 @@
 import { protectFilters } from "./security/feed-fields.js";
-import {minorStatus} from "./security/minors.js";
+import { minorStatus, protectedContactPolicy } from "./security/minors.js";
 import { commentVisibility, foldTerm, migrateFeed, mutual, postVisibility, topic, topicsIn, unblocked } from "./feed-schema.js";
 export { commentVisibility, postVisibility };
 
@@ -10,6 +10,8 @@ export function installFeed(app, { db, auth, invalid, now, text, canAccessFile, 
   migrateFeed(db);
   const terms = protectFilters(db, vault);
   const minor=minorStatus(db);
+  const protectedContact = protectedContactPolicy(db,minor);
+  const contactAllowed = (a,b) => protectedContact(a,b) !== false;
   const args = (viewer, extra) => ({ viewer, now: now(), ...extra });
   const visible = db.prepare(`SELECT p.* FROM posts p JOIN users u ON p.author_id=u.id
     WHERE p.id=@post AND ${postVisibility}`);
@@ -108,7 +110,7 @@ export function installFeed(app, { db, auth, invalid, now, text, canAccessFile, 
     AND (u.suspended_until IS NULL OR u.suspended_until<=@now)`);
   function coauthor(post, viewer) {
     const user = collaborator.get(args(viewer, { post: post.id }));
-    if (!user || !find(user.id, post.id)) {
+    if (!user || !contactAllowed(post.author_id, user.id) || !find(user.id, post.id)) {
       // Owners must be able to revoke a now-inaccessible collaborator.
       if (viewer === post.author_id && db.prepare("SELECT 1 FROM post_collaboration WHERE post_id=?").get(post.id))
         return { unavailable: true };
@@ -192,7 +194,8 @@ export function installFeed(app, { db, auth, invalid, now, text, canAccessFile, 
         .run(post.id, person.id).changes) throw invalid("Remova o convite anterior primeiro.");
       createNotification(person.id, user.id, "comment", "convidou você para editar uma publicação.", `post:${post.id}`);
     } else {
-      if (req.body?.accept !== true || !db.prepare("UPDATE post_collaboration SET accepted=1 WHERE user_id=? AND post_id=?")
+      if (req.body?.accept !== true || !contactAllowed(post.author_id,user.id) ||
+          !db.prepare("UPDATE post_collaboration SET accepted=1 WHERE user_id=? AND post_id=?")
         .run(user.id, post.id).changes) throw missing();
     }
     res.json(coauthor(post, user.id));
@@ -303,7 +306,7 @@ export function installFeed(app, { db, auth, invalid, now, text, canAccessFile, 
   }
   return {
     find, details, save, index, attachComment, commentDetails, readFilters: terms.read,
-    restricted: (owner, actor) => !!restricted.get(owner, actor),
+    restricted: (owner, actor) => !!restricted.get(owner, actor) || !contactAllowed(owner, actor),
     canReadComment: (viewer, id) => !!db.prepare(`SELECT 1 FROM comments WHERE id=@id AND deleted_at IS NULL
       AND ${commentVisibility("comments")}`).get({ viewer, id }),
     count: (author, viewer) => visibleCount.get(args(viewer, { author })).n,

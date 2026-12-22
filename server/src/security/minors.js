@@ -4,6 +4,28 @@ export function minorStatus(db) {
   return id=>!!check.get(id);
 }
 
+// Only SQL identifiers and named placeholders from the application belong
+// here. An old public follow is not approval to contact a protected account.
+const approvedForMinor = (owner,viewer) => `NOT EXISTS (
+  SELECT 1 FROM profile_identity mi
+  WHERE mi.user_id=${owner} AND json_extract(mi.policy,'$.age')='minor'
+    AND NOT EXISTS (SELECT 1 FROM profile_access ma WHERE ma.user_id=mi.user_id AND ma.viewer_id=${viewer})
+)`;
+
+export const approvedMutual = (viewer,other) => `EXISTS (
+  SELECT 1 FROM follows a JOIN follows b ON a.follower_id=b.following_id AND b.follower_id=a.following_id
+  WHERE a.follower_id=${viewer} AND a.following_id=${other}
+    AND ${approvedForMinor("a.follower_id","a.following_id")}
+    AND ${approvedForMinor("a.following_id","a.follower_id")}
+)`;
+
+// null delegates to ordinary adult settings. Recheck on every use, including
+// outstanding invitations and retries of social notifications.
+export function protectedContactPolicy(db, minor) {
+  const approved=db.prepare(`SELECT 1 WHERE ${approvedMutual("@viewer","@other")}`);
+  return (viewer,other) => minor(viewer) || minor(other) ? !!approved.get({viewer,other}) : null;
+}
+
 export function installMinorSafeguards(db) {
   // Both first-time identity creation and subsequent edits must apply the same
   // restrictions in the profile transaction. Preserve a prior full refusal.
