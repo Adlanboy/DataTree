@@ -68,6 +68,8 @@ export function openapi(app,flags={}) {
         operation.parameters=parameters.concat({name:'X-Message-Key',in:'header',required:true,
           schema:{type:'string',pattern:'^[a-f0-9]{32}$'}});
       }
+      if (method==='get' && url==='/api/spaces/account') operation.parameters=[{name:'passes',in:'query',
+        description:'Inclui assinaturas próprias e totais por canal apenas no ambiente de teste.',schema:{type:'string',enum:['1']}}];
       if (method==='get' && url==='/api/v1/spaces') operation.parameters=[{name:'before',in:'query',schema:id}];
       if(stream && url.endsWith('/stream')) operation.parameters=parameters.concat({name:'Range',in:'header',schema:{type:'string'}});
       const body=schemas[method+' '+url] ?? schemas[url];

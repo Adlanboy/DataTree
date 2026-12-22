@@ -46,3 +46,10 @@ Ative a configuração de planos acima e acrescente `DATATREE_STRIPE_CREATOR_PAS
 Na revisão do canal, confira o preço e gere o link de teste. O servidor usa a mesma origem de retorno dos planos, uma referência aleatória e o nome genérico do produto. Volte ao canal e selecione **Verificar pagamento de teste**. Recarregar a página preserva o pedido. A confirmação de um pagamento único de teste libera 30 dias a partir da concessão. Um pedido cancelado ou vencido não pode conceder acesso, mesmo se a sessão hospedada ainda estiver aberta. Mudança de preço, bloqueio, transferência ou saída invalidam pedidos pendentes. Não há assinatura recorrente nem repasse ao criador.
 
 Execute `npm run build` e `npm --prefix client run e2e -- commerce.spec.js` para testar com o provedor isolado do laboratório. O ensaio não usa uma conta Stripe.
+
+
+### Consulta pelo participante e pelo criador
+
+Em **Espaços → Meu painel**, cada participante vê as assinaturas de teste ativas com a data final, o criador e o valor aceito. Selecione uma para abrir o canal e revisar ou cancelar. A pessoa responsável pelo canal recebe apenas o total simulado e a quantidade de assinaturas em vigor por canal. Verifique os números em duas contas separadas após cancelar ou alterar a oferta. Não há renovação automática ou repasse.
+
+`GET /api/spaces/account?passes=1` usa a sessão atual e retorna `passes.subscriptions` e `passes.channels`. Não aceita um parâmetro para consultar outro titular. Fora do ambiente de teste ou sem a opção, a resposta omite `passes`.

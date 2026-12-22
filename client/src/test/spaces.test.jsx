@@ -5,7 +5,8 @@ import assert from "node:assert/strict";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { vi } from "./mocks.js";
 import Spaces from "../Spaces.jsx";
-import { calendarFile } from "../SpaceTools.jsx";
+import { LanguagePicker, LocaleProvider } from "../Locale.jsx";
+import { CreatorPanel, calendarFile } from "../SpaceTools.jsx";
 
 const id = "3c210f81-9ff0-43ad-b772-a95fab17aae1";
 const user = { id: "a", username: "ana", publicProfile: true };
@@ -19,7 +20,7 @@ function setup(handler, initialSpace) {
   Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
   const flash = vi.fn();
   vi.stubGlobal("fetch", async (url, options) => {
-    if (url === "/api/spaces/account") return Response.json(account);
+    if (url === "/api/spaces/account" || url === "/api/spaces/account?passes=1") return Response.json(account);
     const path = url.split("?")[0];
     const result = await handler(path, options.method || "GET", options.body && JSON.parse(options.body));
     if (result instanceof Response) return result;
@@ -170,4 +171,28 @@ test("checkout de canal exige revisão antes do envio e não libera conteúdo po
   assert.equal(screen.queryByRole("button",{name:/Cancelar assinatura de teste/}),null);
   fireEvent.click(await screen.findByRole("button",{name:"Verificar pagamento de teste"}));
   await screen.findByRole("button",{name:/Cancelar assinatura de teste/});
+});
+
+test("assinaturas mostram o preço aceito e o total por canal sem traduzir os nomes", () => {
+  const passes = {
+    subscriptions: [{id,name:"Assinaturas ativas",owner:"ana",cents:1950,expiresAt:"2027-01-01T02:00:00Z"}],
+    channels: [{id:"mine",name:"Total simulado",active:2,cents:4200}],
+  };
+  const opened = [];
+  const panel = (sandbox,busy) => <LocaleProvider><LanguagePicker/><CreatorPanel user={user} busy={busy}
+    open={channel => opened.push(channel)} account={{...account,creator:true,sandbox,passes}} /></LocaleProvider>;
+  const {rerender} = render(panel(true,false));
+  assert.match(button(/@ana/).textContent,/19,50/);
+  fireEvent.change(screen.getByLabelText("Idioma"),{target:{value:"en"}});
+  const pass=button(/Assinaturas ativas/);
+  assert.match(pass.textContent,/19\.50/);
+  assert.equal(pass.querySelector("time").dateTime,passes.subscriptions[0].expiresAt);
+  fireEvent.click(pass);
+  fireEvent.click(button(/Total simulado.*Active subscriptions.*2.*42\.00/));
+  assert.deepEqual(opened,[id,"mine"]);
+  rerender(panel(true,true));
+  assert.equal(button(/@ana/).disabled,true);
+  rerender(panel(false,false));
+  assert.equal(screen.queryByText("My test subscriptions"),null);
+  assert.equal(screen.queryByText("Test subscriptions by channel"),null);
 });

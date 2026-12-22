@@ -28,15 +28,37 @@ export function installSpaceTools(app, {
       (SELECT COUNT(*) FROM spaces WHERE owner_id=@me) spaces,
       (SELECT COUNT(*) FROM space_referrals WHERE sponsor_id=@me) referrals`).get({ me, at:now() });
     const referred = !!db.prepare("SELECT 1 FROM space_referrals WHERE user_id=?").get(me);
+    let passes;
     if (commerceSandbox()) {
+      const at = now();
+      if (req.query.passes === "1") {
+        // Limit the private list to memberships with current access. A creator
+        // only receives totals for their own channels, never subscriber IDs.
+        const joined = db.prepare(`SELECT g.*, s.cents, s.expires_at FROM space_test_subscriptions s
+          JOIN spaces g ON g.id=s.space_id JOIN space_creators c ON c.user_id=g.owner_id
+          WHERE s.user_id=? AND s.expires_at>? AND g.kind='channel'
+          ORDER BY s.expires_at,g.id`).all(me,at);
+        const subscriptions = [];
+        for (const row of joined) {
+          const channel = summary(row,me);
+          if (channel?.member) subscriptions.push({id:channel.id,name:channel.name,owner:channel.owner.username,
+            cents:row.cents,expiresAt:row.expires_at});
+        }
+        const channels = db.prepare(`SELECT g.id,g.name,COUNT(*) AS active,SUM(s.cents) AS cents
+          FROM spaces g JOIN space_test_subscriptions s ON g.id=s.space_id
+          JOIN space_creators c ON c.user_id=g.owner_id
+          WHERE g.owner_id=? AND g.kind='channel' AND s.expires_at>?
+          GROUP BY g.id,g.name ORDER BY cents DESC,g.id`).all(me,at);
+        passes={subscriptions,channels};
+      }
       stats.testOrders = db.prepare(`SELECT COUNT(*) n FROM space_test_orders o
         JOIN space_entries e ON e.id=o.entry_id WHERE e.author_id=?`).get(me).n;
       const active = db.prepare(`SELECT COUNT(*) n, COALESCE(SUM(s.cents),0) cents FROM space_test_subscriptions s
-        JOIN spaces g ON g.id=s.space_id WHERE g.owner_id=? AND s.expires_at>?`).get(me, now());
+        JOIN spaces g ON g.id=s.space_id WHERE g.owner_id=? AND s.expires_at>?`).get(me, at);
       stats.testSubscriptions = active.n;
       stats.testSubscriptionCents = active.cents;
     }
-    res.json({ stats, checkout:checkout(me), sandbox: commerceSandbox(), creator: !!creator.get(me), referred, plans, ...accountPlan(db, me) });
+    res.json({ stats, passes, checkout:checkout(me), sandbox: commerceSandbox(), creator: !!creator.get(me), referred, plans, ...accountPlan(db, me) });
   });
   app.put(update + "/plan", sandbox, (req, res) => {
     if (checkout(req.user.id)) return res.status(409).json({error:"Use o checkout de teste."});

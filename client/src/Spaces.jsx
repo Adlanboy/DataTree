@@ -248,7 +248,7 @@ export default function Spaces({ user, onOpenProfile, onMessage, onFlash, live, 
   useEffect(() => { open(initial); }, [initial]);
   useEffect(() => {
     const controller = new AbortController();
-    api(base + "/account", { signal: controller.signal }).then((response) => {
+    api(base + (view === "account" ? "/account?passes=1" : "/account"), { signal: controller.signal }).then((response) => {
       if (!controller.signal.aborted) setAccount(response);
     }).catch((reason) => { if (!controller.signal.aborted) setError(reason.message); });
     return () => controller.abort();
@@ -307,7 +307,7 @@ export default function Spaces({ user, onOpenProfile, onMessage, onFlash, live, 
       {t("Tentar novamente")}</button></div>}
     {view === "new" && <section className="card"><SpaceForm busy={busy} onSave={(data) => run("", "POST", data)} /></section>}
     {view === "catalog" && <Marketplace open={open} />}
-    {view === "account" && account && <CreatorPanel {...{ account, user, busy, run }} />}
+    {view === "account" && account && <CreatorPanel {...{ account, user, busy, run, open }} />}
     {view === home && <>
       <form className="sp-row" onSubmit={(e) => { e.preventDefault(); setQuery(fields(e.currentTarget).search); }}>
         <input type="search" name="search" aria-label={t("Pesquisar espaços públicos")} defaultValue={query}

@@ -107,11 +107,41 @@ export function ChannelPass({ detail, run, busy }) {
   </div>;
 }
 
-export function CreatorPanel({ account, run, busy, user }) {
+function PassOverview({ passes, open, busy }) {
+  const { t, locale } = useSpaceLanguage();
+  const { subscriptions, channels } = passes;
+  if (!subscriptions.length && !channels.length) return null;
+  return <>
+    {subscriptions.length > 0 && <section className="card sp-stack" aria-label={t("Minhas assinaturas de teste")}>
+      <h2>{t("Minhas assinaturas de teste")}</h2>
+      <small>{t("Sem renovação automática. Abra o canal para ver o conteúdo ou cancelar.")}</small>
+      <div className="sp-list">
+        {subscriptions.map(item => <button key={item.id} className="card sp-stack" disabled={busy} onClick={() => open(item.id)}>
+          <strong>{item.name}</strong>
+          <span>@{item.owner} · {price(item.cents,locale)}</span>
+          <small>{t("Acesso até")} <time dateTime={item.expiresAt}>{formatDate(item.expiresAt,locale)}</time></small>
+        </button>)}
+      </div>
+    </section>}
+    {channels.length > 0 && <section className="card sp-stack" aria-label={t("Assinaturas de teste por canal")}>
+      <h2>{t("Assinaturas de teste por canal")}</h2>
+      <div className="sp-list">
+        {channels.map(item => <button key={item.id} className="card sp-stack" disabled={busy} onClick={() => open(item.id)}>
+          <strong>{item.name}</strong>
+          <small>{t("Assinaturas ativas")} · {item.active}</small>
+          <span>{t("Total simulado")} · {price(item.cents,locale)}</span>
+        </button>)}
+      </div>
+    </section>}
+  </>;
+}
+
+export function CreatorPanel({ account, run, busy, user, open }) {
   const { t, locale } = useSpaceLanguage();
   const { stats, sandbox, checkout, plans, plan, extraGiB, referred, creator } = account;
   const change = (key, data, remove) => run("/account/" + key, remove ? "DELETE" : "PUT", data);
   return <div className="sp-stack">
+    {sandbox && account.passes && <PassOverview passes={account.passes} open={open} busy={busy} />}
     <section className="card sp-stack">
       <h2>{t("Painel de criadores")}</h2>
       <dl className="sp-numbers">

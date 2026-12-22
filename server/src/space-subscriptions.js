@@ -5,6 +5,7 @@ export function migrateSubscriptions(db) {
     db.exec("ALTER TABLE space_test_subscriptions ADD COLUMN cents INTEGER NOT NULL DEFAULT 0 CHECK(cents BETWEEN 0 AND 1000000)");
   }
   db.exec(`
+    CREATE INDEX IF NOT EXISTS passes_by_user ON space_test_subscriptions(user_id,expires_at,space_id);
     CREATE TABLE IF NOT EXISTS space_test_prices (
       space_id TEXT PRIMARY KEY REFERENCES spaces(id) ON DELETE CASCADE,
       cents INTEGER NOT NULL CHECK(cents BETWEEN 0 AND 1000000)

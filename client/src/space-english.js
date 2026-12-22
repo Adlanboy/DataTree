@@ -2,6 +2,12 @@ import { useLanguage } from "./Locale.jsx";
 
 // Loaded with Spaces. Only interface labels and trusted catalog strings belong here.
 const labels = {
+  "Minhas assinaturas de teste": "My test subscriptions",
+  "Sem renovação automática. Abra o canal para ver o conteúdo ou cancelar.": "No automatic renewal. Open a channel to view its content or cancel.",
+  "Acesso até": "Access until",
+  "Assinaturas de teste por canal": "Test subscriptions by channel",
+  "Assinaturas ativas": "Active subscriptions",
+  "Total simulado": "Simulated total",
   "Acesso de teste ao canal por 30 dias": "30-day test access to the channel",
   "Revisar assinatura de teste no Stripe": "Review Stripe test subscription",
   "O preço deste canal está abaixo do mínimo do checkout de teste.": "The channel price is below the test checkout minimum.",

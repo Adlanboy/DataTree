@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Assinaturas no painel de espaços
+
+O participante confere validade, valor aceito e criador, abre o canal e pode cancelar. O criador vê contagens e totais simulados por canal, sem nomes de assinantes. A consulta é privada, sob demanda e exclusiva do sandbox.
+
 ## Restrições da homologação PostgreSQL
 
 A exportação confere colunas de 11 tabelas do DataTree antes de gerar SQL e aplica restrições equivalentes no destino. A inspeção recusa filtros antigos e conteúdo restrito que ainda esteja em colunas abertas. Essa verificação estrutural não autentica a cifra.

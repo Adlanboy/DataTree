@@ -335,6 +335,12 @@ test("preço de teste exige aceite, preserva vigência e revoga acesso ao sair o
   const first=await call(peer,channel);
   assert.equal(first.entries.length,1);
   assert.equal(first.subscribedCents,2590);
+  const passes=async person=>(await call(person,panel+"?passes=1")).passes;
+  assert.equal((await call(peer,panel)).passes,undefined);
+  assert.deepEqual(await passes(peer),{subscriptions:[{id:first.id,name:"channel",owner:owner.user.username,
+    cents:2590,expiresAt:first.subscribedUntil}],channels:[]});
+  assert.deepEqual(await passes(owner),{subscriptions:[],channels:[{id:first.id,name:"channel",active:1,cents:2590}]});
+  assert.deepEqual(await passes(other),{subscriptions:[],channels:[]});
   migrateSpaces(db);
   process.env.NODE_ENV = "production";
   try {
@@ -342,6 +348,7 @@ test("preço de teste exige aceite, preserva vigência e revoga acesso ao sair o
     assert.equal(result.entries.length,0);
     assert.equal(result.subscriptionCents,undefined);
     assert.equal(result.subscribedCents,undefined);
+    assert.equal(await passes(peer),undefined);
     await call(owner,price,"PUT",offer,404);
     await call(peer,sub,"PUT",offer,404);
   } finally { process.env.NODE_ENV = "test"; }
@@ -350,8 +357,11 @@ test("preço de teste exige aceite, preserva vigência e revoga acesso ao sair o
   await call(peer,sub,"PUT",newOffer);
   assert.equal((await call(peer,channel)).subscribedUntil,first.subscribedUntil);
   assert.equal(await stats(),2590);
+  assert.equal((await passes(peer)).subscriptions[0].cents,2590);
   db.prepare("UPDATE space_test_subscriptions SET expires_at='2020-01-01' WHERE space_id=?").run(first.id);
   assert.equal((await call(peer,channel)).entries.length,0);
+  assert.deepEqual((await passes(peer)).subscriptions,[]);
+  assert.deepEqual((await passes(owner)).channels,[]);
   await call(peer,sub,"PUT",newOffer);
   assert.equal(await stats(),500);
   await call(peer,channel+"/membership","DELETE");
@@ -361,6 +371,7 @@ test("preço de teste exige aceite, preserva vigência e revoga acesso ao sair o
   await call(owner,"/messages/blocks/"+peer.user.id,"PUT",undefined,200);
   await call(owner,"/messages/blocks/"+peer.user.id,"DELETE",undefined,200);
   assert.equal(await stats(),0);
+  assert.deepEqual((await passes(peer)).subscriptions,[]);
   await call(peer,sub,"PUT",newOffer);
   await call(owner,channel+"/people/"+peer.user.id,"DELETE");
   assert.equal(await stats(),0);

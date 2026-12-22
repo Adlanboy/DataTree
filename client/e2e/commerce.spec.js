@@ -93,9 +93,21 @@ test("canal de criador aplica preço de teste, entrega conteúdo e revoga no can
     await guest.reload();
     await expect(text).toBeVisible();
     expect((await panel(owner)).stats).toMatchObject({spaces:1,testSubscriptions:1,testSubscriptionCents:1250});
+    await click(page,"Meu painel");
+    const channels=page.getByRole("region",{name:"Assinaturas de teste por canal"});
+    await expect(channels.getByRole("button",{name:/Estúdio privado/})).toContainText("12,50");
+    await click(guest,"Meu painel");
+    const passes=guest.getByRole("region",{name:"Minhas assinaturas de teste"});
+    const pass=passes.getByRole("button",{name:/Estúdio privado/});
+    await expect(pass).toContainText("12,50");
+    await pass.click();
+    await expect(text).toBeVisible();
     await guest.getByRole("button",{name:/Cancelar assinatura de teste/}).click();
     await expect(text).toHaveCount(0);
     expect((await panel(owner)).stats.testSubscriptions).toBe(0);
+    await click(guest,"Meu painel");
+    await expect(guest.getByText("Painel de criadores")).toBeVisible();
+    await expect(passes).toHaveCount(0);
     const result=await request.get("/api/spaces/"+id,{headers:member.headers});
     expect((await result.json()).entries).toEqual([]);
   } finally {await guest.close();}

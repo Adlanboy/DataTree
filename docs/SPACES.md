@@ -33,7 +33,7 @@ Todos os recursos em `/api/spaces` exigem o token de sessão. Os identificadores
 | `/api/spaces` | GET de espaços próprios, convites e sugestões por `q`. POST com `kind`, `name`, `description`, `city`, `public`, `directory` e `parent` opcional. |
 | `/api/spaces/local?city=...` | GET por cidade, limitado a 50 itens. |
 | `/api/spaces/catalog` | GET por `q`, `kind` e `before`. Retorna `items` e `next`. |
-| `/api/spaces/account` | GET de estatísticas e plano. PUT de `/plan` em testes. PUT ou DELETE de `/creator` e `/referral`. |
+| `/api/spaces/account` | GET de estatísticas e plano. Com `?passes=1`, inclui a lista particular de assinaturas e totais por canal no ambiente de teste. PUT de `/plan` em testes. PUT ou DELETE de `/creator` e `/referral`. |
 | `/api/spaces/:id` | GET de metadados, membros autorizados e até 60 atividades. Use `kind` e `before` para filtrar e paginar. PATCH do perfil pelo proprietário. |
 | `/:id/invite`, `/:id/membership`, `/:id/people/:userId` | A partir de `/api/spaces`, POST de convite, PUT ou DELETE de participação, DELETE de membro. |
 | `/:id/entries` | POST com `kind`, `text` e `requestKey` opcional para repetir um envio interrompido. Alterar o conteúdo de um envio confirmado com a mesma chave retorna 409. |
