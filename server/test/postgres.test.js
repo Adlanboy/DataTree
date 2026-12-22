@@ -60,6 +60,31 @@ test("exportação recusa tipos desconhecidos e campos incompatíveis",() => {
   } finally { db.close(); }
 });
 
+test("homologação confere conteúdo por chave sem confundir nulos, valores vazios ou ordem física",async t=>{
+  const db=new Database(":memory:");
+  t.after(()=>db.close());
+  db.exec(`CREATE TABLE users(team TEXT COLLATE NOCASE, id INTEGER, name TEXT, value REAL, blob BLOB,
+      PRIMARY KEY(team DESC,id DESC)) WITHOUT ROWID;
+    INSERT INTO users VALUES('a',-2,NULL,0,x''),('B',1,'',1.5,NULL),('a',3,'🌳:-',-0.125,x'0001');`);
+  let sql="";
+  exportSql(db,part=>sql+=part);
+  assert.match(sql,/ORDER BY convert_to\(t\."team",'UTF8'\), t\."id"/);
+  const changed=sql.replace(",-2,NULL,",",-2,convert_from(decode('','hex'),'UTF8'),");
+  assert.notEqual(sql,changed);
+  if (!process.env.DATATREE_PGLITE_MODULE) return;
+  const {PGlite}=await import(process.env.DATATREE_PGLITE_MODULE);
+  const pg=new PGlite();
+  try {
+    await assert.rejects(pg.exec(changed),/Conteúdo divergente/);
+    await pg.exec("ROLLBACK;");
+    await pg.exec(sql);
+    const result=await pg.query("SELECT name, value, encode(blob,'hex') AS blob FROM datatree_import.users ORDER BY id");
+    assert.deepEqual(result.rows,[
+      {name:null,value:0,blob:""}, {name:"",value:1.5,blob:null}, {name:"🌳:-",value:-0.125,blob:"0001"}
+    ]);
+  } finally {await pg.close();}
+});
+
 test("esquema integrado SQLite produz um esquema de homologação sem tabelas FTS",async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(),"dt-pg-all-"));
   Object.assign(process.env,{DATA_DIR:path.join(root,"data"),UPLOAD_DIR:path.join(root,"uploads"),

@@ -56,6 +56,11 @@ try {
   // The generated in-transaction cardinality guard must abort the entire import.
   assert.throws(()=>query(sql.replace(batches[0],"")),e=>/Contagem divergente/.test(e.stderr));
   assert.equal(query("SELECT count(*) FROM pg_namespace WHERE nspname='datatree_import';"),"0");
+  // Swap two values without changing cardinality, aggregate sums or IDs.
+  const swapped = batches[0].replace(/,(1|2),/g,(_,n)=>n==="1" ? ",2," : ",1,");
+  assert.notEqual(swapped,batches[0]);
+  assert.throws(()=>query(sql.replace(batches[0],swapped)),e=>/Conteúdo divergente em .*root_usage/.test(e.stderr));
+  assert.equal(query("SELECT count(*) FROM pg_namespace WHERE nspname='datatree_import';"),"0");
   query(sql);
   const tableCount=Number(query("SELECT count(*) FROM pg_tables WHERE schemaname='datatree_import';"));
   assert.equal(tableCount,stats.tables);
@@ -101,7 +106,7 @@ try {
   assert.ok(inserts.every(id=>Number(id)>2048));
   assert.equal(query(schema+"SELECT count(*) FROM appeals WHERE reviewed_at IS NULL;"),"1");
   console.log(JSON.stringify({postgres:query("SHOW server_version;"),...stats,rollback:true,
-    missingBatchRejected:true,protectedColumns:true,batches:batches.length,writers}));
+    missingBatchRejected:true,swappedValuesRejected:true,protectedColumns:true,batches:batches.length,writers}));
 } finally {
   if (started) run("pg_ctl",["-D",directory,"-w","-m","fast","stop"]);
   rmSync(root,{recursive:true,force:true});

@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Conferência do conteúdo na importação PostgreSQL
+
+A importação compara um resumo SHA-256 incremental por tabela antes de confirmar a transação. Diferenças de valores interrompem a carga mesmo com a quantidade correta de linhas.
+
 ## Troca de idioma no perfil
 
 Selos, cartão, verificação, pedidos de acesso e compartilhamento acompanham a troca de idioma durante uma solicitação. Os dados inseridos permanecem no idioma original.

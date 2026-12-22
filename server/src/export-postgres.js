@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import { isUtf8 } from "node:buffer";
+import { createHash } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import Database from "better-sqlite3";
@@ -148,7 +149,40 @@ function describe(db, table) {
     const keys = parts.every(part => part.to === null) ? "" : "(" + list(parts.map(part=>part.to)) + ")";
     return `ALTER TABLE ${tableName(table.name)} ADD FOREIGN KEY (${list(parts.map(part=>part.from))}) REFERENCES ${tableName(fk.table)}${keys} ON UPDATE ${fk.on_update} ON DELETE ${fk.on_delete};`;
   });
-  return { name:table.name, identity, columns, definition, links, skipped, indexes, skippedIndexes, skippedDefaults };
+  return { name:table.name, identity, order:identity ? [identity] : primary,
+    columns, definition, links, skipped, indexes, skippedIndexes, skippedDefaults };
+}
+
+// Compare values independently of SQL literal formatting, physical row order
+// and database locale. Each row includes its key. Hex cannot contain the
+// separator or null marker. This detects copy errors, not malicious SQL edits.
+function canonical(value) {
+  if (value === null) return "-";
+  if (Buffer.isBuffer(value)) return value.toString("hex");
+  const bytes = Buffer.allocUnsafe(8);
+  if (typeof value === "bigint") bytes.writeBigInt64BE(value);
+  else bytes.writeDoubleBE(value === 0 ? 0 : value);
+  return bytes.toString("hex");
+}
+
+function contentCheck(table, digest) {
+  const target = tableName(table.name);
+  const fields = table.columns.map(({name,type}) => {
+    const key = "t." + quote(name);
+    const bytes = { INTEGER:`int8send(${key})`, REAL:`float8send(${key})`,
+      TEXT:`convert_to(${key},'UTF8')`, BLOB:key }[type];
+    return `coalesce(encode(${bytes},'hex'),'-')`;
+  });
+  const order = table.order.map(name => {
+    const key = "t." + quote(name);
+    return table.columns.find(c=>c.name===name).type==="TEXT" ? `convert_to(${key},'UTF8')` : key;
+  });
+  // Keep only a rolling digest, even for tables too large for string_agg.
+  return `  fingerprint := ''::bytea;
+  FOR payload IN SELECT convert_to(${fields.join(" || ':' || ")},'UTF8') FROM ${target} t ORDER BY ${order.join(", ")} LOOP
+    fingerprint := sha256(fingerprint || payload);
+  END LOOP;
+  IF fingerprint <> decode('${digest}','hex') THEN RAISE EXCEPTION 'Conteúdo divergente em ${target}'; END IF;`;
 }
 
 // Limit parser overhead without accumulating the entire export. SQL values
@@ -163,12 +197,15 @@ function copyRows(db, table, line) {
     if (col.type !== "TEXT") return key;
     return `CASE typeof(${key}) WHEN 'text' THEN CAST(${key} AS BLOB) WHEN 'null' THEN NULL ELSE 0 END`;
   });
-  const statement = db.prepare(`SELECT ${select.join(", ")} FROM ${quote(name)}`).raw().safeIntegers();
+  const order = table.order.map(key=>quote(key)+" COLLATE BINARY").join(", ");
+  const statement = db.prepare(`SELECT ${select.join(", ")} FROM ${quote(name)} ORDER BY ${order}`).raw().safeIntegers();
   const prefix = `INSERT INTO ${tableName(name)} (${names}) VALUES `;
   const key = columns.findIndex(col=>col.name === identity);
   let maximum = 0n, count = 0, batch = "";
+  let fingerprint = Buffer.alloc(0);
   for (const row of statement.iterate()) {
     const values = row.map((value,i)=>encode(value,columns[i].type));
+    fingerprint = createHash("sha256").update(fingerprint).update(row.map(canonical).join(":")).digest();
     const tuple = "(" + values.join(",") + ")";
     if (batch && (count % 128 === 0 || batch.length + tuple.length + 1 > 256 * 1024)) {
       line(prefix + batch + ";");
@@ -182,7 +219,7 @@ function copyRows(db, table, line) {
   // Explicit imports do not advance PostgreSQL identity sequences.
   if (maximum > 0n)
     line(`SELECT setval(pg_get_serial_sequence('${tableName(name)}','${identity}'),${maximum},true);`);
-  return count;
+  return { count, digest:fingerprint.toString("hex") };
 }
 
 export function exportSql(db, write) {
@@ -206,11 +243,12 @@ export function exportSql(db, write) {
     for (const table of tables) {
       const target = tableName(table.name);
       line(`CREATE TABLE ${target} (\n  ${table.definition.join(",\n  ")}\n);`);
-      const count = copyRows(db,table,line);
+      const {count,digest} = copyRows(db,table,line);
       total += count;
       checks.push(`  IF (SELECT count(*) FROM ${target}) <> ${count} THEN RAISE EXCEPTION 'Contagem divergente em ${target}'; END IF;`);
+      if (count) checks.push(contentCheck(table,digest));
     }
-    line("DO $datatree$ BEGIN\n" + checks.join("\n") + "\nEND $datatree$;");
+    line("DO $datatree$ DECLARE fingerprint bytea; payload bytea; BEGIN\n" + checks.join("\n") + "\nEND $datatree$;");
     // Defer foreign keys until all rows exist, including cycles and self references.
     for (const table of tables) for (const constraint of table.links) line(constraint);
     for (const table of tables) for (const index of table.indexes) line(index);
