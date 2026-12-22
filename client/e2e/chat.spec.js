@@ -276,6 +276,7 @@ test("conversa em dois dispositivos, autorização, mídia única e texto proteg
     await expect(capture.getByRole("textbox",{name:"Texto protegido"})).toHaveValue("Minha imagem privada");
     expect(captured).toHaveLength(0);
     await capture.getByLabel("Validade da mensagem protegida").selectOption("3600");
+    const photoSent=page.waitForResponse(response=>response.request().method()==="POST" && new URL(response.url()).pathname.endsWith("/sealed"));
     await button(capture,"Assinar, criptografar e enviar").click();
     await expect(protectedItems).toHaveCount(6);
     page.off("request",watch);
@@ -294,7 +295,13 @@ test("conversa em dois dispositivos, autorização, mídia única e texto proteg
     const photo=viewer.getByAltText("Foto verificada");
     await expect(photo).toHaveJSProperty("naturalWidth",side);
     await expect(photo).toHaveJSProperty("naturalHeight",side);
-    await button(viewer,"Fechar e bloquear").click();
+    const photoId=(await (await photoSent).json()).id;
+    const removal=await request.patch("/api/messages/item/"+photoId,{
+      headers:{Authorization:"Bearer "+a.token},data:{action:"delete"},
+    });
+    expect(removal.ok()).toBeTruthy();
+    await expect(viewer).toHaveCount(0,{timeout:15000});
+    await expect(mobile.getByText("Minha imagem privada")).toHaveCount(0);
     await expect(photo).toHaveCount(0);
     const editing=await options(page);
     await unlock(editing);

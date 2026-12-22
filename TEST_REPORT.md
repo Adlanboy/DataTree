@@ -2,6 +2,12 @@
 
 Base do piloto `bd4dce1`, interface de referência em `83c8f3f`, cobertura adicional de biblioteca em `892681f` e rotação de campos no servidor após `17f6fef`. Execução local com Node 24.22.3 e npm 11.19.1. Bancos, contas e uploads descartáveis. Sem escrita em dados reais, contato com clientes ou cobrança.
 
+## Revalidação do painel de leitura OpenPGP
+
+Os 16 testes da API de mensagens e 5 de chaves e painel passaram. Foram cobertos expiração, bloqueio, ocultação, identificador divergente e fechamento ao ocultar a aba. O teste de dois dispositivos no Chromium com TURN local passou em 44,7 s, incluindo remoção para todos de uma foto já aberta pelo destinatário. OpenAPI validada com 213 caminhos, 264 operações e 28 corpos de requisição. As três consultas ao npm audit não registraram vulnerabilidades conhecidas.
+
+Na revisão 6207cfd, passaram 211 testes do servidor, 230 do cliente, 6 do piloto, 6 móveis e 44 cenários Chromium com TURN local em 3,8 min. TypeScript, build web, sincronização móvel, [CI Linux e Windows](https://github.com/Adlanboy/DataTree/actions/runs/51070966298) e [build Android](https://github.com/Adlanboy/DataTree/actions/runs/51070966401) passaram. A carga local de 200 requisições em concorrência 8 teve 332 req/s, mediana 8 ms e p95 98 ms sem falhas. O feed levou 3.009 ms em Chromium com tela 320 × 640 e CPU limitada em 4×.
+
 ## Proteção de localização nos espaços
 
 Os 23 testes focados de identidade e espaços, os 9 de interface dos espaços e a criação de espaço privado no Chromium passaram. Foram conferidos paginação, link, busca, leitura pelo autor e bloqueio de novas divulgações. O teste do checkout passou após corrigir a URL esperada da consulta do painel. A limpeza do banco no teste de restauração foi ajustada para fechar o arquivo antes da remoção no Windows.

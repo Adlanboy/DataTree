@@ -43,6 +43,7 @@ export default function ChatSealed({ Modal, user, peer, message, onClose, onSent
   const [unlocked,setUnlocked] = useState(false);
   const mounted = useRef(true);
   const path = "/messages/"+encodeURIComponent(peer.id);
+  const reading = !!message;
   const close = useRef(onClose);
   close.current = onClose;
   useEffect(() => {
@@ -62,7 +63,10 @@ export default function ChatSealed({ Modal, user, peer, message, onClose, onSent
         leave();
     }
     const deadline = message?.expires_at ? Date.parse(message.expires_at) : null;
-    const check = () => { if (deadline !== null && !(deadline > Date.now())) leave(); };
+    const check = () => {
+      if ((reading && local.current && document.visibilityState==="hidden") ||
+          (deadline !== null && !(deadline > Date.now()))) leave();
+    };
     const timer = deadline !== null ? window.setTimeout(leave,Math.max(0,deadline-Date.now())) : null;
     document.addEventListener("visibilitychange",check);
     window.addEventListener("storage",changed);
@@ -74,7 +78,7 @@ export default function ChatSealed({ Modal, user, peer, message, onClose, onSent
       window.removeEventListener("storage",changed);
       window.removeEventListener("pagehide",leave);
     };
-  },[pin,storage,message?.expires_at]);
+  },[pin,storage,reading,message?.expires_at]);
   useEffect(() => {
     const controller = new AbortController();
     api(path+"/keys",{signal:controller.signal}).then(async (data) => {
@@ -123,6 +127,25 @@ export default function ChatSealed({ Modal, user, peer, message, onClose, onSent
     anchor.download="datatree-backup.asc";
     anchor.click();
     setTimeout(() => URL.revokeObjectURL(url),500);
+  }
+  async function openMessage() {
+    const controller = new AbortController();
+    pendingDownload.current=controller;
+    try {
+      // Old servers support the original lookup, including expiry and hiding.
+      const id=encodeURIComponent(message.id);
+      const suffix=keys.supportsVisibility ? "/keys?messageId="+id : "/original/"+id;
+      const grant=await api(path+suffix,{signal:controller.signal,cache:"no-store"});
+      if (!mounted.current) return;
+      if (keys.supportsVisibility
+        ? (grant.nonce!==message.sealed.nonce || grant.mine!==keys.mine || grant.theirs!==keys.theirs)
+        : (grant.id!==message.id || grant.sender_id!==message.sender_id)) throw new Error();
+    } catch {
+      if (mounted.current) setError(t("Não foi possível confirmar o acesso à mensagem. Verifique a conexão e reabra a conversa."));
+      return;
+    } finally { pendingDownload.current=null; }
+    const text=await readProtectedMessage(local.current,keys.theirs,trusted,message,user.id);
+    if (mounted.current) setPlain(text);
   }
   const previewHere = () => saveFile(true);
   async function saveFile(previewOnly=false) {
@@ -248,10 +271,7 @@ export default function ChatSealed({ Modal, user, peer, message, onClose, onSent
               <button type="button" className="secondary" disabled={busy} onClick={()=>run(saveFile)}>{t("Verificar e salvar anexo")}</button>
             </>}
           </> :
-            <button type="button" className="primary" disabled={busy} onClick={() => run(async () => {
-              const text=await readProtectedMessage(local.current,keys.theirs,trusted,message,user.id);
-              if (mounted.current) setPlain(text);
-            })}>{t("Verificar assinatura e abrir")}</button>}
+            <button type="button" className="primary" disabled={busy} onClick={() => run(openMessage)}>{t("Verificar assinatura e abrir")}</button>}
         </>)}
     </>}
     <button type="button" className="secondary" onClick={onClose}>{t("Fechar e bloquear")}</button>

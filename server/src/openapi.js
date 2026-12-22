@@ -68,6 +68,8 @@ export function openapi(app,flags={}) {
         operation.parameters=parameters.concat({name:'X-Message-Key',in:'header',required:true,
           schema:{type:'string',pattern:'^[a-f0-9]{32}$'}});
       }
+      if (method==='get' && url==='/api/messages/{contact}/keys') operation.parameters=parameters.concat({
+        name:'messageId',in:'query',schema:id,description:'Revalida uma mensagem protegida e devolve o nonce se ainda estiver acessível.'});
       if (method==='get' && url==='/api/spaces/account') operation.parameters=[{name:'passes',in:'query',
         description:'Inclui assinaturas próprias e totais por canal apenas no ambiente de teste.',schema:{type:'string',enum:['1']}}];
       if (method==='get' && url==='/api/v1/spaces') operation.parameters=[{name:'before',in:'query',schema:id}];

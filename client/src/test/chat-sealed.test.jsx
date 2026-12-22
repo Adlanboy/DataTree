@@ -21,11 +21,15 @@ test("o painel só busca o anexo após solicitação e nunca salva uma cópia ad
   localStorage.setItem(pinName("b","a"),await fingerprint(a));
   const content="Conteúdo protegido",file=new NativeFile([content],"Memo.txt");
   const saved=[];
-  let envelope,downloads=0;
+  let envelope,downloads=0,grants=0,closed=0;
   t.mock.method(window.HTMLAnchorElement.prototype,"click",function(){ saved.push(this.download); });
   vi.stubGlobal("fetch",async(url,opts)=>{
     if(url==="/api/messages/b/keys") return Response.json({mine:a,theirs:b});
-    if(url==="/api/messages/a/keys") return Response.json({mine:b,theirs:a});
+    if(url==="/api/messages/a/keys") return Response.json({mine:b,theirs:a,supportsVisibility:true});
+    if(url==="/api/messages/a/keys?messageId=m") {
+      if (++grants===1) return Response.json({error:"Indisponível"},{status:404});
+      return Response.json({mine:b,theirs:a,nonce:grants===2?"changed":envelope.nonce});
+    }
     if(url==="/api/messages/b/sealed") {
       envelope=JSON.parse(opts.body);
       return Response.json({id:"m"});
@@ -51,9 +55,14 @@ test("o painel só busca o anexo após solicitação e nunca salva uma cópia ad
   await waitFor(()=>assert(envelope?.attachment));
   assert(!JSON.stringify(envelope).includes(content));
   view.unmount();
-  await open({user:peer,peer:user,message:{id:"m",sender_id:"a",receiver_id:"b",sealed:{
+  await open({user:peer,peer:user,onClose:()=>closed++,message:{id:"m",sender_id:"a",receiver_id:"b",sealed:{
     ciphertext:envelope.ciphertext,nonce:envelope.nonce,
   }}});
+  for (let i=0;i<2;i++) {
+    await click("Verificar assinatura e abrir");
+    await screen.findByText(/confirmar o acesso/);
+    assert.equal(screen.queryByText(/Memo.txt/),null);
+  }
   await click("Verificar assinatura e abrir");
   await screen.findByText(/Memo.txt/);
   assert.equal(downloads,0);
@@ -63,6 +72,15 @@ test("o painel só busca o anexo após solicitação e nunca salva uma cópia ad
   await click("Verificar e salvar anexo");
   await waitFor(()=>assert.deepEqual(saved,["Memo.txt"]));
   assert.equal(downloads,2);
+  const previous=Object.getOwnPropertyDescriptor(document,"visibilityState");
+  try {
+    Object.defineProperty(document,"visibilityState",{configurable:true,value:"hidden"});
+    fireEvent(document,new Event("visibilitychange"));
+    assert.equal(closed,1);
+  } finally {
+    if (previous) Object.defineProperty(document,"visibilityState",previous);
+    else delete document.visibilityState;
+  }
 });
 
 test("a janela protegida bloqueia ao voltar de uma suspensão após o prazo",async t=>{

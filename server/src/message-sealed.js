@@ -36,17 +36,28 @@ export function installSealed(app,{db,auth,getUser,canSendMessage,saveMessage,no
     if (key.get(req.user.id).armored !== armored) return registered(res);
     res.sendStatus(204);
   });
+  // Apply the same participant, expiry and per-viewer visibility rules when
+  // reopening a cached envelope and when fetching the separate binary payload.
+  const visible = `JOIN messages m ON m.id=s.message_id
+    WHERE s.message_id=@message AND s.ciphertext IS NOT NULL AND m.deleted_at IS NULL
+      AND (m.expires_at IS NULL OR m.expires_at>@now)
+      AND ((m.sender_id=@me AND m.receiver_id=@peer) OR (m.sender_id=@peer AND m.receiver_id=@me))
+      AND NOT EXISTS (SELECT 1 FROM chat_marks WHERE message_id=m.id AND owner_id=@me AND hidden=1)`;
+  const visibleEnvelope = db.prepare("SELECT s.nonce FROM chat_sealed s "+visible);
+  const visibleFile = db.prepare(`SELECT f.armored FROM chat_sealed_files f
+    JOIN chat_sealed s ON s.message_id=f.message_id ${visible}`);
   app.get("/api/messages/:contact/keys",auth,noStore,(req,res) => {
     const me=req.user.id, other=getUser(req.params.contact);
     if (!other || !canSendMessage(me,other)) return denied(res);
-    res.json({supportsExpiry:true,mine:key.get(me)?.armored || null,theirs:key.get(other.id)?.armored || null});
+    let nonce;
+    if (req.query.messageId !== undefined) {
+      const message=text(req.query.messageId,"Mensagem",100,{required:true});
+      nonce=visibleEnvelope.get({me,peer:other.id,message,now:now()})?.nonce;
+      if (!nonce) return res.status(404).json({error:"Mensagem protegida indisponível."});
+    }
+    res.json({supportsExpiry:true,supportsVisibility:true,nonce,
+      mine:key.get(me)?.armored || null,theirs:key.get(other.id)?.armored || null});
   });
-  // Downloads require a current grant and an exact participant pair. Never join
-  // this blob into chat list, activity, search, notifications or AI context.
-  const visibleFile = db.prepare(`SELECT f.armored FROM chat_sealed_files f JOIN messages m ON m.id=f.message_id
-    WHERE f.message_id=@message AND m.deleted_at IS NULL AND (m.expires_at IS NULL OR m.expires_at>@now)
-      AND ((m.sender_id=@me AND m.receiver_id=@peer) OR (m.sender_id=@peer AND m.receiver_id=@me))
-      AND NOT EXISTS (SELECT 1 FROM chat_marks WHERE message_id=f.message_id AND owner_id=@me AND hidden=1)`);
   app.get("/api/messages/:contact/sealed/:id/attachment",auth,noStore,limiter(30,60000,req=>req.user.id),(req,res)=>{
     const me=req.user.id, peer=getUser(req.params.contact);
     const file=peer && canSendMessage(me,peer) && visibleFile.get({me,peer:peer.id,message:req.params.id,now:now()});

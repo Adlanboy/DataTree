@@ -328,6 +328,12 @@ test("anexo protegido exige o par autorizado, respeita bloqueio, ocultação, ex
   assert.equal(sent.status,201);
   const {id}=sent.data;
   const read=(person,peer)=>call(person,"/messages/"+peer.id+"/sealed/"+id+"/attachment");
+  const check=(person,peer)=>call(person,"/messages/"+peer.id+"/keys?messageId="+id);
+  const grant=await check(e,d);
+  assert.equal(grant.data.nonce,envelope.nonce);
+  assert.equal(grant.data.ciphertext,undefined);
+  assert.match(grant.headers.get("cache-control"),/no-store/);
+  assert.equal((await check(c,d)).status,404);
   assert.equal((await submit(envelope)).data.id,id);
   assert.equal((await submit({...envelope,attachment:armor("Qw==")})).status,409);
   assert.equal((await call(d,"/messages/"+d.id+"/sealed","POST",envelope)).status,409);
@@ -344,11 +350,14 @@ test("anexo protegido exige o par autorizado, respeita bloqueio, ocultação, ex
   await call(e,"/messages/blocks/"+d.id,"PUT");
   assert.equal((await read(e,d)).status,404);
   assert.equal((await read(d,e)).status,404);
+  assert.equal((await check(e,d)).status,403);
   await call(e,"/messages/blocks/"+d.id,"DELETE");
   assert.equal((await read(e,d)).status,200);
   assert.equal((await update(e,id,"hide",true)).status,200);
   assert.equal((await read(e,d)).status,404);
   assert.equal((await read(d,e)).status,200);
+  assert.equal((await check(e,d)).status,404);
+  assert.equal((await check(d,e)).status,200);
   const full={...envelope,attachment:armor("A".repeat(380*1024))};
   for (let i=0;i<21;i++) assert.equal((await submit({...full,nonce:key()})).status,201);
   const refused=await submit({...full,nonce:key()});
@@ -443,6 +452,7 @@ test("a validade protegida é fixa, inclui o anexo e não permite reenvio após 
   assert.equal((await read()).status,200);
   db.prepare("UPDATE messages SET expires_at=? WHERE id=?").run(new Date(0).toISOString(),id);
   assert.equal((await read()).status,404);
+  assert.equal((await call(reader,"/messages/"+sender.id+"/keys?messageId="+id)).status,404);
   assert.equal((await submit(data)).status,409);
   for (const [viewer,peer] of [[reader,sender],[sender,reader]]) {
     const [removed]=await history(viewer,peer);

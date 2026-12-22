@@ -7,6 +7,7 @@ import { mapEnglish } from "./mapEnglish.js";
 
 // The Portuguese source copy is the fallback key for each message.
 export const english = {
+  "Não foi possível confirmar o acesso à mensagem. Verifique a conexão e reabra a conversa.": "Could not confirm message access. Check your connection and reopen the chat.",
   ...interfaceEnglish,
   ...modEnglish,
   ...feedEnglish,

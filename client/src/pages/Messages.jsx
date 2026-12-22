@@ -87,6 +87,14 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
   const [archived, setArchived] = useState(false);
   const [invite,setInvite] = useState(null);
   const [sealed,setSealed] = useState(null);
+  useLayoutEffect(() => {
+    const opened = sealed?.message;
+    if (!opened) return;
+    const current = msgs.find(row => row.id === opened.id);
+    if (!current?.sealed || current.removed || current.sealed.nonce !== opened.sealed.nonce ||
+        current.sealed.ciphertext !== opened.sealed.ciphertext || current.expires_at !== opened.expires_at)
+      setSealed(null);
+  },[msgs,sealed]);
   const [studio,setStudio] = useState(null), [recording,setRecording] = useState(false);
   const [selectedMessage,setSelectedMessage] = useState(null), [viewOnce,setViewOnce] = useState(null);
   const [ttl,setTtl] = useState(0);

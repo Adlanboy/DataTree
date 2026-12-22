@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Revalidação do painel de leitura OpenPGP
+
+Antes de abrir texto já recebido, o aplicativo confirma que a mensagem está disponível para aquela conta, conversa e chave. O leitor fecha ao ocultar a aba após desbloquear ou receber a atualização de remoção. As cópias externas continuam fora do controle da aplicação.
+
 ## Proteção de localização nos espaços
 
 Contas com proteção de menores criam espaços privados sem informar cidade. Em espaços públicos, anúncios de vagas e eventos anteriores dessas contas permanecem disponíveis para o autor e somem para os demais membros. A colaboração e a agenda de espaços privados continuam disponíveis.
