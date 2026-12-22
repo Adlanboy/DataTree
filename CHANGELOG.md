@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Troca de idioma no perfil
+
+Selos, cartão, verificação, pedidos de acesso e compartilhamento acompanham a troca de idioma durante uma solicitação. Os dados inseridos permanecem no idioma original.
+
 ## Restauração isolada e réplicas privadas
 
 A restauração do piloto descarta a fila S3 derivada apenas no destino e suspende a autorização anterior. O painel explica a nova autorização e a exportação de dados pessoais omite consentimento inativo.

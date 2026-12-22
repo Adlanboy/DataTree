@@ -628,6 +628,8 @@ export const english = {
   "Autorizo o uso de um código temporário pelo verificador.": "I allow the verification service to use a temporary code.",
   "Bloquear impede novos envios nos dois sentidos, mas mantém o histórico e não avisa a pessoa.": "Blocking stops new messages in both directions. Your chat history is kept and the other person is not notified.",
   "Bloqueios no chat": "Blocked accounts",
+  "Trajetória completa": "Complete professional history",
+  "10 publicações": "10 posts",
   "Capa do perfil": "Profile cover",
   "Capa indisponível": "Cover unavailable",
   "Carregando opções de mensagens…": "Loading message settings…",

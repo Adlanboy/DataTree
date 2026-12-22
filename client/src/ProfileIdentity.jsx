@@ -1,8 +1,9 @@
-import { useLanguage } from "./Locale.jsx";
+import { StatusLabel, useLanguage } from "./Locale.jsx";
 import React, { useState, useEffect } from "react";
 import { api, request } from "./api.js";
 import "./identity.css";
 
+const badges = new Set(["Trajetória completa", "10 publicações"]);
 const kinds = { personal: "Pessoal", creator: "Criador", business: "Empresa", organization: "Organização" };
 const fields = [
   ["status","Status",100], ["interests","Interesses",320], ["skills","Habilidades e competências",320],
@@ -68,7 +69,7 @@ export function Resume({ profile }) {
       <span>{t(kinds[data.kind])}</span>
       {data.verified && <span>{t("✓ Nome verificado")}</span>}
       {data.friends && <span>{t("Amigos · Seguem um ao outro")}</span>}
-      {data.badges?.map(badge => <span key={badge}>{badge}</span>)}
+      {data.badges?.map(badge => <span key={badge}>{badges.has(badge) ? t(badge) : badge}</span>)}
       {data.card && <a href={`/?card=${encodeURIComponent(profile.username)}`}>{t("Cartão público ↗")}</a>}
     </div>
     {fields.map(([key,label]) => data[key] ? <div key={key}><h3>{t(label)}</h3><p>{data[key]}</p></div> : null)}
@@ -169,12 +170,12 @@ export function FollowRequests({ user, onUser, onOpenProfile }) {
       else if (action === "send") {
         await api(base,{ method: "POST", body: JSON.stringify({ username }) });
         setUsername("");
-        setNotice(t("Se o perfil aceitar solicitações, receberá seu pedido."));
+        setNotice(<StatusLabel label="Se o perfil aceitar solicitações, receberá seu pedido." />);
       } else {
         const result = await api(`${base}/${encodeURIComponent(viewer)}`,{ method: "PATCH", body: JSON.stringify({ action }) });
         onUser(current => ({ ...current, followers: result.followers }));
         setRows(await api(base));
-        setNotice(t("Acesso atualizado."));
+        setNotice(<StatusLabel label="Acesso atualizado." />);
       }
     } catch (error) { setNotice(error.message); }
     finally { setBusy(false); }
@@ -234,11 +235,11 @@ export function Proof({ user, onUser }) {
         if (data.protectedLocation) {
           onUser(current=>({...current, publicProfile:false, showOnMap:false, latitude:null, longitude:null,
             identity:{...current.identity, verified:true, card:false, location:data.protectedLocation}}));
-          setMessage(t("Nome verificado. A proteção para menores está ativa e o perfil está privado."));
+          setMessage(<StatusLabel label="Nome verificado. A proteção para menores está ativa e o perfil está privado." />);
           return;
         }
         onUser(current => ({ ...current, identity: { ...current.identity, verified: data.verified } }));
-        setMessage(data.verified ? t("Nome verificado por 90 dias.") : t("Verificação removida."));
+        setMessage(<StatusLabel label={data.verified ? "Nome verificado por 90 dias." : "Verificação removida."} />);
       }
     } catch (error) { setMessage(error.message); }
     finally { setBusy(false); }

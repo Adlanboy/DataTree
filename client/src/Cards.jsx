@@ -149,8 +149,8 @@ export function CardEditor({ user, onBack }) {
       setSaved(card);
       if (unpublish) edit({ published: false });
       else setDraft(hydrate(card));
-      setMessage(card.published ? t("Cartão publicado. Já pode compartilhar o link.")
-        : unpublish ? t("Cartão retirado do ar.") : t("Rascunho salvo."));
+      setMessage(card.published ? "Cartão publicado. Já pode compartilhar o link."
+        : unpublish ? "Cartão retirado do ar." : "Rascunho salvo.");
     } catch (e) {
       setError(e.message);
     } finally {
@@ -163,9 +163,9 @@ export function CardEditor({ user, onBack }) {
     setMessage("");
     try {
       await navigator.clipboard.writeText(cardUrl(user.username));
-      setMessage(t("Link copiado."));
+      setMessage("Link copiado.");
     } catch {
-      setMessage(t("Selecione e copie o endereço que aparece acima."));
+      setMessage("Selecione e copie o endereço que aparece acima.");
     }
   }
 
@@ -254,7 +254,7 @@ export function CardEditor({ user, onBack }) {
                   </div>
                 </div>
               )}
-              {message && <p className="tree-editor-feedback" role="status">{message}</p>}
+              {message && <p className="tree-editor-feedback" role="status">{t(message)}</p>}
             </div>
             <aside className="tree-editor-preview" aria-label={t("Prévia privada")}>
               <p className="eyebrow">{t("PRÉVIA PRIVADA")}</p>

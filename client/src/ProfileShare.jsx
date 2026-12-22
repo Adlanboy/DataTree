@@ -1,4 +1,4 @@
-import { useLanguage } from "./Locale.jsx";
+import { StatusLabel, useLanguage } from "./Locale.jsx";
 import React, { useRef, useState } from "react";
 
 import { api } from "./api.js";
@@ -29,7 +29,7 @@ export default function ProfileShare({ username, Modal, onClose }) {
     try {
       const person = await api(`/users/${encodeURIComponent(recipient.trim().replace(/^@/,""))}`);
       await api("/messages", { method: "POST", body: JSON.stringify({ to: person.id, text: `@${username}\n${link}` }) });
-      setStatus(`${t("Perfil enviado para")} @${person.username}.`);
+      setStatus(<StatusLabel label="Perfil enviado para"> @{person.username}.</StatusLabel>);
       setRecipient("");
     } catch (error) {
       setStatus(error.message);
@@ -38,11 +38,11 @@ export default function ProfileShare({ username, Modal, onClose }) {
   async function copy() {
     try {
       await navigator.clipboard.writeText(link);
-      setStatus(t("Link copiado."));
+      setStatus(<StatusLabel label="Link copiado." />);
     } catch {
       field.current?.focus();
       field.current?.select();
-      setStatus(t("Link selecionado. Copie pelo menu do aparelho."));
+      setStatus(<StatusLabel label="Link selecionado. Copie pelo menu do aparelho." />);
     }
   }
   return (

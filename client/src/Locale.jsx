@@ -38,6 +38,13 @@ export function LocaleProvider({ children }) {
   return <Context.Provider value={language}>{children}</Context.Provider>;
 }
 
+// A request can finish after the language changes. Resolve local labels on
+// render and keep server messages and user-supplied details verbatim.
+export function StatusLabel({ label, children }) {
+  const { t } = useLanguage();
+  return <>{t(label)}{children}</>;
+}
+
 export function LanguagePicker() {
   const { t, locale, choose } = useLanguage();
   return <label className="dt-language">{t("Idioma")}
