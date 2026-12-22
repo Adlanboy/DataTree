@@ -23,7 +23,7 @@ export function installAccountExport(app, { db, auth, now, readNotificationPrefe
     fileGrants: `SELECT recipient_id AS recipientId,file_id AS fileId,folder,mode FROM file_grants WHERE owner_id=?`,
     trashedFiles: `SELECT json_extract(entry,'$.original_name') AS name, size_bytes AS sizeBytes, deleted_at AS deletedAt
       FROM library_trash WHERE owner_id=?`,
-    backupConsent: `SELECT accepted_at AS acceptedAt FROM replica_preferences WHERE owner_id=?`,
+    backupConsent: `SELECT accepted_at AS acceptedAt FROM replica_preferences WHERE owner_id=? AND scope!='restored'`,
     videoCollections: `SELECT title,file_id AS fileId FROM video_collections WHERE viewer_id=? ORDER BY title,rowid`,
     videoHistory: `SELECT file_id AS fileId,position,watched_at AS watchedAt FROM video_history WHERE viewer_id=? ORDER BY watched_at DESC`,
     sentMessages: `SELECT id,receiver_id AS receiverId,

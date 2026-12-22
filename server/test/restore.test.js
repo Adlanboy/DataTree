@@ -1,3 +1,4 @@
+import { createReplicas } from "../src/file-replicas.js";
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync,mkdirSync,writeFileSync,rmSync} from 'node:fs';
@@ -41,4 +42,54 @@ test('restauração confere cópia, recusa destino usado e backup adulterado',()
     writeFileSync(path.join(backup,'uploads','single'),'changed');
     assert.equal(run('restore',backup,dest+'2').status,1);
   } finally {rmSync(root,{recursive:true,force:true});}
+});
+
+test("uma cópia restaurada nunca adota objetos S3 nem repete remoções da origem",async t=>{
+  const root=mkdtempSync(path.join(tmpdir(),"restore-replica-"));
+  t.after(()=>rmSync(root,{recursive:true,force:true}));
+  const [data,uploads,backup,dest]=["data","uploads","backup","restored"].map(x=>path.join(root,x));
+  mkdirSync(data);mkdirSync(uploads);
+  const db=new Database(path.join(data,"datatree.sqlite"));
+  db.exec(`CREATE TABLE users(id TEXT PRIMARY KEY);
+    CREATE TABLE files(id TEXT PRIMARY KEY,owner_id TEXT,stored_name TEXT,size_bytes INTEGER);
+    INSERT INTO users VALUES('owner');
+    INSERT INTO files VALUES('a','owner','a',1),('b','owner','b',1);`);
+  for(const x of ["a","b"]) writeFileSync(path.join(uploads,x),x);
+  const config={scope:"a".repeat(64),provider:"Local"};
+  const original=createReplicas(db,uploads,config);
+  original.setEnabled.immediate("owner",true);
+  db.exec(`UPDATE replica_jobs SET operation='ready' WHERE file_id='a';
+    INSERT INTO replica_blocks SELECT object_id,zeroblob(32) FROM replica_jobs WHERE file_id='a';
+    INSERT INTO replica_jobs(object_id,owner_id,file_id,scope,operation)
+    SELECT 'deleted',owner_id,'old',scope,'remove' FROM replica_preferences;`);
+  const jobs="SELECT object_id,operation FROM replica_jobs ORDER BY object_id";
+  const before=db.prepare(jobs).all();
+  original.close(); db.close();
+  for(const [step,...args] of [["backup",backup],["restore",backup,dest]]) {
+    const result=spawnSync(process.execPath,[fileURLToPath(new URL("../src/"+step+"-pilot.js",import.meta.url)),...args],
+      {encoding:"utf8",env:{...process.env,PILOT_DATA_DIR:data,PILOT_UPLOAD_DIR:uploads}});
+    assert.equal(result.status,0,result.stderr);
+  }
+  const copy=new Database(path.join(dest,"data","datatree.sqlite"));
+  const restored=createReplicas(copy,path.join(dest,"uploads"),config);
+  t.after(()=>{restored.close();copy.close()});
+  assert.equal(restored.status("owner").restored,true);
+  assert.equal(restored.status("owner").accepted,false);
+  restored.added({owner_id:"owner",id:"a"});
+  await restored.drain();
+  assert.equal(await restored.restore("owner","a"),false);
+  assert.deepEqual(copy.prepare(jobs).all(),[]);
+  assert.deepEqual(copy.prepare("SELECT * FROM replica_blocks").all(),[]);
+  restored.setEnabled.immediate("owner",true);
+  assert.equal(restored.status("owner").enabled,true);
+  const fresh=copy.prepare(jobs).all();
+  assert.equal(fresh.length,2);
+  assert.ok(fresh.every(j=>j.operation==="put"&&!before.some(old=>j.object_id===old.object_id)));
+  restored.setEnabled.immediate("owner",false);
+  assert.ok(copy.prepare(jobs).all().every(j=>j.operation==="remove"));
+  for(const dir of [data,path.join(backup,"data")]) {
+    const source=new Database(path.join(dir,"datatree.sqlite"),{readonly:true});
+    assert.deepEqual(source.prepare(jobs).all(),before);
+    source.close();
+  }
 });

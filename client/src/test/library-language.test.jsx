@@ -1,3 +1,4 @@
+import LibraryPanel from "../LibraryPanel.jsx";
 import React from "react";
 import "./setup.js";
 import { test } from "node:test";
@@ -125,4 +126,27 @@ test("renomear preserva caracteres especiais e o nome digitado ao trocar idioma"
   assert.ok(screen.getByText("1 of 1 file"));
   assert.ok(screen.getByText(/The folder “Pasta \$& \{count\}” contains 1 file\./));
   assert.equal(screen.getByLabelText("New folder name").value,"Acesso");
+});
+
+test("a biblioteca restaurada explica a nova autorização e aguarda uma escolha explícita",async()=>{
+  const writes=[];
+  library((url,options)=>{
+    if(url==="/api/library") return {
+      used:1,limit:100,favorites:[],duplicates:[],folders:[],grants:[],received:[],trash:[],
+      replicas:{provider:"Local",ready:0,pending:writes.length,retrying:0,
+        restored:!writes.length,accepted:!!writes.length,enabled:!!writes.length},
+    };
+    assert.equal(url,"/api/library/replicas");
+    writes.push([options.method,JSON.parse(options.body)]);
+    return {};
+  },<LibraryPanel files={[]} fmtSize={String} load={()=>{}} Modal={({children})=>children}/>);
+  fireEvent.click(await screen.findByText("Cópias automáticas privadas"));
+  assert.ok(screen.getByText(/Após a restauração/));
+  english();
+  assert.ok(screen.getByText(/Backups are paused/));
+  assert.deepEqual(writes,[]);
+  await click("Allow and enable backups");
+  await screen.findByRole("button",{name:"Turn off and delete copies"});
+  assert.deepEqual(writes,[["PUT",{enabled:true}]]);
+  assert.equal(screen.queryByText(/Backups are paused/),null);
 });

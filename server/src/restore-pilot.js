@@ -50,6 +50,11 @@ try {
       if(has("account_security")) db.exec("UPDATE account_security SET pending=NULL,reject_legacy=1");
       if(has("email_codes")) db.exec("DELETE FROM email_codes");
       if(has("ai_consent")) db.exec("DELETE FROM ai_consent");
+      // The source installation still owns the remote objects. Discard only the
+      // derived queue in this verified copy, including pending remote deletes.
+      // A real destination is always a SHA-256 digest, never this sentinel.
+      if(has("replica_jobs")) db.exec("DELETE FROM replica_jobs");
+      if(has("replica_preferences")) db.exec("UPDATE replica_preferences SET scope='restored'");
       // A queued item may already have been sent or cancelled after this snapshot.
       if(has("chat_schedule")) db.exec("UPDATE chat_schedule SET failed=1 WHERE failed=0");
       if(has("chat_once")) db.exec("UPDATE chat_once SET stored_name=NULL, expires=0");

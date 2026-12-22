@@ -164,9 +164,10 @@ export default function LibraryPanel({ username: ownerUsername, files, fmtSize, 
       {data.replicas && <details>
         <summary>{t("Cópias automáticas privadas")}</summary>
         <p>{data.replicas.provider || t("Destino indisponível")} · {data.replicas.ready} {t("salvas")} · {data.replicas.pending} {t("pendentes")} · {data.replicas.retrying} {t("em nova tentativa")}</p>
+        {data.replicas.restored && <p>{t("Após a restauração, as cópias estão pausadas. Uma nova autorização cria cópias separadas. Gerencie as anteriores na instalação de origem.")}</p>}
         <p>{t("Ao ativar, você autoriza o envio dos arquivos atuais e futuros da sua biblioteca, incluindo anexos, para este provedor. Ao desativar, solicitamos a remoção das cópias.")}</p>
-        <button type="button" className="secondary" onClick={() => run(() =>
-          send("/library/replicas", { enabled: !data.replicas.accepted }, "PUT"), t("Preferência de cópias atualizada."))}>
+        <button type="button" className="secondary" disabled={!data.replicas.provider && !data.replicas.accepted}
+          onClick={() => run(() => send("/library/replicas", { enabled: !data.replicas.accepted }, "PUT"), t("Preferência de cópias atualizada."))}>
           {data.replicas.accepted ? t("Desativar e remover cópias") : t("Autorizar e ativar cópias")}
         </button>
         {file && data.replicas.enabled && <button type="button" className="secondary" onClick={() =>

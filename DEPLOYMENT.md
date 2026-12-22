@@ -139,6 +139,8 @@ Para arquivos com réplica privada e consentimento ativo, a prévia e o download
 
 ### Troca da chave de campos em restauração isolada
 
+A restauração com ou sem rotação desativa a réplica privada na cópia. O destino descarta as referências derivadas aos objetos e a fila S3, inclusive remoções pendentes. O backup, a origem e os objetos remotos permanecem intactos. Mantenha o S3 desligado em ensaios. Em uma recuperação definitiva, reconcilie no provedor os objetos e pedidos de remoção da origem, respeitando a retenção acordada. Cada titular deve autorizar novamente a réplica. Isso cria novos objetos e pode aumentar o consumo do bucket.
+
 1. Pare a instância e gere uma cópia com `npm run backup:pilot -- ../copia-antes`. Verifique a cópia e preserve os segredos originais em cofre separado.
 2. Injete no processo restaurador a chave anterior em `FIELD_SECRET` e a nova em `NEXT_FIELD_SECRET`. Use segredo aleatório forte, distinto, com pelo menos 32 caracteres. Para instalação antiga sem chave de campos independente, mantenha as mesmas definições antigas de `JWT_SECRET` ou o arquivo interno de segredo do piloto. Não passe segredos na linha de comando.
 3. Execute `npm run restore:pilot -- ../copia-antes ../copia-nova --rotate-fields`. O destino deve ser novo. Após a rotação dos campos já cifrados, o processo converte textos antigos de conversas e espaços restritos, rascunhos, denúncias, agenda, preferências e dispositivos antes de gravar o manifesto do destino. Reserve espaço para o processamento. A cópia de origem é somente leitura. Em caso de erro, preserve a origem e não use a pasta incompleta. Um destino que não passou pela verificação não serve como backup.

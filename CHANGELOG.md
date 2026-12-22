@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Restauração isolada e réplicas privadas
+
+A restauração do piloto descarta a fila S3 derivada apenas no destino e suspende a autorização anterior. O painel explica a nova autorização e a exportação de dados pessoais omite consentimento inativo.
+
 ## Idioma da API e do login
 
 A aplicação envia o idioma da interface em Accept-Language. O servidor negocia 354 mensagens fixas e quatro modelos de validação para campos conhecidos. A resposta mantém o código HTTP e os campos de negócio. Motivos escritos pela equipe, nomes e textos pessoais permanecem intactos.

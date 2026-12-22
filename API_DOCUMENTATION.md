@@ -81,3 +81,7 @@ Sob `/api/spaces/{spaceId}/subscription`, o PUT aceita `creatorId` e `cents`. Co
 ## Mensagens agendadas
 
 POST `/api/messages/{contact}/schedule` exige `X-Message-Key` com 32 caracteres hexadecimais minúsculos, `text` de até 5.000 caracteres e `sendAt` em data e hora ISO, entre cinco segundos e 90 dias no futuro. Um mesmo pedido pendente pode ser repetido com a mesma chave e os mesmos parâmetros. O envio de outros dados para a chave retorna 409. GET lista somente os agendamentos do remetente autenticado para aquele contato. Um item impedido tem `failed=1`. Falha de autenticação do texto devolve o texto vazio. DELETE `/api/messages/schedule/{id}` cancela o item do titular.
+
+### Réplicas após restaurar o piloto
+
+Em GET `/api/library`, o indicador opcional `replicas.restored` sinaliza que a preferência anterior está suspensa. Tanto `enabled` quanto `accepted` ficam falsos. Somente após escolha explícita do titular e com destino configurado, PUT `/api/library/replicas` com `{"enabled":true}` cria uma fila nova para a biblioteca local. A operação não gerencia objetos da instalação anterior.

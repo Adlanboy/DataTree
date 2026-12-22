@@ -68,8 +68,11 @@ export function createReplicas(db, uploadDir, config = replicaConfig()) {
       return;
     }
     if (enabled(owner)) return;
-    if (!config || optedIn.get(owner)) throw new Error("Destinos de réplica incompatíveis.");
-    db.prepare("INSERT INTO replica_preferences VALUES (?,?,?)").run(owner,config.scope,new Date().toISOString());
+    const previous = optedIn.get(owner);
+    if (!config || previous && previous.scope !== "restored") throw new Error("Destinos de réplica incompatíveis.");
+    db.prepare(`INSERT INTO replica_preferences VALUES (?,?,?)
+      ON CONFLICT(owner_id) DO UPDATE SET scope=excluded.scope, accepted_at=excluded.accepted_at`)
+      .run(owner,config.scope,new Date().toISOString());
     enqueueLibrary.run(config.scope,owner);
   });
   const counts = db.prepare(`SELECT
@@ -82,7 +85,8 @@ export function createReplicas(db, uploadDir, config = replicaConfig()) {
     if (!config && !preference) return null;
     return {
       provider: config?.provider, enabled: !!config && preference?.scope === config.scope,
-      accepted: !!preference, ...counts.get(owner),
+      ...(preference?.scope === "restored" ? {restored:true, accepted:false} : {accepted:!!preference}),
+      ...counts.get(owner),
     };
   }
 

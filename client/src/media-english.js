@@ -85,6 +85,7 @@ const translations = {
   "Armazenamento utilizado": "Storage used",
   "O espaço utilizado inclui versões, propostas enviadas e lixeira.": "Usage includes file versions and trash.",
   "Cópias automáticas privadas": "Automatic private backups",
+  "Após a restauração, as cópias estão pausadas. Uma nova autorização cria cópias separadas. Gerencie as anteriores na instalação de origem.": "Backups are paused after recovery. Authorizing again creates separate copies. Manage previous copies on the original installation.",
   "Destino indisponível": "Destination unavailable",
   "salvas": "saved",
   "pendentes": "pending",
