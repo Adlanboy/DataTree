@@ -221,11 +221,16 @@ test("o primeiro vínculo rejeita uma chave incompatível sem marcar a base ante
 
 test("o destino rotacionado termina a proteção legada antes de emitir o manifesto", async t=>{
   const root=mkdtempSync(path.join(tmpdir(),"dt-legacy-key-"));
-  t.after(()=>rmSync(root,{recursive:true,force:true}));
+  let copy, db;
+  t.after(()=>{
+    if (copy?.open) copy.close();
+    if (db?.open) db.close();
+    rmSync(root,{recursive:true,force:true});
+  });
   const [data,uploads,backup,other]=["data","files","backup","dest"].map(dir=>path.join(root,dir));
   mkdirSync(data); mkdirSync(uploads);
   const old=secret(), next=secret();
-  const db=new Database(path.join(data,"datatree.sqlite"));
+  db=new Database(path.join(data,"datatree.sqlite"));
   db.exec(`CREATE TABLE users(id TEXT PRIMARY KEY); INSERT INTO users VALUES ('u');
     CREATE TABLE files(id TEXT PRIMARY KEY,stored_name TEXT);
     CREATE TABLE posts(id TEXT PRIMARY KEY);
@@ -246,8 +251,7 @@ test("o destino rotacionado termina a proteção legada antes de emitir o manife
   }
   await verifyBackup(backup);
   await verifyBackup(other);
-  const copy=new Database(path.join(other,"data","datatree.sqlite"),{readonly:true});
-  t.after(()=>copy.close());
+  copy=new Database(path.join(other,"data","datatree.sqlite"),{readonly:true});
   const {messageContext}=await import("../src/security/message-body.js");
   const {spaceContext}=await import("../src/security/space-content.js");
   const {filterContext}=await import("../src/security/feed-fields.js");
