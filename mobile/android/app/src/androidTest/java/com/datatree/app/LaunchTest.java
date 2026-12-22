@@ -15,7 +15,7 @@ import org.junit.runner.RunWith;
 @RunWith(AndroidJUnit4.class)
 public final class LaunchTest {
     private static void awaitPage(ActivityScenario<MainActivity> app, String expression) throws Exception {
-        long deadline = SystemClock.elapsedRealtime() + 60000;
+        long deadline = SystemClock.elapsedRealtime() + 180000;
         while (SystemClock.elapsedRealtime() < deadline) {
             LinkedBlockingQueue<String> result = new LinkedBlockingQueue<>();
             app.onActivity(activity -> {

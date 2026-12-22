@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Regressão da migração 11 e execução Android
+
+O teste Android usa KVM apenas com acesso já concedido ao executor. O modo por software recebeu tempo adicional para instalar o aplicativo e recriar a tela. O limite geral do job é de 38 minutos, com 30 para o emulador.
+
 ## Verificação de localização em duas leituras
 
 O cenário de geolocalização reproduz uma permissão tardia e confere o perfil após salvar a leitura mais recente.

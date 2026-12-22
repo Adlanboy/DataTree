@@ -11,7 +11,7 @@ permissions:
 jobs:
   android:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 38
     steps:
       - uses: actions/checkout@v6
         with:
@@ -63,6 +63,6 @@ jobs:
             mobile/android/app/build/outputs/bundle/debug/*.aab
       - name: Verificar abertura do APK offline e recriação da tela no Android 35
         if: ${{ !vars.DATATREE_HOST || vars.DATATREE_HOST == 'datatree.invalid' }}
-        timeout-minutes: 14
+        timeout-minutes: 30
         working-directory: mobile/android
         run: bash ../scripts/emulator-ci.sh

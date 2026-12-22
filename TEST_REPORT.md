@@ -2,6 +2,14 @@
 
 Base do piloto `bd4dce1`, interface de referência em `83c8f3f`, cobertura adicional de biblioteca em `892681f` e rotação de campos no servidor após `17f6fef`. Execução local com Node 24.22.3 e npm 11.19.1. Bancos, contas e uploads descartáveis. Sem escrita em dados reais, contato com clientes ou cobrança.
 
+## Regressão da migração 11 e execução Android
+
+Na revisão 2583e28 passaram 218 testes do servidor, 242 do cliente, 6 do piloto, 6 móveis e 45 cenários do Chromium com TURN local em 4,5 min. Tipos, build e sincronização Android passaram. Após o ajuste de cancelamento da ponte passaram os 7 testes móveis e 119 testes selecionados do cliente, o TypeScript, o build em 4,99 s e a sincronização. O PostgreSQL 17.12 recebeu 103 tabelas, 2.065 linhas e 67 índices adicionais após o novo índice de pedidos. O validador do OpenAPI encontrou 213 caminhos, 264 operações, 28 corpos documentados e nenhum erro de esquema ou identificador duplicado.
+
+Na carga local em 2583e28 foram 200 requisições autenticadas com concorrência 8, 262 req/s, mediana 16 ms, p95 121 ms e zero falhas em 764 ms. Houve variação entre execuções. Em 3b11e1d o mesmo ensaio registrou 59 req/s com p95 472 ms. Três repetições após a migração 11 ficaram entre 209 e 298 req/s e p95 entre 103 e 170 ms. O navegador em 320 × 640 com CPU desacelerada quatro vezes registrou 4.022 ms até o feed e 8.122 ms no cenário de desconexão. São ensaios sintéticos em máquina compartilhada.
+
+Em 5fad3b9 [Linux e Windows](https://github.com/Adlanboy/DataTree/actions/runs/51180951372) passaram. A [execução Android](https://github.com/Adlanboy/DataTree/actions/runs/51180951427) gerou e inspecionou os dois pacotes. O emulador sem aceleração chegou ao Android 35 com 720 × 1280, densidade 320 e MemTotal de 2.532.416 kB. O prazo anterior de 14 minutos esgotou durante a instalação, sem resultado do teste instrumentado.
+
 ## Verificação de localização em duas leituras
 
 Passaram os três testes de geolocalização no Chromium com API local. Depois de cancelar uma leitura, o cenário obteve outra posição pelo navegador, entregou a primeira resposta com atraso e confirmou a região arredondada e invisível no PATCH e em uma nova consulta autenticada.
