@@ -215,3 +215,26 @@ test("a proteção de localização mantém colaboração e retira a divulgaçã
   assert.equal(container.querySelector('input[name="city"]'),null);
   assert.equal(screen.queryByLabelText(/Público para a comunidade/),null);
 });
+
+test("pedidos de canais abrem apenas o canal e distinguem revisão de verificação", () => {
+  const pending = [
+    {id:"first",name:"Pedidos de teste",owner:"bia",cents:1500,expiresAt:"2027-01-01T03:00:00Z",started:false},
+    {id:"next",name:"Oficina",owner:"leo",cents:500,expiresAt:"2027-01-01T04:00:00Z",started:true},
+  ];
+  const passes = {pending,subscriptions:[],channels:[]};
+  const opened = [];
+  const panel = (sandbox,busy) => <LocaleProvider><LanguagePicker/><CreatorPanel user={user} busy={busy}
+    open={channel=>opened.push(channel)} account={{...account,sandbox,passes}} /></LocaleProvider>;
+  const {rerender}=render(panel(true,false));
+  fireEvent.change(screen.getByLabelText(/Idioma|Language/),{target:{value:"en"}});
+  const first=button(/Pedidos de teste.*@bia.*15\.00.*Review test order/);
+  assert.equal(first.querySelector("time").dateTime,pending[0].expiresAt);
+  fireEvent.click(first);
+  fireEvent.click(button(/@leo.*Verify test payment/));
+  assert.deepEqual(opened,["first","next"]);
+  assert.equal(screen.queryByRole("link",{name:/Stripe/}),null);
+  rerender(panel(true,true));
+  assert.equal(button(/@bia/).disabled,true);
+  rerender(panel(false,false));
+  assert.equal(screen.queryByText("Pending channel orders"),null);
+});

@@ -12,6 +12,7 @@ export function migrateChannelCheckout(db) {
     PRIMARY KEY(space_id,user_id),
     FOREIGN KEY(space_id,user_id) REFERENCES space_people(space_id,user_id) ON DELETE CASCADE
   );
+  CREATE INDEX IF NOT EXISTS channel_orders_by_user ON channel_test_orders(user_id,deadline,space_id);
   CREATE TRIGGER IF NOT EXISTS drop_pass_offer AFTER UPDATE OF cents ON space_test_prices
     WHEN NEW.cents<>OLD.cents BEGIN DELETE FROM channel_test_orders WHERE space_id=NEW.space_id; END;
   CREATE TRIGGER IF NOT EXISTS drop_pass_membership AFTER UPDATE OF state ON space_people
@@ -66,6 +67,25 @@ export function channelCheckout(app,{db,route,guards,valid,activate,eligible}) {
   });
   return {
     enabled,
+    pending(user,summary) {
+      if (!enabled || !commerceSandbox()) return [];
+      // Lookup only the member's own pending offers. Do not issue a link,
+      // ask the provider for status, or expose order/session identifiers.
+      const rows=db.prepare(`SELECT g.*,o.cents,o.deadline,o.session IS NOT NULL AS started
+        FROM channel_test_orders o JOIN spaces g ON g.id=o.space_id AND g.owner_id=o.creator_id
+        WHERE o.user_id=? AND o.deadline>? AND g.kind='channel'
+          AND NOT EXISTS (SELECT 1 FROM space_test_subscriptions s
+            WHERE s.space_id=o.space_id AND s.user_id=o.user_id AND s.expires_at>?)
+        ORDER BY o.deadline,o.space_id`).all(user,Date.now(),new Date().toISOString());
+      const result=[];
+      for (const row of rows) {
+        const channel=summary(row,user);
+        if (channel?.member && !channel.mine && eligible(row.id,row.owner_id,user,row.cents))
+          result.push({id:row.id,name:row.name,owner:channel.owner.username,cents:row.cents,
+            expiresAt:new Date(row.deadline).toISOString(),started:!!row.started});
+      }
+      return result;
+    },
     start(space,owner,user,cents) {
       if (cents<500 || current(space,user)) return false;
       db.prepare("DELETE FROM channel_test_orders WHERE space_id=? AND user_id=?").run(space,user);

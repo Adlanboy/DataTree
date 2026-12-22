@@ -160,11 +160,12 @@ export function installSpaces(app, {
   const limitWrites = limiter(60, 60000, (req) => req.user.id);
   app.use(root, noStore, auth, (req, res, next) =>
     ["GET", "HEAD"].includes(req.method) ? next() : limitWrites(req, res, next));
-  installSpaceTools(app, { db, valid: claims => accounts.valid(claims) && !!contact(claims.id, claims.id), root, scoped, locate, members, owners, invalid, text, summary, creator,
-    contact, named, now, sandbox, accountPlan, plans, commerceSandbox, canUseLocation });
-
   const passes = installSubscriptions(app, { db, scoped, sandbox, locate, members, owners, creator, invalid, forbidden,
     valid:(claims,owner)=>accounts.valid(claims) && !!contact(claims.id,claims.id) && !!contact(claims.id,owner) });
+  installSpaceTools(app, { db, valid: claims => accounts.valid(claims) && !!contact(claims.id, claims.id), root, scoped, locate, members, owners, invalid, text, summary, creator,
+    contact, named, now, sandbox, accountPlan, plans, commerceSandbox, canUseLocation,
+    pendingChannelOrders: user=>passes.checkout.pending(user,summary) });
+
   const panels = installSpaceExtensions(app, { db, scoped, locate, owners, members, now });
   const broadcast = installSpaceLive(app, { db, scoped, locate, members, owners, contact, membership, people, notice, text, invalid });
   const pendingTransfer = installTransfers(app, {

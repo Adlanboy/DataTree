@@ -110,9 +110,21 @@ export function ChannelPass({ detail, run, busy }) {
 
 function PassOverview({ passes, open, busy }) {
   const { t, locale } = useSpaceLanguage();
-  const { subscriptions, channels } = passes;
-  if (!subscriptions.length && !channels.length) return null;
+  const { subscriptions, channels, pending=[] } = passes;
+  if (!subscriptions.length && !channels.length && !pending.length) return null;
   return <>
+    {pending.length > 0 && <section className="card sp-stack" aria-label={t("Pedidos de canais pendentes")}>
+      <h2>{t("Pedidos de canais pendentes")}</h2>
+      <small>{t("Abra o canal para revisar, verificar ou cancelar o pedido de teste.")}</small>
+      <div className="sp-list">
+        {pending.map(item => <button key={item.id} type="button" className="card sp-stack" disabled={busy} onClick={() => open(item.id)}>
+          <strong>{item.name}</strong>
+          <span>@{item.owner} · {price(item.cents,locale)}</span>
+          <span>{item.started ? t("Verificar pagamento de teste") : t("Revisar pedido de teste")}</span>
+          <small>{t("Pedido de teste válido até")} <time dateTime={item.expiresAt}>{formatDate(item.expiresAt,locale)}</time></small>
+        </button>)}
+      </div>
+    </section>}
     {subscriptions.length > 0 && <section className="card sp-stack" aria-label={t("Minhas assinaturas de teste")}>
       <h2>{t("Minhas assinaturas de teste")}</h2>
       <small>{t("Sem renovação automática. Abra o canal para ver o conteúdo ou cancelar.")}</small>

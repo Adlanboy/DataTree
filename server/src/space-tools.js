@@ -7,7 +7,7 @@ const cityKey = (value) => value.toLowerCase().normalize("NFD").replace(/\p{M}/g
 
 export function installSpaceTools(app, {
   db, valid, root, scoped, locate, members, owners, invalid, text, summary, creator,
-  contact, named, now, sandbox, accountPlan, plans, commerceSandbox, canUseLocation,
+  contact, named, now, sandbox, accountPlan, plans, commerceSandbox, canUseLocation, pendingChannelOrders,
 }) {
   const update = root + "/account";
   const checkout = installTestCheckout(app, {db, path:update+"/checkout", sandbox, valid, invalid});
@@ -50,6 +50,8 @@ export function installSpaceTools(app, {
           WHERE g.owner_id=? AND g.kind='channel' AND s.expires_at>?
           GROUP BY g.id,g.name ORDER BY cents DESC,g.id`).all(me,at);
         passes={subscriptions,channels};
+        const pending=pendingChannelOrders(me);
+        if (pending.length) passes.pending=pending;
       }
       stats.testOrders = db.prepare(`SELECT COUNT(*) n FROM space_test_orders o
         JOIN space_entries e ON e.id=o.entry_id WHERE e.author_id=?`).get(me).n;

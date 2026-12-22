@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Revisão de pedidos de canal no ambiente de teste
+
+O painel de assinaturas mostra pedidos do titular com valor e vencimento e abre o canal para revisão ou cancelamento. Consultar a lista não chama o provedor nem gera links de pagamento.
+
 ## Idioma de avisos em conversas
 
 Alertas locais de câmera, figurinhas, anexos, leitura protegida e comentários acompanham mudanças de idioma. O conteúdo dos usuários e as mensagens externas permanecem literais.

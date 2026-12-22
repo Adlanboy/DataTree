@@ -75,6 +75,7 @@ O contrato omite rotas de cadastro, chamadas e assistente desativadas pelo opera
 
 Sob `/api/spaces/{spaceId}/subscription`, o PUT aceita `creatorId` e `cents`. Com o [checkout de canais](docs/COMMERCE.md) habilitado, o aceite de uma oferta paga cria somente o pedido. O membro encontra o próprio `channelCheckout.order` no detalhe do canal.
 
+- GET `/api/spaces/account?passes=1` pode incluir `passes.pending` com os pedidos de canal do próprio usuário ainda acessíveis no ambiente de teste. Cada item traz `id` do canal, `name`, `owner`, `cents`, `expiresAt` e `started`. Ao abrir o canal, confira novamente a oferta. A listagem não fornece identificadores de sessão, pedidos ou links do provedor.
 - POST `/checkout/{order}/verify` cria ou consulta a sessão de teste. Retorna 200 com `id` e `url` enquanto aberta, 204 ao conceder o passe, 409 para pedido obsoleto e 503 se a confirmação não puder ser verificada. Releia o canal se a resposta se perder.
 - DELETE `/checkout/{order}` cancela somente o pedido indicado. DELETE na raiz da assinatura encerra o acesso e o pedido pendente.
 

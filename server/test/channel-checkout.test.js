@@ -68,6 +68,16 @@ test("checkout privado de canal, confirmação única e revogação durante o pa
   });
   await call(viewer,routePass,"PUT",{...offer,cents:0},409);
   const order=await start(),verify=order+"/verify";
+  const dashboard=async account=>(await call(account,"/account?passes=1")).passes;
+  const pendingOrders=async account=>(await dashboard(account))?.pending;
+  const onlyOrder=async started=>{
+    const current=(await read()).channelCheckout.order;
+    assert.deepEqual(await pendingOrders(viewer),[{id,name:"Aulas",owner:"owner",cents:1250,
+      expiresAt:new Date(current.deadline).toISOString(),started}]);
+  };
+  await onlyOrder(false);
+  assert.equal((await call(viewer,"/account")).passes,undefined);
+  for (const person of [owner,other]) assert.equal(await pendingOrders(person),undefined);
   assert.equal((await call(other,room)).channelCheckout.order,undefined);
   await call(other,verify,"POST",null,409);
   await call(viewer,routePass,"PUT",offer,409);
@@ -75,6 +85,8 @@ test("checkout privado de canal, confirmação única e revogação durante o pa
   assert.equal((await call(viewer,verify,"POST",null,200)).url,session.url);
   const opened=await read();
   assert.ok(opened.channelCheckout.order.started);
+  await onlyOrder(true);
+  assert.equal(requests,1);
   assert.equal(opened.entries.length,0);
   assert.ok(!JSON.stringify(opened).includes(session.id));
   for(override of [{livemode:true},{amount_total:1},{client_reference_id:randomUUID()}])
@@ -84,6 +96,7 @@ test("checkout privado de canal, confirmação única e revogação durante o pa
   await call(viewer,verify,"POST");
   const subscribed=await read();
   assert.equal(subscribed.entries.length,1);
+  assert.equal(await pendingOrders(viewer),undefined);
   assert.equal(subscribed.subscribedCents,1250);
   await call(viewer,verify,"POST",null,409);
   await call(viewer,routePass,"PUT",offer,409);
@@ -99,9 +112,11 @@ test("checkout privado de canal, confirmação única e revogação durante o pa
     await call(owner,price,"PUT",{cents:1250});
   } finally {release.resolve();}
   await pending;
+  assert.equal(await pendingOrders(viewer),undefined);
   assert.equal((await read()).entries.length,0);
   const cancelled=await start();
   await call(viewer,cancelled,"DELETE");
+  assert.equal(await pendingOrders(viewer),undefined);
   const latest=await start();
   await call(viewer,cancelled,"DELETE");
   assert.ok(latest.endsWith((await read()).channelCheckout.order.id));
@@ -111,9 +126,12 @@ test("checkout privado de canal, confirmação única e revogação durante o pa
   await start();
   db.prepare("UPDATE channel_test_orders SET deadline=0").run();
   assert.equal((await read()).channelCheckout.order,undefined);
+  assert.equal(await pendingOrders(viewer),undefined);
+  await start();
   process.env.NODE_ENV="production";
   try {
     await call(viewer,routePass,"PUT",offer,404);
     assert.equal((await read()).channelCheckout,undefined);
+    assert.equal(await dashboard(viewer),undefined);
   } finally {process.env.NODE_ENV="test";}
 });
