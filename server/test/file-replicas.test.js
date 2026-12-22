@@ -54,7 +54,7 @@ test("a adesão em lote é atômica e a fila não duplica arquivos nem mistura t
 
 test("S3 local exige consentimento, verifica integridade e remove a cópia ao revogar ou excluir", async (t) => {
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), "dt-storage-"));
-  let stored, auth, receivedPath, requests = 0;
+  let stored, auth, receivedPath, recover, requests = 0;
   const methods = [];
   const server = createServer(async (req,res) => {
     requests++;
@@ -66,8 +66,10 @@ test("S3 local exige consentimento, verifica integridade e remove a cópia ao re
       for await (const chunk of req) chunks.push(chunk);
       stored = Buffer.concat(chunks);
       res.end();
-    } else if (req.method === "GET") res.end(stored);
-    else if (req.method === "DELETE") { stored = undefined; res.writeHead(204); res.end(); }
+    } else if (req.method === "GET") {
+      if (recover) return recover(req,res);
+      res.end(stored);
+    } else if (req.method === "DELETE") { stored = undefined; res.writeHead(204); res.end(); }
     else { res.writeHead(400); res.end(); }
   });
   server.listen(0,"127.0.0.1");
@@ -97,6 +99,8 @@ test("S3 local exige consentimento, verifica integridade e remove a cópia ao re
   assert.equal(await replicas.restore("a","f"),false);
   await fs.unlink(file);
   assert.equal(await replicas.restore("b","f"),false);
+  // Legacy replicas lack block digests and still need the final hash check.
+  db.exec("DELETE FROM replica_blocks");
   stored = Buffer.from("bad!");
   await assert.rejects(replicas.restore("a","f"),/divergente/);
   await assert.rejects(fs.access(file));
@@ -115,6 +119,55 @@ test("S3 local exige consentimento, verifica integridade e remove a cópia ao re
   db.prepare("DELETE FROM files WHERE id='f'").run();
   await replicas.drain();
   assert(!stored);
+
+  await t.test("retoma após o último bloco verificado e descarta cópias corrompidas, interrompidas ou revogadas",async()=>{
+    const block = 512 * 1024;
+    const bytes = randomBytes(2 * block + 17);
+    await fs.writeFile(file,bytes);
+    db.prepare("INSERT INTO files VALUES('large','a','privatefile',?)").run(bytes.length);
+    replicas.added({id:"large",owner_id:"a"});
+    await replicas.drain();
+    await fs.unlink(file);
+    const ranges = [];
+    let mode = "success";
+    recover = (req,res) => {
+      const range = req.headers.range;
+      ranges.push(range);
+      if (!range) {
+        // Deliver a complete block and an incomplete prefix, then drop the connection.
+        res.writeHead(200,{"Content-Length":bytes.length});
+        res.write(bytes.subarray(0,block+513), () => res.socket?.end());
+        return;
+      }
+      if (mode === "revoked") replicas.setEnabled("a",false);
+      const from = mode === "shift" ? 0 : block;
+      res.writeHead(206,{"Content-Range":`bytes ${from}-${bytes.length-1}/${bytes.length}`,
+        "Content-Length":bytes.length-block});
+      if (mode === "offline") {
+        res.write(bytes.subarray(block,block+513), () => res.socket?.end());
+        return;
+      }
+      const tail = Buffer.from(bytes.subarray(block));
+      if (mode === "corrupt") tail[0] ^= 1;
+      res.end(tail);
+    };
+    const resume = `bytes=${block}-${bytes.length-1}`;
+    const restore = () => replicas.restore("a","large");
+    assert.equal(await restore(),true);
+    assert.deepEqual(ranges.splice(0),[undefined,resume]);
+    assert.deepEqual(await fs.readFile(file),bytes);
+    await fs.unlink(file);
+    for (mode of ["shift","corrupt","offline","revoked"]) {
+      if (mode === "revoked") assert.equal(await restore(),false);
+      else await assert.rejects(restore());
+      assert.deepEqual(ranges.splice(0),mode === "offline" ? [undefined,resume,resume] : [undefined,resume]);
+      assert.deepEqual(await fs.readdir(temp),[]);
+    }
+    recover = undefined;
+    db.exec("DELETE FROM files WHERE id='large'");
+    await replicas.drain();
+    await fs.writeFile(file,"test");
+  });
 
   // A new consent must not delay cleanup or reuse old keys.
   db.exec(`WITH RECURSIVE ids(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM ids WHERE n<19)

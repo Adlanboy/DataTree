@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Retomada da restauração de arquivos
+
+Quando a conexão cai, o servidor reutiliza blocos íntegros de 512 KiB e verifica a autorização durante a cópia. Uma falha de integridade impede a instalação do arquivo.
+
 ## Avisos traduzidos sem alterar conteúdo pessoal
 
 A lista de conversas indica o tipo de prévia para separar avisos de legendas e mensagens pessoais mesmo com textos idênticos. O cliente traduz 18 descrições de notificações conhecidas pelo tipo e pela frase integral.

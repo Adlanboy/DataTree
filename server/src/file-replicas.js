@@ -1,5 +1,5 @@
-import { createReplicaStream, replicaDigests } from "./replica-stream.js";
-import { createReadStream, createWriteStream, promises as fs } from "node:fs";
+import { createReplicaStream, replicaDigests, restoreChunks } from "./replica-stream.js";
+import { createReadStream, promises as fs } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import { pipeline } from "node:stream/promises";
 import path from "node:path";
@@ -168,7 +168,8 @@ export function createReplicas(db, uploadDir, config = replicaConfig()) {
   }
   async function restoreOne(owner, fileId) {
     if (!enabled(owner)) return false;
-    const job = db.prepare(`SELECT * FROM replica_jobs WHERE scope=? AND owner_id=? AND file_id=?
+    const job = db.prepare(`SELECT j.*, b.sha256_512k FROM replica_jobs j
+      LEFT JOIN replica_blocks b USING(object_id) WHERE scope=? AND owner_id=? AND file_id=?
       AND operation='ready'`).get(config.scope,owner,fileId);
     const file = fileFor.get(fileId,owner);
     if (!file || !job || path.basename(file.stored_name) !== file.stored_name) return false;
@@ -176,17 +177,19 @@ export function createReplicas(db, uploadDir, config = replicaConfig()) {
     try { await fs.access(local); return false; }
     catch (error) { if (error.code !== "ENOENT") throw error; }
     const temporary = local + ".restore-" + randomUUID();
-    const { Body, ContentLength } = await send(job,"GetObjectCommand",{});
+    const valid = () => !closed && db.open && enabled(owner) && jobFor.get(job.object_id)?.operation === "ready"
+      && fileFor.get(fileId,owner)?.stored_name === file.stored_name;
+    if (!valid()) return false;
+    const handle = await fs.open(temporary,"wx",0o600);
     try {
-      if (ContentLength !== file.size_bytes) throw new Error("Tamanho incorreto.");
-      await pipeline(Body, createWriteStream(temporary,{flags:"wx", mode:0o600}));
+      await pipeline(restoreChunks(job,file.size_bytes,valid,send), handle.createWriteStream());
+      if (!valid()) return false;
       if (await sha256File(temporary) !== job.sha256) throw new Error("Conteúdo divergente.");
-      if (!db.open || !enabled(owner) || jobFor.get(job.object_id)?.operation !== "ready"
-        || fileFor.get(fileId,owner)?.stored_name!==file.stored_name) return false;
+      if (!valid()) return false;
       // A hard link never replaces an existing local original.
       await fs.link(temporary,local);
       return true;
-    } finally { Body.destroy(); await fs.rm(temporary,{force:true}); }
+    } finally { await handle.close(); await fs.rm(temporary,{force:true}); }
   }
   return { status, added, setEnabled, restore, stream, drain, start, close: () => { closed = true; clearInterval(timer); client?.destroy(); } };
 }

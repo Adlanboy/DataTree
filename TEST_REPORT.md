@@ -2,6 +2,10 @@
 
 Base do piloto `bd4dce1`, interface de referência em `83c8f3f`, cobertura adicional de biblioteca em `892681f` e rotação de campos no servidor após `17f6fef`. Execução local com Node 24.22.3 e npm 11.19.1. Bancos, contas e uploads descartáveis. Sem escrita em dados reais, contato com clientes ou cobrança.
 
+## Retomada da restauração de arquivos
+
+Os 6 testes locais de réplica passaram, incluindo retomada, intervalo incorreto, corrupção, interrupções repetidas, consentimento revogado e descarte de temporários. A validação com fornecedor externo continua pendente.
+
 ## Avisos traduzidos sem alterar conteúdo pessoal
 
 Passaram os 16 testes focados da API de mensagens, os de prévias e notificações do cliente e o fluxo social em Chromium com duas abas, troca de idioma, recarga e persistência de comentário e coleção. Os testes de mídia verificam a legenda original e o aviso para anexos sem legenda. Clientes antigos continuam recebendo lastText.

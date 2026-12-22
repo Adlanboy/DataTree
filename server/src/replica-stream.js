@@ -25,7 +25,7 @@ async function* blocks(source, length) {
       }
     }
   }
-  if (remaining) throw Error("Cópia incompleta.");
+  if (remaining) throw Object.assign(Error("Cópia incompleta."), { code: "ERR_STREAM_PREMATURE_CLOSE" });
 }
 
 export async function replicaDigests(source, size) {
@@ -36,6 +36,44 @@ export async function replicaDigests(source, size) {
     checks.push(digest(block));
   }
   return { hash: hash.digest("hex"), checks: Buffer.concat(checks) };
+}
+
+const interrupted = new Set(["ECONNRESET", "ETIMEDOUT", "ERR_STREAM_PREMATURE_CLOSE"]);
+
+// Keep the first GET compatible with stores that only support full downloads.
+// Resume from verified block boundaries, never appending a partial block twice.
+export async function* restoreChunks(job, size, valid, send) {
+  const checks = job.sha256_512k;
+  if (checks && checks.length !== Math.ceil(size / blockSize) * 32)
+    throw Error("Índice de integridade inválido.");
+  let offset = 0;
+  for (let attempt = 0; valid(); attempt++) {
+    let body;
+    try {
+      const params = offset ? { Range: `bytes=${offset}-${size-1}` } : {};
+      const result = await send(job, "GetObjectCommand", params);
+      body = result.Body;
+      if (result.ContentLength !== size-offset) throw Error("Tamanho incorreto.");
+      if (offset && result.ContentRange !== `bytes ${offset}-${size-1}/${size}`)
+        throw Error("Intervalo divergente.");
+      if (!valid()) return;
+      for await (const block of blocks(body, size-offset)) {
+        if (!valid()) return;
+        const index = offset / blockSize * 32;
+        if (checks && !digest(block).equals(checks.subarray(index, index+32)))
+          throw Error("Conteúdo divergente.");
+        yield block;
+        offset += block.length;
+      }
+      return;
+    } catch (error) {
+      if (!valid()) return;
+      if (!checks || !offset || offset >= size || attempt >= 2 || !interrupted.has(error.code))
+        throw error;
+    } finally {
+      body?.destroy();
+    }
+  }
 }
 
 export function createReplicaStream(db, config, enabled, send) {
