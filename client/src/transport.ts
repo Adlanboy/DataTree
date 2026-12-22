@@ -7,7 +7,9 @@ export async function request(url: string, options: RequestInit = {}) {
       !new URL(url, window.location.origin).pathname.startsWith("/api/"))
     throw new Error("Endereço da API inválido.");
   const session = token();
+  const language = document.documentElement.lang === "en" ? "en" : "pt-BR";
   const headers = new Headers(options.headers);
+  if (!headers.has("Accept-Language")) headers.set("Accept-Language",language);
   if (session) headers.set("Authorization", `Bearer ${session}`);
   if (options.body && !(options.body instanceof FormData) && !headers.has("Content-Type"))
     headers.set("Content-Type", "application/json");
@@ -16,7 +18,8 @@ export async function request(url: string, options: RequestInit = {}) {
     let payload: {code?:string; error?:string; reason?:string} = {};
     try { payload = (await response.json()) || {}; } catch { /* Some failures have no JSON body. */ }
     const restricted = response.status === 403 && ["ACCOUNT_BANNED", "ACCOUNT_SUSPENDED"].includes(payload.code ?? "");
-    const message = [payload.error || "Não foi possível concluir a solicitação.", payload.reason].filter(Boolean).join(" ");
+    const fallback = language === "en" ? "Could not complete the request." : "Não foi possível concluir a solicitação.";
+    const message = [payload.error || fallback, payload.reason].filter(Boolean).join(" ");
     if (
       (response.status === 401 || restricted) &&
       !url.startsWith("/api/auth/") &&

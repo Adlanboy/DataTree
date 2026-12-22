@@ -2674,3 +2674,15 @@ test("notification count includes older unread items and remains private to the 
   assert.equal((await call("/notifications/read", { session: reader, method: "POST" })).status, 200);
   assert.equal((await get()).headers.get("x-notifications-unread"), "0");
 });
+
+test("a API respeita idioma em falhas de sessão e JSON sem mudar os códigos HTTP",async()=>{
+  const headers={"Accept-Language":"en"};
+  const noSession=await call("/me",{headers});
+  assert.equal(noSession.status,401);
+  assert.equal(noSession.data.error,"Sign in to continue.");
+  const broken=await call("/auth/login",{headers,method:"POST",rawBody:"{"});
+  assert.equal(broken.status,400);
+  assert.equal(broken.data.error,"Invalid JSON.");
+  const old=await call("/me",{headers:{"Accept-Language":"pt-BR"}});
+  assert.equal(old.data.error,"Faça login para continuar.");
+});

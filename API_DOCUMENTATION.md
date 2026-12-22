@@ -6,6 +6,10 @@ Em **Configurações → Segurança e dispositivos → Referência da API**, bus
 
 Para obter uma referência da configuração padrão sem abrir um servidor, rode `npm --prefix server run --silent openapi > /tmp/datatree-openapi.json` em Linux. O comando usa armazenamento temporário e não acessa o banco do piloto. Rotas condicionadas à configuração de Google ou passkeys podem aparecer apenas no documento da instância configurada.
 
+## Idioma de erros
+
+O cliente envia o idioma da interface em `Accept-Language`. A API atende português brasileiro e inglês, com português como padrão. Respostas de erro traduzíveis incluem `Content-Language` e `Vary: Accept-Language`. As traduções abrangem mensagens fixas e modelos de campos conhecidos. Mensagens não catalogadas permanecem no idioma original. Para decisões programáticas use o status HTTP e `code` quando disponível. O texto de `error` pode variar. O motivo de moderação em `reason` é preservado.
+
 ## Sessão
 
 Envie JSON com `Content-Type: application/json` e, para operações privadas, `Authorization: Bearer <token>`. Nunca inclua o token na URL. O limite JSON é 2 MiB. Arquivos usam multipart ou blocos binários. Em uma resposta 204 não há corpo para interpretar.

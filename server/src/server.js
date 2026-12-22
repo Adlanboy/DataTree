@@ -1,3 +1,4 @@
+import { localizeErrors } from "./i18n/errors.js";
 import { installMinorSafeguards, minorStatus } from "./security/minors.js";
 import { installOperations } from "./operations.js";
 import { installErasure } from "./security/erasure.js";
@@ -75,6 +76,7 @@ db.pragma("journal_mode = WAL");
 db.pragma("foreign_keys = ON");
 
 app.use(cors({ origin: process.env.CLIENT_ORIGIN || "http://localhost:5173", exposedHeaders: ["X-Chat-Revision", "X-Next-Cursor", "X-Latest-Cursor", "X-Feed-Head", "X-Messages-Read", "X-Notifications-Unread"] }));
+app.use("/api",localizeErrors);
 installTransport(app);
 installOperations(app,db,auth);
 app.use((req, res, next) => {

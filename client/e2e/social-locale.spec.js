@@ -45,3 +45,15 @@ test("trocar o idioma em outra aba preserva o comentário em edição e os texto
   await article.getByRole("button", { name: "Comments (1)" }).click();
   await expect(article.getByText("Editar comentário", { exact: true })).toBeVisible();
 });
+
+test("o idioma escolhido no login orienta a API mesmo com outro idioma no navegador",async({page})=>{
+  await page.goto("/");
+  await page.getByLabel("Idioma").selectOption("en");
+  await page.getByPlaceholder("Email",{exact:true}).fill("test-lang@example.invalid");
+  await page.getByPlaceholder("Password",{exact:true}).fill("not-a-real-account");
+  await page.getByRole("button",{name:"Continue",exact:true}).click();
+  await expect(page.getByRole("alert")).toHaveText("Invalid email or password.");
+  await page.getByLabel("Language").selectOption("pt-BR");
+  await page.getByRole("button",{name:"Continuar",exact:true}).click();
+  await expect(page.getByRole("alert")).toHaveText("Email ou senha inválidos.");
+});

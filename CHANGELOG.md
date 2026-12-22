@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Idioma da API e do login
+
+A aplicação envia o idioma da interface em Accept-Language. O servidor negocia 354 mensagens fixas e quatro modelos de validação para campos conhecidos. A resposta mantém o código HTTP e os campos de negócio. Motivos escritos pela equipe, nomes e textos pessoais permanecem intactos.
+
 ## Revalidação do painel de leitura OpenPGP
 
 Antes de abrir texto já recebido, o aplicativo confirma que a mensagem está disponível para aquela conta, conversa e chave. O leitor fecha ao ocultar a aba após desbloquear ou receber a atualização de remoção. As cópias externas continuam fora do controle da aplicação.

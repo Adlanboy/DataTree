@@ -2,6 +2,12 @@
 
 Base do piloto `bd4dce1`, interface de referência em `83c8f3f`, cobertura adicional de biblioteca em `892681f` e rotação de campos no servidor após `17f6fef`. Execução local com Node 24.22.3 e npm 11.19.1. Bancos, contas e uploads descartáveis. Sem escrita em dados reais, contato com clientes ou cobrança.
 
+## Idioma da API e do login
+
+Os dois cenários sociais em Chromium passaram com a API e o SQLite do piloto. O login alternou a resposta entre os dois idiomas e a troca em outra aba preservou comentários e coleções. Os testes de transporte e API cobriram respostas sem JSON, validação da sessão, dados privados e idiomas de preferência e alternativos.
+
+Antes dessa mudança, a regressão de 873b52b teve 211 testes do servidor, 230 da interface, 6 do piloto, 6 móveis e 44 cenários do Chromium em 4 min. Na carga local de 200 requisições e 8 simultâneas foram 325 req/s, mediana 9 ms e p95 95 ms sem falhas.
+
 ## Revalidação do painel de leitura OpenPGP
 
 Os 16 testes da API de mensagens e 5 de chaves e painel passaram. Foram cobertos expiração, bloqueio, ocultação, identificador divergente e fechamento ao ocultar a aba. O teste de dois dispositivos no Chromium com TURN local passou em 44,7 s, incluindo remoção para todos de uma foto já aberta pelo destinatário. OpenAPI validada com 213 caminhos, 264 operações e 28 corpos de requisição. As três consultas ao npm audit não registraram vulnerabilidades conhecidas.
