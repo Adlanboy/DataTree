@@ -1,4 +1,4 @@
-import { useLanguage } from "./Locale.jsx";
+import { StatusLabel, useLanguage } from "./Locale.jsx";
 import {cleanProtectedImage, ProtectedImageError} from "./protected-image.js";
 import React, { useEffect, useState, useRef } from "react";
 import { api } from "./api.js";
@@ -94,9 +94,14 @@ export default function ChatSealed({ Modal, user, peer, message, onClose, onSent
     setError("");
     try { await action(); }
     catch (e) {
-      if (mounted.current) setError(e instanceof ProtectedImageError ? t(e.message) : e.status ? t(e.message) : action===saveFile || action===previewHere ?
-        t("Não foi possível verificar ou salvar o anexo. Confira a conexão e tente novamente.") :
-        t("Confira as chaves, a frase, a assinatura e o formato do anexo. Nenhum conteúdo foi enviado sem proteção."));
+      if (!mounted.current) return;
+      if (e.status) setError(e.message);
+      else {
+        const label = e instanceof ProtectedImageError ? e.message : action===saveFile || action===previewHere
+          ? "Não foi possível verificar ou salvar o anexo. Confira a conexão e tente novamente."
+          : "Confira as chaves, a frase, a assinatura e o formato do anexo. Nenhum conteúdo foi enviado sem proteção.";
+        setError(<StatusLabel label={label} />);
+      }
     }
     finally { if (mounted.current) setBusy(false); }
   }
@@ -141,7 +146,7 @@ export default function ChatSealed({ Modal, user, peer, message, onClose, onSent
         ? (grant.nonce!==message.sealed.nonce || grant.mine!==keys.mine || grant.theirs!==keys.theirs)
         : (grant.id!==message.id || grant.sender_id!==message.sender_id)) throw new Error();
     } catch {
-      if (mounted.current) setError(t("Não foi possível confirmar o acesso à mensagem. Verifique a conexão e reabra a conversa."));
+      if (mounted.current) setError(<StatusLabel label="Não foi possível confirmar o acesso à mensagem. Verifique a conexão e reabra a conversa." />);
       return;
     } finally { pendingDownload.current=null; }
     const text=await readProtectedMessage(local.current,keys.theirs,trusted,message,user.id);

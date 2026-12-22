@@ -1,5 +1,5 @@
 import {protectedSeconds,protectedVoice} from "./protected-audio.js";
-import {useLanguage} from "./Locale.jsx";
+import {StatusLabel, useLanguage} from "./Locale.jsx";
 import React, { useEffect, useRef, useState } from "react";
 import { api, request } from "./api.js";
 import "./chat-media.css";
@@ -220,7 +220,7 @@ export function ChatStudio({ ModeModal, mode, text, onClose, onRecord, onSend, o
     closeDevice();
     if (file.size > limit || !file.size || !/^(image|video|audio)\//.test(file.type)) {
       setPhase("error");
-      setError(t("Selecione uma mídia de até 10 MB. Use Anexar para documentos e arquivos maiores."));
+      setError("Selecione uma mídia de até 10 MB. Use Anexar para documentos e arquivos maiores.");
       return;
     }
     setError("");
@@ -260,7 +260,7 @@ export function ChatStudio({ ModeModal, mode, text, onClose, onRecord, onSend, o
         if (attempt !== active.current) return;
         closeDevice();
         setPhase("error");
-        setError(t("Gravação interrompida pelo dispositivo."));
+        setError("Gravação interrompida pelo dispositivo.");
       };
       handle.onstop = async () => {
         if (attempt !== active.current) return;
@@ -278,7 +278,7 @@ export function ChatStudio({ ModeModal, mode, text, onClose, onRecord, onSend, o
           if (attempt !== active.current) return;
           closeDevice();
           setPhase("error");
-          setError(t("Não foi possível preparar o áudio protegido. Tente uma gravação mais curta ou anexe um WAV."));
+          setError("Não foi possível preparar o áudio protegido. Tente uma gravação mais curta ou anexe um WAV.");
         }
       };
       handle.start(500);
@@ -288,7 +288,7 @@ export function ChatStudio({ ModeModal, mode, text, onClose, onRecord, onSend, o
       if (attempt !== active.current) return;
       closeDevice();
       setPhase("error");
-      setError(t("Não foi possível iniciar a captura. Verifique as permissões, o HTTPS e o suporte do navegador."));
+      setError("Não foi possível iniciar a captura. Verifique as permissões, o HTTPS e o suporte do navegador.");
     }
   }
   function finish() {
@@ -308,7 +308,7 @@ export function ChatStudio({ ModeModal, mode, text, onClose, onRecord, onSend, o
     if (!source) return;
     const w = crop ? source.naturalWidth : source.videoWidth;
     const h = crop ? source.naturalHeight : source.videoHeight;
-    if (!w || !h) { setError(t("Aguarde a imagem aparecer.")); return; }
+    if (!w || !h) { setError("Aguarde a imagem aparecer."); return; }
     const attempt = active.current;
     const frame = document.createElement("canvas");
     const side = Math.min(w,h);
@@ -322,11 +322,11 @@ export function ChatStudio({ ModeModal, mode, text, onClose, onRecord, onSend, o
     frame.toBlob((blob) => {
       if (attempt !== active.current) return;
       if (blob) select(new File([blob],"foto.jpg",{type:"image/jpeg"}));
-      else setError(t("Não foi possível criar a imagem."));
+      else setError("Não foi possível criar a imagem.");
     },"image/jpeg",protectedPhoto ? 0.84 : 0.92);
   }
   return <ModeModal title={protectedPhoto ? t("Câmera protegida") : camera ? t("Câmera e galeria") : t("Mensagem de voz")} onClose={onClose} className="chat-studio">
-    {error && <p role="alert">{error}</p>}
+    {error && <p role="alert">{t(error)}</p>}
     {protectedPhoto && <small>{t("A foto fica neste aparelho até você assinar e enviar. O lado maior terá até 720 pixels.")}</small>}
     {onProtectedMedia && !camera && <small>{t("Até 9 segundos. A gravação fica neste aparelho até você assinar e enviar.")}</small>}
     {onProtectedMedia && phase === "finishing" && <p role="status">{t("Preparando áudio…")}</p>}
@@ -396,7 +396,7 @@ export function TranscribeSentAudio({messageId}) {
         if(!controller.signal.aborted) setConfig(data);
       }
     }catch(e){
-      if(!controller.signal.aborted) setError(e.status?e.message:t("Conexão interrompida. Confira a cota antes de reenviar."));
+      if(!controller.signal.aborted) setError(e.status ? e.message : <StatusLabel label="Conexão interrompida. Confira a cota antes de reenviar." />);
     }finally{
       if(!controller.signal.aborted){
         active.current=null;

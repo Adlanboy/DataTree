@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Idioma de avisos em conversas
+
+Alertas locais de câmera, figurinhas, anexos, leitura protegida e comentários acompanham mudanças de idioma. O conteúdo dos usuários e as mensagens externas permanecem literais.
+
 ## Cancelamento de localização no perfil
 
 É possível cancelar a espera por localização sem fechar o editor. O mapa e o editor ignoram leituras inválidas e limitam a 30 segundos a espera total pela autorização. O navegador mantém controle sobre o diálogo de permissão.

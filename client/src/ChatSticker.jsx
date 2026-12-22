@@ -24,7 +24,7 @@ export function ChatSticker({ onDeviceFile }) {
   },[phrase,emoji]);
   function save() {
     canvas.current.toBlob((blob) => {
-      if (!blob) { setError(t("O navegador não conseguiu criar a figurinha.")); return; }
+      if (!blob) { setError("O navegador não conseguiu criar a figurinha."); return; }
       onDeviceFile(new File([blob],"figurinha-"+uploadKey().slice(0,8)+".png",{type:"image/png"}));
     },"image/png");
   }
@@ -34,7 +34,7 @@ export function ChatSticker({ onDeviceFile }) {
     <label>{t("Frase da figurinha")}<input value={phrase} maxLength={28} onChange={(e) => setPhrase(e.target.value)} /></label>
     <canvas aria-label={t("Prévia da figurinha")} width="384" height="384" style={{display:"block",maxWidth:"100%",width:160}} ref={canvas}/>
     <button type="button" className="secondary" disabled={!emoji.trim()} onClick={save}>{t("Usar figurinha")}</button>
-    {error && <p role="alert">{error}</p>}
+    {error && <p role="alert">{t(error)}</p>}
   </details>;
 }
 

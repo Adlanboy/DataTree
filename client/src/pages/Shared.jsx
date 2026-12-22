@@ -1,4 +1,4 @@
-import { useLanguage } from "../Locale.jsx";
+import { StatusLabel, useLanguage } from "../Locale.jsx";
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { request, downloadFile } from "../api.js";
@@ -103,7 +103,7 @@ function ProtectedImage({ file, imageAlt, onClose }) {
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
   }, [file.previewUrl, attempt]);
-  const imageError = () => setError(t("Não foi possível exibir esta imagem."));
+  const imageError = () => setError(<StatusLabel label="Não foi possível exibir esta imagem." />);
   const viewer = (open || fileViewer) && createPortal(
     <Modal title={fileViewer ? t("Prévia da imagem") : t("Imagem da publicação")} onClose={() => {
       closeViewer();

@@ -2,6 +2,10 @@
 
 Base do piloto `bd4dce1`, interface de referência em `83c8f3f`, cobertura adicional de biblioteca em `892681f` e rotação de campos no servidor após `17f6fef`. Execução local com Node 24.22.3 e npm 11.19.1. Bancos, contas e uploads descartáveis. Sem escrita em dados reais, contato com clientes ou cobrança.
 
+## Idioma de avisos em conversas
+
+Passaram 25 testes de interface, incluindo quatro novos casos de troca de idioma em avisos de mídia e mensagens.
+
 ## Cancelamento de localização no perfil
 
 Sete testes de identidade passaram com coordenadas arredondadas, inválidas, cancelamento e prazo excedido. O cenário do editor confirma que uma resposta depois do cancelamento mantém o campo vazio. A verificação em telefone continua pendente.

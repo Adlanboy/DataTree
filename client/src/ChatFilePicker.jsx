@@ -35,14 +35,14 @@ export default function ChatFilePicker({ Modal, onClose, onPick, onDeviceFile, f
           setDeviceError("");
           if (!file) return;
           if (file.size >= 50 * 1024 * 1024) {
-            setDeviceError(t("Escolha um arquivo menor que 50 MB."));
+            setDeviceError("Escolha um arquivo menor que 50 MB.");
             return;
           }
           onDeviceFile(file);
         }} />
       </label>
       <ChatSticker onDeviceFile={onDeviceFile}/>
-      {deviceError && <p className="error" role="alert">{deviceError}</p>}
+      {deviceError && <p className="error" role="alert">{t(deviceError)}</p>}
       {error ? <>
         <p className="error" role="alert">{error}</p>
         <button className="secondary" onClick={() => setAttempt((n) => n + 1)}>{t("Tentar novamente")}</button>

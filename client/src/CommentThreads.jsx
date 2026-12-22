@@ -1,4 +1,4 @@
-import { useLanguage } from "./Locale.jsx";
+import { StatusLabel, useLanguage } from "./Locale.jsx";
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { ReportDialog } from "./Reports.jsx";
 import CommentShare from "./CommentShare.jsx";
@@ -83,7 +83,7 @@ function CommentContent({ comment, onRefresh, Image, canPin, mine, route, onSave
   const seeCurrent = () => run(async (signal) => {
     const rows = await api(route, { signal });
     const current = rows.find((row) => row.id === comment.id);
-    if (!current && !signal.aborted) return setError(t("O comentário não está mais disponível."));
+    if (!current && !signal.aborted) return setError(<StatusLabel label="O comentário não está mais disponível." />);
     if (!signal.aborted) setLatest(current);
   });
 
