@@ -489,7 +489,7 @@ const { canSendMessage } = installMessageRoutes(app, {
 
 installNotificationInbox(app, { db, auth, now, liveEvents, invalid });
 installAssistant(app,{db,auth,documents,moveOwnedFiles,vault:fields,invalid,text,uploadDir:UPLOAD_DIR,identity,accounts});
-installSpaces(app, {db,auth,accounts,repetitionDelay,canAccessFile,canSendMessage,notify:createNotification,invalid,text,uploadDir:UPLOAD_DIR});
+installSpaces(app, {db,vault:fields,auth,accounts,repetitionDelay,canAccessFile,canSendMessage,notify:createNotification,invalid,text,uploadDir:UPLOAD_DIR});
 installErasure(app,{db,auth,accounts,uploadDir:UPLOAD_DIR});
 installNearby(app, { db, auth, invalid, restriction });
 installMinorSafeguards(db);

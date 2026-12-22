@@ -1,3 +1,4 @@
+import { protectSpaceContent } from "./security/space-content.js";
 import { installSubscriptions } from "./space-subscriptions.js";
 import { createRepetitionFilter, rejectRepeated } from "./security/spam.js";
 import { randomUUID } from "node:crypto";
@@ -23,9 +24,10 @@ const forbidden = (res) => res.status(403).json({ error: "Ação não permitida 
 const noStore = (_req, res, next) => { res.set("Cache-Control", "private, no-store"); next(); };
 
 export function installSpaces(app, {
-  db, auth, accounts, repetitionDelay = createRepetitionFilter(), canAccessFile, canSendMessage, notify, invalid, text, uploadDir,
+  db, vault, auth, accounts, repetitionDelay = createRepetitionFilter(), canAccessFile, canSendMessage, notify, invalid, text, uploadDir,
 }) {
   db.transaction(() => migrateSpaces(db)).immediate();
+  const content = protectSpaceContent(db,vault);
   const space = db.prepare("SELECT * FROM spaces WHERE id=?");
   const person = db.prepare("SELECT * FROM users WHERE id=?");
   const named = db.prepare("SELECT * FROM users WHERE username=?");
@@ -106,19 +108,20 @@ export function installSpaces(app, {
         ![viewer, current.owner.id, row.author_id].every(canUseLocation)) return null;
     const author = contact(viewer, row.author_id);
     if (!author || !isReadable(row, viewer)) return null;
+    const {body,options} = content.open(row);
     const data = {
-      id: row.id, author, kind: row.kind, text: row.body, createdAt: row.created_at,
+      id: row.id, author, kind: row.kind, text: body, createdAt: row.created_at,
       startsAt: row.starts_at, done: !!row.done,
     };
     if (row.assignee) data.assignee = contact(viewer, row.assignee);
     if (row.origin_id) {
       const source = entry.get(row.origin_id, current.id);
-      if (isReadable(source, viewer)) data.origin = { id: source.id, text: source.body.slice(0, 160) };
+      if (isReadable(source, viewer)) data.origin = { id: source.id, text: content.open(source).body.slice(0, 160) };
     }
     if (row.post_id) data.post = readablePost(row.post_id, viewer);
     if (row.kind === "poll") {
       const votes = db.prepare("SELECT choice,COUNT(*) n FROM space_votes WHERE entry_id=? GROUP BY choice").all(row.id);
-      data.results = JSON.parse(row.options).map((label, index) =>
+      data.results = JSON.parse(options).map((label, index) =>
         ({ label, count: votes.find((v) => v.choice === index)?.n || 0 }));
       data.choice = db.prepare("SELECT choice FROM space_votes WHERE entry_id=? AND user_id=?").get(row.id, viewer)?.choice;
     }
@@ -362,8 +365,9 @@ export function installSpaces(app, {
     const previous = key && db.prepare("SELECT * FROM space_entries WHERE author_id=? AND space_id=? AND request_key=?")
       .get(me, group.id, key);
     if (previous) {
-      const same = previous.body === message && previous.kind === kind && previous.starts_at === starts &&
-        previous.options === options && previous.post_id === postId && previous.file_id === fileId &&
+      const saved = content.open(previous);
+      const same = saved.body === message && previous.kind === kind && previous.starts_at === starts &&
+        saved.options === options && previous.post_id === postId && previous.file_id === fileId &&
         previous.origin_id === originId && previous.assignee === assignee && previous.cents === cents;
       if (!same) return res.status(409).json({ error: "Esse envio já foi utilizado para outro conteúdo." });
       return res.json({ id: previous.id });
@@ -371,11 +375,13 @@ export function installSpaces(app, {
     const wait = kind === "message" && repetitionDelay(me, message);
     if (wait) return rejectRepeated(res, wait);
     const id = randomUUID();
+    const created = now();
+    const stored = content.pack({id,space_id:group.id,author_id:me,kind,created_at:created},message,options);
     db.transaction(() => {
       db.prepare(`INSERT INTO space_entries
-        (id,space_id,author_id,kind,body,starts_at,options,post_id,file_id,origin_id,assignee,cents,created_at,request_key)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-        .run(id, group.id, me, kind, message, starts, options, postId, fileId, originId, assignee, cents, now(), key);
+        (id,space_id,author_id,kind,body,starts_at,options,post_id,file_id,origin_id,assignee,cents,created_at,request_key,content_sealed)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+        .run(id, group.id, me, kind, stored.body, starts, stored.options, postId, fileId, originId, assignee, cents, created, key, stored.sealed);
       for (const { user_id: user } of people.all(group.id)) {
         if (user === me || (kind === "premium" && !subscriber.get(group.id, user, now()))) continue;
         notice(me, user, group, user === assignee ? "atribuiu uma tarefa a você." : "publicou no seu espaço.");
@@ -403,7 +409,7 @@ export function installSpaces(app, {
   app.put(item + "/vote", locate, members, lookup, (req, res) => {
     const row = req.entry;
     const choice = req.body?.choice;
-    if (row.kind !== "poll" || !Number.isInteger(choice) || choice < 0 || choice >= JSON.parse(row.options).length)
+    if (row.kind !== "poll" || !Number.isInteger(choice) || choice < 0 || choice >= JSON.parse(content.open(row).options).length)
       throw invalid("Escolha uma opção válida.");
     db.prepare(`INSERT INTO space_votes VALUES (?,?,?) ON CONFLICT(entry_id,user_id)
       DO UPDATE SET choice=excluded.choice`).run(row.id, req.user.id, choice);

@@ -97,6 +97,32 @@ const migrations = [
     );
     ALTER TABLE messages ADD COLUMN body_sealed TEXT;
     CREATE INDEX pending_message_bodies ON messages(id) WHERE text<>'' AND body_sealed IS NULL;
+  `],
+  [10, 'encrypted_space_content', `
+    CREATE TABLE IF NOT EXISTS space_entries (
+      id TEXT PRIMARY KEY, space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+      author_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL CHECK(kind IN ('message','poll','event','task','job','product','service','premium')),
+      body TEXT NOT NULL,
+      starts_at TEXT, options TEXT, done INTEGER NOT NULL DEFAULT 0,
+      post_id TEXT REFERENCES posts(id) ON DELETE SET NULL,
+      file_id TEXT REFERENCES files(id) ON DELETE SET NULL,
+      origin_id TEXT REFERENCES space_entries(id) ON DELETE SET NULL,
+      assignee TEXT REFERENCES users(id) ON DELETE SET NULL,
+      cents INTEGER, created_at TEXT NOT NULL,
+      request_key TEXT, UNIQUE(author_id,space_id,request_key)
+    );
+    ALTER TABLE space_entries ADD COLUMN content_sealed TEXT;
+    CREATE INDEX pending_space_content ON space_entries(id)
+      WHERE kind IN ('message','task','poll','premium') AND content_sealed IS NULL;
+    CREATE TRIGGER encrypt_space_insert BEFORE INSERT ON space_entries
+    WHEN NEW.kind IN ('message','task','poll','premium')
+      AND (NEW.content_sealed IS NULL OR NEW.body<>'' OR NEW.options IS NOT NULL)
+    BEGIN SELECT RAISE(ABORT,'Use o campo protegido do espaço.'); END;
+    CREATE TRIGGER encrypt_space_update BEFORE UPDATE OF kind,body,options,content_sealed ON space_entries
+    WHEN NEW.kind IN ('message','task','poll','premium')
+      AND (NEW.content_sealed IS NULL OR NEW.body<>'' OR NEW.options IS NOT NULL)
+    BEGIN SELECT RAISE(ABORT,'Use o campo protegido do espaço.'); END;
   `]
 ];
 

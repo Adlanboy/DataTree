@@ -1,3 +1,4 @@
+import {spaceContext} from "./space-content.js";
 import {messageContext} from "./message-body.js";
 import {filterContext,collectionContext} from "./feed-fields.js";
 import {scheduleContext} from "./scheduled-messages.js";
@@ -21,6 +22,7 @@ const operations=[
   ["appeals","sealed",appealContext],
   ["chat_reports","sealed",reportContext],
   ["messages","body_sealed",messageContext],
+  ["space_entries","content_sealed",spaceContext],
   ["chat_schedule","sealed",scheduleContext],
   ["feed_filters","sealed",filterContext],
   ["bookmark_collections","sealed",collectionContext],

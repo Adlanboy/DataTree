@@ -88,6 +88,15 @@ test("private groups require consent, one poll ballot, assignments, retries and 
   const completed = (await call(peer, group + "?kind=task")).entries[0];
   assert.equal(completed.done, true);
   assert.equal(completed.origin.id, linked.id);
+  assert.equal(completed.origin.text, "teste message");
+  assert.equal(completed.text, "teste task");
+  assert.equal(Object.hasOwn(completed,"content_sealed"),false);
+  for (const {id} of [poll,linked,task]) {
+    const stored = db.prepare("SELECT body,options,content_sealed FROM space_entries WHERE id=?").get(id);
+    assert.equal(stored.body,"");
+    assert.equal(stored.options,null);
+    assert.ok(stored.content_sealed && !stored.content_sealed.includes("teste "));
+  }
   const project = await create("project", { parent: group.split("/").at(-1) });
   assert.equal((await call(peer, project)).invited, true);
   await add(project, "task", { originId: linked.id }, owner, 404);

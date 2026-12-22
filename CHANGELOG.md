@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Migração 10 para conteúdo dos espaços
+
+Mensagens de grupo, tarefas, enquetes com opções e conteúdo exclusivo de assinantes passam pelo cofre de campos do servidor. O servidor verifica as permissões antes de apresentar o conteúdo. O catálogo mantém a busca existente.
+
 ## Retomada da restauração de arquivos
 
 Quando a conexão cai, o servidor reutiliza blocos íntegros de 512 KiB e verifica a autorização durante a cópia. Uma falha de integridade impede a instalação do arquivo.

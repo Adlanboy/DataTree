@@ -10,6 +10,7 @@ import {spawnSync} from "node:child_process";
 import {migrate} from "../src/migrations.js";
 import {protectDevices} from "../src/security/devices.js";
 import {protectDrafts} from "../src/post-drafts.js";
+import {protectSpaceContent} from "../src/security/space-content.js";
 import {protectSchedule} from "../src/security/scheduled-messages.js";
 import {vault} from "../src/security/vault.js";
 import {bindFieldKey,rotateFields,verifyFieldKey} from "../src/security/rotate-fields.js";
@@ -19,7 +20,9 @@ const secret=()=>randomBytes(32).toString("hex");
 function prepare(db,key) {
   db.exec(`CREATE TABLE users(id TEXT PRIMARY KEY);
     INSERT INTO users VALUES('u');
-    CREATE TABLE files(stored_name TEXT);
+    CREATE TABLE files(id TEXT PRIMARY KEY,stored_name TEXT);
+    CREATE TABLE spaces(id TEXT PRIMARY KEY);
+    CREATE TABLE posts(id TEXT PRIMARY KEY);
     CREATE TABLE post_drafts(owner_id TEXT PRIMARY KEY,content TEXT,file_id TEXT,
       image_alt TEXT,options TEXT,revision TEXT,updated_at TEXT);
     INSERT INTO post_drafts VALUES ('u','meu rascunho',NULL,'','{}','rev','now');`);
@@ -71,6 +74,11 @@ test("restauração troca a chave somente na pasta nova e não imprime segredos"
   const old=secret(), next=secret();
   const db=new Database(path.join(data,"datatree.sqlite"));
   prepare(db,old);
+  db.exec("INSERT INTO spaces VALUES ('g')");
+  const entry={id:"e",space_id:"g",author_id:"u",kind:"task",created_at:"2026"};
+  const payload=protectSpaceContent(db,vault(old)).pack(entry,"Revisar anexo",null);
+  db.prepare(`INSERT INTO space_entries(id,space_id,author_id,kind,created_at,body,content_sealed)
+    VALUES (@id,@space_id,@author_id,@kind,@created_at,'',@sealed)`).run({...entry,sealed:payload.sealed});
   const draft={id:"job",sender_id:"u",receiver_id:"u",send_at:"2025-01-01",client_key:"ref"};
   const sealed=protectSchedule(db,vault(old)).seal(draft,"aguardar revisão");
   db.prepare(`INSERT INTO chat_schedule(id,sender_id,receiver_id,send_at,client_key,text,sealed)
@@ -92,6 +100,9 @@ test("restauração troca a chave somente na pasta nova e não imprime segredos"
   const copy=new Database(path.join(other,"data","datatree.sqlite"));
   try {
     check(copy,next);
+    const task=copy.prepare("SELECT * FROM space_entries").get();
+    assert.equal(protectSpaceContent(copy,vault(next)).open(task).body,"Revisar anexo");
+    assert.throws(()=>protectSpaceContent(copy,vault(old)).open(task));
     const job=copy.prepare("SELECT * FROM chat_schedule").get();
     assert.equal(job.failed,1);
     assert.equal(protectSchedule(copy,vault(next)).read(job),"aguardar revisão");
