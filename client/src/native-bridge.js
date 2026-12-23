@@ -1,3 +1,5 @@
+import { english } from "./english.js";
+
 // Capacitor injects the plugin registry only in the packaged Android WebView.
 export function plugins() {
   const bridge = globalThis.window?.Capacitor;
@@ -91,9 +93,15 @@ export function bootNative() {
     window.dispatchEvent(new Event("datatree-notifications"));
   });
   if (!navigator.share && native.Share) {
-    navigator.share = ({ title, text, url }) => {
-      if (url && new URL(url).origin !== location.origin) return Promise.reject(new Error("Link inválido."));
-      return native.Share.share({ title, text, url, dialogTitle: "Compartilhar pelo DataTree" });
+    navigator.share = async ({ title, text, url }) => {
+      const t = label => document.documentElement.lang==="en" ? english[label] ?? label : label;
+      if (url) {
+        let link;
+        try { link = new URL(url); } catch { /* report invalid links in the active language */ }
+        if (!link || link.origin !== window.location.origin || link.protocol!=="https:" || link.username || link.password)
+          throw new Error(t("Link inválido."));
+      }
+      return native.Share.share({ title, text, url, dialogTitle: t("Compartilhar pelo DataTree") });
     };
   }
   document.addEventListener("click", (event) => {

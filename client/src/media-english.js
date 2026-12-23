@@ -2,7 +2,7 @@ import { useLanguage } from "./Locale.jsx";
 
 // Keys are static interface copy. Never look up document contents, filenames,
 // folder names, playlist names or messages returned by the API.
-const translations = {
+export const translations = {
   "Prévia do áudio": "Audio preview",
   "Voltar aos arquivos": "Back to files",
   "Carregando áudio…": "Loading audio…",

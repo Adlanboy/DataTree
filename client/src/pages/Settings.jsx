@@ -103,7 +103,7 @@ function Settings({ appearanceState, user, onUser, onFlash, onLogout, theme, onT
         </button>
         <div className="security">
           <b>{t("Conta")}</b>
-          <span>{user.email || "Email protegido"}</span>
+          <span>{user.email || t("Email protegido")}</span>
           <button className="secondary" onClick={onLogout}>
             {t("Sair da conta")}
           </button>

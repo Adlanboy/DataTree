@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Cobertura dos catálogos de idioma e WebRTC
+
+O teste de idioma verifica os textos estáticos de chamadas de tradução e componentes de aviso. O compartilhamento nativo usa o idioma atual. As chamadas e transmissões distinguem erros de rota locais de mensagens externas.
+
 ## Migração 12 do perfil profissional
 
 Os campos de identidade profissional ficam em um envelope AES-GCM autenticado por conta. Perfil, exportação, mapa e sugestões da ROOT AI usam a leitura autorizada. A política de localização permanece separada para a aplicação das regras de visibilidade e idade.

@@ -163,3 +163,26 @@ test("a falha de gravação preserva o silêncio da sessão e permite tentar de 
   assert.equal(screen.queryByRole("alert"),null);
   assert.equal(localStorage.getItem("datatree_android_haptics"),"on");
 });
+
+test("o seletor nativo acompanha a troca de idioma sem modificar texto pessoal",async t=>{
+  android();
+  const calls=[];
+  window.Capacitor.Plugins.App={addListener(){},getLaunchUrl:async()=>undefined};
+  window.Capacitor.Plugins.Share={share:async args=>calls.push(args)};
+  const events=t.mock.method(document,"addEventListener",()=>{});
+  const before=document.documentElement.lang;
+  t.after(()=>{ delete navigator.share; document.documentElement.lang=before; });
+  bootNative();
+  events.mock.restore();
+  const content={title:"Email protegido",text:"Perfil compartilhado"};
+  document.documentElement.lang="pt-BR";
+  await navigator.share(content);
+  document.documentElement.lang="en";
+  await navigator.share(content);
+  await assert.rejects(navigator.share({url:"invalid"}),/Invalid link/);
+  await assert.rejects(navigator.share({url:"https://example.org/"}),/Invalid link/);
+  assert.deepEqual(calls,[
+    {...content,url:undefined,dialogTitle:"Compartilhar pelo DataTree"},
+    {...content,url:undefined,dialogTitle:"Share via DataTree"},
+  ]);
+});

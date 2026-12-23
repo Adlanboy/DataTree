@@ -1,5 +1,5 @@
 import { useSpaceLanguage } from "./space-english.js";
-import { gatherDescription } from "./rtc.js";
+import { gatherDescription, MediaRouteError } from "./rtc.js";
 import React, { useEffect, useRef, useState } from "react";
 import { api } from "./api.js";
 
@@ -45,7 +45,8 @@ export default function SpaceLive({ detail, onFlash, refresh }) {
   function fail(s, error) {
     if (current.current !== s) return;
     leave(s);
-    onFlash(error.message || t("A transmissão foi interrompida."));
+    onFlash(error instanceof MediaRouteError ? t(error.message)
+      : error.message || t("A transmissão foi interrompida."));
   }
   function connection(s, id) {
     const peer = new RTCPeerConnection({ iceServers: s.iceServers });

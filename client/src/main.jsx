@@ -462,7 +462,7 @@ function App({ user, onUser, onLogout, theme, onThemeChange, installApp }) {
             <>
               <button className="secondary profile-link-back" onClick={() => { go("feed"); setFocusTarget("heading"); }}>{t("Ir para o Feed")}</button>
               {profileFromLink ? (
-                <PublicProfile key={profileFromLink} linked person={{ username: profileFromLink, name: "Perfil compartilhado" }}
+                <PublicProfile key={profileFromLink} linked person={{ username: profileFromLink, name: t("Perfil compartilhado") }}
                   currentUser={user} onOpenProfile={openProfile} onMessage={startMessage}
                   onFollowChange={relationshipChanged} onFlash={flash} />
               ) : (

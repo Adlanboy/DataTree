@@ -1,5 +1,5 @@
 import {useLanguage} from "./Locale.jsx";
-import { gatherDescription } from "./rtc.js";
+import { gatherDescription, MediaRouteError } from "./rtc.js";
 import React, { useEffect, useRef, useState } from "react";
 import { api } from "./api.js";
 import { refreshOnEvents } from "./live.js";
@@ -109,8 +109,9 @@ export default function ChatCall({ live, invite, onClose, onFlash, Modal }) {
         }
       }
     }
-    connect().catch(() => {
-      if (localCall.current === call.id) fail(t("Não foi possível negociar a chamada."));
+    connect().catch((error) => {
+      if (localCall.current === call.id) fail(error instanceof MediaRouteError
+        ? t(error.message) : t("Não foi possível negociar a chamada."));
     });
   },[call?.id,call?.accepted,call?.description?.sdp]);
   async function toggleScreen() {

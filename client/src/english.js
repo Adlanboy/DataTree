@@ -7,6 +7,13 @@ import { mapEnglish } from "./mapEnglish.js";
 
 // The Portuguese source copy is the fallback key for each message.
 export const english = {
+  "Email protegido": "Email hidden",
+  "Perfil compartilhado": "Shared profile",
+  "Compartilhar pelo DataTree": "Share via DataTree",
+  "Link inválido.": "Invalid link.",
+  "DataTree": "DataTree",
+  "Explore": "Explore",
+  "A rede não disponibilizou uma rota de mídia. Verifique a conexão ou o serviço TURN.": "The network could not establish a media connection. Check your connection or TURN service.",
   "Não foi possível confirmar o acesso à mensagem. Verifique a conexão e reabra a conversa.": "Could not confirm message access. Check your connection and reopen the chat.",
   ...interfaceEnglish,
   ...modEnglish,

@@ -1,3 +1,9 @@
+export class MediaRouteError extends Error {
+  constructor() {
+    super("A rede não disponibilizou uma rota de mídia. Verifique a conexão ou o serviço TURN.");
+  }
+}
+
 // Both signalling protocols exchange SDP once and have no trickle ICE route.
 // An empty candidate list cannot recover later, even if the network changes.
 export async function gatherDescription(peer, description, timeout = 6000) {
@@ -14,7 +20,7 @@ export async function gatherDescription(peer, description, timeout = 6000) {
   });
   const sdp = peer.localDescription?.sdp;
   if (!sdp || !/^a=candidate:/m.test(sdp)) {
-    throw new Error("A rede não disponibilizou uma rota de mídia. Verifique a conexão ou o serviço TURN.");
+    throw new MediaRouteError();
   }
   return sdp;
 }

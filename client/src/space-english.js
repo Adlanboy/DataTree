@@ -1,7 +1,7 @@
 import { useLanguage } from "./Locale.jsx";
 
 // Loaded with Spaces. Only interface labels and trusted catalog strings belong here.
-const labels = {
+export const labels = {
   "Pedidos de canais pendentes": "Pending channel orders",
   "Abra o canal para revisar, verificar ou cancelar o pedido de teste.": "Open the channel to review, verify or cancel your test order.",
   "A proteção de localização mantém o espaço privado e oculta a cidade.": "Location protection keeps the space private and hides its city.",
