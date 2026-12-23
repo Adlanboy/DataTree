@@ -10,10 +10,20 @@ import ChatOptions from "../ChatOptions.jsx";
 import { refreshOnEvents } from "../live.js";
 import { StickerImage } from "../ChatSticker.jsx";
 import ChatCall from "../ChatCall.jsx";
-import ChatSealed from "../ChatSealed.jsx";
 import { TranscribeSentAudio, CaptureButton, ChatStudio, ChatPlayer, SingleView } from "../ChatMedia.jsx";
 import { ChatMore, ChatRequests, ChatText, Activity, MessageMenu, useChatStatus } from "../ChatTools.jsx";
 import { fmtSize, fmtDate, browserIsOnline, ProtectedImage, Avatar, PageTitle, Modal } from "./Shared.jsx";
+
+function SealedUnavailable({onClose}) {
+  const {t}=useLanguage();
+  return <Modal title={t("Texto protegido • OpenPGP")} onClose={onClose}>
+    <p role="alert">{t("Não foi possível abrir esta área. Verifique a conexão e salve os rascunhos antes de recarregar.")}</p>
+  </Modal>;
+}
+
+// Keep key-management code off the login and ordinary chat path. If a new
+// deployment removed the chunk, never fall back to composing in cleartext.
+const ChatSealed=React.lazy(()=>import("../ChatSealed.jsx").catch(()=>({default:SealedUnavailable})));
 
 function conversationPreview(contact,t) {
   switch (contact.lastKind) {
@@ -630,12 +640,18 @@ function Messages({ user, initialContact, onContactHandled, onFlash, live, chatS
                     if (selectedId.current === selected.id) session.update(selected.id,{text:[session.read(selected.id).text,link].filter(Boolean).join(" ")});
                   }}/>
               </ChatOptions>}
-              {sealed && <ChatSealed key={selected.id} Modal={Modal} user={user} peer={selected} message={sealed.message}
+              {sealed && <React.Suspense fallback={
+                <Modal title={t("Texto protegido • OpenPGP")} onClose={()=>setSealed(null)}>
+                  <p role="status">{t("Carregando…")}</p>
+                </Modal>
+              }>
+                <ChatSealed key={selected.id} Modal={Modal} user={user} peer={selected} message={sealed.message}
                 onClose={() => setSealed(null)} onSent={() => {
                   setSealed(null);
                   void loadMessages(selected.id,undefined,true);
                   void loadConversations();
-                }}/>}
+                }}/>
+              </React.Suspense>}
               {studio && <ChatStudio ModeModal={Modal} mode={studio} text={draft} onClose={() => setStudio(null)}
                 onRecord={setRecording} onSend={(file,text) => {
                   session.update(selected.id,{file,text});

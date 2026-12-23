@@ -329,6 +329,24 @@ test("conversa em dois dispositivos, autorização, mídia única e texto proteg
       await button(editing,"Unlock in this window").click();
       await expect(editing.getByLabel(/Ask @/)).toHaveValue("");
       await expect(button(editing,"Sign, encrypt and send")).toHaveCount(0);
+      await test.step("alterar a frase local preserva a identidade e o estado de confiança",async()=>{
+        const next=randomUUID();
+        const identity=await editing.locator("code").first().textContent();
+        await button(editing,"Change passphrase on this device").click();
+        await editing.getByLabel("Current key passphrase",{exact:true}).fill(passphrase);
+        await editing.getByLabel("New key passphrase",{exact:true}).fill(next);
+        await editing.getByLabel("Repeat the new passphrase",{exact:true}).fill(next);
+        await button(editing,"Save new passphrase").click();
+        await expect(editing.getByRole("status")).toContainText("Passphrase changed on this device");
+        await button(editing,"Close and lock").click();
+        await button(page,"Conversation options").click();
+        await button(page,"Write protected text").click();
+        await editing.getByLabel("Key passphrase",{exact:true}).fill(next);
+        await button(editing,"Unlock in this window").click();
+        await expect(editing.getByLabel(/Ask @/)).toHaveValue("");
+        await expect(editing.locator("code").first()).toHaveText(identity);
+        await expect(button(editing,"Sign, encrypt and send")).toHaveCount(0);
+      });
       await button(editing,"Close and lock").click();
       await button(page,"Search conversation").click();
       const search=page.getByRole("dialog",{name:"Search conversation"});

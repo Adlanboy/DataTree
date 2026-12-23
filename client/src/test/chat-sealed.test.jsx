@@ -101,3 +101,54 @@ test("a janela protegida bloqueia ao voltar de uma suspensão após o prazo",asy
   fireEvent(document,new Event("visibilitychange"));
   assert.equal(closed,1);
 });
+
+test("trocar a frase valida a chave e só exporta a nova cópia cifrada pelo seletor Android",async t=>{
+  const current=crypto.randomUUID(),next=crypto.randomUUID();
+  const user={id:"a",username:"ana"},peer={id:"b",username:"bia"};
+  const original=await generate(user.id,current);
+  const pub=(await unlock(original,current)).toPublic().armor();
+  const storage=backupName(user.id);
+  localStorage.setItem(storage,original);
+  const traffic=[],chunks=[];
+  let picker="",closed=false;
+  window.Capacitor={isNativePlatform:()=>true,Plugins:{DataTreeDocuments:{
+    async create({name}){ picker=name; },
+    async append({chunk}){ chunks.push(Buffer.from(chunk,"base64")); },
+    async finish(){ closed=true; },
+  }}};
+  t.after(()=>{ delete window.Capacitor; });
+  vi.stubGlobal("fetch",async(url,opts)=>{
+    traffic.push([url,opts.body]);
+    return Response.json({mine:pub,theirs:null});
+  });
+  render(<ChatSealed user={user} peer={peer} Modal={({children})=><div>{children}</div>}/>);
+  const type=async (label,value)=>fireEvent.change(await screen.findByLabelText(label),{target:{value}});
+  const button=async name=>screen.findByRole("button",{name});
+  const click=async name=>fireEvent.click(await button(name));
+  await type("Frase secreta da chave",current);
+  await click("Desbloquear nesta janela");
+  for (const phrase of [crypto.randomUUID(), current]) {
+    await click("Alterar frase neste dispositivo");
+    await type("Frase atual da chave",phrase);
+    await type("Nova frase da chave",next);
+    await type("Repita a nova frase","diferente");
+    assert.equal((await button("Salvar nova frase")).disabled,true);
+    await type("Repita a nova frase",next);
+    await click("Salvar nova frase");
+    if (phrase!==current) {
+      await screen.findByText(/Não foi possível alterar a frase/);
+      assert.equal(localStorage.getItem(storage),original);
+    }
+  }
+  await screen.findByText(/Frase alterada neste dispositivo/);
+  const updated=localStorage.getItem(storage);
+  assert.notEqual(updated,original);
+  assert.equal((await unlock(updated,next)).toPublic().armor(),pub);
+  await assert.rejects(unlock(updated,current));
+  assert.equal((await unlock(original,current)).toPublic().armor(),pub);
+  await click("Baixar cópia protegida da chave privada");
+  await waitFor(()=>assert.equal(closed,true));
+  assert.equal(picker,"datatree-backup.asc");
+  assert.equal(Buffer.concat(chunks).toString(),updated);
+  assert.deepEqual(traffic,[["/api/messages/b/keys",undefined]]);
+});

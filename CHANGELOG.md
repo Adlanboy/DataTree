@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Cópias OpenPGP e carregamento do painel
+
+O usuário pode trocar a frase da chave local após confirmar a frase atual. O aplicativo verifica a impressão antes e depois da troca com OpenPGP.js e usa o seletor nativo no Android. O painel é carregado sob demanda.
+
 ## Idioma de vídeo e biblioteca
 
 O player, as legendas, os trechos do editor, a biblioteca e as propostas de edição atualizam seus avisos locais ao mudar de idioma.

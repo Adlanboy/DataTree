@@ -30,6 +30,22 @@ export async function fingerprint(armored) {
   return normalize(key.getFingerprint());
 }
 
+// Re-encrypt a fresh copy through OpenPGP.js. The active signing key and
+// the published public key are never replaced by this local operation.
+export async function changePassphrase(armored,current,next,expected) {
+  if (!expected || next.length<14 || current===next) throw new Error("Frase inválida.");
+  const privateKey=await unlock(armored,current);
+  const check=async key=>{
+    if (await fingerprint(key.toPublic().armor())!==expected) throw new Error("Chave de outra conta.");
+  };
+  await check(privateKey);
+  const lib=await pgp();
+  const updated=(await lib.encryptKey({privateKey,passphrase:next})).armor();
+  if (updated.length>32768) throw new Error("Arquivo de chave muito grande.");
+  await check(await unlock(updated,next));
+  return updated;
+}
+
 async function trusted(armored,pinned) {
   if (!pinned || await fingerprint(armored)!==pinned) throw new Error("A impressão da chave não confere.");
   const lib=await pgp();

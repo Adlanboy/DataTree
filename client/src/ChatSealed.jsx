@@ -4,7 +4,8 @@ import React, { useEffect, useState, useRef } from "react";
 import { api } from "./api.js";
 import { plugins, saveDocument } from "./native-bridge.js";
 import { AudioPlayer, ChatStudio, uploadKey } from "./ChatMedia.jsx";
-import { backupName, fingerprint, generate, normalize, pinName, seal, unlock, readProtectedMessage, openProtectedFile, validProtectedFile } from "./chat-keys.js";
+import KeyPassphrase from "./KeyPassphrase.jsx";
+import { changePassphrase, backupName, fingerprint, generate, normalize, pinName, seal, unlock, readProtectedMessage, openProtectedFile, validProtectedFile } from "./chat-keys.js";
 
 function InlineStudio({children,title}) {
   return <section aria-label={title} className="chat-studio">{children}</section>;
@@ -125,8 +126,34 @@ export default function ChatSealed({ Modal, user, peer, message, onClose, onSent
     local.current = privateKey;
     setUnlocked(true);
   }
-  function download() {
-    const url = URL.createObjectURL(new Blob([saved],{type:"application/pgp-keys"}));
+  async function replacePassphrase(current,next) {
+    if (busy || !mounted.current || !unlocked || !saved) return false;
+    setBusy(true);
+    setError("");
+    try {
+      const updated=await changePassphrase(saved,current,next,keys.me);
+      if (!mounted.current || localStorage.getItem(storage)!==saved) return false;
+      localStorage.setItem(storage,updated);
+      setSaved(updated);
+      return true;
+    } catch {
+      if (mounted.current) setError(<StatusLabel label="Não foi possível alterar a frase. Confira a frase atual e o armazenamento do aparelho." />);
+      return false;
+    } finally { if (mounted.current) setBusy(false); }
+  }
+  async function download() {
+    const blob=new Blob([saved],{type:"application/pgp-keys"});
+    const documents=plugins()?.DataTreeDocuments;
+    if (documents) {
+      const controller=new AbortController();
+      pendingDownload.current=controller;
+      try { await saveDocument(documents,new Response(blob),"datatree-backup.asc",controller.signal); }
+      catch {
+        if (mounted.current) setError(<StatusLabel label="Não foi possível salvar a cópia protegida da chave." />);
+      } finally { pendingDownload.current=null; }
+      return;
+    }
+    const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href=url;
     anchor.download="datatree-backup.asc";
@@ -208,7 +235,9 @@ export default function ChatSealed({ Modal, user, peer, message, onClose, onSent
           {saved || importFile ? t("Desbloquear nesta janela") : t("Criar e publicar chave pública")}</button>
         <small>{t("Use 14 ou mais caracteres e uma frase diferente da senha da conta.")}</small>
       </>}
-      {saved && <button type="button" className="secondary" onClick={download}>{t("Baixar cópia protegida da chave privada")}</button>}
+      {saved && <button type="button" className="secondary" disabled={busy} onClick={()=>run(download)}>{t("Baixar cópia protegida da chave privada")}</button>}
+      {unlocked && keys.me && !reading && !capturing &&
+        <KeyPassphrase busy={busy} replace={replacePassphrase} />}
       {unlocked && keys.me && (!keys.peer ? <p role="status">{t("A outra conta ainda não publicou sua chave.")}</p>
         : trusted !== keys.peer ? <>
           {trusted && <p role="alert">{t("A chave mudou. Confirme novamente com a pessoa antes de prosseguir.")}</p>}

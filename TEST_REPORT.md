@@ -2,6 +2,10 @@
 
 Base do piloto `bd4dce1`, interface de referência em `83c8f3f`, cobertura adicional de biblioteca em `892681f` e rotação de campos no servidor após `17f6fef`. Execução local com Node 24.22.3 e npm 11.19.1. Bancos, contas e uploads descartáveis. Sem escrita em dados reais, contato com clientes ou cobrança.
 
+## Cópias OpenPGP e carregamento do painel
+
+Três cenários do painel passaram, inclusive troca bem-sucedida, recusa de frase incorreta e exportação pela ponte simulada. A conversa em duas sessões no Chromium confirmou nova abertura, mesma identidade e manutenção do estado de confiança. A separação do painel reduziu o arquivo principal de 500,57 kB para 482,01 kB no build local.
+
 ## Idioma de vídeo e biblioteca
 
 Passaram 33 testes focados, incluindo cinco novos cenários, e a verificação de tipos. O aviso global temporário mantém o idioma da emissão. A revisão de idioma permanece parcial.
