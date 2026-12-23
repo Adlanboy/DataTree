@@ -53,6 +53,28 @@ device shell cat /proc/meminfo | grep '^MemTotal:'
 echo "Instalando aplicativo e teste instrumentado."
 device install -t "$apk"
 device install -t "$test_apk"
+# A fresh, offline AVD contains only the disposable test app. Restrict
+# diagnostics to exit reasons and runtime stack frames, never a logcat dump.
+diagnose() {
+  device shell dumpsys activity exit-info com.datatree.app 2>/dev/null |
+    grep -E 'reason=|subreason=|status=' | cut -c 1-160 | head -12 || true
+  device logcat -b crash -d -v brief AndroidRuntime:E DEBUG:E '*:S' 2>/dev/null |
+    grep -E 'FATAL EXCEPTION|Process: com.datatree|Exception|Caused by:|Error:|at (com.datatree|com.getcapacitor|androidx.test|android.app|android.webkit)|signal [0-9]+' |
+    cut -c 1-200 | tail -32 || true
+}
+trap diagnose ERR
+echo "Verificando a primeira abertura antes da instrumentação."
+device shell am start -n com.datatree.app/.MainActivity
+deadline=$((SECONDS+180))
+while (( SECONDS < deadline )); do
+  if device shell dumpsys window | grep 'mCurrentFocus=' | grep -F 'com.datatree.app/.MainActivity'; then break; fi
+  sleep 3
+done
+(( SECONDS < deadline ))
+device shell pidof com.datatree.app
+# Stop only the disposable app. Leave the initialized WebView provider and
+# system caches ready for the test process under software emulation.
+device shell am force-stop com.datatree.app
 echo "Verificando abertura, navegação e recriação da Activity."
 device shell am instrument -w -r -e class com.datatree.app.LaunchTest \
   com.datatree.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/test.txt"

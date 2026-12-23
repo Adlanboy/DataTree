@@ -26,3 +26,5 @@ A instalação dos pacotes opcionais de mídia na imagem Docker completa esgotou
 Durante a retomada, o limite de execução de um agente auxiliar e reinícios do ambiente interromperam verificações em andamento. As alterações persistiram na branch. Os testes interrompidos foram reiniciados localmente. Os ensaios de câmera usam arquivos ou dispositivos virtuais. A comprovação de captura física, consumo e permissões do fabricante depende do aparelho.
 
 O limite temporário de aprovação para envio ao GitHub foi resolvido na retomada da sessão. Na execução Android 51180951427 a emulação por software iniciou o sistema, mas a etapa expirou durante a instalação. O ajuste de prazo e o teste em hardware exigem confirmação independente.
+
+A execução 51184399785 superou a etapa de instalação, mas o processo de instrumentação Android encerrou antes de informar o resultado. A nova verificação separa a abertura pela Activity da execução do AndroidJUnitRunner. É necessário confirmar ambas.

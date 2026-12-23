@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Diagnóstico de abertura do aplicativo Android
+
+A CI verifica a janela ativa numa inicialização normal do aplicativo antes de iniciar o AndroidJUnitRunner. Em caso de erro, mostra a causa de encerramento e quadros selecionados da pilha em um emulador offline descartável.
+
 ## Cópias OpenPGP e carregamento do painel
 
 O usuário pode trocar a frase da chave local após confirmar a frase atual. O aplicativo verifica a impressão antes e depois da troca com OpenPGP.js e usa o seletor nativo no Android. O painel é carregado sob demanda.
