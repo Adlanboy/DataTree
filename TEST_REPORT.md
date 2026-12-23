@@ -2,6 +2,10 @@
 
 Base do piloto `bd4dce1`, interface de referência em `83c8f3f`, cobertura adicional de biblioteca em `892681f` e rotação de campos no servidor após `17f6fef`. Execução local com Node 24.22.3 e npm 11.19.1. Bancos, contas e uploads descartáveis. Sem escrita em dados reais, contato com clientes ou cobrança.
 
+## Conferência independente da importação
+
+Passaram 9 testes com PGlite. A sequência permaneceu correta após esvaziar a tabela e após remover um ID acima do limite de precisão do Number. O PostgreSQL 17.12 local recebeu 103 tabelas, 2.065 linhas e 67 índices adicionais. A conferência recusou divergência de coluna, valores e sequência. Confira o destino isolado, sem escritas. A API permanece em SQLite.
+
 ## Compatibilidade do ensaio de recuperação com Windows
 
 Na execução 51184395708, o Ubuntu passou. No Windows a limpeza do diretório no teste 175 falhou com EBUSY porque o banco ainda estava aberto. Os oito testes focados passaram localmente após corrigir a ordem de fechamento. A confirmação no Windows depende de nova execução.

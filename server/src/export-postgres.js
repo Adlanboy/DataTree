@@ -102,7 +102,7 @@ function protectStaging(db, table) {
   table.definition.push(`CHECK ((${rule}) IS TRUE)`);
 }
 
-function describe(db, table) {
+function describe(db, table, sequence) {
   const columns = db.prepare("SELECT * FROM pragma_table_xinfo(?) ORDER BY cid").all(table.name);
   const rowid = !table.wr;
   if (rowid && columns.some(col=>["rowid","_rowid_","oid"].includes(col.name.toLowerCase())))
@@ -114,6 +114,15 @@ function describe(db, table) {
   const alias = rowid && primary.length === 1 && columns.find(c=>c.pk)?.type === "INTEGER"
     && !sourceIndexes.some(idx => idx.origin === "pk");
   const identity = rowid ? (alias ? primary[0] : "rowid") : null;
+  // SQLite retains the high-water mark even after every record was removed.
+  // Never interpolate an unchecked value from the writable sqlite_sequence table.
+  let highWater = 0n;
+  if (alias && sequence) {
+    const entries = sequence.all(table.name);
+    if (entries.length > 1 || entries.some(({seq})=>typeof seq !== "bigint" || seq < 0n))
+      throw new Error("Sequência SQLite inválida em " + quote(table.name) + ".");
+    highWater = entries[0]?.seq ?? 0n;
+  }
   if (rowid && !alias) columns.unshift({ name:"rowid", type:"INTEGER", notnull:1 });
   const skippedDefaults = [];
   const definition = columns.map(column => {
@@ -150,7 +159,7 @@ function describe(db, table) {
     const keys = parts.every(part => part.to === null) ? "" : "(" + list(parts.map(part=>part.to)) + ")";
     return `ALTER TABLE ${tableName(table.name)} ADD FOREIGN KEY (${list(parts.map(part=>part.from))}) REFERENCES ${tableName(fk.table)}${keys} ON UPDATE ${fk.on_update} ON DELETE ${fk.on_delete};`;
   });
-  return { name:table.name, identity, order:identity ? [identity] : primary,
+  return { name:table.name, identity, alias, highWater, order:identity ? [identity] : primary,
     columns, definition, links, skipped, indexes, skippedIndexes, skippedDefaults };
 }
 
@@ -202,57 +211,82 @@ function copyRows(db, table, line) {
   const statement = db.prepare(`SELECT ${select.join(", ")} FROM ${quote(name)} ORDER BY ${order}`).raw().safeIntegers();
   const prefix = `INSERT INTO ${tableName(name)} (${names}) VALUES `;
   const key = columns.findIndex(col=>col.name === identity);
-  let maximum = 0n, count = 0, batch = "";
+  let maximum = table.highWater, count = 0, batch = "";
   let fingerprint = Buffer.alloc(0);
   for (const row of statement.iterate()) {
     const values = row.map((value,i)=>encode(value,columns[i].type));
     fingerprint = createHash("sha256").update(fingerprint).update(row.map(canonical).join(":")).digest();
     const tuple = "(" + values.join(",") + ")";
-    if (batch && (count % 128 === 0 || batch.length + tuple.length + 1 > 256 * 1024)) {
+    if (line && batch && (count % 128 === 0 || batch.length + tuple.length + 1 > 256 * 1024)) {
       line(prefix + batch + ";");
       batch = "";
     }
-    batch += (batch ? "," : "") + tuple;
+    if (line) batch += (batch ? "," : "") + tuple;
     if (key >= 0 && row[key] > maximum) maximum = row[key];
     count++;
   }
   if (batch) line(prefix + batch + ";");
   // Explicit imports do not advance PostgreSQL identity sequences.
-  if (maximum > 0n)
+  if (line && maximum > 0n)
     line(`SELECT setval(pg_get_serial_sequence('${tableName(name)}','${identity}'),${maximum},true);`);
-  return { count, digest:fingerprint.toString("hex") };
+  return { count, maximum, digest:fingerprint.toString("hex") };
 }
 
-export function exportSql(db, write) {
+function columnCheck(table) {
+  const target = tableName(table.name);
+  const expected = table.columns.map(col => {
+    const identity = col.name === table.identity;
+    const required = identity || col.pk || col.notnull;
+    return `'${col.name}:${types.get(col.type).toLowerCase()}:${required ? "true" : "false"}:${identity ? "d" : ""}:'`;
+  });
+  if (table.alias) expected.unshift("'rowid:bigint:false::s'");
+  return `  IF ARRAY(
+    SELECT concat(a.attname,':',format_type(a.atttypid,a.atttypmod),':',a.attnotnull::text,':',a.attidentity,':',a.attgenerated)
+      FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid
+      WHERE a.attrelid='${target}'::regclass AND c.relkind='r' AND a.attnum>0 AND NOT a.attisdropped ORDER BY a.attnum
+  ) <> ARRAY[${expected.join(",")}] THEN RAISE EXCEPTION 'Colunas divergentes em ${target}'; END IF;`;
+}
+
+export function exportSql(db, write, {verifyOnly=false}={}) {
   const line = sql => write(sql+"\n");
   return db.transaction(() => {
     if (db.pragma("encoding",{simple:true}) !== "UTF-8")
       throw new Error("A homologação exige a codificação UTF-8 do DataTree.");
     if (db.pragma("quick_check",{ simple:true }) !== "ok" || db.pragma("foreign_key_check").length)
       throw new Error("A cópia SQLite não passou na verificação de integridade.");
+    const sequence = db.prepare("SELECT 1 FROM main.sqlite_schema WHERE name='sqlite_sequence' AND type='table'").get()
+      ? db.prepare("SELECT seq FROM main.sqlite_sequence WHERE name=? LIMIT 2").safeIntegers() : null;
     const tables = db.prepare(`SELECT name,wr FROM pragma_table_list
       WHERE schema='main' AND type='table' AND name NOT GLOB 'sqlite_*' AND name<>'dt_search_keys'
-      ORDER BY name`).all().map(table => describe(db,table));
+      ORDER BY name`).all().map(table => describe(db,table,sequence));
     if (!tables.some(t=>t.name==="users")) throw new Error("Não foi encontrado o esquema do DataTree.");
     for (const table of tables) protectStaging(db,table);
-    line("BEGIN;");
+    line(verifyOnly ? "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;" : "BEGIN;");
     line("SET LOCAL search_path TO pg_catalog;");
-    line("CREATE SCHEMA datatree_import;");
-    line("REVOKE ALL ON SCHEMA datatree_import FROM PUBLIC;");
+    if (!verifyOnly) {
+      line("CREATE SCHEMA datatree_import;");
+      line("REVOKE ALL ON SCHEMA datatree_import FROM PUBLIC;");
+    }
     let total = 0;
-    const checks = [];
+    const checks = [`  IF (SELECT count(*) FROM pg_class WHERE relnamespace='datatree_import'::regnamespace
+      AND relkind IN ('r','p','v','m','f')) <> ${tables.length} THEN RAISE EXCEPTION 'Inventário de tabelas divergente'; END IF;`];
     for (const table of tables) {
       const target = tableName(table.name);
-      line(`CREATE TABLE ${target} (\n  ${table.definition.join(",\n  ")}\n);`);
-      const {count,digest} = copyRows(db,table,line);
+      if (!verifyOnly) line(`CREATE TABLE ${target} (\n  ${table.definition.join(",\n  ")}\n);`);
+      const {count,digest,maximum} = copyRows(db,table,verifyOnly ? null : line);
       total += count;
+      checks.push(columnCheck(table));
       checks.push(`  IF (SELECT count(*) FROM ${target}) <> ${count} THEN RAISE EXCEPTION 'Contagem divergente em ${target}'; END IF;`);
       if (count) checks.push(contentCheck(table,digest));
+      if (table.identity) checks.push(`  IF pg_sequence_last_value(pg_get_serial_sequence('${target}','${table.identity}')::regclass)
+        IS DISTINCT FROM ${maximum || "NULL"} THEN RAISE EXCEPTION 'Sequência divergente em ${target}'; END IF;`);
     }
     line("DO $datatree$ DECLARE fingerprint bytea; payload bytea; BEGIN\n" + checks.join("\n") + "\nEND $datatree$;");
     // Defer foreign keys until all rows exist, including cycles and self references.
-    for (const table of tables) for (const constraint of table.links) line(constraint);
-    for (const table of tables) for (const index of table.indexes) line(index);
+    if (!verifyOnly) {
+      for (const table of tables) for (const constraint of table.links) line(constraint);
+      for (const table of tables) for (const index of table.indexes) line(index);
+    }
     line("COMMIT;");
     return { tables:tables.length, rows:total, omittedUniqueIndexes:tables.flatMap(table=>table.skipped),
       indexes:tables.reduce((n,t)=>n+t.indexes.length,0),
@@ -266,7 +300,7 @@ function below(target, root) {
   return !rel || (!path.isAbsolute(rel) && rel !== ".." && !rel.startsWith(".."+path.sep));
 }
 
-export async function exportBackup(source,destination) {
+export async function exportBackup(source,destination,options) {
   if (!source || !destination || !destination.endsWith(".sql")) throw new Error("Informe um backup v2 e um novo arquivo .sql.");
   const root = fs.realpathSync(source);
   const output = path.join(fs.realpathSync(path.dirname(destination)),path.basename(destination));
@@ -276,7 +310,7 @@ export async function exportBackup(source,destination) {
   try {
     const fd = fs.openSync(output,"wx",0o600);
     try {
-      const result = exportSql(db, sql => fs.writeFileSync(fd,sql));
+      const result = exportSql(db, sql => fs.writeFileSync(fd,sql), options);
       fs.fsyncSync(fd);
       return result;
     } catch (failure) {
@@ -288,8 +322,12 @@ export async function exportBackup(source,destination) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === self) {
   try {
-    const result = await exportBackup(process.argv[2],process.argv[3]);
-    console.log("Importação de homologação preparada.",JSON.stringify(result));
+    const args = process.argv.slice(2);
+    const verifyOnly = args[0] === "--verify-only";
+    if (verifyOnly) args.shift();
+    if (args.length !== 2) throw new Error("Use [--verify-only] backup destino.sql.");
+    const result = await exportBackup(args[0],args[1],{verifyOnly});
+    console.log(verifyOnly ? "Conferência de homologação preparada." : "Importação de homologação preparada.",JSON.stringify(result));
   } catch (error) {
     console.error("Exportação interrompida.",error.message);
     process.exitCode = 1;

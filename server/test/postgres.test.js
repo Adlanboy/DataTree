@@ -33,6 +33,12 @@ test("PostgreSQL recebe cópia em transação com rowid, inteiros de 64 bits, ch
   assert.match(sql,/ON DELETE CASCADE/);
   assert.doesNotMatch(sql,/Árvore|dt_search_index/);
   assert.match(sql,/decode\('00ff'/);
+  const verifyTarget = path.join(tmp,"verify.sql");
+  assert.deepEqual(await exportBackup(backup,verifyTarget,{verifyOnly:true}),result);
+  const verify = fs.readFileSync(verifyTarget,"utf8");
+  assert.match(verify,/^BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;/);
+  assert.doesNotMatch(verify,/\b(CREATE|DROP|ALTER|INSERT|UPDATE|DELETE|setval|nextval)\b/i);
+  assert.ok(!verify.includes(Buffer.from(name).toString("hex")));
   await assert.rejects(exportBackup(backup,target),/EEXIST/);
   await assert.rejects(exportBackup(backup,path.join(backup,"copy.sql")),/fora do projeto/);
   fs.writeFileSync(path.join(backup,"uploads","unexpected"),"");
@@ -42,12 +48,49 @@ test("PostgreSQL recebe cópia em transação com rowid, inteiros de 64 bits, ch
     const pg = new PGlite();
     try {
       await pg.exec(sql);
+      await pg.exec(verify);
       const { rows } = await pg.query(`SELECT u.rowid::text AS original, u.name, u.latitude,encode(u.image,'hex') AS image
         FROM datatree_import.users u JOIN datatree_import.files f ON u.id=f.owner`);
       assert.deepEqual(rows,[{original:"9007199254740993",name,latitude:-5.8,image:"00ff"}]);
       await assert.rejects(pg.exec("INSERT INTO datatree_import.files VALUES(2,'none',5)"));
     } finally { await pg.close(); }
   }
+});
+
+test("homologação preserva AUTOINCREMENT após exclusão e rejeita sequências ambíguas",async t=>{
+  const db=new Database(":memory:");
+  t.after(()=>db.close());
+  db.exec(`CREATE TABLE users(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT);
+    INSERT INTO users VALUES(1,'a'),(9007199254740993,'b');
+    DELETE FROM users WHERE id>1;
+    CREATE TABLE emptied(id INTEGER PRIMARY KEY AUTOINCREMENT);
+    INSERT INTO emptied VALUES(7);
+    DELETE FROM emptied;
+    CREATE TABLE stale(id INTEGER PRIMARY KEY AUTOINCREMENT);
+    INSERT INTO stale VALUES(12);
+    UPDATE sqlite_sequence SET seq=2 WHERE name='stale';`);
+  let sql="", verify="";
+  exportSql(db,part=>sql+=part);
+  exportSql(db,part=>verify+=part,{verifyOnly:true});
+  assert.match(sql,/"users"','id'\),9007199254740993,true/);
+  assert.match(sql,/"emptied"','id'\),7,true/);
+  assert.match(sql,/"stale"','id'\),12,true/);
+  assert.doesNotMatch(sql,/sqlite_sequence/);
+  db.exec("UPDATE sqlite_sequence SET seq='invalid' WHERE name='users'");
+  assert.throws(()=>exportSql(db,()=>{}),/Sequência SQLite inválida/);
+  db.exec("UPDATE sqlite_sequence SET seq=1 WHERE name='users'; INSERT INTO sqlite_sequence VALUES('users',1)");
+  assert.throws(()=>exportSql(db,()=>{}),/Sequência SQLite inválida/);
+  if (!process.env.DATATREE_PGLITE_MODULE) return;
+  const {PGlite}=await import(process.env.DATATREE_PGLITE_MODULE);
+  const pg=new PGlite();
+  try {
+    await pg.exec(sql);
+    await pg.exec(verify);
+    for (const [name,next] of [["users","9007199254740994"],["emptied","8"],["stale","13"]]) {
+      const result=await pg.query(`INSERT INTO datatree_import.${name} DEFAULT VALUES RETURNING id::text`);
+      assert.equal(result.rows[0].id,next);
+    }
+  } finally {await pg.close();}
 });
 
 test("exportação recusa tipos desconhecidos e campos incompatíveis",() => {

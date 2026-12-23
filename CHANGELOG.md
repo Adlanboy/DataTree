@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Conferência independente da importação
+
+O exportador preserva a sequência mesmo se o último registro foi excluído e oferece --verify-only para reconciliar colunas, conteúdo e sequências de uma carga já feita.
+
 ## Compatibilidade do ensaio de recuperação com Windows
 
 O teste de réplicas agora usa uma única rotina para encerrar os recursos antes de limpar o diretório de teste.

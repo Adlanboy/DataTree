@@ -32,7 +32,7 @@ try {
   Object.assign(process.env,env,{DATA_DIR:join(root,"source"),UPLOAD_DIR:join(root,"files"),
     JWT_SECRET:randomBytes(32).toString("hex"),SEED_DEMO:"false",NODE_ENV:"test",DATATREE_USE_LOCAL_ENV:"false"});
   const {db,closeEvents}=await import("../src/server.js");
-  let sql="", stats, encrypted, card;
+  let sql="", verify="", stats, encrypted, card;
   try {
     const insert=db.prepare("INSERT INTO users(id,name,username,email,password_hash,created_at) VALUES(?,?,?,?,?,?)");
     for (const id of ["owner","viewer"]) insert.run(id,"Árvore "+id,id,id+"@example.org",randomBytes(32).toString("hex"),new Date().toISOString());
@@ -48,6 +48,7 @@ try {
     encrypted=db.prepare("SELECT body_sealed FROM messages WHERE id='m'").pluck().get();
     assert.ok(encrypted && !encrypted.includes("nota"));
     stats=exportSql(db,line=>{sql+=line;});
+    exportSql(db,line=>{verify+=line;},{verifyOnly:true});
   } finally {closeEvents();db.close();}
   assert.deepEqual(stats.omittedUniqueIndexes,[]);
   run("initdb",["-D",directory,"--encoding=UTF8","--locale=C","--auth-local=peer","--auth-host=reject"]);
@@ -67,6 +68,21 @@ try {
   assert.throws(()=>query(sql.replace(batches[0],swapped)),e=>/Conteúdo divergente em .*root_usage/.test(e.stderr));
   assert.equal(query("SELECT count(*) FROM pg_namespace WHERE nspname='datatree_import';"),"0");
   query(sql);
+  query(verify);
+  assert.throws(()=>query(sql),e=>/already exists/.test(e.stderr));
+  query(verify);
+  const reversible = (change,reason) => {
+    query(change[0]);
+    assert.throws(()=>query(verify),e=>reason.test(e.stderr));
+    query(change[1]);
+    query(verify);
+  };
+  reversible(["ALTER TABLE datatree_import.users ADD COLUMN extra text;",
+    "ALTER TABLE datatree_import.users DROP COLUMN extra;"],/Colunas divergentes/);
+  reversible(["UPDATE datatree_import.root_usage SET at=0 WHERE rowid=1;",
+    "UPDATE datatree_import.root_usage SET at=1 WHERE rowid=1;"],/Conteúdo divergente/);
+  const advance=n=>`SELECT setval(pg_get_serial_sequence('datatree_import.root_usage','rowid'),${n},true);`;
+  reversible([advance(2049),advance(2048)],/Sequência divergente/);
   const tableCount=Number(query("SELECT count(*) FROM pg_tables WHERE schemaname='datatree_import';"));
   assert.equal(tableCount,stats.tables);
   const schema="SET search_path TO datatree_import, pg_catalog;\n";
@@ -113,7 +129,7 @@ try {
   assert.ok(inserts.every(id=>Number(id)>2048));
   assert.equal(query(schema+"SELECT count(*) FROM appeals WHERE reviewed_at IS NULL;"),"1");
   console.log(JSON.stringify({postgres:query("SHOW server_version;"),...stats,rollback:true,
-    missingBatchRejected:true,swappedValuesRejected:true,protectedColumns:true,batches:batches.length,writers}));
+    missingBatchRejected:true,swappedValuesRejected:true,reconciliation:true,protectedColumns:true,batches:batches.length,writers}));
 } finally {
   if (started) run("pg_ctl",["-D",directory,"-w","-m","fast","stop"]);
   rmSync(root,{recursive:true,force:true});
