@@ -171,6 +171,10 @@ test("contrato OpenAPI descreve rotas reais e métricas são exclusivas de Dev",
   assert.equal((await call("/openapi.json")).status,401);
   const contract=(await call("/openapi.json",a.token)).data;
   assert.equal(contract.openapi,"3.1.0");
+  const download=contract.paths["/api/files/{id}/download"].get;
+  assert.ok(download.parameters.some(p=>p.in==="header"&&p.name==="Range"));
+  assert.deepEqual(download.security,[{bearer:[]}]);
+  assert.ok(download.responses["206"] && download.responses["416"]);
   const ids=new Set();
   for(const [path,route] of Object.entries(contract.paths)){
     const params=Array.from(path.matchAll(/\{(\w+)\}/g),match=>match[1]);

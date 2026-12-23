@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Retomada de download pela réplica privada
+
+O titular pode consultar o tamanho e baixar um intervalo autenticado do arquivo sem regravar o objeto inteiro no servidor. O servidor confere o bloco, a sessão e a autorização antes de entregar os bytes.
+
 ## Pausa ao fechar a janela flutuante
 
 O player passa a observar a janela flutuante na montagem dos controles e respeita o evento de saída mesmo se o WebView ainda indicar o vídeo como ativo.

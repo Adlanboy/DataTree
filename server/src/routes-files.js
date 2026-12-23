@@ -172,11 +172,23 @@ export function installFileRoutes(app, {
   installFileShares(app, { db, auth, invalid, now, uploadDir: UPLOAD_DIR, restriction });
   const textPreviewBytes = 64 * 1024;
   // Only an owner can cause a remote read. Re-check session and permissions after I/O.
+  const ownedFile=db.prepare("SELECT * FROM files WHERE id=? AND owner_id=?");
   async function recoverMissing(req,res,next) {
-    const file=db.prepare("SELECT * FROM files WHERE id=? AND owner_id=?").get(req.params.id,req.user.id);
+    const file=ownedFile.get(req.params.id,req.user.id);
     if (!file || !canAccessFile(req.user.id,file) || fs.existsSync(path.join(UPLOAD_DIR,file.stored_name)))
       return next();
     try {
+      // A metadata probe or resumed download should not hydrate an entire
+      // object on disk. Preserve full recovery for old, unindexed replicas.
+      if (req.path.endsWith("/download") && (req.method==="HEAD" || req.headers.range)) {
+        res.set({"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"});
+        const current=()=>{
+          const fresh=ownedFile.get(file.id,req.user.id);
+          return fresh?.stored_name===file.stored_name && fresh.size_bytes===file.size_bytes
+            && accounts.valid(req.user) && !restriction(getUser(req.user.id)) && canAccessFile(req.user.id,fresh);
+        };
+        if (await library.streamReplica(req,res,file,current,{download:true})) return;
+      }
       await library.restoreReplica(req.user.id,file.id);
     } catch {
       return res.set({"Cache-Control":"private, no-store","Retry-After":"30"}).status(503)

@@ -73,7 +73,11 @@ export function openapi(app,flags={}) {
       if (method==='get' && url==='/api/spaces/account') operation.parameters=[{name:'passes',in:'query',
         description:'Inclui assinaturas próprias e totais por canal apenas no ambiente de teste.',schema:{type:'string',enum:['1']}}];
       if (method==='get' && url==='/api/v1/spaces') operation.parameters=[{name:'before',in:'query',schema:id}];
-      if(stream && url.endsWith('/stream')) operation.parameters=parameters.concat({name:'Range',in:'header',schema:{type:'string'}});
+      if ((stream && url.endsWith('/stream')) || (method==='get' && url==='/api/files/{id}/download')) {
+        operation.parameters=parameters.concat({name:'Range',in:'header',schema:{type:'string'},example:'bytes=0-1023'});
+        operation.responses['206']={description:'Intervalo solicitado, com Content-Range e tamanho em bytes.'};
+        operation.responses['416']={description:'Intervalo inválido ou indisponível.'};
+      }
       const body=schemas[method+' '+url] ?? schemas[url];
       if (method==='put' && url==='/api/upload-parts/{key}/{offset}') {
         operation.requestBody={required:true,description:'Bloco sem compressão de 1 MiB ou restante do arquivo.',

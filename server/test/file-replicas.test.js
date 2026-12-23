@@ -266,7 +266,7 @@ test("prévia e download recuperam só para o titular e respeitam revogação em
   assert.equal((await call(route+"/download",owner)).status,404);
   await assert.rejects(fs.access(local));
   assert.equal(reads,3);
-  await t.test("áudio sem original local usa intervalos autenticados da réplica e revalida o consentimento",async()=>{
+  await t.test("áudio sem original local usa intervalos autenticados da réplica e revalida o consentimento",async t=>{
     onRead=null;
     const artistPassword=randomBytes(24).toString("hex");
     const artist=await register("audio-replica",artistPassword);
@@ -288,6 +288,33 @@ test("prévia e download recuperam só para o titular e respeitam revogação em
     const source=path.join(uploads,db.prepare("SELECT stored_name FROM files WHERE id=?").get(file.id).stored_name);
     await fs.unlink(source);
     const pathToStream="/files/"+file.id+"/stream";
+    const download=(token,range,method="GET")=>fetch("http://127.0.0.1:"+api.address().port+"/api/files/"+file.id+"/download",{
+      method,headers:{authorization:"Bearer "+token,...(range?{range}:{})},
+    });
+    await t.test("HEAD e retomada autenticada não gravam o objeto inteiro nem expõem bytes sem validação",async()=>{
+      const initial=reads;
+      assert.equal((await download(outsider.token,"bytes=0-5")).status,403);
+      const metadata=await download(artist.token,null,"HEAD");
+      assert.equal(metadata.status,200);
+      assert.equal(metadata.headers.get("content-length"),String(wave.length));
+      assert.match(metadata.headers.get("content-disposition"),/attachment.*curto.wav/);
+      assert.equal((await download(artist.token,"bytes=0-4,6-8")).status,416);
+      assert.equal(reads,initial);
+      const range=await download(artist.token,`bytes=${block+1}-${block+4}`);
+      assert.equal(range.status,206);
+      assert.equal(range.headers.get("content-type"),"application/octet-stream");
+      assert.equal(range.headers.get("x-content-type-options"),"nosniff");
+      assert.match(range.headers.get("cache-control"),/no-store/);
+      assert.equal(range.headers.get("content-range"),`bytes ${block+1}-${block+4}/${wave.length}`);
+      assert.deepEqual(Buffer.from(await range.arrayBuffer()),wave.subarray(block+1,block+5));
+      assert.equal(requestedRange,`bytes=${block}-${2*block-1}`);
+      object[block+30]^=1;
+      const corrupt=await download(artist.token,`bytes=${block+1}-${block+4}`);
+      assert.equal(corrupt.status,503);
+      assert.equal((await corrupt.arrayBuffer()).byteLength,0);
+      object[block+30]^=1;
+      await assert.rejects(fs.access(source));
+    });
     const ticket=await call(pathToStream,artist,"POST");
     const cookie=ticket.headers.get("set-cookie").split(";")[0];
     const url=ticket.url;
@@ -327,6 +354,15 @@ test("prévia e download recuperam só para o titular e respeitam revogação em
     const revoked=await fetch(url,{headers:{cookie:otherCookie,range:"bytes=0-9"}});
     assert.equal(revoked.status,503);
     assert.equal((await revoked.arrayBuffer()).byteLength,0);
+    const forbidden=await download(second.token,"bytes=0-9");
+    assert.equal(forbidden.status,401);
+    const login=await call("/auth/login",null,"POST",{email:"audio-replica@example.org",password:artistPassword});
+    const {token}=await login.json();
+    const transferSession=JSON.parse(Buffer.from(token.split(".")[1],"base64url")).jti;
+    onRead=()=>db.prepare("UPDATE sessions SET revoked_at=? WHERE id=?").run(Date.now(),transferSession);
+    const cancelled=await download(token,"bytes=0-9");
+    assert.equal(cancelled.status,503);
+    assert.equal((await cancelled.arrayBuffer()).byteLength,0);
     onRead=()=>optIn(false);
     assert.equal((await get("bytes=0-9")).status,503);
     assert.equal((await get("bytes=0-9")).status,404);

@@ -2,6 +2,10 @@
 
 Base do piloto `bd4dce1`, interface de referência em `83c8f3f`, cobertura adicional de biblioteca em `892681f` e rotação de campos no servidor após `17f6fef`. Execução local com Node 24.22.3 e npm 11.19.1. Bancos, contas e uploads descartáveis. Sem escrita em dados reais, contato com clientes ou cobrança.
 
+## Retomada de download pela réplica privada
+
+Os 20 testes de réplica S3, operações e segurança passaram. O ensaio com provedor local verificou HEAD sem leitura remota, retorno 206, negativa a terceiros, recusa de múltiplos intervalos, integridade, revogação durante a transferência e ausência de arquivo local. A primeira execução precisou ser interrompida por espera circular entre subtestes. A correção vinculou o cenário interno ao pai imediato.
+
 ## Pausa ao fechar a janela flutuante
 
 A regressão local encontrou 250 testes de cliente aprovados e uma falha intermitente na pausa. O caso isolado passou antes da correção. O novo teste cobre também a ordem inversa da atualização do elemento. As oito verificações de mídia passaram em três execuções seguidas após o ajuste.

@@ -87,7 +87,7 @@ export function createReplicaStream(db, config, enabled, send) {
   const active = db.prepare("SELECT 1 FROM replica_jobs WHERE object_id=? AND operation='ready'");
   const budget = limiter(120, 60_000, req => req.user.id);
   let streams = 0;
-  return async function stream(req, res, file, authorized) {
+  return async function stream(req, res, file, authorized, {download=false}={}) {
     const owner = req.user.id;
     if (owner !== file.owner_id || !enabled(owner)) return false;
     const job = lookup.get(file.id, owner, config.scope);
@@ -103,7 +103,9 @@ export function createReplicaStream(db, config, enabled, send) {
     const first = Math.floor(start/blockSize)*blockSize;
     const last = Math.min(size, Math.ceil((end+1)/blockSize)*blockSize)-1;
     const headers = () => {
-      res.type(file.mime_type).set({"Accept-Ranges":"bytes","Content-Length":String(end-start+1)});
+      if (download) res.attachment(file.original_name).type("application/octet-stream");
+      else res.type(file.mime_type);
+      res.set({"Accept-Ranges":"bytes","Content-Length":String(end-start+1)});
       if (range) res.status(206).set("Content-Range",`bytes ${start}-${end}/${size}`);
     };
     if (!valid()) return false;

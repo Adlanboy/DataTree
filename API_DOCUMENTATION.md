@@ -86,3 +86,7 @@ POST `/api/messages/{contact}/schedule` exige `X-Message-Key` com 32 caracteres 
 ### Réplicas após restaurar o piloto
 
 Em GET `/api/library`, o indicador opcional `replicas.restored` sinaliza que a preferência anterior está suspensa. Tanto `enabled` quanto `accepted` ficam falsos. Somente após escolha explícita do titular e com destino configurado, PUT `/api/library/replicas` com `{"enabled":true}` cria uma fila nova para a biblioteca local. A operação não gerencia objetos da instalação anterior.
+
+### Intervalos da réplica privada
+
+GET `/api/files/{id}/download` aceita um intervalo de bytes, por exemplo `Range: bytes=0-1023`, com o mesmo token Bearer do download comum. Se faltar o original local e houver uma réplica indexada e autorizada, somente o titular pode usar essa origem. HEAD consulta os metadados sem transferir o objeto. A resposta 206 inclui Content-Range. A réplica rejeita intervalos múltiplos ou inválidos com 416. Sem validador para If-Range, o servidor pode retornar o objeto inteiro. Recomece pelo último byte recebido somente com uma versão conhecida. Uma falha de integridade ou a revogação no meio da leitura interrompe a resposta.
