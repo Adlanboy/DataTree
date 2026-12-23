@@ -1,5 +1,5 @@
 import { MediaLabel, useMediaLanguage } from "./media-english.js";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api } from "./api.js";
 import { useMediaSource, useNearViewport, usePoster } from "./media-stream.js";
 import "./media.css";
@@ -27,13 +27,19 @@ function VideoPlayer({ file, active = true, autoPlay = false, muted = true, loop
   const src = source?.url && source.url + (compact ? "?quality=360" : "");
   const base = "/files/" + encodeURIComponent(file.id);
 
-  useEffect(() => {
+  // Install listeners in the same commit as the controls. An immediate
+  // picture-in-picture transition can otherwise precede the passive effect.
+  useLayoutEffect(() => {
     const element = video.current;
     if (!element || !src) return;
     if (play) element.play()?.catch(() => {});
     const pauseWhenHidden = () => { if (document.hidden && document.pictureInPictureElement !== element) element.pause(); };
     const enter = () => setFloating(true);
-    const leave = () => { setFloating(false); pauseWhenHidden(); };
+    const leave = () => {
+      setFloating(false);
+      // Some WebViews clear pictureInPictureElement after emitting leave.
+      if (document.hidden) element.pause();
+    };
     document.addEventListener("visibilitychange", pauseWhenHidden);
     element.addEventListener("enterpictureinpicture", enter);
     element.addEventListener("leavepictureinpicture", leave);

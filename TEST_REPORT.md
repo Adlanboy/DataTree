@@ -2,6 +2,10 @@
 
 Base do piloto `bd4dce1`, interface de referência em `83c8f3f`, cobertura adicional de biblioteca em `892681f` e rotação de campos no servidor após `17f6fef`. Execução local com Node 24.22.3 e npm 11.19.1. Bancos, contas e uploads descartáveis. Sem escrita em dados reais, contato com clientes ou cobrança.
 
+## Pausa ao fechar a janela flutuante
+
+A regressão local encontrou 250 testes de cliente aprovados e uma falha intermitente na pausa. O caso isolado passou antes da correção. O novo teste cobre também a ordem inversa da atualização do elemento. As oito verificações de mídia passaram em três execuções seguidas após o ajuste.
+
 ## Diagnóstico de abertura do aplicativo Android
 
 Na [execução 51184399785](https://github.com/Adlanboy/DataTree/actions/runs/51184399785), o Android 35 ficou pronto após 572 segundos de execução do script e instalou o aplicativo e o teste. O processo de instrumentação encerrou com Process crashed. Não houve resultado do teste de interface. O [APK e AAB](https://github.com/Adlanboy/DataTree/actions/runs/51184399785/artifacts/17601075962) já haviam sido gerados e inspecionados.

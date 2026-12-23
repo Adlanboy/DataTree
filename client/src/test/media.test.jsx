@@ -149,6 +149,12 @@ it("janela flutuante continua com página oculta, pausa ao sair e informa recusa
   document.pictureInPictureElement=null;
   fireEvent(video,new window.Event("leavepictureinpicture"));
   assert.equal(video.pause.mock.calls.length,1);
+  // A WebView may keep the old PiP element until the leave callback returns.
+  fireEvent.click(button);
+  assert.equal(document.pictureInPictureElement,video);
+  fireEvent(video,new window.Event("leavepictureinpicture"));
+  assert.equal(video.pause.mock.calls.length,2);
+  document.pictureInPictureElement=null;
   video.requestPictureInPicture=async()=>{throw new Error("permission");};
   fireEvent.click(button);
   await screen.findByText(/Janela flutuante indisponível/);

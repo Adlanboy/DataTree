@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Pausa ao fechar a janela flutuante
+
+O player passa a observar a janela flutuante na montagem dos controles e respeita o evento de saída mesmo se o WebView ainda indicar o vídeo como ativo.
+
 ## Diagnóstico de abertura do aplicativo Android
 
 A CI verifica a janela ativa numa inicialização normal do aplicativo antes de iniciar o AndroidJUnitRunner. Em caso de erro, mostra a causa de encerramento e quadros selecionados da pilha em um emulador offline descartável.
