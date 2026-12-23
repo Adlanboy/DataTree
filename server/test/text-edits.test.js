@@ -33,6 +33,64 @@ test("propostas TXT exigem concessão atual, aprovação do titular e cota em ca
     assert.equal(response.status,201);
     return response.json();
   };
+  await t.test("arquivos e pastas exigem consentimento atual de cada conta protegida",async()=>{
+    const owner=await register("donopasta"), recipient=await register("leitortxt");
+    const lib="/api/library";
+    const info=async who=>(await call(lib,who)).json();
+    const file=await upload(owner,"original");
+    const folder="Projetos";
+    const copy=await (await call(lib+"/"+file.id+"/copy",owner,"POST",{folder})).json();
+    assert.ok(copy.id);
+    const share=target=>call(lib+"/grants",owner,"POST",{username:recipient.user.username,mode:"edit",...target});
+    assert.equal((await share({fileId:file.id})).status,204);
+    assert.equal((await share({folder})).status,204);
+    const received=lib+"/received/"+file.id;
+    const {base}=await (await call(received+"/text",recipient)).json();
+    const proposal=await (await call(received+"/text",recipient,"POST",{text:"revisão",base})).json();
+    assert.ok(proposal.id);
+    const review=lib+"/"+file.id+"/edits/"+proposal.id;
+    const downloads=(await info(recipient)).received.map(row=>row.downloadUrl);
+    assert.equal(downloads.length,2);
+    const mark=async who=>assert.equal((await call("/api/me/profile",who,"PATCH",{identity:{location:{age:"minor"}}})).status,200);
+    const approve=async (who,other)=>{
+      assert.equal((await call("/api/me/follow-requests",other,"POST",{username:who.user.username})).status,202);
+      assert.equal((await call("/api/me/follow-requests/"+other.user.id,who,"PATCH",{action:"approve"})).status,200);
+    };
+    async function hidden() {
+      assert.deepEqual((await info(recipient)).received,[]);
+      assert.deepEqual((await info(owner)).edits,[]);
+      for(const url of downloads) assert.equal((await call(url,recipient)).status,404);
+      assert.equal((await call(received,recipient,"PATCH",{description:"bloqueado"})).status,404);
+      assert.equal((await call(received+"/text",recipient)).status,404);
+      assert.equal((await call(received+"/text",recipient,"POST",{text:"outra",base})).status,404);
+      assert.equal((await call(review,owner)).status,404);
+      assert.equal((await call(review+"/accept",owner,"POST")).status,404);
+    }
+    await mark(recipient);
+    await hidden();
+    const denied=await share({fileId:file.id});
+    const unknown=await call(lib+"/grants",owner,"POST",{username:"ausente",mode:"edit",fileId:file.id});
+    assert.equal(denied.status,404);
+    assert.deepEqual(await denied.json(),await unknown.json());
+    await approve(recipient,owner);
+    await hidden(); // One-way approval is insufficient.
+    assert.ok((await call("/api/users/"+owner.user.id+"/follow",recipient,"POST")).ok);
+    assert.equal((await info(recipient)).received.length,2);
+    await mark(owner);
+    await hidden();
+    assert.equal((await share({folder})).status,404);
+    await approve(owner,recipient);
+    assert.equal((await info(recipient)).received.length,2);
+    assert.equal((await (await call(review,owner)).json()).suggestion,"revisão");
+    assert.equal((await call("/api/me/follow-requests/"+owner.user.id,recipient,"PATCH",{action:"revoke"})).status,200);
+    await hidden();
+    // Owners retain the right to revoke grants without re-establishing contact.
+    const grants=(await info(owner)).grants;
+    assert.equal(grants.length,2);
+    for(const {id} of grants) assert.equal((await call(lib+"/grants/"+id,owner,"DELETE")).status,204);
+    assert.deepEqual((await info(owner)).grants,[]);
+    assert.equal(await (await call(file.downloadUrl,owner)).text(),"original");
+  });
   const original=await upload(alice,"original");
   const lib="/api/library",rootFile=lib+"/"+original.id;
   const edit=lib+"/received/"+original.id+"/text";

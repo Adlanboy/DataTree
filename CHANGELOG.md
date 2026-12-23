@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Permissões da biblioteca para contatos protegidos
+
+Uma autorização de arquivo ou pasta anterior não substitui a aprovação de contato. A política também se aplica a edições e propostas pendentes. Revogar o acesso continua disponível.
+
 ## Retomada de download pela réplica privada
 
 O titular pode consultar o tamanho e baixar um intervalo autenticado do arquivo sem regravar o objeto inteiro no servidor. O servidor confere o bloco, a sessão e a autorização antes de entregar os bytes.

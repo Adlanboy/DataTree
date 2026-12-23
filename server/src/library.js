@@ -1,3 +1,4 @@
+import { minorStatus, protectedContactPolicy } from "./security/minors.js";
 import { installDocumentIndex } from "./security/document-index.js";
 import { limiter } from "./security/transport.js";
 import { installTextEdits, editableText } from "./text-edits.js";
@@ -77,7 +78,17 @@ export function installLibrary(app, { db, auth, vault, accounts, invalid, text, 
   })();
   app.use("/api/library", auth, (_req, res, next) => { res.set("Cache-Control", "private, no-store"); next(); });
   installSnapshots(app,{db,owned,uploadDir,id,now,checkCapacity,insertFile,serializeFile,mediaWorker});
-  const edits = installTextEdits(app,{db,uploadDir,owned,id,now,invalid,canReceive:(a,b)=>canReceive(a,b),checkCapacity});
+  // A historical file/folder grant does not constitute contact approval.
+  // Recheck both participants on each read, edit and proposal review.
+  const protectedContact = protectedContactPolicy(db,minorStatus(db));
+  const blocked = db.prepare(`SELECT 1 FROM message_blocks WHERE (blocker_id=? AND blocked_id=?)
+    OR (blocker_id=? AND blocked_id=?)`);
+  const canReceive = (from, to) => {
+    const owner = getUser(from), recipient = getUser(to);
+    return owner && recipient && !restriction(owner) && !restriction(recipient)
+      && !blocked.get(from,to,to,from) && protectedContact(from,to)!==false;
+  };
+  const edits = installTextEdits(app,{db,uploadDir,owned,id,now,invalid,canReceive,checkCapacity});
   const used = db.prepare(`SELECT
     COALESCE((SELECT SUM(size_bytes) FROM files WHERE owner_id=?),0)
     + COALESCE((SELECT SUM(size_bytes) FROM text_edits WHERE author_id=?),0)
@@ -111,12 +122,6 @@ export function installLibrary(app, { db, auth, vault, accounts, invalid, text, 
     return { renamed };
   });
   installVideoEditor(app,{ db, uploadDir, mediaWorker, invalid, insertFile, serializeFile, now, id });
-  const canReceive = (from, to) => {
-    const owner = getUser(from), recipient = getUser(to);
-    return owner && recipient && !restriction(owner) && !restriction(recipient)
-      && !db.prepare(`SELECT 1 FROM message_blocks WHERE (blocker_id=? AND blocked_id=?)
-        OR (blocker_id=? AND blocked_id=?)`).get(from, to, to, from);
-  };
   const shared = db.prepare(`SELECT f.*,g.mode,u.username FROM files f JOIN file_grants g
     ON g.owner_id=f.owner_id AND (g.file_id=f.id OR g.folder=f.folder)
     JOIN users u ON u.id=f.owner_id WHERE g.recipient_id=? AND (? IS NULL OR f.id=?)
@@ -128,9 +133,10 @@ export function installLibrary(app, { db, auth, vault, accounts, invalid, text, 
       WHERE owner_id=?`).all(user);
     const hashes = new Map();
     for (const row of rows) if (row.sha256) hashes.set(row.sha256, (hashes.get(row.sha256) || 0) + 1);
-    const received = new Map();
+    const received = new Map(), permitted = new Map();
     for (const row of shared.all(user, null, null)) {
-      if (received.has(row.id) || !canReceive(row.owner_id, user)) continue;
+      if (!permitted.has(row.owner_id)) permitted.set(row.owner_id,canReceive(row.owner_id,user));
+      if (received.has(row.id) || !permitted.get(row.owner_id)) continue;
       received.set(row.id, { id: row.id, name: row.original_name, username: row.username, description: row.description,
         textEditable: row.mode==="edit" && editableText(row), mode: row.mode, downloadUrl: "/api/library/received/" + row.id + "/download" });
     }
