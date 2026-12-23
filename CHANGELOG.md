@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Preferência de vibração no Android
+
+As configurações do aplicativo oferecem teste tátil e uma escolha por dispositivo. A redução de movimento pausa as vibrações mesmo quando a opção está ligada.
+
 ## Conferência independente da importação
 
 O exportador preserva a sequência mesmo se o último registro foi excluído e oferece --verify-only para reconciliar colunas, conteúdo e sequências de uma carga já feita.

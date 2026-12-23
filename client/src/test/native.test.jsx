@@ -5,6 +5,8 @@ import React from "react";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { vi } from "./mocks.js";
 import { request } from "../api.js";
+import { bootNative, lightImpact } from "../native-bridge.js";
+import { LocaleProvider, LanguagePicker } from "../Locale.jsx";
 import { NativeSettings } from "../native.jsx";
 
 function android(allow = true) {
@@ -75,4 +77,89 @@ test("the API helper cannot forward authorization to an external preview", async
     await assert.rejects(request(url), /Endereço da API inválido/);
   }
   assert.equal(send.mock.calls.length, 0);
+});
+
+
+test("a vibração só aparece no aplicativo com o plugin nativo", async () => {
+  const app = <NativeSettings user={{id:"test"}}/>;
+  const { rerender } = render(app);
+  assert.equal(screen.queryByRole("switch"), null);
+  android();
+  rerender(<NativeSettings user={{id:"test"}}/>);
+  assert.equal(screen.queryByRole("switch"), null);
+  assert.equal(await lightImpact(), false);
+});
+
+test("o switch silencia navegação e teste, persiste entre contas e respeita movimento reduzido", async t => {
+  android();
+  const impact = vi.fn(async () => {});
+  const media = new window.EventTarget();
+  media.matches = false;
+  window.Capacitor.Plugins.Haptics = { impact };
+  window.Capacitor.Plugins.App = { addListener(){}, getLaunchUrl: async () => undefined };
+  window.matchMedia = () => media;
+  t.after(() => { delete window.matchMedia; });
+  let click;
+  const events = t.mock.method(document,"addEventListener",(type,handler) => {
+    if (type === "click") click = handler;
+  });
+  bootNative();
+  events.mock.restore();
+  const target = document.createElement("button");
+  target.className = "primary";
+  click({target,isTrusted:false});
+  assert.equal(impact.mock.calls.length,0);
+  click({target,isTrusted:true});
+  assert.deepEqual(impact.mock.calls,[[{style:"LIGHT"}]]);
+  const app = id => <LocaleProvider><LanguagePicker/><NativeSettings user={{id}}/></LocaleProvider>;
+  const {unmount} = render(app("one"));
+  const toggle = screen.getByRole("switch",{name:/Vibrar ao navegar/});
+  assert.equal(toggle.checked,true);
+  fireEvent.click(toggle);
+  assert.equal(localStorage.getItem("datatree_android_haptics"),"off");
+  unmount();
+  render(app("two"));
+  assert.equal(screen.getByRole("switch").checked,false);
+  const button = screen.getByRole("button",{name:"Testar vibração"});
+  assert.equal(button.disabled,true);
+  fireEvent.click(button);
+  click({target,isTrusted:true});
+  assert.equal(await lightImpact(),false);
+  assert.equal(impact.mock.calls.length,1);
+  fireEvent.click(screen.getByRole("switch"));
+  assert.equal(impact.mock.calls.length,1);
+  assert.equal(button.disabled,false);
+  media.matches = true;
+  fireEvent(media,new Event("change"));
+  assert.equal(button.disabled,true);
+  assert.equal(await lightImpact(),false);
+  click({target,isTrusted:true});
+  assert.equal(impact.mock.calls.length,1);
+  fireEvent.change(screen.getByLabelText("Idioma"),{target:{value:"en"}});
+  assert.ok(screen.getByText(/Vibration is paused/));
+  media.matches = false;
+  fireEvent(media,new Event("change"));
+  fireEvent.click(screen.getByRole("button",{name:"Test vibration"}));
+  await screen.findByText("Test sent to Android.");
+  assert.equal(impact.mock.calls.length,2);
+  impact.mockRejectedValueOnce(new Error("plugin failure"));
+  fireEvent.click(button);
+  await screen.findByText("Vibration unavailable.");
+});
+
+test("a falha de gravação preserva o silêncio da sessão e permite tentar de novo", async t => {
+  android();
+  const impact = vi.fn(async () => {});
+  window.Capacitor.Plugins.Haptics = { impact };
+  render(<NativeSettings user={{id:"test"}}/>);
+  const toggle = screen.getByRole("switch");
+  const storage = t.mock.method(Object.getPrototypeOf(localStorage),"setItem",()=>{ throw new Error("quota"); });
+  fireEvent.click(toggle);
+  assert.match(screen.getByRole("alert").textContent,/só nesta sessão/);
+  assert.equal(await lightImpact(),false);
+  assert.equal(impact.mock.calls.length,0);
+  storage.mock.restore();
+  fireEvent.click(toggle);
+  assert.equal(screen.queryByRole("alert"),null);
+  assert.equal(localStorage.getItem("datatree_android_haptics"),"on");
 });

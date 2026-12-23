@@ -24,6 +24,45 @@ export function nativeLink(raw, origin) {
   return "/" + url.search;
 }
 
+const hapticsKey = "datatree_android_haptics";
+let temporaryPreference;
+export const hapticsSaved = () => temporaryPreference === undefined;
+
+export function hapticsEnabled() {
+  if (temporaryPreference !== undefined) return temporaryPreference;
+  try { return localStorage.getItem(hapticsKey) !== "off"; }
+  catch { return false; }
+}
+
+export function saveHaptics(enabled) {
+  try {
+    localStorage.setItem(hapticsKey, enabled ? "on" : "off");
+    temporaryPreference = undefined;
+    return true;
+  } catch {
+    // A failed write must not prevent a user from silencing this session.
+    temporaryPreference = enabled;
+    return false;
+  }
+}
+
+const motionQuery = () => window.matchMedia?.("(prefers-reduced-motion: reduce)");
+export const reducedMotion = () => !!motionQuery()?.matches;
+export function watchMotion(notify) {
+  const query = motionQuery();
+  query?.addEventListener?.("change", notify);
+  return () => query?.removeEventListener?.("change", notify);
+}
+
+export async function lightImpact() {
+  const haptics = plugins()?.Haptics;
+  if (!haptics?.impact || !hapticsEnabled() || reducedMotion()) return false;
+  try {
+    await haptics.impact({ style: "LIGHT" });
+    return true;
+  } catch { return false; }
+}
+
 export function bootNative() {
   const native = plugins();
   if (!native?.App) return;
@@ -59,9 +98,7 @@ export function bootNative() {
   }
   document.addEventListener("click", (event) => {
     if (event.isTrusted && event.target.closest?.("nav button, .primary") &&
-        !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      native.Haptics?.impact({ style: "LIGHT" }).catch(() => {});
-    }
+        !event.target.closest("[data-haptic-controls]")) void lightImpact();
   });
 }
 
