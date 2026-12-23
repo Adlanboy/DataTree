@@ -83,7 +83,7 @@ const translations = {
   "Abrindo biblioteca…": "Opening library…",
   "em uso": "used",
   "Armazenamento utilizado": "Storage used",
-  "O espaço utilizado inclui versões, propostas enviadas e lixeira.": "Usage includes file versions and trash.",
+  "O espaço utilizado inclui versões, propostas enviadas e lixeira.": "Usage includes file versions, submitted suggestions and trash.",
   "Cópias automáticas privadas": "Automatic private backups",
   "Após a restauração, as cópias estão pausadas. Uma nova autorização cria cópias separadas. Gerencie as anteriores na instalação de origem.": "Backups are paused after recovery. Authorizing again creates separate copies. Manage previous copies on the original installation.",
   "Destino indisponível": "Destination unavailable",
@@ -232,6 +232,14 @@ const translations = {
   "Documento": "Document",
   "Linha": "Row"
 };
+
+// Render local notices in the active language, even after a delayed response.
+// Keep API errors and user content separate from these labels.
+export function MediaLabel({ label }) {
+  return useMediaLanguage().t(label);
+}
+
+export class MediaInputError extends Error {}
 
 export function useMediaLanguage() {
   const language = useLanguage();

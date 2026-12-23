@@ -1,4 +1,4 @@
-import { useMediaLanguage } from "./media-english.js";
+import { MediaLabel, useMediaLanguage } from "./media-english.js";
 import React, { useEffect, useRef, useState } from "react";
 import { api } from "./api.js";
 import { useMediaSource, useNearViewport, usePoster } from "./media-stream.js";
@@ -51,7 +51,7 @@ function VideoPlayer({ file, active = true, autoPlay = false, muted = true, loop
     if (!force && Date.now() - last.current < 15_000) return;
     last.current = Date.now();
     api(base + "/progress", { method: "PUT", body: JSON.stringify({ position: currentTime.current }) })
-      .catch(() => setNotice(t("Não foi possível salvar a posição.")));
+      .catch(() => setNotice(<MediaLabel label="Não foi possível salvar a posição." />));
   }
   function ready(element) {
     const time = currentTime.current ?? source?.position;
@@ -62,7 +62,7 @@ function VideoPlayer({ file, active = true, autoPlay = false, muted = true, loop
     try {
       if (document.pictureInPictureElement === video.current) await document.exitPictureInPicture();
       else await video.current.requestPictureInPicture();
-    } catch { setNotice(t("Janela flutuante indisponível neste dispositivo.")); }
+    } catch { setNotice(<MediaLabel label="Janela flutuante indisponível neste dispositivo." />); }
   }
 
   return <div className="post-video" ref={container}>
@@ -73,7 +73,7 @@ function VideoPlayer({ file, active = true, autoPlay = false, muted = true, loop
         onTimeUpdate={(e) => { if (!e.currentTarget.paused) remember(e.currentTarget); }}
         onPause={(e) => remember(e.currentTarget, true)}
         onEnded={(e) => { remember(e.currentTarget, true); onFinish?.(); }}
-        onError={() => setError(t("Não foi possível reproduzir este vídeo. Verifique a conexão ou o formato."))}>
+        onError={() => setError(<MediaLabel label="Não foi possível reproduzir este vídeo. Verifique a conexão ou o formato." />)}>
         {source.captions && <track kind="captions" src={source.url + "/captions"} srcLang="pt" label={t("Português")} default />}
       </video>
       <details className="media-options">
@@ -102,13 +102,13 @@ function VideoPlayer({ file, active = true, autoPlay = false, muted = true, loop
             if (!title) return;
             try {
               await api("/video-collections/" + file.id,{ method:"PUT", body:JSON.stringify({title,add:true}) });
-              setNotice(t("Vídeo salvo em ") + title + ".");
+              setNotice(<><MediaLabel label="Vídeo salvo em " />{title}.</>);
             } catch (e) { setNotice(e.message); }
           }}>{t("Adicionar à playlist")}</button>}
           {source.owner && source.cover && <button type="button" className="secondary" onClick={async () => {
             try {
               await api(base + "/cover", { method: "PUT", body: JSON.stringify({ second: video.current.currentTime }) });
-              setNotice(t("Capa solicitada. Reabra o vídeo para conferir."));
+              setNotice(<MediaLabel label="Capa solicitada. Reabra o vídeo para conferir." />);
             } catch (e) { setNotice(e.message); }
           }}>{t("Usar quadro atual como capa")}</button>}
           {notice && <small role="status">{notice}</small>}

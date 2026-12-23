@@ -20,7 +20,7 @@ export function SuggestText({file,run}) {
       <button className="secondary" type="button" onClick={()=>run(async()=>{
         await api(route+"/"+state.pending,{method:"DELETE"});
         close();
-      },t("Proposta retirada."))}>{t("Retirar proposta")}</button>
+      }, "Proposta retirada.")}>{t("Retirar proposta")}</button>
     </> : <>
       <label>{t("Editar")} {file.name}
         <textarea rows={8} maxLength={65536} value={draft} onChange={e=>setDraft(e.target.value)} />
@@ -30,7 +30,7 @@ export function SuggestText({file,run}) {
         onClick={()=>run(async()=>{
           const {id}=await api(route,{method:"POST",body:JSON.stringify({base:state.base,text:draft})});
           setState({pending:id});setDraft("");
-        },t("Proposta enviada ao titular."))}>{t("Enviar proposta")}</button>
+        }, "Proposta enviada ao titular.")}>{t("Enviar proposta")}</button>
     </>}
     <button className="secondary" type="button" onClick={close}>{t("Fechar edição")}</button>
   </div>;
@@ -49,9 +49,9 @@ export function ReviewText({row,run,onAccepted}) {
       <button type="button" className="secondary" onClick={()=>run(async()=>{
         await api(path+"/accept",{method:"POST"});
         onAccepted(row.fileId);
-      },t("Proposta guardada no histórico de versões."))}>{t("Aceitar como versão privada")}</button>
+      }, "Proposta guardada no histórico de versões.")}>{t("Aceitar como versão privada")}</button>
       <button type="button" className="secondary" onClick={()=>setReview(null)}>{t("Fechar comparação")}</button>
     </> : <button type="button" className="secondary" onClick={()=>run(async()=>setReview(await api(path)))}>{t("Comparar textos")}</button>}
-    <button type="button" className="secondary" onClick={()=>run(()=>api(path,{method:"DELETE"}),t("Proposta recusada."))}>{t("Recusar proposta")}</button>
+    <button type="button" className="secondary" onClick={()=>run(()=>api(path,{method:"DELETE"}), "Proposta recusada.")}>{t("Recusar proposta")}</button>
   </div>;
 }

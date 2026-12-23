@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Idioma de vídeo e biblioteca
+
+O player, as legendas, os trechos do editor, a biblioteca e as propostas de edição atualizam seus avisos locais ao mudar de idioma.
+
 ## Preferência de vibração no Android
 
 As configurações do aplicativo oferecem teste tátil e uma escolha por dispositivo. A redução de movimento pausa as vibrações mesmo quando a opção está ligada.

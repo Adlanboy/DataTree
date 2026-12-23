@@ -21,6 +21,8 @@
 .play-history > div:not(.post-video) { display: flex; gap: .4rem; overflow-x: auto; margin-bottom: .6rem; }
 .play-history > div button { max-width: 17rem; white-space: nowrap; overflow: hidden; flex: none; text-overflow: ellipsis; }
 .library-tools { display: grid; min-width: 0; gap: 1rem; padding: 0; border: 0; font-size: .875rem; overflow-wrap: anywhere; }
+.library-tools fieldset { min-width: 0; margin: 0; padding: 0; border: 0; display: grid; gap: .6rem; }
+.library-tools legend { font-weight: 700; padding: 0 0 .3rem; }
 .library-tools details { border-top: 1px solid #8885; padding-top: .5rem; }
 .library-tools details[open] { display: grid; gap: .7rem; }
 .library-tools summary { cursor: pointer; padding: .6rem 0; font-weight: 700; }

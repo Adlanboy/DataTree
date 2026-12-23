@@ -1,8 +1,8 @@
 import DocumentScan from "./DocumentScan.jsx";
-import { useMediaLanguage } from "./media-english.js";
+import { MediaLabel, useMediaLanguage } from "./media-english.js";
 import React, { useEffect, useRef, useState } from "react";
 import { api, token } from "./api.js";
-import { partBytes, sendParts } from "./upload-parts.ts";
+import { partBytes, sendParts, UploadInputError } from "./upload-parts.ts";
 
 import { usePoster } from "./media-stream.js";
 
@@ -106,10 +106,10 @@ export function UploadBatch({ Modal, onClose, onUploaded, initialFolder, fmtSize
     if (!selected.length) return;
     const valid = selected.filter((file) => file.size <= maxBytes && file.name.length <= 255);
     if (valid.length + pending.length > maxFiles) {
-      setError(t("Você pode selecionar até 10 arquivos por envio. Escolha um grupo menor."));
+      setError(<MediaLabel label="Você pode selecionar até 10 arquivos por envio. Escolha um grupo menor." />);
       return;
     }
-    if (valid.length < selected.length) setError(t("Arquivos com mais de 50 MB ou nome muito longo não foram adicionados."));
+    if (valid.length < selected.length) setError(<MediaLabel label="Arquivos com mais de 50 MB ou nome muito longo não foram adicionados." />);
     setPending((items) => [...items, ...valid.map((file) => ({ file, key: newKey(), error: "" }))]);
   }
 
@@ -142,10 +142,10 @@ export function UploadBatch({ Modal, onClose, onUploaded, initialFolder, fmtSize
         setStatus({ index: index + 1, total: pending.length, name: item.file.name });
         const report = bytes => setProgress(previous => ({...previous, [item.key]:bytes}));
         try {
-          if (token() !== session.current) throw Error(t("A sessão mudou. Abra a biblioteca novamente."));
+          if (token() !== session.current) throw new UploadInputError("A sessão mudou. Abra a biblioteca novamente.");
           if (item.file.size > partBytes) {
             const done = await sendParts(item, meta, {
-              signal, session:session.current, progress:report, t, paused:() => pauseRequested.current || lostNetwork,
+              signal, session:session.current, progress:report, paused:() => pauseRequested.current || lostNetwork,
             });
             if (!done) {
               pausedPart = true;
@@ -164,7 +164,8 @@ export function UploadBatch({ Modal, onClose, onUploaded, initialFolder, fmtSize
           sent++;
         } catch (failure) {
           lostNetwork ||= failure instanceof TypeError || navigator.onLine === false;
-          failed.push({ ...item, error: lostNetwork ? t("Envio não confirmado.") : failure.message });
+          const label = lostNetwork ? "Envio não confirmado." : failure instanceof UploadInputError ? failure.message : "";
+          failed.push({ ...item, error: label ? <MediaLabel label={label} /> : failure.message });
           if (lostNetwork) break;
         }
       }
@@ -179,7 +180,7 @@ export function UploadBatch({ Modal, onClose, onUploaded, initialFolder, fmtSize
     setPauseReason(reason);
     setPending(remaining);
     if (failed.length && !reason)
-      setError(`${sent} ${t("enviado(s)")}; ${failed.length} ${t("pendente(s). Tentar de novo envia só os pendentes.")}`);
+      setError(<>{sent} <MediaLabel label="enviado(s)" />; {failed.length} <MediaLabel label="pendente(s). Tentar de novo envia só os pendentes." /></>);
     onUploaded({ sent, remaining: remaining.length });
   }
 

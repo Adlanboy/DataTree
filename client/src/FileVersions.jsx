@@ -13,7 +13,7 @@ export default function FileVersions({ file, files, fmtSize, run }) {
   const save = () => run(async () => {
     const rows = await api(path,{ method:"POST", body:JSON.stringify({sourceId}) });
     setVersions(rows);
-  }, t("Versão privada guardada."));
+  }, "Versão privada guardada.");
   return <>
     <button className="secondary" type="button" aria-expanded={versions !== null}
       onClick={() => versions ? setVersions(null) : run(refresh)}>
@@ -38,12 +38,12 @@ export default function FileVersions({ file, files, fmtSize, run }) {
         return <div key={row.id} className="library-row">
           <span>{title} · {fmtSize(row.size)}</span>
           <button className="secondary" type="button" aria-label={t("Restaurar versão de") + " " + title}
-            onClick={() => run(() => api(url + "/restore", {method:"POST"}), t("Cópia privada restaurada."))}>{t("Restaurar versão")}</button>
+            onClick={() => run(() => api(url + "/restore", {method:"POST"}), "Cópia privada restaurada.")}>{t("Restaurar versão")}</button>
           <button className="secondary" type="button" aria-label={t("Apagar versão de") + " " + title} onClick={() => {
             if (window.confirm(t("Apagar definitivamente a versão de") + " " + title + "?")) run(async () => {
               await api(url, {method:"DELETE"});
               setVersions(rows => rows.filter(entry => entry.id !== row.id));
-            }, t("Versão apagada."));
+            }, "Versão apagada.");
           }}>{t("Apagar versão")}</button>
         </div>;
       })}

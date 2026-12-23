@@ -1,4 +1,4 @@
-import { useMediaLanguage } from "./media-english.js";
+import { MediaLabel, useMediaLanguage } from "./media-english.js";
 import React, { useRef, useEffect, useState } from "react";
 import { useMediaSource } from "./media-stream.js";
 
@@ -31,7 +31,7 @@ export default function FileAudioPreview({ file, Modal, onClose, closeLabel = "V
         <audio ref={player} src={src} preload="metadata" controls tabIndex={0} aria-label={file.name}
           onLoadedMetadata={e => { e.currentTarget.playbackRate = rate; }}
           onRateChange={e => setRate(e.currentTarget.playbackRate)}
-          onError={() => setError(t("O navegador não conseguiu reproduzir este áudio. Você ainda pode baixar o arquivo."))} />
+          onError={() => setError(<MediaLabel label="O navegador não conseguiu reproduzir este áudio. Você ainda pode baixar o arquivo." />)} />
         <label>{t("Velocidade")}
           <select value={rate} onChange={e => {
             player.current.playbackRate = Number(e.target.value);

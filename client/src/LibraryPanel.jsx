@@ -1,4 +1,4 @@
-import { useMediaLanguage } from "./media-english.js";
+import { MediaInputError, useMediaLanguage } from "./media-english.js";
 import { SuggestText, ReviewText } from "./TextEdits.jsx";
 import FileVersions from "./FileVersions.jsx";
 import React, { useEffect, useState } from "react";
@@ -33,7 +33,7 @@ function AutomaticCaptions({file,run}) {
       <button type="button" className="secondary" onClick={() => run(async () => {
         await send("/files/" + file.id + "/captions", { captions: draft }, "PUT");
         setDraft("");
-      },t("Legendas atualizadas."))}>{t("Aplicar e substituir legendas")}</button>
+      }, "Legendas atualizadas.")}>{t("Aplicar e substituir legendas")}</button>
     </>}
   </details>;
 }
@@ -47,11 +47,11 @@ function OfflineCopy({file,username,run}) {
     const pass = phrase;
     setPhrase(""); setRepeat("");
     run(async () => {
-      if (!navigator.serviceWorker?.controller) throw new Error(t("Reabra o DataTree após instalar o modo offline."));
+      if (!navigator.serviceWorker?.controller) throw new MediaInputError("Reabra o DataTree após instalar o modo offline.");
       const store = await import(/* @vite-ignore */ new URL("/offline-store.js",window.location.origin).href);
       const response = await request(file.downloadUrl, {cache:"no-store"});
       await store.saveOffline(username,pass,file,await response.arrayBuffer());
-    },t("Cópia salva neste dispositivo. Abra Arquivos offline para conferir."));
+    }, "Cópia salva neste dispositivo. Abra Arquivos offline para conferir.");
   }
   return <details>
     <summary>{t("Salvar neste dispositivo")}</summary>
@@ -85,18 +85,18 @@ function VideoEditor({file,files,run}) {
         {files.filter(editable).map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
       </select>
     </label>
-    {sources.map((fileId,i) => <div key={i}>
-      <strong>{t("Trecho")} {i+1}</strong>
+    {sources.map((fileId,i) => <fieldset key={i}>
+      <legend>{t("Trecho")} {i+1}</legend>
       <label>{t("Início em segundos")}
         <input type="number" min="0" step="0.1" value={ranges[i].start} onChange={(e) => change(i,"start",e.target.value)} />
       </label>
       <label>{t("Duração em segundos")}
         <input type="number" min="0.1" max="180" step="0.1" value={ranges[i].seconds} onChange={(e) => change(i,"seconds",e.target.value)} />
       </label>
-    </div>)}
+    </fieldset>)}
     <button type="button" className="secondary" onClick={() => run(() => send("/library/video-edit", {
       clips:sources.map((fileId,i) => ({fileId,start:Number(ranges[i].start),seconds:Number(ranges[i].seconds)})),
-    }),t("Vídeo salvo na biblioteca."))}>{t("Gerar vídeo")}</button>
+    }), "Vídeo salvo na biblioteca.")}>{t("Gerar vídeo")}</button>
   </details>;
 }
 
@@ -140,7 +140,7 @@ export default function LibraryPanel({ username: ownerUsername, files, fmtSize, 
         setData(await api("/library"));
         await load();
       }
-    } catch (e) { setError(e.message); }
+    } catch (e) { setError(e instanceof MediaInputError ? e : e.message); }
     finally { setBusy(false); }
   }
 
@@ -151,8 +151,8 @@ export default function LibraryPanel({ username: ownerUsername, files, fmtSize, 
   const supportsOffline = ownerUsername && navigator.serviceWorker && !window.Capacitor?.isNativePlatform?.() && window.isSecureContext;
   if (document && file) return <DocumentPreview key={file.id} file={file} Modal={Modal} onClose={() => setDocument(false)} />;
   return <Modal title={t("Organizar biblioteca")} onClose={onClose} busy={busy}>
-    {error && <p role="alert" className="error">{error}</p>}
-    {notice && <p role="status">{notice}</p>}
+    {error && <p role="alert" className="error">{error instanceof MediaInputError ? t(error.message) : error}</p>}
+    {notice && <p role="status">{t(notice)}</p>}
     {busy && <p role="status">{t("Processando…")}</p>}
     {!data && !error && <p role="status">{t("Abrindo biblioteca…")}</p>}
     {data && <fieldset disabled={busy} className="library-tools">
@@ -167,11 +167,11 @@ export default function LibraryPanel({ username: ownerUsername, files, fmtSize, 
         {data.replicas.restored && <p>{t("Após a restauração, as cópias estão pausadas. Uma nova autorização cria cópias separadas. Gerencie as anteriores na instalação de origem.")}</p>}
         <p>{t("Ao ativar, você autoriza o envio dos arquivos atuais e futuros da sua biblioteca, incluindo anexos, para este provedor. Ao desativar, solicitamos a remoção das cópias.")}</p>
         <button type="button" className="secondary" disabled={!data.replicas.provider && !data.replicas.accepted}
-          onClick={() => run(() => send("/library/replicas", { enabled: !data.replicas.accepted }, "PUT"), t("Preferência de cópias atualizada."))}>
+          onClick={() => run(() => send("/library/replicas", { enabled: !data.replicas.accepted }, "PUT"), "Preferência de cópias atualizada.")}>
           {data.replicas.accepted ? t("Desativar e remover cópias") : t("Autorizar e ativar cópias")}
         </button>
         {file && data.replicas.enabled && <button type="button" className="secondary" onClick={() =>
-          run(() => send(current + "/restore-replica", {}), t("Cópia verificada e recuperada."))}>{t("Recuperar arquivo ausente")}</button>}
+          run(() => send(current + "/restore-replica", {}), "Cópia verificada e recuperada.")}>{t("Recuperar arquivo ausente")}</button>}
       </details>}
       <label>{t("Arquivo")}
         <select value={selectedId} onChange={(e) => select(e.target.value)}>
@@ -185,7 +185,7 @@ export default function LibraryPanel({ username: ownerUsername, files, fmtSize, 
           <OfflineCopy file={file} username={ownerUsername} run={run} key={file.id} />}
         <div className="library-row">
           <button className="secondary" aria-pressed={favorite} onClick={() => run(() =>
-            send(current + "/favorite", { favorite: !favorite }, "PUT"), t("Favoritos atualizados."))}>
+            send(current + "/favorite", { favorite: !favorite }, "PUT"), "Favoritos atualizados.")}>
             {favorite ? t("Remover dos favoritos") : t("Favoritar")}
           </button>
           <button className="secondary" onClick={() => run(async () =>
@@ -193,12 +193,12 @@ export default function LibraryPanel({ username: ownerUsername, files, fmtSize, 
           {(file.type === "application/pdf" || supportsOffice(file)) &&
             <button className="secondary" onClick={() => setDocument(true)}>{supportsOffice(file) ? t("Ver documento") : t("Ver PDF")}</button>}
           {extractable.test(file.type) && <button className="secondary" onClick={() => run(async () =>
-            setPreview((await send(current + "/extract", {})).text),t("Índice atualizado."))}>{t("Ler e indexar texto")}</button>}
+            setPreview((await send(current + "/extract", {})).text), "Índice atualizado.")}>{t("Ler e indexar texto")}</button>}
           {data.indexed?.includes(selectedId) && <button className="secondary" type="button" onClick={()=>run(async()=>{
             await api(current+"/index",{method:"DELETE"});
             setPreview(null);
             setResult(null);
-          },t("Texto removido do índice. O arquivo foi mantido."))}>{t("Remover do índice")}</button>}
+          }, "Texto removido do índice. O arquivo foi mantido.")}>{t("Remover do índice")}</button>}
         </div>
         {preview !== null && <pre>{preview || t("Nenhum texto identificado.")}</pre>}
         {revisions && (revisions.length ? revisions.map((row) => <div key={row.id}>
@@ -206,7 +206,7 @@ export default function LibraryPanel({ username: ownerUsername, files, fmtSize, 
           <button className="secondary" onClick={() => run(async () => {
             await send(current + "/revisions/" + row.id, {});
             setRevisions(null);
-          }, t("Metadados restaurados."))}>{t("Restaurar")}</button>
+          }, "Metadados restaurados.")}>{t("Restaurar")}</button>
         </div>) : <small>{t("Sem edições anteriores.")}</small>)}
         <FileVersions key={"versions:" + file.id + ":" + versionRefresh} file={file} files={files} fmtSize={fmtSize} run={run} />
         {data.videoEditing && editable(file) && <AutomaticCaptions key={"captions:" + file.id} file={file} run={run} />}
@@ -216,9 +216,9 @@ export default function LibraryPanel({ username: ownerUsername, files, fmtSize, 
             const selected = e.target.files?.[0];
             e.target.value = "";
             if (selected) run(async () => {
-              if (selected.size > 300000) throw new Error(t("Arquivo de legendas muito grande."));
+              if (selected.size > 300000) throw new MediaInputError("Arquivo de legendas muito grande.");
               await send("/files/" + file.id + "/captions", { captions: await selected.text() }, "PUT");
-            }, t("Legendas salvas."));
+            }, "Legendas salvas.");
           }} />
         </label>}
       </>}
@@ -228,9 +228,9 @@ export default function LibraryPanel({ username: ownerUsername, files, fmtSize, 
       <datalist id="library-folders">{data.folders.map((f) => <option key={f} value={f} />)}</datalist>
       <div className="library-row">
         <button className="secondary" disabled={!folder.trim()} onClick={() =>
-          run(() => send("/library/folders", { folder }), t("Pasta criada."))}>{t("Criar pasta")}</button>
+          run(() => send("/library/folders", { folder }), "Pasta criada.")}>{t("Criar pasta")}</button>
         {file && [false,true].map((gzip) => <button className="secondary" key={String(gzip)} onClick={() =>
-          run(() => send(current + "/copy", { folder, gzip }), t("Cópia salva."))}>{gzip ? t("Compactar .gz") : t("Copiar arquivo")}</button>)}
+          run(() => send(current + "/copy", { folder, gzip }), "Cópia salva.")}>{gzip ? t("Compactar .gz") : t("Copiar arquivo")}</button>)}
       </div>
       <small>{t("Arquivos colocados em uma pasta compartilhada ficam disponíveis aos destinatários dela.")}</small>
       <details>
@@ -260,14 +260,14 @@ export default function LibraryPanel({ username: ownerUsername, files, fmtSize, 
         <small>{t("A pasta inclui arquivos atuais e futuros no nível escolhido, sem subpastas.")}</small>
         <div className="library-row">
           {file && <button className="secondary" disabled={!username.trim()} onClick={() => run(() =>
-            send("/library/grants", { username, mode, fileId: file.id }), t("Acesso concedido."))}>{t("Liberar arquivo")}</button>}
+            send("/library/grants", { username, mode, fileId: file.id }), "Acesso concedido.")}>{t("Liberar arquivo")}</button>}
           <button className="secondary" disabled={!data.folders.includes(folder) || !username.trim()} onClick={() => run(() =>
-            send("/library/grants", { username, mode, folder }), t("Pasta compartilhada."))}>{t("Liberar pasta")}</button>
+            send("/library/grants", { username, mode, folder }), "Pasta compartilhada.")}>{t("Liberar pasta")}</button>
         </div>
         {data.grants.map((grant) => <div key={grant.id} className="library-row">
           <span>@{grant.username} · {grant.name || grant.folder} · {grant.mode === "edit" ? t("Edição") : t("Leitura")}</span>
           <button className="secondary" onClick={() => run(() =>
-            api("/library/grants/" + grant.id, { method: "DELETE" }), t("Acesso revogado."))}>{t("Revogar")}</button>
+            api("/library/grants/" + grant.id, { method: "DELETE" }), "Acesso revogado.")}>{t("Revogar")}</button>
         </div>)}
       </details>
       {data.edits?.length > 0 && <details>
@@ -285,7 +285,7 @@ export default function LibraryPanel({ username: ownerUsername, files, fmtSize, 
           {f.textEditable && <SuggestText file={f} run={run} />}
           {f.mode === "edit" && <button className="secondary" onClick={() => {
             const description = window.prompt(t("Descrição"), f.description);
-            if (description !== null) run(() => send("/library/received/" + f.id, { description }, "PATCH"), t("Descrição salva."));
+            if (description !== null) run(() => send("/library/received/" + f.id, { description }, "PATCH"), "Descrição salva.");
           }}>{t("Editar descrição")}</button>}
         </div>)}
       </details>
@@ -295,10 +295,10 @@ export default function LibraryPanel({ username: ownerUsername, files, fmtSize, 
         {data.trash.map((row) => <div className="library-row" key={row.id}>
           <span>{row.name} · {fmtSize(row.size)}</span>
           <button className="secondary" onClick={() => run(() =>
-            send("/library/trash/" + row.id + "/restore", {}), t("Arquivo restaurado."))}>{t("Restaurar")}</button>
+            send("/library/trash/" + row.id + "/restore", {}), "Arquivo restaurado.")}>{t("Restaurar")}</button>
           <button className="secondary" onClick={() => {
             if (window.confirm(t("Apagar ") + row.name + t(" e todas as suas versões definitivamente?"))) run(() =>
-              api("/library/trash/" + row.id, { method: "DELETE" }), t("Arquivo removido da lixeira."));
+              api("/library/trash/" + row.id, { method: "DELETE" }), "Arquivo removido da lixeira.");
           }}>{t("Apagar definitivamente")}</button>
         </div>)}
       </details>

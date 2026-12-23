@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useMediaLanguage } from "./media-english.js";
+import { MediaInputError, useMediaLanguage } from "./media-english.js";
 import { api, request } from "./api.js";
 
 // Keep the previous preview protocol available for old servers and small chat
@@ -26,7 +26,7 @@ export function useMediaSource(file, active, attempt) {
       } else {
         const response = await request(file.previewUrl, { signal, cache: "no-store" });
         if (Math.max(file.size || 0, Number(response.headers.get("Content-Length") || 0)) > 10 * 1024 ** 2)
-          throw new Error(t("Servidor sem suporte a streaming. Baixe o arquivo para assistir."));
+          throw new MediaInputError("Servidor sem suporte a streaming. Baixe o arquivo para assistir.");
         const blob = await response.blob();
         if (signal.aborted) return;
         objectUrl = URL.createObjectURL(blob);
@@ -36,7 +36,7 @@ export function useMediaSource(file, active, attempt) {
     function refresh() {
       open().catch((e) => {
         if (signal.aborted) return;
-        setError(e.message);
+        setError(e instanceof MediaInputError ? e : e.message);
         setSource(null);
       });
     }
@@ -47,7 +47,7 @@ export function useMediaSource(file, active, attempt) {
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
   }, [file.id, file.previewUrl, file.streamable, file.size, active, attempt]);
-  return { source, error, setError };
+  return { source, error: error instanceof MediaInputError ? t(error.message) : error, setError };
 }
 
 export function useNearViewport(ref, active) {
