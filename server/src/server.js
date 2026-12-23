@@ -11,6 +11,7 @@ import { migrate } from "./migrations.js";
 import { installAccounts } from "./security/accounts.js";
 import { createRepetitionFilter } from "./security/spam.js";
 import { installTransport, limiter } from "./security/transport.js";
+import { protectResumes } from "./security/resume-fields.js";
 import { protectCards } from "./security/card-fields.js";
 import { bindFieldKey } from "./security/rotate-fields.js";
 import { vault } from "./security/vault.js";
@@ -201,6 +202,7 @@ CREATE INDEX IF NOT EXISTS idx_files_owner ON files(owner_id, created_at DESC);
 migrateModeration(db);
 migrate(db);
 const cardFields = protectCards(db,fields);
+const resumes = protectResumes(db,fields);
 const postColumns = db.prepare("PRAGMA table_info(posts)").all().map((column) => column.name);
 if (!postColumns.includes("edited_at")) db.exec("ALTER TABLE posts ADD COLUMN edited_at TEXT");
 if (!postColumns.includes("edit_version")) db.exec("ALTER TABLE posts ADD COLUMN edit_version INTEGER NOT NULL DEFAULT 0");
@@ -260,7 +262,7 @@ const { createNotification, readPreferences } = installNotificationDelivery(app,
   restricted: (recipient, actor) => feed.restricted(recipient, actor),
 });
 
-const identity = installIdentity(app, { db, auth, text, invalid, now, getUser, isFollowing, restriction, createNotification });
+const identity = installIdentity(app, { resumes, db, auth, text, invalid, now, getUser, isFollowing, restriction, createNotification });
 
 const isMinor = minorStatus(db);
 
@@ -495,9 +497,9 @@ installNotificationInbox(app, { db, auth, now, liveEvents, invalid });
 installAssistant(app,{db,auth,documents,moveOwnedFiles,vault:fields,invalid,text,uploadDir:UPLOAD_DIR,identity,accounts});
 installSpaces(app, {db,vault:fields,auth,accounts,repetitionDelay,canAccessFile,canSendMessage,notify:createNotification,invalid,text,uploadDir:UPLOAD_DIR});
 installErasure(app,{db,auth,accounts,uploadDir:UPLOAD_DIR});
-installNearby(app, { db, auth, invalid, restriction });
+installNearby(app, { resumes, db, auth, invalid, restriction });
 installMinorSafeguards(db);
-installAccountExport(app, { cardFields, db, auth, now, readNotificationPreferences: readPreferences, readProfilePin, readPostDraft,
+installAccountExport(app, { resumes, cardFields, db, auth, now, readNotificationPreferences: readPreferences, readProfilePin, readPostDraft,
   readBookmarkCollections, readFeedFilters: feed.readFilters });
 
 app.use("/api", (req, res) =>

@@ -73,14 +73,16 @@ const context=()=>JSON.parse(seen.at(-1).payload.messages[1].content).contexto;
 
 test("expansão de competências sem enviar pessoas e descoberta restrita a perfis públicos adultos",async()=>{
   const me=await user("autora"), professional=await user("programadora"), other=await user("privado");
-  const identity=db.prepare("INSERT OR REPLACE INTO profile_identity VALUES(?,?,?)");
-  for (const u of [professional,other,me])
-    identity.run(u.id,JSON.stringify({skills:"React, Programacao, C++"}),JSON.stringify({age:"adult"}));
+  for (const u of [professional,other,me]) {
+    const result=await request("me/profile",u.token,{identity:{skills:"React, Programacao, C++",location:{age:"adult"}}},"PATCH");
+    assert.equal(result.status,200);
+  }
   db.prepare("UPDATE users SET public_profile=0 WHERE id=?").run(other.id);
   const {data}=await run(me,"network",{save:true});
   assert.deepEqual(data.people.map(p=>p.username),["programadora"]);
   assert.deepEqual(data.people[0].common,["programação","react"]);
   assert.equal(context(),null);
+  assert.equal("sealed" in data.people[0],false);
   assert.doesNotMatch(JSON.stringify(seen.at(-1)),/autora|privado|programadora|Programacao/);
   assert.equal((await config(me)).history[0].answer,"Busque um evento técnico.");
   db.prepare("INSERT INTO message_blocks VALUES(?,?,?)").run(professional.id,me.id,new Date().toISOString());

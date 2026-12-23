@@ -200,7 +200,7 @@ export function installAssistant(app,{db,auth,documents,vault,invalid,text,uploa
       if (operation==='reply'||operation==='service') result=prepareDraft(operation,result.answer,question,context);
       if (proposal) result=proposal.review(result.answer);
       if (operation==='feed') result=feedSearch(db,user,result.answer);
-      if (operation==='network') result=connections(db,user,result.answer);
+      if (operation==='network') result=connections(db,user,result.answer,identity.openResume);
       if (saving.has(user) && result.answer)
         db.prepare('UPDATE root_usage SET result=? WHERE rowid=? AND user_id=?').run(vault.seal(result.answer,'ai:'+user),row,user);
       res.json(result);

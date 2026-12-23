@@ -84,3 +84,5 @@ O ensaio local após a migração 10 carregou 103 tabelas, 2.063 registros e 65 
 Na migração 11, a execução com PostgreSQL 17.12 importou 103 tabelas, 2.065 linhas e 66 índices adicionais, com 8 escritores. O teste confirmou a preservação do cartão cifrado, recusou uma atualização com título aberto e exigiu reversão da carga incompleta ou com valores trocados.
 
 O ensaio de conferência separada com PostgreSQL 17.12 carregou 103 tabelas, 2.065 linhas e 67 índices adicionais, com oito escritores após a verificação. No PGlite, o próximo identificador após excluir 9.007.199.254.740.993 foi 9.007.199.254.740.994. A tabela de teste esvaziada após o identificador 7 recebeu 8.
+
+Após a migração 12, o ensaio importou 103 tabelas, 2.067 linhas e 67 índices adicionais. Conferiu a igualdade do envelope do currículo e a recusa de escrita em aberto na coluna legada, além de repetir a conferência separada em modo de leitura.

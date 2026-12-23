@@ -1,3 +1,4 @@
+import {resumeContext} from "./resume-fields.js";
 import {cardContext} from "./card-fields.js";
 import {spaceContext} from "./space-content.js";
 import {messageContext} from "./message-body.js";
@@ -20,6 +21,7 @@ export function verifyFieldKey(db,fields) {
 }
 
 const operations=[
+  ["profile_identity","sealed",resumeContext],
   ["profile_cards","sealed",cardContext],
   ["appeals","sealed",appealContext],
   ["chat_reports","sealed",reportContext],

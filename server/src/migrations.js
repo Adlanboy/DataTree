@@ -139,6 +139,20 @@ const migrations = [
     CREATE TRIGGER encrypt_card_update BEFORE UPDATE OF title,description,theme,links,sealed ON profile_cards
     WHEN NEW.sealed IS NULL OR length(NEW.sealed)=0 OR NEW.title<>'' OR NEW.description<>'' OR NEW.theme<>'' OR NEW.links<>'[]'
     BEGIN SELECT RAISE(ABORT,'Use o campo protegido do cartão.'); END;
+  `],
+  [12,"profile-resume-fields",`
+    CREATE TABLE IF NOT EXISTS profile_identity (
+      user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      resume TEXT NOT NULL, policy TEXT NOT NULL
+    );
+    ALTER TABLE profile_identity ADD COLUMN sealed TEXT;
+    CREATE INDEX pending_resume_fields ON profile_identity(user_id) WHERE sealed IS NULL;
+    CREATE TRIGGER encrypt_resume_insert BEFORE INSERT ON profile_identity
+    WHEN NEW.sealed IS NULL OR length(NEW.sealed)=0 OR NEW.resume<>'{}'
+    BEGIN SELECT RAISE(ABORT,'Use o campo protegido do perfil.'); END;
+    CREATE TRIGGER encrypt_resume_update BEFORE UPDATE OF resume,sealed ON profile_identity
+    WHEN NEW.sealed IS NULL OR length(NEW.sealed)=0 OR NEW.resume<>'{}'
+    BEGIN SELECT RAISE(ABORT,'Use o campo protegido do perfil.'); END;
   `]
 ];
 

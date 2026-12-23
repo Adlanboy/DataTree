@@ -1,11 +1,11 @@
-export function installAccountExport(app, { cardFields, db, auth, now, readNotificationPreferences, readProfilePin, readPostDraft,
+export function installAccountExport(app, { resumes, cardFields, db, auth, now, readNotificationPreferences, readProfilePin, readPostDraft,
   readBookmarkCollections, readFeedFilters }) {
   // Explicit projections keep this separate from internal records and admin backups.
   const sections = Object.entries({
     profile: `SELECT id,name,username,email,bio,role AS profession,city,website,
       public_profile AS publicProfile,show_on_map AS showOnMap,latitude,longitude,
       message_policy AS messagePolicy,created_at AS createdAt FROM users WHERE id=?`,
-    identity: `SELECT resume,policy AS location FROM profile_identity WHERE user_id=?`,
+    identity: `SELECT sealed,policy AS location FROM profile_identity WHERE user_id=?`,
     identityProof: `SELECT verified_until AS verifiedUntil FROM profile_proofs WHERE user_id=?`,
     requestedAccess: `SELECT user_id AS accountId,requested_at AS requestedAt FROM profile_requests WHERE viewer_id=?`,
     approvedViewers: `SELECT viewer_id AS accountId FROM profile_access WHERE user_id=?`,
@@ -67,7 +67,7 @@ export function installAccountExport(app, { cardFields, db, auth, now, readNotif
     result.profile.publicProfile = Boolean(result.profile.publicProfile);
     result.profile.showOnMap = Boolean(result.profile.showOnMap);
     if (result.identity) result.identity = {
-      ...JSON.parse(result.identity.resume), location: JSON.parse(result.identity.location),
+      ...resumes.open(id,result.identity.sealed), location: JSON.parse(result.identity.location),
     };
     if (result.profileCard) {
       result.profileCard = { ...cardFields.open(result.profileCard), published:Boolean(result.profileCard.published) };

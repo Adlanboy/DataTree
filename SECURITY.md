@@ -77,3 +77,9 @@ A rotação de campos abrange os agendamentos protegidos. A hora e os identifica
 ### Cartões digitais
 
 A migração 11 aplica o cofre AES-256-GCM ao título, à descrição, ao tema e aos links de cada cartão. O titular vinculado ao envelope impede reutilizar o conteúdo cifrado em outra conta. A visibilidade continua separada para permitir a retirada imediata do ar. A publicação permite leitura pública enquanto perfil e cartão estiverem públicos e a conta estiver liberada. O servidor pode ler os dados autorizados. Os identificadores, a visibilidade, os totais de cliques e os resumos de URL continuam disponíveis ao banco. Links previsíveis podem ser reconhecidos pelo resumo. Restrinja o acesso ao banco, aos diários e a cópias antigas que ainda possam reter dados em aberto.
+
+### Identidade profissional
+
+A migração 12 protege formação, experiência, portfólio, habilidades, interesses, status, tema e tipo de perfil. A chave dos campos é necessária para exibir os dados, inclusive em perfis públicos. O mapa respeita as regras de visibilidade antes de ler os interesses. A ROOT AI usa localmente as competências de perfis adultos públicos elegíveis para comparar os termos sugeridos. As competências desses candidatos não são enviadas ao provedor na busca.
+
+Nome, profissão principal, bio, mídias e a política de localização e idade permanecem fora desse envelope. A política é usada por consultas e gatilhos de autorização. Continue protegendo o volume, os backups e os registros de auditoria. Cópias anteriores à conversão podem conter os dados originais.

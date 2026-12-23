@@ -1,3 +1,4 @@
+import { protectResumes } from "./resume-fields.js";
 import { protectCards } from "./card-fields.js";
 import { protectDrafts } from "../post-drafts.js";
 import { protectCases } from "./case-fields.js";
@@ -16,6 +17,7 @@ export function finishRestoredFields(db, key) {
   verifyFieldKey(db,fields);
   const table = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?");
   protectCards(db,fields);
+  protectResumes(db,fields);
   protectDevices(db,fields);
   protectFilters(db,fields);
   protectCollections(db,fields);

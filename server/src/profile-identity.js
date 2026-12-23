@@ -35,12 +35,8 @@ export async function profileImage(input, invalid, cover = false) {
   }
 }
 
-export function installIdentity(app, { db, auth, text, invalid, now, getUser, isFollowing, restriction, createNotification }) {
+export function installIdentity(app, { resumes, db, auth, text, invalid, now, getUser, isFollowing, restriction, createNotification }) {
   db.exec(`
-    CREATE TABLE IF NOT EXISTS profile_identity (
-      user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-      resume TEXT NOT NULL, policy TEXT NOT NULL
-    );
     CREATE TABLE IF NOT EXISTS profile_covers (
       user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
       token TEXT UNIQUE NOT NULL, bytes BLOB NOT NULL
@@ -70,7 +66,7 @@ export function installIdentity(app, { db, auth, text, invalid, now, getUser, is
     db.prepare("UPDATE profile_cards SET published=0 WHERE user_id=?").run(id);
     return read(account).location;
   }});
-  const stored = db.prepare(`SELECT i.resume,i.policy,c.token FROM users u
+  const stored = db.prepare(`SELECT i.sealed,i.policy,c.token FROM users u
       LEFT JOIN profile_identity i ON i.user_id=u.id LEFT JOIN profile_covers c ON c.user_id=u.id WHERE u.id=?`);
   const access = db.prepare("SELECT 1 FROM profile_access WHERE user_id=? AND viewer_id=?");
   // message_blocks is created later in server initialization.
@@ -81,7 +77,7 @@ export function installIdentity(app, { db, auth, text, invalid, now, getUser, is
 
   function read(account, viewer = account.id) {
     const data = stored.get(account.id);
-    const resume = data?.resume ? JSON.parse(data.resume) : blank;
+    const resume = data?.sealed ? resumes.open(account.id,data.sealed) : blank;
     const badges = [];
     if (resume.skills && resume.experience && resume.education) badges.push("Trajetória completa");
     if (db.prepare(`SELECT 1 FROM posts WHERE author_id=? AND removed_at IS NULL AND audience='profile'
@@ -133,9 +129,9 @@ export function installIdentity(app, { db, auth, text, invalid, now, getUser, is
     }
     if (policy.marker && policy.age !== "adult") throw invalid("Confirme a maioridade para compartilhar a região no mapa.");
     if (policy.until !== null) policy.until = new Date(policy.until).toISOString();
-    db.prepare(`INSERT INTO profile_identity(user_id,resume,policy) VALUES (?,?,?)
-      ON CONFLICT(user_id) DO UPDATE SET resume=excluded.resume,policy=excluded.policy`)
-      .run(account.id, JSON.stringify(resume), JSON.stringify(policy));
+    db.prepare(`INSERT INTO profile_identity(user_id,resume,policy,sealed) VALUES (?,'{}',?,?)
+      ON CONFLICT(user_id) DO UPDATE SET sealed=excluded.sealed,policy=excluded.policy`)
+      .run(account.id, JSON.stringify(policy), resumes.seal(account.id,resume));
     if (cover === null) db.prepare("DELETE FROM profile_covers WHERE user_id=?").run(account.id);
     else if (cover) db.prepare(`INSERT INTO profile_covers(user_id,token,bytes) VALUES (?,?,?)
       ON CONFLICT(user_id) DO UPDATE SET token=excluded.token,bytes=excluded.bytes`)
@@ -190,5 +186,5 @@ export function installIdentity(app, { db, auth, text, invalid, now, getUser, is
     if (!done) return res.status(404).json({ error: "Solicitação indisponível." });
     res.json({ followers: db.prepare("SELECT count(*) n FROM follows WHERE following_id=?").get(owner).n });
   });
-  return { read, write, canView, blocked };
+  return { read, write, canView, blocked, openResume:resumes.open };
 }

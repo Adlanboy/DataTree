@@ -63,6 +63,12 @@ test("identidade profissional persiste sem permissões, foto animada e capa resp
     skills:"UX", experience:"3 anos", interests:"Arte", verified:true, account_role:"dev" };
   const saved = await patch(owner,{ identity,coverImage,avatarImage });
   assert.equal(saved.identity.verified,false);
+  const row=db.prepare("SELECT resume,sealed FROM profile_identity WHERE user_id=?").get(owner.user.id);
+  assert.equal(row.resume,"{}");
+  assert.ok(row.sealed.length>0);
+  const exported=(await json("/api/me/export",owner)).identity;
+  assert.equal(exported.experience,"3 anos");
+  assert.equal("sealed" in exported,false);
   assert.equal(saved.title,"usuario");
   assert.equal(saved.identity.account_role,undefined);
   assert.equal((await call(saved.avatarUrl)).headers.get("content-type"),"image/gif");

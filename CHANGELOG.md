@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Migração 12 do perfil profissional
+
+Os campos de identidade profissional ficam em um envelope AES-GCM autenticado por conta. Perfil, exportação, mapa e sugestões da ROOT AI usam a leitura autorizada. A política de localização permanece separada para a aplicação das regras de visibilidade e idade.
+
 ## Permissões da biblioteca para contatos protegidos
 
 Uma autorização de arquivo ou pasta anterior não substitui a aprovação de contato. A política também se aplica a edições e propostas pendentes. Revogar o acesso continua disponível.

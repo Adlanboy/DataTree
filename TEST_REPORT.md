@@ -2,6 +2,10 @@
 
 Base do piloto `bd4dce1`, interface de referência em `83c8f3f`, cobertura adicional de biblioteca em `892681f` e rotação de campos no servidor após `17f6fef`. Execução local com Node 24.22.3 e npm 11.19.1. Bancos, contas e uploads descartáveis. Sem escrita em dados reais, contato com clientes ou cobrança.
 
+## Migração 12 do perfil profissional
+
+Passaram 43 testes de identidade, cartões, recuperação, segurança e assistente. A migração de 129 registros foi interrompida no segundo lote, retomada com rotação de chave e conferida quanto a conteúdo, isolamento e preservação das políticas. O PostgreSQL 17.12 importou 103 tabelas, 2.067 linhas e 67 índices adicionais, rejeitou o texto aberto e conferiu a carga em modo de leitura. Passaram os nove testes com PGlite.
+
 ## Permissões da biblioteca para contatos protegidos
 
 Passaram 36 testes de edição de textos, mídia, identidade e assistente com API temporária. A cobertura inclui permissões anteriores, recusa de novos acessos e revogação sem divulgar a faixa etária do destinatário.

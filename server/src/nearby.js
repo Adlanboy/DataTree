@@ -36,22 +36,22 @@ export function visibleNow(policy, current) {
     : policy.from <= time || time < policy.to;
 }
 
-export function installNearby(app, { db, auth, invalid, restriction }) {
+export function installNearby(app, { resumes, db, auth, invalid, restriction }) {
   db.exec(`CREATE INDEX IF NOT EXISTS idx_users_nearby ON users(latitude)
     WHERE public_profile=1 AND show_on_map=1 AND latitude IS NOT NULL AND longitude IS NOT NULL`);
   const candidates = db.prepare(`SELECT u.id,u.username,u.name,u.role,u.city,u.latitude,u.longitude,
-    u.banned_at,u.suspended_until,u.avatar_url,i.resume,i.policy,${mutual("u.id")} AS friend
+    u.banned_at,u.suspended_until,u.avatar_url,i.sealed,i.policy,${mutual("u.id")} AS friend
     FROM users u LEFT JOIN profile_identity i ON i.user_id=u.id
     WHERE u.public_profile=1 AND u.show_on_map=1 AND u.id<>@viewer AND ${unblocked("u.id")}
     AND u.latitude IS NOT NULL AND u.longitude IS NOT NULL AND u.latitude BETWEEN @min AND @max`);
-  const profile = db.prepare("SELECT resume,policy FROM profile_identity WHERE user_id=?");
+  const profile = db.prepare("SELECT sealed,policy FROM profile_identity WHERE user_id=?");
   const searches = new Map();
   function permission(req, res, next) {
     res.set("Cache-Control", "private, no-store");
     const own = profile.get(req.user.id);
     if (own && JSON.parse(own.policy).age === "minor")
       return res.status(403).json({ error: "Descoberta por localização desativada para menores." });
-    req.interests = own ? interests(JSON.parse(own.resume).interests) : [];
+    req.interests = own ? interests(resumes.open(req.user.id,own.sealed).interests) : [];
     // Store counters only, never coordinates or search terms.
     const time = Date.now();
     const key = req.user.id;
@@ -85,7 +85,7 @@ export function installNearby(app, { db, auth, invalid, restriction }) {
       if (withinKm === undefined) continue;
       const person = { id: row.id, name: row.name, username: row.username, role: row.role, withinKm };
       if (rich) {
-        const resume = row.resume ? JSON.parse(row.resume) : {};
+        const resume = row.sealed ? resumes.open(row.id,row.sealed) : {};
         person.kind = resume.kind || "personal";
         person.interests = resume.interests || "";
         person.common = interests(person.interests).filter(i => req.interests.includes(i)).length;

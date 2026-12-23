@@ -7,6 +7,7 @@ import { appendFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { vault } from "../src/security/vault.js";
+import { protectResumes } from "../src/security/resume-fields.js";
 import { protectCards } from "../src/security/card-fields.js";
 import { exportSql } from "../src/export-postgres.js";
 
@@ -32,13 +33,15 @@ try {
   Object.assign(process.env,env,{DATA_DIR:join(root,"source"),UPLOAD_DIR:join(root,"files"),
     JWT_SECRET:randomBytes(32).toString("hex"),SEED_DEMO:"false",NODE_ENV:"test",DATATREE_USE_LOCAL_ENV:"false"});
   const {db,closeEvents}=await import("../src/server.js");
-  let sql="", verify="", stats, encrypted, card;
+  let sql="", verify="", stats, encrypted, card, resume;
   try {
     const insert=db.prepare("INSERT INTO users(id,name,username,email,password_hash,created_at) VALUES(?,?,?,?,?,?)");
     for (const id of ["owner","viewer"]) insert.run(id,"Árvore "+id,id,id+"@example.org",randomBytes(32).toString("hex"),new Date().toISOString());
     card=protectCards(db,vault(process.env.JWT_SECRET)).seal({user_id:"owner"},
       {title:"Título privado", description:"",theme:"grafite",links:[]});
     db.prepare("INSERT INTO profile_cards(user_id,title,description,theme,links,sealed) VALUES('owner','','','','[]',?)").run(card);
+    resume=protectResumes(db,vault(process.env.JWT_SECRET)).seal("owner",{skills:"Competências"});
+    db.prepare("INSERT INTO profile_identity(user_id,resume,policy,sealed) VALUES('owner','{}','{}',?)").run(resume);
     db.prepare("INSERT INTO follows VALUES(?,?,?)").run("viewer","owner",new Date().toISOString());
     db.exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<2048)
       INSERT INTO root_usage(user_id,at,operation,provider)
@@ -110,6 +113,8 @@ try {
   assert.equal(query(schema+`SELECT count(*),sum(at) FROM root_usage;`),"2048|2098176");
   const imported=query(schema+"SELECT body_sealed FROM messages WHERE id='m' AND text='';");
   assert.ok(encrypted===imported);
+  assert.equal(query(schema+"SELECT sealed FROM profile_identity WHERE user_id='owner' AND resume='{}';"),resume);
+  assert.throws(()=>query(schema+"UPDATE profile_identity SET resume='aberto' WHERE user_id='owner';"),e=>/check constraint/.test(e.stderr));
   assert.equal(query(schema+"SELECT sealed FROM profile_cards WHERE user_id='owner' AND title='' AND links='[]';"),card);
   assert.throws(()=>query(schema+"UPDATE profile_cards SET title='aberto' WHERE user_id='owner';"),e=>/check constraint/.test(e.stderr));
   assert.throws(()=>query(schema+"UPDATE messages SET text='aberto' WHERE id='m';"),e=>/check constraint/.test(e.stderr));
