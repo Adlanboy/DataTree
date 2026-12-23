@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Compatibilidade do ensaio de recuperação com Windows
+
+O teste de réplicas agora usa uma única rotina para encerrar os recursos antes de limpar o diretório de teste.
+
 ## Regressão da migração 11 e execução Android
 
 O teste Android usa KVM apenas com acesso já concedido ao executor. O modo por software recebeu tempo adicional para instalar o aplicativo e recriar a tela. O limite geral do job é de 38 minutos, com 30 para o emulador.

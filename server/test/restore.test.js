@@ -46,17 +46,27 @@ test('restauração confere cópia, recusa destino usado e backup adulterado',()
 
 test("uma cópia restaurada nunca adota objetos S3 nem repete remoções da origem",async t=>{
   const root=mkdtempSync(path.join(tmpdir(),"restore-replica-"));
-  t.after(()=>rmSync(root,{recursive:true,force:true}));
+  // Windows keeps SQLite files locked until every handle is closed. Use a
+  // single teardown so this ordering never depends on the runner's hooks.
+  const resources=[];
+  function track(resource) {
+    resources.unshift(resource);
+    return resource;
+  }
+  t.after(()=>{
+    for(const resource of resources) if(resource.open!==false) resource.close();
+    rmSync(root,{recursive:true,force:true});
+  });
   const [data,uploads,backup,dest]=["data","uploads","backup","restored"].map(x=>path.join(root,x));
   mkdirSync(data);mkdirSync(uploads);
-  const db=new Database(path.join(data,"datatree.sqlite"));
+  const db=track(new Database(path.join(data,"datatree.sqlite")));
   db.exec(`CREATE TABLE users(id TEXT PRIMARY KEY);
     CREATE TABLE files(id TEXT PRIMARY KEY,owner_id TEXT,stored_name TEXT,size_bytes INTEGER);
     INSERT INTO users VALUES('owner');
     INSERT INTO files VALUES('a','owner','a',1),('b','owner','b',1);`);
   for(const x of ["a","b"]) writeFileSync(path.join(uploads,x),x);
   const config={scope:"a".repeat(64),provider:"Local"};
-  const original=createReplicas(db,uploads,config);
+  const original=track(createReplicas(db,uploads,config));
   original.setEnabled.immediate("owner",true);
   db.exec(`UPDATE replica_jobs SET operation='ready' WHERE file_id='a';
     INSERT INTO replica_blocks SELECT object_id,zeroblob(32) FROM replica_jobs WHERE file_id='a';
@@ -70,9 +80,8 @@ test("uma cópia restaurada nunca adota objetos S3 nem repete remoções da orig
       {encoding:"utf8",env:{...process.env,PILOT_DATA_DIR:data,PILOT_UPLOAD_DIR:uploads}});
     assert.equal(result.status,0,result.stderr);
   }
-  const copy=new Database(path.join(dest,"data","datatree.sqlite"));
-  const restored=createReplicas(copy,path.join(dest,"uploads"),config);
-  t.after(()=>{restored.close();copy.close()});
+  const copy=track(new Database(path.join(dest,"data","datatree.sqlite")));
+  const restored=track(createReplicas(copy,path.join(dest,"uploads"),config));
   assert.equal(restored.status("owner").restored,true);
   assert.equal(restored.status("owner").accepted,false);
   restored.added({owner_id:"owner",id:"a"});
@@ -88,7 +97,7 @@ test("uma cópia restaurada nunca adota objetos S3 nem repete remoções da orig
   restored.setEnabled.immediate("owner",false);
   assert.ok(copy.prepare(jobs).all().every(j=>j.operation==="remove"));
   for(const dir of [data,path.join(backup,"data")]) {
-    const source=new Database(path.join(dir,"datatree.sqlite"),{readonly:true});
+    const source=track(new Database(path.join(dir,"datatree.sqlite"),{readonly:true}));
     assert.deepEqual(source.prepare(jobs).all(),before);
     source.close();
   }

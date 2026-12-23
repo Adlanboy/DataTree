@@ -2,6 +2,10 @@
 
 Base do piloto `bd4dce1`, interface de referência em `83c8f3f`, cobertura adicional de biblioteca em `892681f` e rotação de campos no servidor após `17f6fef`. Execução local com Node 24.22.3 e npm 11.19.1. Bancos, contas e uploads descartáveis. Sem escrita em dados reais, contato com clientes ou cobrança.
 
+## Compatibilidade do ensaio de recuperação com Windows
+
+Na execução 51184395708, o Ubuntu passou. No Windows a limpeza do diretório no teste 175 falhou com EBUSY porque o banco ainda estava aberto. Os oito testes focados passaram localmente após corrigir a ordem de fechamento. A confirmação no Windows depende de nova execução.
+
 ## Regressão da migração 11 e execução Android
 
 Na revisão 2583e28 passaram 218 testes do servidor, 242 do cliente, 6 do piloto, 6 móveis e 45 cenários do Chromium com TURN local em 4,5 min. Tipos, build e sincronização Android passaram. Após o ajuste de cancelamento da ponte passaram os 7 testes móveis e 119 testes selecionados do cliente, o TypeScript, o build em 4,99 s e a sincronização. O PostgreSQL 17.12 recebeu 103 tabelas, 2.065 linhas e 67 índices adicionais após o novo índice de pedidos. O validador do OpenAPI encontrou 213 caminhos, 264 operações, 28 corpos documentados e nenhum erro de esquema ou identificador duplicado.
