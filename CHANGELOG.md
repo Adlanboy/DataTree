@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Conferência do esquema PostgreSQL
+
+A conferência posterior à carga verifica índices B-tree, ordem das chaves e filtros, chaves estrangeiras, unicidade e presença dos valores padrão. O servidor mantém a operação em SQLite.
+
 ## Idioma da segurança e acessibilidade do perfil
 
 Avisos locais de segurança e da ROOT AI acompanham a troca de idioma. Textos pessoais e respostas externas permanecem literais. O perfil usa o atalho do cabeçalho no teste de celular.

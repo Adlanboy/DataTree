@@ -150,6 +150,9 @@ test("esquema integrado SQLite produz um esquema de homologação sem tabelas FT
       const pg = new PGlite();
       try {
         await pg.exec(sql);
+        let verify = "";
+        exportSql(db,part=>verify+=part,{verifyOnly:true});
+        await pg.exec(verify);
         const { rows } = await pg.query("SELECT COUNT(*)::int AS n FROM pg_tables WHERE schemaname='datatree_import'");
         assert.equal(rows[0].n,stats.tables);
         t.diagnostic(JSON.stringify(stats));
@@ -187,6 +190,48 @@ test("homologação traduz padrões literais e índices ordenados e omite expres
     await assert.rejects(pg.exec("INSERT INTO datatree_import.users(rowid,id) VALUES(2,'b')"),e=>e.code==="23505");
     await pg.exec("ROLLBACK;");
     assert.deepEqual((await pg.query("SELECT active::int FROM datatree_import.users")).rows,[{active:0}]);
+  } finally { await pg.close(); }
+});
+
+test("conferência detecta remoção ou substituição de índices, unicidade e ausência de valor padrão",async t=>{
+  const db=new Database(":memory:");
+  t.after(()=>db.close());
+  db.exec(`CREATE TABLE users(id INTEGER PRIMARY KEY, login TEXT UNIQUE, active INTEGER DEFAULT 1);
+    CREATE UNIQUE INDEX active_list ON users(active DESC,login) WHERE active=1 AND login IS NOT NULL;
+    CREATE TABLE linked(user_id INTEGER REFERENCES users ON DELETE CASCADE);`);
+  let sql="",verify="";
+  exportSql(db,part=>sql+=part);
+  exportSql(db,part=>verify+=part,{verifyOnly:true});
+  assert.match(verify,/Índices divergentes/);
+  assert.match(verify,/atthasdef/);
+  if (!process.env.DATATREE_PGLITE_MODULE) return;
+  const {PGlite}=await import(process.env.DATATREE_PGLITE_MODULE);
+  const pg=new PGlite();
+  try {
+    await pg.exec(sql);
+    await pg.exec(verify);
+    const rejects=async (change,reason=/Índices divergentes/)=>{
+      await pg.exec(change);
+      await assert.rejects(pg.exec(verify),reason);
+      await pg.exec("ROLLBACK;");
+    };
+    const drop="DROP INDEX datatree_import.active_list;";
+    const replace="CREATE UNIQUE INDEX active_list ON datatree_import.users(active DESC NULLS LAST,login ASC NULLS FIRST) WHERE active=1 AND login IS NOT NULL;";
+    await rejects(drop);
+    await rejects(replace.replace("active=1","active=0"));
+    await rejects(drop+replace.replace("DESC","ASC"));
+    await rejects(drop+replace.replace("UNIQUE ",""));
+    await pg.exec(drop+replace);
+    await pg.exec(verify);
+    await rejects("ALTER TABLE datatree_import.users ALTER COLUMN active DROP DEFAULT;",/Colunas divergentes/);
+    await pg.exec("ALTER TABLE datatree_import.users ALTER COLUMN active SET DEFAULT 1;");
+    await pg.exec(verify);
+    await rejects("ALTER TABLE datatree_import.linked DROP CONSTRAINT linked_user_id_fkey;",/Referências divergentes/);
+    await rejects("ALTER TABLE datatree_import.linked ADD FOREIGN KEY (user_id) REFERENCES datatree_import.users;",/Referências divergentes/);
+    await pg.exec(`ALTER TABLE datatree_import.linked DROP CONSTRAINT linked_user_id_fkey,
+      ADD FOREIGN KEY (user_id) REFERENCES datatree_import.users ON DELETE CASCADE;`);
+    await pg.exec(verify);
+    await rejects("ALTER TABLE datatree_import.users DROP CONSTRAINT users_login_key;");
   } finally { await pg.close(); }
 });
 

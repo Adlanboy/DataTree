@@ -82,6 +82,9 @@ try {
   };
   reversible(["ALTER TABLE datatree_import.users ADD COLUMN extra text;",
     "ALTER TABLE datatree_import.users DROP COLUMN extra;"],/Colunas divergentes/);
+  const openIndex=filter=>`DROP INDEX datatree_import.appeal_open;
+    CREATE UNIQUE INDEX appeal_open ON datatree_import.appeals(user_id ASC NULLS FIRST) WHERE reviewed_at IS ${filter};`;
+  reversible([openIndex("NOT NULL"),openIndex("NULL")],/Índices divergentes/);
   reversible(["UPDATE datatree_import.root_usage SET at=0 WHERE rowid=1;",
     "UPDATE datatree_import.root_usage SET at=1 WHERE rowid=1;"],/Conteúdo divergente/);
   const advance=n=>`SELECT setval(pg_get_serial_sequence('datatree_import.root_usage','rowid'),${n},true);`;
@@ -134,7 +137,7 @@ try {
   assert.ok(inserts.every(id=>Number(id)>2048));
   assert.equal(query(schema+"SELECT count(*) FROM appeals WHERE reviewed_at IS NULL;"),"1");
   console.log(JSON.stringify({postgres:query("SHOW server_version;"),...stats,rollback:true,
-    missingBatchRejected:true,swappedValuesRejected:true,reconciliation:true,protectedColumns:true,batches:batches.length,writers}));
+    missingBatchRejected:true,swappedValuesRejected:true,reconciliation:true,indexDriftRejected:true,protectedColumns:true,batches:batches.length,writers}));
 } finally {
   if (started) run("pg_ctl",["-D",directory,"-w","-m","fast","stop"]);
   rmSync(root,{recursive:true,force:true});

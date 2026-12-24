@@ -2,6 +2,10 @@
 
 Base do piloto `bd4dce1`, interface de referência em `83c8f3f`, cobertura adicional de biblioteca em `892681f` e rotação de campos no servidor após `17f6fef`. Execução local com Node 24.22.3 e npm 11.19.1. Bancos, contas e uploads descartáveis. Sem escrita em dados reais, contato com clientes ou cobrança.
 
+## Conferência do esquema PostgreSQL
+
+Passaram os 10 testes com PGlite. O PostgreSQL 17.12 descartável recebeu 103 tabelas, 2.067 linhas e 67 índices adicionais, detectou a retirada de índice e conferiu a reversão, a proteção das colunas e a escrita por oito clientes. O verificador não prova equivalência de todas as expressões de valor padrão.
+
 ## Idioma da segurança e acessibilidade do perfil
 
 Passaram 20 testes de idioma e assistente. Em Chromium a 320 × 640, o perfil em inglês preservou conteúdo em português na API. O axe não encontrou violações nas quatro verificações WCAG A e AA selecionadas. O teste também verificou a largura e o retorno do foco após Escape. TalkBack e aparelhos reais continuam pendentes.
