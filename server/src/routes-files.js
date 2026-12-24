@@ -173,14 +173,12 @@ export function installFileRoutes(app, {
   const textPreviewBytes = 64 * 1024;
   // Only an owner can cause a remote read. Re-check session and permissions after I/O.
   const ownedFile=db.prepare("SELECT * FROM files WHERE id=? AND owner_id=?");
-  async function recoverMissing(req,res,next) {
+  const recoverMissing = download => async (req,res,next) => {
     const file=ownedFile.get(req.params.id,req.user.id);
     if (!file || !canAccessFile(req.user.id,file) || fs.existsSync(path.join(UPLOAD_DIR,file.stored_name)))
       return next();
     try {
-      // A metadata probe or resumed download should not hydrate an entire
-      // object on disk. Preserve full recovery for old, unindexed replicas.
-      if (req.path.endsWith("/download") && (req.method==="HEAD" || req.headers.range)) {
+      if (download) {
         res.set({"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"});
         const current=()=>{
           const fresh=ownedFile.get(file.id,req.user.id);
@@ -195,8 +193,8 @@ export function installFileRoutes(app, {
         .json({error:"Cópia indisponível ou inválida. Tente novamente em instantes."});
     }
     if (!res.destroyed) auth(req,res,next);
-  }
-  app.get("/api/files/:id/preview", auth, recoverMissing, async (req, res) => {
+  };
+  app.get("/api/files/:id/preview", auth, recoverMissing(false), async (req, res) => {
     const f = db.prepare("SELECT * FROM files WHERE id=?").get(req.params.id);
     res.set("Cache-Control", "private, no-store");
     if (!f || !canAccessFile(req.user.id, f))
@@ -237,7 +235,7 @@ export function installFileRoutes(app, {
     edgeEligibility(res,f);
     res.sendFile(absolute);
   });
-  app.get("/api/files/:id/download", auth, recoverMissing, (req, res) => {
+  app.get("/api/files/:id/download", auth, recoverMissing(true), (req, res) => {
     const f = db.prepare("SELECT * FROM files WHERE id=?").get(req.params.id);
     if (!f || !canAccessFile(req.user.id, f))
       return res

@@ -2,6 +2,10 @@
 
 Base do piloto `bd4dce1`, interface de referência em `83c8f3f`, cobertura adicional de biblioteca em `892681f` e rotação de campos no servidor após `17f6fef`. Execução local com Node 24.22.3 e npm 11.19.1. Bancos, contas e uploads descartáveis. Sem escrita em dados reais, contato com clientes ou cobrança.
 
+## Downloads completos diretamente da réplica
+
+Passaram os 20 testes direcionados de réplica e segurança com provedor local. Incluem o tamanho da resposta sem transformação, restauração padrão, compatibilidade com réplicas antigas e revogação de sessão após o primeiro bloco de 512 KiB.
+
 ## Revogação nos espaços e nas notificações
 
 Passaram 105 testes de API, identidade, espaços e push local. Uma conta protegida perdeu o acesso ao convite e à proposta após revogar a aprovação. Continuou podendo atribuir uma tarefa a si mesma e sair do grupo. O ensaio de entrega interrompe o envio antes da tentativa quando o vínculo deixa de valer.

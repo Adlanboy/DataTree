@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Downloads completos diretamente da réplica
+
+A opção DATATREE_S3_STREAM_DOWNLOADS entrega o anexo verificado ao titular sem restaurar o original em disco. A recuperação local continua sendo o padrão.
+
 ## Revogação nos espaços e nas notificações
 
 Convites pendentes, atribuições, propostas de transferência, avisos e tentativas de entrega de mensagens voltam a conferir a autorização de contato. O vínculo com o grupo continua disponível. A contagem de não lidas e a página usam o mesmo filtro.

@@ -88,6 +88,9 @@ export function createReplicaStream(db, config, enabled, send) {
   const budget = limiter(120, 60_000, req => req.user.id);
   let streams = 0;
   return async function stream(req, res, file, authorized, {download=false}={}) {
+    // A complete attachment still restores the original by default. Only
+    // metadata probes, resume requests and media streams bypass that policy.
+    if (download && req.method !== "HEAD" && !req.headers.range && !config?.streamDownloads) return false;
     const owner = req.user.id;
     if (owner !== file.owner_id || !enabled(owner)) return false;
     const job = lookup.get(file.id, owner, config.scope);
@@ -103,7 +106,11 @@ export function createReplicaStream(db, config, enabled, send) {
     const first = Math.floor(start/blockSize)*blockSize;
     const last = Math.min(size, Math.ceil((end+1)/blockSize)*blockSize)-1;
     const headers = () => {
-      if (download) res.attachment(file.original_name).type("application/octet-stream");
+      if (download) {
+        // Keep Content-Length and byte offsets stable for resumable clients.
+        res.set("Cache-Control","private, no-store, no-transform");
+        res.attachment(file.original_name).type("application/octet-stream");
+      }
       else res.type(file.mime_type);
       res.set({"Accept-Ranges":"bytes","Content-Length":String(end-start+1)});
       if (range) res.status(206).set("Content-Range",`bytes ${start}-${end}/${size}`);

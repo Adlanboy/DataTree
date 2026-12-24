@@ -99,6 +99,11 @@ test("S3 local exige consentimento, verifica integridade e remove a cópia ao re
   assert.equal(await replicas.restore("a","f"),false);
   await fs.unlink(file);
   assert.equal(await replicas.restore("b","f"),false);
+  const fullRequest = { method:"GET", user:{id:"a"}, headers:{} };
+  const indexedFile = db.prepare("SELECT * FROM files WHERE id='f'").get();
+  const priorRequests = requests;
+  assert.equal(await replicas.stream(fullRequest,{},indexedFile,()=>true,{download:true}),false);
+  assert.equal(requests,priorRequests);
   // Legacy replicas lack block digests and still need the final hash check.
   db.exec("DELETE FROM replica_blocks");
   stored = Buffer.from("bad!");
@@ -190,7 +195,7 @@ test("S3 local exige consentimento, verifica integridade e remove a cópia ao re
 test("prévia e download recuperam só para o titular e respeitam revogação em curso",async t=>{
   const root=await fs.mkdtemp(path.join(os.tmpdir(),"dt-api-replica-"));
   const uploads=path.join(root,"files");
-  let object, reads=0, onRead, requestedRange, ignoreRange=false;
+  let object, reads=0, onRead, requestedRange, ignoreRange=false, sendRange;
   const storage=createServer(async(req,res)=>{
     if(req.method==="PUT") {
       const parts=[];
@@ -203,6 +208,7 @@ test("prévia e download recuperam só para o titular e respeitam revogação em
       if (requestedRange && !ignoreRange) {
         const [start,end]=requestedRange.slice(6).split("-").map(Number);
         res.writeHead(206,{"Content-Range":`bytes ${start}-${end}/${object.length}`,"Content-Length":end-start+1});
+        if (sendRange) return sendRange(res,object.subarray(start,end+1));
         return res.end(object.subarray(start,end+1));
       }
       return res.end(object);
@@ -219,6 +225,7 @@ test("prévia e download recuperam só para o titular e respeitam revogação em
   });
   Object.assign(process.env,{SEED_DEMO:"false",DATATREE_USE_LOCAL_ENV:"false",DATA_DIR:path.join(root,"data"),
     UPLOAD_DIR:uploads,JWT_SECRET:randomBytes(32).toString("hex"),DATATREE_S3_ENABLED:"1",REDIS_URL:"",
+    DATATREE_S3_STREAM_DOWNLOADS:"1",
     DATATREE_S3_ENDPOINT:"http://127.0.0.1:"+storage.address().port,DATATREE_S3_REGION:"us-east-1",
     DATATREE_S3_PROVIDER:"Local",DATATREE_S3_BUCKET:"test-objects",DATATREE_S3_ACCESS_KEY_ID:randomBytes(16).toString("hex"),
     DATATREE_S3_SECRET_ACCESS_KEY:randomBytes(24).toString("hex")});
@@ -257,6 +264,11 @@ test("prévia e download recuperam só para o titular e respeitam revogação em
   assert.equal(await (await call(route+"/download",owner)).text(),"texto privado");
   assert.equal(reads,1);
   await fs.unlink(local);
+  // A pre-index replica continues through the whole-file recovery path.
+  db.prepare("DELETE FROM replica_blocks WHERE object_id IN (SELECT object_id FROM replica_jobs WHERE file_id=?)").run(id);
+  assert.equal(await (await call(route+"/download",owner)).text(),"texto privado");
+  assert.equal(await fs.readFile(local,"utf8"),"texto privado");
+  await fs.unlink(local);
   const valid=object;
   object=Buffer.alloc(valid.length);
   assert.equal((await call(route+"/download",owner)).status,503);
@@ -265,7 +277,7 @@ test("prévia e download recuperam só para o titular e respeitam revogação em
   onRead=()=>opt(false);
   assert.equal((await call(route+"/download",owner)).status,404);
   await assert.rejects(fs.access(local));
-  assert.equal(reads,3);
+  assert.equal(reads,4);
   await t.test("áudio sem original local usa intervalos autenticados da réplica e revalida o consentimento",async t=>{
     onRead=null;
     const artistPassword=randomBytes(24).toString("hex");
@@ -289,7 +301,7 @@ test("prévia e download recuperam só para o titular e respeitam revogação em
     await fs.unlink(source);
     const pathToStream="/files/"+file.id+"/stream";
     const download=(token,range,method="GET")=>fetch("http://127.0.0.1:"+api.address().port+"/api/files/"+file.id+"/download",{
-      method,headers:{authorization:"Bearer "+token,...(range?{range}:{})},
+      method,signal:AbortSignal.timeout(15000),headers:{authorization:"Bearer "+token,...(range?{range}:{})},
     });
     await t.test("HEAD e retomada autenticada não gravam o objeto inteiro nem expõem bytes sem validação",async()=>{
       const initial=reads;
@@ -314,6 +326,54 @@ test("prévia e download recuperam só para o titular e respeitam revogação em
       assert.equal((await corrupt.arrayBuffer()).byteLength,0);
       object[block+30]^=1;
       await assert.rejects(fs.access(source));
+    });
+    await t.test("download integral usa blocos autenticados sem restaurar e fecha o fluxo ao revogar a sessão",async()=>{
+      const initial=reads;
+      assert.equal((await download(outsider.token)).status,403);
+      assert.equal(reads,initial);
+      const full=await download(artist.token);
+      assert.equal(full.status,200);
+      assert.equal(full.headers.get("content-length"),String(wave.length));
+      assert.equal(full.headers.get("content-range"),null);
+      assert.equal(full.headers.get("content-encoding"),null);
+      assert.match(full.headers.get("content-disposition"),/attachment.*curto.wav/);
+      assert.match(full.headers.get("cache-control"),/no-store/);
+      assert.deepEqual(Buffer.from(await full.arrayBuffer()),wave);
+      assert.equal(requestedRange,`bytes=0-${wave.length-1}`);
+      await assert.rejects(fs.access(source));
+
+      const login=await call("/auth/login",null,"POST",{email:"audio-replica@example.org",password:artistPassword});
+      const {token}=await login.json();
+      const sessionId=JSON.parse(Buffer.from(token.split(".")[1],"base64url")).jti;
+      // Stop the local provider after the first block until the client has
+      // consumed it. Revoking the session must prevent every subsequent byte.
+      const gate=Promise.withResolvers();
+      sendRange=async(res,bytes)=>{
+        res.write(bytes.subarray(0,block));
+        await gate.promise;
+        res.end(bytes.subarray(block));
+      };
+      try {
+        const response=await download(token);
+        assert.equal(response.status,200);
+        const reader=response.body.getReader();
+        let received=0;
+        while (received<block) {
+          const {value,done}=await reader.read();
+          assert.equal(done,false);
+          assert.deepEqual(Buffer.from(value),wave.subarray(received,received+value.length));
+          received+=value.length;
+        }
+        assert.equal(received,block);
+        assert.equal(db.prepare("UPDATE sessions SET revoked_at=? WHERE id=?").run(Date.now(),sessionId).changes,1);
+        gate.resolve();
+        await assert.rejects(reader.read());
+        assert.equal((await download(token)).status,401);
+        await assert.rejects(fs.access(source));
+      } finally {
+        gate.resolve();
+        sendRange=null;
+      }
     });
     const ticket=await call(pathToStream,artist,"POST");
     const cookie=ticket.headers.get("set-cookie").split(";")[0];

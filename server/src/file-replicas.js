@@ -27,7 +27,7 @@ export function replicaConfig(env = process.env) {
     requestChecksumCalculation: "WHEN_REQUIRED",
   };
   const scope = createHash("sha256").update(JSON.stringify([client.endpoint,region,bucket,provider])).digest("hex");
-  return { provider, scope, bucket, client };
+  return { provider, scope, bucket, client, streamDownloads: env.DATATREE_S3_STREAM_DOWNLOADS === "1" };
 }
 
 export function createReplicas(db, uploadDir, config = replicaConfig()) {
