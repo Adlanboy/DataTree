@@ -30,14 +30,18 @@ if adb devices | grep -q '^emulator-5554'; then exit 2; fi
 # Use only the runner's existing privileges. Emulator 37 requires an
 # explicit opt-in for software CPU emulation on hosts without KVM access.
 acceleration=on
+cpu_options=()
 if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
   acceleration=off
   export ANDROID_I_WANT_MY_TCG=yes
+  # Request the CPU features supported by this software emulator. Keep the
+  # native CPU selection unchanged on runners with hardware acceleration.
+  cpu_options=(-qemu -cpu max)
 fi
 echo "Aceleração do AVD = $acceleration"
 "$ANDROID_HOME/emulator/emulator" -avd DataTreeTest -port 5554 -no-snapshot -no-audio -no-boot-anim -no-window \
   -camera-front none -camera-back none -gpu swiftshader -feature -Vulkan -cores 2 -memory 1536 \
-  -accel "$acceleration" >"$RUNNER_TEMP/avd.log" 2>&1 &
+  -accel "$acceleration" "${cpu_options[@]}" >"$RUNNER_TEMP/avd.log" 2>&1 &
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true' EXIT
 device() { adb -s emulator-5554 "$@"; }
@@ -57,6 +61,7 @@ device shell input swipe 270 820 270 150 300
 device shell wm size
 device shell wm density
 device shell dumpsys webviewupdate | grep -E 'Current WebView package|Minimum WebView version' || true
+device shell cat /proc/cpuinfo | grep -m1 '^flags' | cut -c 1-500 || true
 device shell cat /proc/meminfo | grep '^MemTotal:'
 echo "Instalando aplicativo e teste instrumentado."
 device install -t "$apk"
@@ -68,7 +73,7 @@ diagnose() {
     grep -E 'reason=|subreason=|status=' | cut -c 1-160 | head -12 || true
   device logcat -d -v brief chromium:E libc:F '*:S' 2>/dev/null |
     grep -oE '(FATAL|ERROR):[[:alnum:]_./-]+\([0-9]+\)|Check failed: [[:alnum:]_.()! =<>-]+|Fatal signal [0-9]+ \([A-Z]+\)' |
-    tail -16 || true
+    grep -vE 'ptrace_client|socket.cc' | head -32 || true
   device logcat -b crash -d -v brief AndroidRuntime:E DEBUG:E '*:S' 2>/dev/null |
     grep -E 'FATAL EXCEPTION|Process: com.datatree|Exception|Caused by:|Error:|at (com.datatree|com.getcapacitor|androidx.test|android.app|android.webkit)|signal [0-9]+|#[0-9]+ pc [0-9a-f]+ .*\.so' |
     cut -c 1-200 | tail -32 || true
@@ -79,6 +84,12 @@ device shell am start -n com.datatree.app/.MainActivity
 deadline=$((SECONDS+180))
 while (( SECONDS < deadline )); do
   if device shell dumpsys window | grep 'mCurrentFocus=' | grep -E 'com\.datatree\.app/(com\.datatree\.app)?\.MainActivity'; then break; fi
+  # A crash on a new AVD is terminal. Collect the evidence straight away
+  # instead of polling for a window that cannot appear.
+  if device shell dumpsys activity exit-info com.datatree.app | grep -E 'process=com\.datatree\.app reason=[0-9]+ [(]APP CRASH'; then
+    diagnose
+    exit 1
+  fi
   sleep 3
 done
 (( SECONDS < deadline ))

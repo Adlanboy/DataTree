@@ -1,5 +1,7 @@
 # Limitações conhecidas
 
+- O emulador AOSP 35 sem aceleração de CPU apresentou falha nativa do WebView 124 na primeira abertura. A geração dos pacotes não comprova o funcionamento no aparelho.
+
 - A proteção OpenPGP é optativa para texto e anexos TXT, PNG, JPEG e WAV PCM de 16 bits de até 256 KiB no painel de conversa direta e exige conferência de chaves. Anexos comuns, grupos e mensagens fora do painel não têm essa proteção. A captura de tela pelo interlocutor não pode ser impedida de forma absoluta.
 - Testes de áudio e vídeo usam dispositivos virtuais. Não há validação física de eco, Bluetooth, compartilhamento da tela, acessibilidade por TalkBack, consumo de bateria ou redes móveis. A transmissão é direta, limitada a quatro espectadores.
 - A tradução inglesa cobre a navegação e parte dos módulos. Ainda há diálogos e erros em português. A automação de acessibilidade cobre apenas fluxos selecionados.

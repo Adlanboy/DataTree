@@ -14,6 +14,8 @@ O [build 50368846542](https://github.com/Adlanboy/DataTree/actions/runs/50368846
 
 O workflow de depuração gera e inspeciona o APK, o AAB e o APK de instrumentação. Os dois primeiros são disponibilizados por sete dias. Com o host padrão `datatree.invalid`, ele cria um emulador Android 35 descartável, verifica a origem HTTPS local, a restrição de arquivos e conteúdo misto, a largura da página e a navegação entre login e cadastro e recria a Activity. Nenhuma conta real é usada.
 
+O [artefato de 255674e](https://github.com/Adlanboy/DataTree/actions/runs/51491530096/artifacts/17729431824) reúne APK e AAB offline. A geração passou e o WebView 124 do emulador AOSP encerrou na primeira abertura. No modo sem KVM, a configuração seguinte usa o perfil de CPU max do QEMU. A queda antes da instrumentação reprova a execução.
+
 Para repetir com um único emulador local descartável, sincronize o build offline, abra o emulador e execute `cd mobile/android && ./gradlew :app:connectedDebugAndroidTest` na raiz. O script `mobile/scripts/emulator-ci.sh` é exclusivo do executor hospedado do GitHub. Sem acesso direto ao KVM, usa emulação por software. O ensaio prioriza a imagem AOSP da API 35 e usa a imagem Google APIs quando a primeira não consta no catálogo. O visor virtual de 540 × 960 e 240 dpi preserva a largura de 360 dp. A abertura normal deve passar antes da instrumentação. O prazo de inicialização é de 18 minutos e a etapa completa tem limite de 30 minutos. Consulte o resultado da instrumentação separadamente da geração dos pacotes.
 
 Use Node.js 24 ou, no mínimo, 22.14. O pacote fixa `plist` em 5.0.1 para corrigir a dependência transitiva da CLI 8.7.1. Ao atualizar o Capacitor, revise o override e rode o teste de leitura e gravação antes de removê-lo.

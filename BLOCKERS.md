@@ -30,3 +30,5 @@ O limite temporário de aprovação para envio ao GitHub foi resolvido na retoma
 A execução 51184399785 superou a etapa de instalação, mas o processo de instrumentação Android encerrou antes de informar o resultado. A nova verificação separa a abertura pela Activity da execução do AndroidJUnitRunner. É necessário confirmar ambas.
 
 Na [execução 51381933120](https://github.com/Adlanboy/DataTree/actions/runs/51381933120), o emulador Android 35 sem KVM instalou os dois APKs. A primeira abertura falhou com encerramento nativo e SIGTRAP antes da instrumentação. O log também registra DeadSystemException. A causa exata permanece incerta. O teste agora prefere a imagem AOSP disponível no SDK e usa renderização OpenGL por software, com resolução menor e a mesma largura lógica.
+
+A [execução 51491530096](https://github.com/Adlanboy/DataTree/actions/runs/51491530096) reproduziu a queda no WebView 124 da imagem AOSP por software. A pilha indica a biblioteca nativa de renderização. O script passou a solicitar o conjunto de instruções disponível no emulador por software e detectar o encerramento antes de esperar o prazo completo.

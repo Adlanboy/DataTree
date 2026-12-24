@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Diagnóstico do WebView em emulação por software
+
+A automação encerra a espera se o processo registrar uma queda na primeira abertura e preserva os diagnósticos relevantes. Apenas na emulação por software solicita as extensões de CPU disponíveis no QEMU.
+
 ## Seleção de testes durante o desenvolvimento
 
 O comando npm run test:changed usa a diferença do Git e reúne os testes relacionados por pacote. A opção --list mostra a seleção e --since aceita um checkpoint anterior. O comando npm run test:full inclui tipos, npm test, ponte Android, sincronização, navegador e carga, reutilizando a compilação. As verificações de CI foram preservadas.
