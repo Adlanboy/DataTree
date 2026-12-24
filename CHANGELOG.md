@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Regressão agrupada de 24 de dezembro de 2026
+
+O seletor de desenvolvimento, a migração administrativa, a revisão da entrega de avisos, o painel de assinaturas e a proteção por inatividade entraram na mesma rodada. Confira os pré-requisitos de versão e restauração no README.
+
 ## Diagnóstico do WebView em emulação por software
 
 A automação encerra a espera se o processo registrar uma queda na primeira abertura e preserva os diagnósticos relevantes. Apenas na emulação por software solicita as extensões de CPU disponíveis no QEMU.

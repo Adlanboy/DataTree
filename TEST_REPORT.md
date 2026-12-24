@@ -2,6 +2,26 @@
 
 Base do piloto `bd4dce1`, interface de referência em `83c8f3f`, cobertura adicional de biblioteca em `892681f` e rotação de campos no servidor após `17f6fef`. Execução local com Node 24.22.3 e npm 11.19.1. Bancos, contas e uploads descartáveis. Sem escrita em dados reais, contato com clientes ou cobrança.
 
+## Regressão agrupada de 24 de dezembro de 2026
+
+Na revisão funcional, o cenário de duas contas verificou a vigência e o cancelamento de passes pelo canal e pelo painel, com retirada do acesso ao conteúdo. O navegador também confirmou desbloqueio, troca de frase e envio de conteúdo protegido. A restauração de campos preservou o histórico e as políticas de acesso. O processo de validação usou apenas contas e bases descartáveis.
+
+Na revisão técnica, o PostgreSQL 17.12 recusou mudanças de conteúdo, índice e valor padrão, e as restrições para colunas privadas foram exercitadas após a migração 13. A primeira regressão teve uma falha por cota compartilhada em espaços. Após a correção, o arquivo inteiro passou sem relaxar os limites. A preparação de testes considera exclusões, arquivos novos, mudanças críticas e um único build do cliente.
+
+Na revisão de experiência, o teste do perfil em 320 px foi ajustado para usar o botão disponível no cabeçalho móvel. Os quatro diálogos passaram na análise automatizada de acessibilidade e a tecla Escape devolveu o foco ao botão de origem. O Android físico e o TalkBack ainda exigem ensaio.
+
+| Ensaio | Resultado local |
+|---|---|
+| Servidor | 225 de 226 na execução conjunta. O arquivo com a falha passou em nova execução com todos os 13 testes. Não se somam os testes repetidos. |
+| Cliente, piloto, móvel e seletor | 264, 6, 7 e 4 testes passaram, respectivamente. |
+| Chromium com TURN local | 45 de 45 em 4,5 minutos. |
+| Build, tipos e sync | Passaram. Build em 4,98 s. Módulo inicial de 484,75 kB, com 154,21 kB em gzip. |
+| Carga autenticada local | 200 requisições com concorrência 8, 0 falhas, 279 req/s, mediana 9 ms e p95 de 114 ms. |
+| Navegador limitado artificialmente | 320 × 640 e desaceleração de CPU de 4×, feed em 2.300 ms e cenário em 5.892 ms. Não equivale a um aparelho físico. |
+| Contrato da API | 213 caminhos, 264 operações, 29 corpos documentados, sem erros de esquema ou duplicação de operationId. |
+
+Os resultados de carga são observações locais. O relatório da integração contínua permanece separado da execução local. A validação Android em dispositivo, a confirmação de provedores externos e as oito funcionalidades parciais permanecem em aberto.
+
 ## Diagnóstico do WebView em emulação por software
 
 Em 255674e, Linux e Windows passaram na execução 51491530114. A execução Android 51491530096 gerou os artefatos, inicializou a imagem AOSP em 345 s, instalou os dois APKs e falhou na abertura. As pilhas apontam para libwebviewchromium.so. Não foi identificada a causa exata. A nova configuração do script passou na verificação de sintaxe Bash.
