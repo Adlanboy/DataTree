@@ -63,7 +63,7 @@ export function installNotificationInbox(app, { db, auth, now, liveEvents, inval
       AND json_extract(p.policy,'$.age')='minor') OR ${approvedMutual("n.user_id","n.actor_id")})
   ))`;
   const countUnreadNotifications = db.prepare(`SELECT COUNT(*) AS count FROM notifications n WHERE user_id=? AND read_at IS NULL AND ${visible}`);
-  const notificationBoundary = db.prepare("SELECT id,created_at FROM notifications WHERE user_id=? AND id=?");
+  const notificationBoundary = db.prepare(`SELECT id,created_at FROM notifications n WHERE user_id=? AND id=? AND ${visible}`);
   const notificationPage = (older) => db.prepare(`SELECT n.*,u.name,u.username FROM notifications n
     LEFT JOIN users u ON u.id=n.actor_id WHERE n.user_id=? AND ${visible}
     ${older ? "AND (n.created_at,n.id)<(?,?)" : ""} ORDER BY n.created_at DESC,n.id DESC LIMIT ?`);
@@ -98,8 +98,8 @@ export function installNotificationInbox(app, { db, auth, now, liveEvents, inval
       })),
     );
   });
-  const readNotification = db.prepare(`UPDATE notifications SET read_at=? WHERE id=? AND user_id=? AND read_at IS NULL`);
-  const ownNotification = db.prepare("SELECT 1 FROM notifications WHERE id=? AND user_id=?");
+  const readNotification = db.prepare(`UPDATE notifications AS n SET read_at=? WHERE id=? AND user_id=? AND read_at IS NULL AND ${visible}`);
+  const ownNotification = db.prepare(`SELECT 1 FROM notifications n WHERE id=? AND user_id=? AND ${visible}`);
   app.put("/api/notifications/:id/read", auth, (req, res) => {
     res.set("Cache-Control", "private, no-store");
     const args = [req.params.id, req.user.id];
@@ -110,7 +110,7 @@ export function installNotificationInbox(app, { db, auth, now, liveEvents, inval
   });
   app.post("/api/notifications/read", auth, (req, res) => {
     db.prepare(
-      "UPDATE notifications SET read_at=? WHERE user_id=? AND read_at IS NULL",
+      `UPDATE notifications AS n SET read_at=? WHERE user_id=? AND read_at IS NULL AND ${visible}`,
     ).run(now(), req.user.id);
     liveEvents.signal(req.user.id, "notifications");
     res.json({ ok: true });

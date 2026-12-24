@@ -462,12 +462,17 @@ test("convites, tarefas e transferência revalidam o contato sem retirar a parti
   const review="/me/follow-requests/"+leader.user.id;
   await call(young,review,"PATCH",{action:"approve"},200);
   assert.equal((await call(young,pending)).invited,true);
-  assert.equal((await invitations()).length,2);
+  const alerts=await invitations();
+  assert.equal(alerts.length,2);
   const assigned=await add(joined,"task",task,leader);
   const proposal=await call(leader,joined+"/transfer","POST",proof,201);
   assert.equal((await call(young,joined)).transfer.id,proposal.id);
   await call(young,review,"PATCH",{action:"revoke"},200);
   await unavailable();
+  await call(young,"/notifications/"+alerts[0].id+"/read","PUT",{},404);
+  await call(young,"/notifications?before="+alerts[0].id,"GET",undefined,400);
+  await call(young,"/notifications/read","POST",{},200);
+  assert.equal(db.prepare("SELECT read_at FROM notifications WHERE id=?").get(alerts[0].id).read_at,null);
   const current=await call(young,joined);
   assert.equal(current.transfer,null);
   assert.equal(current.entries[0].assignee,undefined);

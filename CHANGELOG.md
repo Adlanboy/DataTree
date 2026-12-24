@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Leitura de alertas após revogação
+
+O filtro de acesso ao histórico de mensagens agora vale para cursores, marcações individuais e leitura em lote.
+
 ## Migração 13 para motivos de moderação
 
 A API grava as justificativas de decisões administrativas e de punições usando a chave dos campos. A leitura no painel continua sujeita à hierarquia. O titular suspenso recebe o motivo pelo login e pelas sessões existentes.

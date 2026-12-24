@@ -2,6 +2,10 @@
 
 Base do piloto `bd4dce1`, interface de referência em `83c8f3f`, cobertura adicional de biblioteca em `892681f` e rotação de campos no servidor após `17f6fef`. Execução local com Node 24.22.3 e npm 11.19.1. Bancos, contas e uploads descartáveis. Sem escrita em dados reais, contato com clientes ou cobrança.
 
+## Leitura de alertas após revogação
+
+Passaram 14 testes focados. A revogação tornou indisponível o aviso já conhecido, invalidou seu cursor e preservou o estado de leitura do alerta oculto na ação em lote. A leitura pelos demais usuários continuou privada.
+
 ## Migração 13 para motivos de moderação
 
 Passaram 120 testes dirigidos de API, segurança, mensagens, migrações e exportação. O teste interrompeu dois lotes de 129 decisões e 129 contas, girou a chave numa cópia e verificou o texto recuperado, o vínculo com o autor e a recusa de gravações abertas. PostgreSQL 17.12 importou 104 tabelas e 2.070 linhas com 67 índices adicionais, recusou justificativas em texto aberto e concluiu reversão e concorrência com oito escritores.
