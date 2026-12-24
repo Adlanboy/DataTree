@@ -105,9 +105,17 @@ test("canal de criador aplica preço de teste, entrega conteúdo e revoga no can
     await guest.getByRole("button",{name:/Cancelar assinatura de teste/}).click();
     await expect(text).toHaveCount(0);
     expect((await panel(owner)).stats.testSubscriptions).toBe(0);
+    await click(guest,"Assinar por 30 dias sem cobrança · teste");
+    await expect(text).toBeVisible();
     await click(guest,"Meu painel");
-    await expect(guest.getByText("Painel de criadores")).toBeVisible();
+    await passes.getByRole("button",{name:"Cancelar assinatura de teste"}).click();
+    await passes.getByRole("button",{name:"Manter assinatura"}).click();
+    expect((await panel(owner)).stats.testSubscriptions).toBe(1);
+    await passes.getByRole("button",{name:"Cancelar assinatura de teste"}).click();
+    await passes.getByRole("button",{name:"Confirmar cancelamento"}).click();
     await expect(passes).toHaveCount(0);
+    expect((await panel(owner)).stats.testSubscriptions).toBe(0);
+    await expect(guest.getByText("Painel de criadores")).toBeVisible();
     const result=await request.get("/api/spaces/"+id,{headers:member.headers});
     expect((await result.json()).entries).toEqual([]);
   } finally {await guest.close();}

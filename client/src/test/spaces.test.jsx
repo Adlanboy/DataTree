@@ -119,7 +119,7 @@ test("canal exibe preço simulado, confirma o criador e permite cancelar",async(
   fireEvent.click(button(/Assinar por 30 dias/));
   fireEvent.click(await screen.findByRole("button",{name:/Cancelar assinatura de teste/}));
   await screen.findByRole("button",{name:/Assinar por 30 dias/});
-  assert.deepEqual(changes,[{method:"PUT",body:{cents:2590,creatorId:"creator"}},{method:"DELETE",body:undefined}]);
+  assert.deepEqual(changes,[{method:"PUT",body:{cents:2590,creatorId:"creator"}},{method:"DELETE",body:{expiresAt:"2030-01-01T00:00:00Z",cents:2590}}]);
 });
 
 test("criador pode definir o preço de teste em centavos",async()=>{
@@ -190,7 +190,13 @@ test("assinaturas mostram o preço aceito e o total por canal sem traduzir os no
   fireEvent.click(pass);
   fireEvent.click(button(/Total simulado.*Active subscriptions.*2.*42\.00/));
   assert.deepEqual(opened,[id,"mine"]);
+  fireEvent.click(button("Cancel test subscription"));
+  assert.ok(button("Keep subscription"));
+  assert.ok(button("Confirm cancellation"));
+  passes.subscriptions[0]={...passes.subscriptions[0],expiresAt:"2027-02-01T02:00:00Z"};
   rerender(panel(true,true));
+  assert.equal(screen.queryByRole("button",{name:"Confirm cancellation"}),null);
+  assert.equal(button("Cancel test subscription").disabled,true);
   assert.equal(button(/@ana/).disabled,true);
   rerender(panel(false,false));
   assert.equal(screen.queryByText("My test subscriptions"),null);
@@ -237,4 +243,48 @@ test("pedidos de canais abrem apenas o canal e distinguem revisão de verificaç
   assert.equal(button(/@bia/).disabled,true);
   rerender(panel(false,false));
   assert.equal(screen.queryByText("Pending channel orders"),null);
+});
+
+test("painel cancela apenas o passe confirmado, trata recusa e atualiza mesmo com recarga interrompida",async()=>{
+  const passes = {subscriptions:[
+    {id,name:"Fotografia",owner:"bia",cents:1290,expiresAt:"2027-01-01T02:00:00Z"},
+    {id:"outro",name:"Desenho",owner:"leo",cents:0,expiresAt:"2027-02-01T02:00:00Z"},
+  ],channels:[]};
+  const flash=vi.fn(), calls=[];
+  let refresh=0, finish;
+  localStorage.setItem("datatree_token","sessao-local");
+  vi.stubGlobal("fetch",async(url,options)=>{
+    if(url==="/api/spaces/account?passes=1") {
+      refresh++;
+      if(refresh===2) throw Error("offline");
+      return Response.json({...account,passes});
+    }
+    calls.push([url,options.method,options.headers.get("Authorization"),JSON.parse(options.body)]);
+    if(calls.length===1) return Response.json({error:"Acesso negado."},{status:403});
+    return new Promise(resolve=>{finish=resolve;});
+  });
+  render(<Spaces user={user} initialSpace="account" onFlash={flash}/>);
+  const cancel=()=>screen.getAllByRole("button",{name:"Cancelar assinatura de teste"});
+  await screen.findByRole("button",{name:/Fotografia/});
+  fireEvent.click(cancel()[0]);
+  assert.match(button("Confirmar cancelamento").getAttribute("aria-describedby"),new RegExp(id));
+  fireEvent.click(button("Manter assinatura"));
+  assert.equal(screen.queryByRole("button",{name:"Confirmar cancelamento"}),null);
+  assert.deepEqual(calls,[]);
+  fireEvent.click(cancel()[0]);
+  fireEvent.click(button("Confirmar cancelamento"));
+  await waitFor(()=>assert.equal(flash.mock.calls.at(-1)?.[0],"Acesso negado."));
+  assert.ok(button(/Fotografia/));
+  fireEvent.click(button("Confirmar cancelamento"));
+  assert.equal(button("Confirmar cancelamento").disabled,true);
+  passes.subscriptions.shift();
+  finish(new Response(null,{status:204}));
+  await screen.findByRole("alert");
+  assert.equal(flash.mock.calls.at(-1)[0],"Assinatura de teste cancelada.");
+  assert.equal(screen.queryByRole("button",{name:/Fotografia/}),null);
+  assert.ok(button(/Desenho/));
+  fireEvent.click(button("Tentar novamente"));
+  await waitFor(()=>assert.equal(refresh,3));
+  assert.equal(cancel().length,1);
+  assert.deepEqual(calls,Array(2).fill(["/api/spaces/"+id+"/subscription","DELETE","Bearer sessao-local",{expiresAt:"2027-01-01T02:00:00Z",cents:1290}]));
 });

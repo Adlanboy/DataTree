@@ -64,6 +64,13 @@ export function openapi(app,flags={}) {
         security:anonymous.test(url)?[]:[stream?{mediaCookie:[]}:{bearer:[]}],
         parameters,responses:{'2XX':{description:'Operação aceita'},default:{description:'Requisição recusada ou serviço indisponível'}}
       };
+      if (method==='delete' && url==='/api/spaces/{spaceId}/subscription') {
+        operation.requestBody={required:false,description:'Envie o preço e a validade vistos ao confirmar. Clientes antigos podem omitir o corpo.',
+          content:{'application/json':{schema:{type:'object',required:['expiresAt','cents'],properties:{
+            expiresAt:{type:'string',format:'date-time'},cents
+          }}}}};
+        operation.responses['409']={description:'Assinatura alterada desde a consulta.'};
+      }
       if (method==='post' && url==='/api/messages/{contact}/schedule') {
         operation.parameters=parameters.concat({name:'X-Message-Key',in:'header',required:true,
           schema:{type:'string',pattern:'^[a-f0-9]{32}$'}});

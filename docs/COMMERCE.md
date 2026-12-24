@@ -50,6 +50,6 @@ Execute `npm run build` e `npm --prefix client run e2e -- commerce.spec.js` para
 
 ### Consulta pelo participante e pelo criador
 
-Em **Espaços → Meu painel**, cada participante vê as assinaturas de teste ativas com a data final, o criador e o valor aceito. Selecione uma para abrir o canal e revisar ou cancelar. A pessoa responsável pelo canal recebe apenas o total simulado e a quantidade de assinaturas em vigor por canal. Verifique os números em duas contas separadas após cancelar ou alterar a oferta. Não há renovação automática ou repasse.
+Em **Espaços → Meu painel**, cada participante vê as assinaturas de teste ativas com a data final, o criador e o valor aceito. Selecione uma para abrir o canal ou escolha **Cancelar assinatura de teste** e revise a confirmação no painel. Se a vigência ou o valor mudaram em outro dispositivo, o servidor pede nova conferência. Cancelar remove o acesso pago simulado e mantém a participação no canal. A pessoa responsável pelo canal recebe apenas o total simulado e a quantidade de assinaturas em vigor por canal. Verifique os números em duas contas separadas após cancelar ou alterar a oferta. Não há renovação automática ou repasse.
 
 `GET /api/spaces/account?passes=1` usa a sessão atual e retorna `passes.subscriptions` e `passes.channels`. Não aceita um parâmetro para consultar outro titular. Fora do ambiente de teste ou sem a opção, a resposta omite `passes`.

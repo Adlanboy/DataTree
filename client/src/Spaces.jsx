@@ -292,8 +292,16 @@ export default function Spaces({ user, onOpenProfile, onMessage, onFlash, live, 
           subscribedUntil: undefined, subscribedCents: undefined,
         });
       }
+      const cancelled = method === "DELETE" && path.endsWith("/subscription");
+      // The DELETE was acknowledged. Do not offer it again if reloading the panel fails.
+      if (cancelled) setAccount(current => current?.passes ? {
+        ...current, passes: {...current.passes, subscriptions: current.passes.subscriptions.filter(
+          item => "/"+encodeURIComponent(item.id)+"/subscription" !== path
+        )},
+      } : current);
       setRefresh((n) => n + 1);
-      onFlash(path.endsWith("/invite") ? t("Convite enviado.") : t("Alterações salvas."));
+      onFlash(cancelled ? t("Assinatura de teste cancelada.") :
+        path.endsWith("/invite") ? t("Convite enviado.") : t("Alterações salvas."));
       return true;
     } catch (error) { onFlash(error.message); return false; }
     finally { setBusy(false); }

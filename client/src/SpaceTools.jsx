@@ -1,5 +1,5 @@
 import { useSpaceLanguage } from "./space-english.js";
-import React, { useState } from "react";
+import React, { useId, useState } from "react";
 import { api } from "./api.js";
 
 export function fields(form) {
@@ -101,14 +101,16 @@ export function ChannelPass({ detail, run, busy }) {
   return <div className="sp-stack">
     <small>{t("Valor simulado por 30 dias")} · {price(active ? subscribedCents : subscriptionCents, locale)}</small>
     <small>{t("Sem renovação automática. Cancelar ou sair encerra o acesso imediatamente.")}</small>
-    <button className="secondary" disabled={busy} onClick={() => active ? run(path, "DELETE")
+    <button className="secondary" disabled={busy} onClick={() => active ? run(path, "DELETE", {expiresAt:subscribedUntil,cents:subscribedCents})
       : run(path, "PUT", { cents: subscriptionCents, creatorId: owner.id })}>
       {active ? t("Cancelar assinatura de teste · até") + " " + formatDate(subscribedUntil, locale) : checkout ? t("Revisar assinatura de teste no Stripe") : t("Assinar por 30 dias sem cobrança · teste")}
     </button>
   </div>;
 }
 
-function PassOverview({ passes, open, busy }) {
+function PassOverview({ passes, open, busy, run }) {
+  const [review, setReview] = useState(null);
+  const panelId = useId();
   const { t, locale } = useSpaceLanguage();
   const { subscriptions, channels, pending=[] } = passes;
   if (!subscriptions.length && !channels.length && !pending.length) return null;
@@ -127,13 +129,31 @@ function PassOverview({ passes, open, busy }) {
     </section>}
     {subscriptions.length > 0 && <section className="card sp-stack" aria-label={t("Minhas assinaturas de teste")}>
       <h2>{t("Minhas assinaturas de teste")}</h2>
-      <small>{t("Sem renovação automática. Abra o canal para ver o conteúdo ou cancelar.")}</small>
+      <small>{t("Sem renovação automática. Abra o canal para ver o conteúdo.")}</small>
       <div className="sp-list">
-        {subscriptions.map(item => <button key={item.id} className="card sp-stack" disabled={busy} onClick={() => open(item.id)}>
-          <strong>{item.name}</strong>
-          <span>@{item.owner} · {price(item.cents,locale)}</span>
-          <small>{t("Acesso até")} <time dateTime={item.expiresAt}>{formatDate(item.expiresAt,locale)}</time></small>
-        </button>)}
+        {subscriptions.map(item => {
+          // A refreshed offer or a new expiry needs a new confirmation.
+          const confirming = review === item;
+          const nameId = panelId + "-" + item.id;
+          return <fieldset key={item.id} className="sp-stack" aria-labelledby={nameId}>
+            <button type="button" className="card sp-stack" disabled={busy} onClick={() => open(item.id)}>
+              <strong id={nameId}>{item.name}</strong>
+              <span>@{item.owner} · {price(item.cents,locale)}</span>
+              <small>{t("Acesso até")} <time dateTime={item.expiresAt}>{formatDate(item.expiresAt,locale)}</time></small>
+            </button>
+            <button type="button" className="secondary" disabled={busy} aria-expanded={confirming}
+              aria-describedby={nameId} onClick={() => setReview(confirming ? null : item)}>
+              {confirming ? t("Manter assinatura") : t("Cancelar assinatura de teste")}
+            </button>
+            {confirming && <>
+              <small role="status" id={nameId+"-notice"}>{t("O cancelamento encerra o acesso ao conteúdo exclusivo imediatamente. Você continua no canal.")}</small>
+              <button type="button" className="secondary" disabled={busy} aria-describedby={nameId+" "+nameId+"-notice"}
+                onClick={() => run("/"+encodeURIComponent(item.id)+"/subscription","DELETE",{expiresAt:item.expiresAt,cents:item.cents})}>
+                {t("Confirmar cancelamento")}
+              </button>
+            </>}
+          </fieldset>;
+        })}
       </div>
     </section>}
     {channels.length > 0 && <section className="card sp-stack" aria-label={t("Assinaturas de teste por canal")}>
@@ -154,7 +174,7 @@ export function CreatorPanel({ account, run, busy, user, open }) {
   const { stats, sandbox, checkout, plans, plan, extraGiB, referred, creator } = account;
   const change = (key, data, remove) => run("/account/" + key, remove ? "DELETE" : "PUT", data);
   return <div className="sp-stack">
-    {sandbox && account.passes && <PassOverview passes={account.passes} open={open} busy={busy} />}
+    {sandbox && account.passes && <PassOverview passes={account.passes} open={open} busy={busy} run={run} />}
     <section className="card sp-stack">
       <h2>{t("Painel de criadores")}</h2>
       <dl className="sp-numbers">

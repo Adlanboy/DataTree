@@ -90,3 +90,7 @@ Em GET `/api/library`, o indicador opcional `replicas.restored` sinaliza que a p
 ### Intervalos da réplica privada
 
 GET `/api/files/{id}/download` aceita um intervalo de bytes, por exemplo `Range: bytes=0-1023`, com o mesmo token Bearer do download comum. Se faltar o original local e houver uma réplica indexada e autorizada, somente o titular pode usar essa origem. HEAD consulta os metadados sem transferir o objeto. Ao habilitar `DATATREE_S3_STREAM_DOWNLOADS=1`, GET sem Range também pode usar a réplica indexada, com status 200, Content-Length e validação a cada 512 KiB. A resposta 206 inclui Content-Range. A réplica rejeita intervalos múltiplos ou inválidos com 416. Sem validador para If-Range, o servidor pode retornar o objeto inteiro. Recomece pelo último byte recebido somente com uma versão conhecida. Uma falha de integridade ou a revogação no meio da leitura interrompe a resposta.
+
+### Cancelamento de passe em ambiente de teste
+
+`DELETE /api/spaces/{spaceId}/subscription` aceita o objeto JSON com `cents` e `expiresAt` obtidos de `GET /api/spaces/account?passes=1`. Use a sessão do participante. A confirmação retorna 204. Se o preço aceito ou a validade da assinatura divergirem, a resposta é 409 e nada é cancelado. Clientes anteriores ainda podem enviar a requisição sem corpo. O endpoint só atua no ambiente de teste.

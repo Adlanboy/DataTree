@@ -89,10 +89,20 @@ export function installSubscriptions(app, { db, scoped, sandbox, locate, members
     res.status(204).end();
   });
   app.delete(route, sandbox, locate, members, (req, res) => {
-    db.transaction(()=>{
+    // A second device might have replaced the pass after the panel was opened.
+    // Older clients send no body and retain the original cancellation contract.
+    const cancelled=db.transaction(()=>{
+      const expected=req.body;
+      if (expected && Object.keys(expected).length) {
+        const row=db.prepare("SELECT expires_at,cents FROM space_test_subscriptions WHERE space_id=? AND user_id=?")
+          .get(req.space.id,req.user.id);
+        if (!row || row.expires_at!==expected.expiresAt || row.cents!==expected.cents) return false;
+      }
       db.prepare("DELETE FROM channel_test_orders WHERE space_id=? AND user_id=?").run(req.space.id, req.user.id);
       db.prepare("DELETE FROM space_test_subscriptions WHERE space_id=? AND user_id=?").run(req.space.id, req.user.id);
+      return true;
     }).immediate();
+    if (!cancelled) return res.status(409).json({error:"A assinatura mudou. Reabra o canal antes de cancelar."});
     res.status(204).end();
   });
   return {centsFor,checkout};

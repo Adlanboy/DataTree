@@ -335,6 +335,9 @@ test("preço de teste exige aceite, preserva vigência e revoga acesso ao sair o
   const first=await call(peer,channel);
   assert.equal(first.entries.length,1);
   assert.equal(first.subscribedCents,2590);
+  for (const snapshot of [{expiresAt:first.subscribedUntil,cents:500},{expiresAt:"2020-01-01",cents:2590}])
+    await call(peer,sub,"DELETE",snapshot,409);
+  assert.equal((await call(peer,channel)).subscribedUntil,first.subscribedUntil);
   const passes=async person=>(await call(person,panel+"?passes=1")).passes;
   assert.equal((await call(peer,panel)).passes,undefined);
   assert.deepEqual(await passes(peer),{subscriptions:[{id:first.id,name:"channel",owner:owner.user.username,

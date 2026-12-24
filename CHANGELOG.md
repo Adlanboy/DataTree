@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Cancelamento pelo painel do assinante
+
+O participante pode cancelar o passe de teste pelo painel. O servidor compara a vigência e o valor conferidos antes da remoção. O canal mantém a participação. Não houve transação financeira.
+
 ## Bloqueio do painel protegido após inatividade
 
 O painel informa o descarte após cinco minutos sem interação. A volta de suspensão revalida o prazo antes da próxima ação, inclusive durante a composição.
