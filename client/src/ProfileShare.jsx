@@ -1,4 +1,4 @@
-import { StatusLabel, useLanguage } from "./Locale.jsx";
+import { requestNotice, StatusLabel, useLanguage } from "./Locale.jsx";
 import React, { useRef, useState } from "react";
 
 import { api } from "./api.js";
@@ -32,7 +32,7 @@ export default function ProfileShare({ username, Modal, onClose }) {
       setStatus(<StatusLabel label="Perfil enviado para"> @{person.username}.</StatusLabel>);
       setRecipient("");
     } catch (error) {
-      setStatus(error.message);
+      setStatus(requestNotice(error));
     } finally { setBusy(false); }
   }
   async function copy() {

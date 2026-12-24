@@ -1,4 +1,4 @@
-import { LocaleProvider, useLanguage } from "./Locale.jsx";
+import { LocaleProvider, requestNotice, StatusLabel, useLanguage } from "./Locale.jsx";
 import { PullRefresh, SwipeNavigation } from "./Gestures.jsx";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
@@ -672,7 +672,7 @@ function SessionRoot({ theme, onThemeChange }) {
     }
     if (!browserIsOnline()) {
       retryOnReconnect.current = true;
-      setError("Sem conexão. O DataTree tenta abrir sua sessão quando a internet voltar.");
+      setError(<StatusLabel label="Sem conexão. O DataTree tenta abrir sua sessão quando a internet voltar." />);
       setLoading(false);
       return () => controller.abort();
     }
@@ -686,8 +686,8 @@ function SessionRoot({ theme, onThemeChange }) {
         if (controller.signal.aborted || token() !== knownSession || e.status === 401) return;
         retryOnReconnect.current = e instanceof TypeError || !browserIsOnline();
         setError(!browserIsOnline()
-          ? "Sem conexão. O DataTree tenta abrir sua sessão quando a internet voltar."
-          : e instanceof TypeError ? "Não foi possível conectar ao DataTree." : e.message);
+          ? <StatusLabel label="Sem conexão. O DataTree tenta abrir sua sessão quando a internet voltar." />
+          : requestNotice(e));
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
@@ -704,7 +704,7 @@ function SessionRoot({ theme, onThemeChange }) {
   if (error)
     return (
       <div className="loading-screen">
-        <p role="alert">{t(error)}</p>
+        <p role="alert">{error}</p>
         <button className="primary" disabled={!online} onClick={() => setAttempt((n) => n + 1)}>
           {t("Tentar novamente")}
         </button>

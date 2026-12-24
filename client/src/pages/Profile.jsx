@@ -1,4 +1,4 @@
-import { useLanguage } from "../Locale.jsx";
+import { requestNotice, StatusLabel, useLanguage } from "../Locale.jsx";
 import React, { useEffect, useRef, useState } from "react";
 import { api, downloadFile } from "../api.js";
 import { TitleBadge } from "../Moderation.jsx";
@@ -38,7 +38,7 @@ function PublicProfile({
       setProfile((value) => ({ ...value, feedMuted: change.feedMuted }));
       onFlash(change.feedMuted ? t("Perfil silenciado só no teu Feed.") : t("Perfil removido da lista de silenciados no Feed."));
     } catch (reason) {
-      onFlash(reason.message);
+      onFlash(requestNotice(reason));
     } finally {
       setMuteBusy(false);
     }
@@ -71,8 +71,8 @@ function PublicProfile({
       })
       .catch((e) => {
         if (active) {
-          setError(e.status === 404 && linked ? t("Perfil não encontrado ou privado.") : e.message);
-          if (!linked) onFlash(e.message);
+          setError(e.status === 404 && linked ? <StatusLabel label="Perfil não encontrado ou privado." /> : requestNotice(e));
+          if (!linked) onFlash(requestNotice(e));
         }
       })
       .finally(() => {
@@ -95,7 +95,7 @@ function PublicProfile({
         method: "POST",
       });
       if (!d.user) {
-        setError(t("Você deixou de seguir o perfil privado."));
+        setError(<StatusLabel label="Você deixou de seguir o perfil privado." />);
         onFollowChange?.(false);
         return;
       }
@@ -104,7 +104,7 @@ function PublicProfile({
       onFollowChange?.(d.following);
       await refreshFiles();
     } catch (e) {
-      onFlash(e.message);
+      onFlash(requestNotice(e));
     } finally {
       setFollowingBusy(false);
     }
@@ -268,7 +268,7 @@ function Profile({ user, onUser, onFlash, onOpenProfile, onOpenCard }) {
           (b.createdAt > a.createdAt ? 1 : b.createdAt < a.createdAt ? -1 : a.id < b.id ? 1 : a.id > b.id ? -1 : 0)));
       onFlash(post.pinned ? t("Destaque atualizado.") : t("Publicação fixada no perfil."));
     } catch (error) {
-      if (!controller.signal.aborted) onFlash(error.message);
+      if (!controller.signal.aborted) onFlash(requestNotice(error));
     } finally {
       pinRequest.current = null;
       if (!controller.signal.aborted) setPinBusy(false);
@@ -282,7 +282,7 @@ function Profile({ user, onUser, onFlash, onOpenProfile, onOpenCard }) {
         if (active) setPosts(p);
       })
       .catch((e) => {
-        if (active) onFlash(e.message);
+        if (active) onFlash(requestNotice(e));
       });
     return () => {
       active = false;
@@ -298,7 +298,7 @@ function Profile({ user, onUser, onFlash, onOpenProfile, onOpenCard }) {
       if (isCover) setCover(await prepareProfilePhoto(file,true));
       else setPhoto(file.type === "image/gif" ? await prepareProfilePhoto(file) : await croppedAvatar(file));
     } catch (error) {
-      setSaveError(t(error.message || "Não foi possível ler a foto."));
+      setSaveError(<StatusLabel label={error.message || "Não foi possível ler a foto."} />);
     } finally {
       setConverting(false);
     }
@@ -314,7 +314,7 @@ function Profile({ user, onUser, onFlash, onOpenProfile, onOpenCard }) {
       if (controller.signal.aborted) return;
       setForm((current) => ({ ...current, ...region }));
     } catch (failure) {
-      if (!controller.signal.aborted) setSaveError(t(failure.message));
+      if (!controller.signal.aborted) setSaveError(<StatusLabel label={failure.message} />);
     } finally {
       if (areaRequest.current === controller) cancelArea();
     }
@@ -323,7 +323,7 @@ function Profile({ user, onUser, onFlash, onOpenProfile, onOpenCard }) {
     if (saving || converting || locating) return;
     setSaveError("");
     if (form.showOnMap && (form.latitude == null || form.longitude == null)) {
-      setSaveError(t("Informe latitude e longitude para aparecer no mapa."));
+      setSaveError(<StatusLabel label="Informe latitude e longitude para aparecer no mapa." />);
       return;
     }
     setSaving(true);
@@ -351,7 +351,7 @@ function Profile({ user, onUser, onFlash, onOpenProfile, onOpenCard }) {
       setEditing(false);
       onFlash(t("Perfil atualizado."));
     } catch (e) {
-      setSaveError(e.message);
+      setSaveError(requestNotice(e));
     } finally {
       setSaving(false);
     }

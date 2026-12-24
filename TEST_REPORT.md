@@ -2,6 +2,10 @@
 
 Base do piloto `bd4dce1`, interface de referência em `83c8f3f`, cobertura adicional de biblioteca em `892681f` e rotação de campos no servidor após `17f6fef`. Execução local com Node 24.22.3 e npm 11.19.1. Bancos, contas e uploads descartáveis. Sem escrita em dados reais, contato com clientes ou cobrança.
 
+## Avisos de acesso e perfil em inglês
+
+Passaram 12 testes direcionados à conta, perfil, interações e catálogo de idioma.
+
 ## Verificação dos valores padrão em homologação
 
 Os 10 testes com PGlite passaram. O ensaio em PostgreSQL 17.12 rejeitou o valor adulterado e aceitou a restauração do literal original na expressão gerada. Expressões diferentes, mesmo para texto equivalente, exigem revisão.

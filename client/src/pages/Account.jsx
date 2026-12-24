@@ -1,4 +1,4 @@
-import { LanguagePicker, useLanguage } from "../Locale.jsx";
+import { LanguagePicker, requestNotice, useLanguage } from "../Locale.jsx";
 import React, { useEffect, useState } from "react";
 import logo from "../logo.jpeg";
 import { api } from "../api.js";
@@ -47,7 +47,7 @@ function Auth({ onLogin, initialError = "", profileLink = false }) {
       setPenalty(["ACCOUNT_BANNED","ACCOUNT_SUSPENDED"].includes(err.code));
       if (err.code==="OTP_REQUIRED") setChallenge(true);
       if (err.code === "INVITE_REQUIRED") setInviteOnly(true);
-      setError(err.message);
+      setError(requestNotice(err));
     } finally {
       setBusy(false);
     }

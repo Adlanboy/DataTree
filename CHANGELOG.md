@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Avisos de acesso e perfil em inglês
+
+Mensagens locais acompanham o idioma atual quando há troca durante uma operação. Dados da conta e motivos enviados pela API permanecem literais.
+
 ## Verificação dos valores padrão em homologação
 
 A conferência PostgreSQL compara os valores de texto, inteiros e reais no formato emitido pelo exportador, sem executar a expressão encontrada no destino.

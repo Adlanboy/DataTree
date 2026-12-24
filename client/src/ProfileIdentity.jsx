@@ -1,4 +1,4 @@
-import { StatusLabel, useLanguage } from "./Locale.jsx";
+import { requestNotice, StatusLabel, useLanguage } from "./Locale.jsx";
 import React, { useState, useEffect } from "react";
 import { api, request } from "./api.js";
 import "./identity.css";
@@ -177,7 +177,7 @@ export function FollowRequests({ user, onUser, onOpenProfile }) {
         setRows(await api(base));
         setNotice(<StatusLabel label="Acesso atualizado." />);
       }
-    } catch (error) { setNotice(error.message); }
+    } catch (error) { setNotice(requestNotice(error)); }
     finally { setBusy(false); }
   }
   return <div className="follow-requests">
@@ -241,7 +241,7 @@ export function Proof({ user, onUser }) {
         onUser(current => ({ ...current, identity: { ...current.identity, verified: data.verified } }));
         setMessage(<StatusLabel label={data.verified ? "Nome verificado por 90 dias." : "Verificação removida."} />);
       }
-    } catch (error) { setMessage(error.message); }
+    } catch (error) { setMessage(requestNotice(error)); }
     finally { setBusy(false); }
   }
   return <details className="identity-proof">

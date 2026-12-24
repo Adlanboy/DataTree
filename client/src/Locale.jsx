@@ -45,6 +45,14 @@ export function StatusLabel({ label, children }) {
   return <>{t(label)}{children}</>;
 }
 
+// Fetch rejects on network failure. HTTP errors instead carry server copy,
+// which may include a moderator's explanation and must stay literal.
+export function requestNotice(error) {
+  return error instanceof TypeError && !error.status
+    ? <StatusLabel label="Não foi possível conectar ao DataTree." />
+    : error.message;
+}
+
 export function LanguagePicker() {
   const { t, locale, choose } = useLanguage();
   return <label className="dt-language">{t("Idioma")}

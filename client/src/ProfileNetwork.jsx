@@ -1,4 +1,4 @@
-import { useLanguage } from "./Locale.jsx";
+import { requestNotice, useLanguage } from "./Locale.jsx";
 import React, { useEffect, useRef, useState } from "react";
 import { api } from "./api.js";
 
@@ -31,7 +31,7 @@ function NetworkPanel({ Modal, Avatar, profile, initial, onClose, onOpenProfile 
         : result.people);
       setCursor(result.nextCursor);
     } catch (reason) {
-      if (!signal.aborted) setError(reason.message);
+      if (!signal.aborted) setError(requestNotice(reason));
     } finally {
       if (!signal.aborted) setBusy(false);
     }
