@@ -224,6 +224,7 @@ export const english = {
   "Sua impressão digital": "Your key fingerprint",
   "Importar cópia da chave privada protegida": "Import encrypted private key backup",
   "Guarde uma cópia da chave privada e sua frase. Não há recuperação da frase nem substituição automática da chave.": "Keep a backup of your private key and its passphrase. There is no passphrase recovery or automatic key replacement.",
+  "Após 5 minutos sem interação nesta janela, a chave é bloqueada e o rascunho local é descartado.": "After 5 minutes of inactivity in this window, the key locks and the local draft is discarded.",
   "Frase secreta da chave": "Key passphrase",
   "Desbloquear nesta janela": "Unlock in this window",
   "Criar e publicar chave pública": "Create and publish public key",

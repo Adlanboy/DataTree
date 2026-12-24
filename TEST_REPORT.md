@@ -2,6 +2,10 @@
 
 Base do piloto `bd4dce1`, interface de referência em `83c8f3f`, cobertura adicional de biblioteca em `892681f` e rotação de campos no servidor após `17f6fef`. Execução local com Node 24.22.3 e npm 11.19.1. Bancos, contas e uploads descartáveis. Sem escrita em dados reais, contato com clientes ou cobrança.
 
+## Bloqueio do painel protegido após inatividade
+
+Passaram os arquivos de teste do painel OpenPGP e dos catálogos. O teste de relógio controlado exercita renovação por digitação, atividade fora do painel e o bloqueio antes do clique após uma suspensão.
+
 ## Avisos de acesso e perfil em inglês
 
 Passaram 12 testes direcionados à conta, perfil, interações e catálogo de idioma.

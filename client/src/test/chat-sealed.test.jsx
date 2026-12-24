@@ -152,3 +152,30 @@ test("trocar a frase valida a chave e só exporta a nova cópia cifrada pelo sel
   assert.equal(Buffer.concat(chunks).toString(),updated);
   assert.deepEqual(traffic,[["/api/messages/b/keys",undefined]]);
 });
+
+test("a proteção por inatividade considera apenas o painel e bloqueia o primeiro clique após suspensão",async t=>{
+  let clock=Date.now(),closed=0,published=false;
+  t.mock.method(Date,"now",()=>clock);
+  vi.stubGlobal("fetch",async(_url,options)=>{
+    if (options?.method==="PUT") published=true;
+    return Response.json({mine:null,theirs:null});
+  });
+  const Modal=({children})=><div>{children}</div>;
+  const view=render(<><button type="button">Fora</button>
+    <ChatSealed Modal={Modal} user={{id:"idle"}} peer={{id:"b"}} onClose={()=>closed++}/></>);
+  const input=await screen.findByLabelText("Frase secreta da chave");
+  clock+=270000;
+  fireEvent.input(input,{target:{value:crypto.randomUUID()}});
+  clock+=40000;
+  fireEvent(window,new Event("focus"));
+  assert.equal(closed,0);
+  clock+=240000;
+  fireEvent.click(screen.getByText("Fora"));
+  clock+=20000;
+  fireEvent.click(screen.getByText("Criar e publicar chave pública"));
+  assert.equal(closed,1);
+  assert.equal(published,false);
+  fireEvent(window,new Event("focus"));
+  assert.equal(closed,1);
+  view.unmount();
+});

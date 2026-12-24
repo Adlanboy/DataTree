@@ -45,10 +45,16 @@ export default function ChatSealed({ Modal, user, peer, message, onClose, onSent
   const mounted = useRef(true);
   const path = "/messages/"+encodeURIComponent(peer.id);
   const reading = !!message;
+  const intro = useRef(null);
   const close = useRef(onClose);
   close.current = onClose;
   useEffect(() => {
     mounted.current = true;
+    const panel=intro.current.parentElement;
+    const idleMs=5*60*1000;
+    let idleUntil=Date.now()+idleMs;
+    let idleTimer;
+    const interactions=["keydown","pointerdown","click","input","wheel"];
     function lock() {
       mounted.current=false;
       local.current=null;
@@ -56,6 +62,7 @@ export default function ChatSealed({ Modal, user, peer, message, onClose, onSent
       retry.current=null;
     }
     function leave() {
+      if (!mounted.current) return;
       lock();
       close.current?.();
     }
@@ -64,16 +71,38 @@ export default function ChatSealed({ Modal, user, peer, message, onClose, onSent
         leave();
     }
     const deadline = message?.expires_at ? Date.parse(message.expires_at) : null;
-    const check = () => {
-      if ((reading && local.current && document.visibilityState==="hidden") ||
-          (deadline !== null && !(deadline > Date.now()))) leave();
-    };
+    function expired() {
+      return Date.now()>=idleUntil || (deadline!==null && !(deadline>Date.now()));
+    }
+    function check() {
+      if (expired() || (reading && local.current && document.visibilityState==="hidden")) leave();
+    }
+    function activity(event) {
+      // Timers may have been suspended while the device slept. Check the
+      // previous deadline before allowing the first input after waking.
+      if (!mounted.current || expired()) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        leave();
+        return;
+      }
+      if (document.visibilityState==="hidden") return;
+      idleUntil=Date.now()+idleMs;
+      window.clearTimeout(idleTimer);
+      idleTimer=window.setTimeout(leave,idleMs);
+    }
+    idleTimer=window.setTimeout(leave,idleMs);
+    for (const type of interactions) panel.addEventListener(type,activity,true);
+    window.addEventListener("focus",check);
     const timer = deadline !== null ? window.setTimeout(leave,Math.max(0,deadline-Date.now())) : null;
     document.addEventListener("visibilitychange",check);
     window.addEventListener("storage",changed);
     window.addEventListener("pagehide",leave);
     return () => {
       lock();
+      window.clearTimeout(idleTimer);
+      for (const type of interactions) panel.removeEventListener(type,activity,true);
+      window.removeEventListener("focus",check);
       if (timer !== null) window.clearTimeout(timer);
       document.removeEventListener("visibilitychange",check);
       window.removeEventListener("storage",changed);
@@ -90,7 +119,7 @@ export default function ChatSealed({ Modal, user, peer, message, onClose, onSent
     return () => controller.abort();
   },[path,refresh]);
   async function run(action) {
-    if (busy) return;
+    if (busy || !mounted.current) return;
     setBusy(true);
     setError("");
     try { await action(); }
@@ -220,7 +249,8 @@ export default function ChatSealed({ Modal, user, peer, message, onClose, onSent
     if (mounted.current) onSent();
   }
   return <Modal title={t("Texto protegido • OpenPGP")} className="chat-studio" onClose={onClose} busy={busy}>
-    <p>{t("O texto e o anexo enviados nesta janela usam criptografia de ponta a ponta. Destino, horário e tamanho aproximado são visíveis ao servidor. O campo habitual da conversa continua sem essa proteção.")}</p>
+    <p ref={intro}>{t("O texto e o anexo enviados nesta janela usam criptografia de ponta a ponta. Destino, horário e tamanho aproximado são visíveis ao servidor. O campo habitual da conversa continua sem essa proteção.")}</p>
+    <small>{t("Após 5 minutos sem interação nesta janela, a chave é bloqueada e o rascunho local é descartado.")}</small>
     {error && <p role="alert">{error}</p>}
     {!keys ? <p role="status">{t("Consultando chaves…")}</p> : <>
       {keys.me && <p>{t("Sua impressão digital")}<br/><code>{keys.me}</code></p>}

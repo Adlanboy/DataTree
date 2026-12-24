@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Bloqueio do painel protegido após inatividade
+
+O painel informa o descarte após cinco minutos sem interação. A volta de suspensão revalida o prazo antes da próxima ação, inclusive durante a composição.
+
 ## Avisos de acesso e perfil em inglês
 
 Mensagens locais acompanham o idioma atual quando há troca durante uma operação. Dados da conta e motivos enviados pela API permanecem literais.
