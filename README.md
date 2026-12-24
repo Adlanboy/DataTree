@@ -64,7 +64,7 @@ O documento OpenAPI da instância está em **Configurações → Segurança e di
 
 ## Backup, atualização e recuperação
 
-**Antes de atualizar para a migração 12**, confirme que a chave de campos permanece a mesma e verifique um backup completo em uma pasta isolada. O servidor vincula a chave ao banco e protege o histórico de conversas diretas, mensagens de grupo, enquetes, tarefas, posts de assinantes, cartões e currículos de perfil em lotes. Se o piloto usava a chave de sessão como chave de campos, troque-a apenas pelo procedimento de [rotação em cópia](DEPLOYMENT.md). O [painel OpenPGP](docs/CHAT.md) oferece a opção separada de criptografia de ponta a ponta.
+**Antes de atualizar para a migração 13**, confirme que a chave de campos permanece a mesma e verifique um backup completo em uma pasta isolada. O servidor vincula a chave ao banco e protege o histórico de conversas diretas, mensagens de grupo, enquetes, tarefas, posts de assinantes, cartões, currículos de perfil e motivos de moderação em lotes. Se o piloto usava a chave de sessão como chave de campos, troque-a apenas pelo procedimento de [rotação em cópia](DEPLOYMENT.md). O [painel OpenPGP](docs/CHAT.md) oferece a opção separada de criptografia de ponta a ponta.
 
 Para uma cópia automática no primeiro reinício de cada dia UTC, configure `PILOT_BACKUP_DIR` com uma pasta absoluta privada e cifrada, já existente fora do projeto, dos dados e dos uploads. Consulte [operação e retenção](DEPLOYMENT.md).
 

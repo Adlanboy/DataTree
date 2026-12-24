@@ -70,6 +70,8 @@ function partialFilter(db, idx, columns) {
 // Fixed application rules shared by the source preflight and destination.
 // Never translate an expression or trigger supplied by a backup.
 const protectedColumns = new Map([
+  ["moderation_log", "reason = '' AND length(sealed)>0"],
+  ["penalty_fields", "length(sealed)>0"],
   ["profile_identity", "resume = '{}' AND length(sealed)>0"],
   ["profile_cards", "title = '' AND description = '' AND theme = '' AND links = '[]' AND length(sealed)>0"],
   ["messages", "text = ''"],
@@ -87,7 +89,8 @@ const protectedColumns = new Map([
 ]);
 
 function protectStaging(db, table) {
-  const rule = protectedColumns.get(table.name);
+  const rule = table.name==="users" && table.columns.some(c=>c.name==="penalty_reason")
+    ? "penalty_reason = ''" : protectedColumns.get(table.name);
   const pending = () => new Error("Conclua a proteção de campos em cópia isolada antes de exportar " + table.name + ".");
   if (table.name === "legacy_feed_filters" ||
       (table.name === "feed_filters" && !table.columns.some(c => c.name === "sealed"))) throw pending();

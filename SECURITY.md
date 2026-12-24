@@ -36,6 +36,10 @@ Restrinja logs, cópias, mídia temporária, banco e chaves aos operadores autor
 
 Antes de abrir ao público, defina controlador, finalidade e base legal por operação, retenção de backups, transparência, resposta a incidentes, contratos com operadores, transferências internacionais e atendimento aos titulares e responsáveis. Os controles técnicos não comprovam conformidade jurídica. As suítes locais não substituem auditoria independente.
 
+### Decisões administrativas
+
+A versão 13 protege as justificativas de moderação e permite sua rotação na cópia restaurada. O histórico conserva IDs, ação, horário e autoria legíveis para auditoria. Um administrador com acesso à chave e ao banco ainda pode ler o conteúdo. Mantenha cópias anteriores, diário SQLite e volumes sob proteção e restrinja o acesso operacional.
+
 ### Rascunhos de publicação
 
 A inicialização converte conteúdo, descrição de imagem e opções antigas em lotes transacionais de até 64 registros com AES-256-GCM. O titular e a revisão integram o contexto autenticado. A referência do arquivo, o horário, a revisão e o titular permanecem disponíveis para relacionamentos e concorrência. A exportação autenticada usa a mesma leitura que o editor. A migração não apaga cópias de segurança e vestígios anteriores em páginas livres ou no WAL. Preserve a chave junto ao plano de recuperação, separada do banco, e não execute uma versão anterior contra a base já convertida.

@@ -2,6 +2,10 @@
 
 Base do piloto `bd4dce1`, interface de referência em `83c8f3f`, cobertura adicional de biblioteca em `892681f` e rotação de campos no servidor após `17f6fef`. Execução local com Node 24.22.3 e npm 11.19.1. Bancos, contas e uploads descartáveis. Sem escrita em dados reais, contato com clientes ou cobrança.
 
+## Migração 13 para motivos de moderação
+
+Passaram 120 testes dirigidos de API, segurança, mensagens, migrações e exportação. O teste interrompeu dois lotes de 129 decisões e 129 contas, girou a chave numa cópia e verificou o texto recuperado, o vínculo com o autor e a recusa de gravações abertas. PostgreSQL 17.12 importou 104 tabelas e 2.070 linhas com 67 índices adicionais, recusou justificativas em texto aberto e concluiu reversão e concorrência com oito escritores.
+
 ## Primeira abertura em Android 35
 
 A execução 51381933120 gerou e inspecionou APK e AAB em 23534f2. O Android 35 levou 696 s para iniciar, instalou os APKs e registrou falha nativa na primeira abertura. O teste de recriação não chegou a rodar. O script atualizado passou na verificação de sintaxe do Bash.

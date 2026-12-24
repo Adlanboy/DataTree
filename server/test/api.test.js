@@ -680,6 +680,14 @@ test("staff suspends users; penalties block login and existing tokens, expire an
     assert.equal((await call(route, { session, method: "POST", body: { action: "suspend", days: 3, reason: "Regra" } })).status, 403);
   const result = await call(route, { session: staff, method: "POST", body: { action: "suspend", days: 3, reason: "Violação" } });
   assert.equal(result.status, 200);
+  assert.equal(result.data.penaltyReason,"Violação");
+  assert.equal(db.prepare("SELECT penalty_reason FROM users WHERE id=?").get(target.user.id).penalty_reason,"");
+  const audit=db.prepare("SELECT * FROM moderation_log WHERE target_id=? AND action='suspend'").get(target.user.id);
+  assert.equal(audit.reason,"");
+  assert.ok(audit.sealed);
+  const visible=(await call("/moderation/log",{session:staff})).data.find(row=>row.id===audit.id);
+  assert.equal(visible.reason,"3 dia(s): Violação");
+  assert.equal(visible.sealed,undefined);
   assert(Math.abs(Date.parse(result.data.suspendedUntil) - Date.now() - 3 * 86400000) < 10000);
   for (const protectedRoute of ["/me", "/feed", "/videos", "/users/owner", "/files", "/notifications"]){
     const response = await call(protectedRoute, { session: target });
@@ -690,11 +698,13 @@ test("staff suspends users; penalties block login and existing tokens, expire an
   assert.equal((await call("/posts", { session: target, method: "POST", body: { content: "Bloqueado" } })).status, 403);
   const login = await call("/auth/login", { method: "POST", body: { email: "suspendme@example.com", password: "secret123" } });
   assert.equal(login.data.code, "ACCOUNT_SUSPENDED");
+  assert.equal(login.data.reason, "Violação");
   db.prepare("UPDATE users SET suspended_until=? WHERE id=?").run(new Date(Date.now() - 1000).toISOString(), target.user.id);
   assert.equal((await call("/me", { session: target })).status, 200);
   await call(route, { session: staff, method: "POST", body: { action: "suspend", days: 1, reason: "Regra" } });
   assert.equal((await call(route, { session: staff, method: "POST", body: { action: "clear", reason: "Revisão" } })).status, 200);
   assert.equal((await call("/me", { session: target })).status, 200);
+  assert.equal(db.prepare("SELECT 1 FROM penalty_fields WHERE user_id=?").get(target.user.id),undefined);
   for (const account of [staff, dev])
     assert.equal((await call(`/moderation/users/${account.user.id}/penalty`, { session: staff, method: "POST", body: { action: "suspend", days: 1, reason: "Regra" } })).status, 403);
 });

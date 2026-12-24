@@ -7,10 +7,10 @@ import { restriction, installModeration } from "./moderation.js";
 export function installProfileRoutes(app, {
   db, invalid, text, bodyText, webUrl, now, id, bool, publicUser,
   getUser, isFollowing, canSeeUser, createNotification, identity,
-  cardFields, auth, userWithStats
+  cardFields, vault, penalties, auth, userWithStats
 }) {
   // ---------- Profile ----------
-  installModeration(app, { db, auth, getUser, publicUser, text, invalid, id, now });
+  installModeration(app, { db, vault, penalties, auth, getUser, publicUser, text, invalid, id, now });
   const unpublishCard = installCards(app, { cardFields, db, auth, invalid, text, restriction });
   app.get("/api/me", auth, (req, res) => {
     const u = getUser(req.user.id);

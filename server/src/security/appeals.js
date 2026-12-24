@@ -1,3 +1,4 @@
+import { recordDecision } from "./moderation-fields.js";
 import bcrypt from "bcryptjs";
 import {randomUUID} from "node:crypto";
 import {limiter} from "./transport.js";
@@ -54,8 +55,8 @@ export function installAppeals(app,{db,vault,auth,otp,byEmail,getUser,restrictio
     const at=Date.now();
     const sealed=fields.seal(row,{...fields.open(row),decision,shareDecision});
     db.prepare("UPDATE appeals SET reviewed_at=?,reviewer=?,sealed=? WHERE id=?").run(at,actor,sealed,id);
-    db.prepare("INSERT INTO moderation_log(id,actor_id,target_id,action,reason,created_at) VALUES (?,?,?,?,?,?)")
-      .run(randomUUID(),actor,row.user_id,"review-appeal","Decisão registrada no recurso "+id,new Date(at).toISOString());
+    recordDecision(db,vault,{id:randomUUID(),actor,target:row.user_id,action:"review-appeal",
+      reason:"Decisão registrada no recurso "+id,at:new Date(at).toISOString()});
     return true;
   });
   app.patch("/api/appeals/:id",auth,dev,(req,res)=>{

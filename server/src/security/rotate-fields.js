@@ -1,3 +1,4 @@
+import {auditContext,penaltyContext} from "./moderation-fields.js";
 import {resumeContext} from "./resume-fields.js";
 import {cardContext} from "./card-fields.js";
 import {spaceContext} from "./space-content.js";
@@ -21,6 +22,8 @@ export function verifyFieldKey(db,fields) {
 }
 
 const operations=[
+  ["moderation_log","sealed",auditContext],
+  ["penalty_fields","sealed",penaltyContext],
   ["profile_identity","sealed",resumeContext],
   ["profile_cards","sealed",cardContext],
   ["appeals","sealed",appealContext],

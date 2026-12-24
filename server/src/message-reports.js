@@ -1,3 +1,4 @@
+import { recordDecision } from "./security/moderation-fields.js";
 import { protectCases } from "./security/case-fields.js";
 import { permissions, canModerate } from "./moderation.js";
 
@@ -50,8 +51,7 @@ export function installMessageReports(app,{db,bodies,vault,auth,invalid,text,id,
       if (!db.prepare(`UPDATE chat_reports SET reviewed_at=?,sealed=NULL,excerpt=NULL,details=''
         WHERE id=? AND reviewed_at IS NULL`).run(now(),req.params.id).changes) return false;
       if (action==="remove" && !row.deleted_at) redact(row);
-      db.prepare(`INSERT INTO moderation_log(id,actor_id,target_id,action,reason,created_at)
-        VALUES (?,?,?,?,?,?)`).run(id(),req.user.id,row.sender_id,action+"-chat-report",reason,now());
+      recordDecision(db,vault,{id:id(),actor:req.user.id,target:row.sender_id,action:action+"-chat-report",reason,at:now()});
       return true;
     }).immediate();
     return done ? res.sendStatus(204) : missing(res);

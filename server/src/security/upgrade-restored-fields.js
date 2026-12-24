@@ -1,3 +1,4 @@
+import {protectModeration} from "./moderation-fields.js";
 import { protectResumes } from "./resume-fields.js";
 import { protectCards } from "./card-fields.js";
 import { protectDrafts } from "../post-drafts.js";
@@ -16,6 +17,7 @@ export function finishRestoredFields(db, key) {
   const fields = vault(key);
   verifyFieldKey(db,fields);
   const table = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?");
+  protectModeration(db,fields);
   protectCards(db,fields);
   protectResumes(db,fields);
   protectDevices(db,fields);

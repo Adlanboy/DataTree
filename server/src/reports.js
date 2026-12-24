@@ -1,3 +1,4 @@
+import { recordDecision } from "./security/moderation-fields.js";
 import { protectCases } from "./security/case-fields.js";
 import { commentVisibility } from "./feed-schema.js";
 import { canModerate, permissions } from "./moderation.js";
@@ -137,9 +138,8 @@ export function installReports(app, { db, vault, auth, canViewPost, getUser, inv
       if (!result.changes) return false;
       if (decision === "remove") db.prepare("UPDATE comments SET text='',edited_at=NULL,deleted_at=? WHERE id=?")
         .run(timestamp, comment.id);
-      db.prepare(`INSERT INTO moderation_log(id,actor_id,target_id,post_id,comment_id,action,reason,created_at)
-        VALUES (?,?,?,?,?,?,?,?)`).run(id(), req.user.id, comment.user_id, comment.post_id, comment.id,
-        decision === "remove" ? "remove-comment" : "close-comment-reports", reason, timestamp);
+      recordDecision(db,vault,{id:id(),actor:req.user.id,target:comment.user_id,post:comment.post_id,
+        comment:comment.id,action:decision === "remove" ? "remove-comment" : "close-comment-reports",reason,at:timestamp});
       return true;
     })();
     if (!done) return res.status(404).json({ error: "Não há denúncias abertas para este comentário." });
@@ -154,8 +154,8 @@ export function installReports(app, { db, vault, auth, canViewPost, getUser, inv
     const reason = text(req.body?.reason, "Motivo da revisão", 1000, { required: true });
     db.transaction(() => {
       const result = db.prepare("UPDATE post_reports SET closed_at=? WHERE post_id=? AND closed_at IS NULL").run(now(), post.id);
-      if (result.changes) db.prepare(`INSERT INTO moderation_log (id,actor_id,target_id,post_id,action,reason,created_at)
-        VALUES (?,?,?,?,?,?,?)`).run(id(), req.user.id, post.author_id, post.id, "close-reports", reason, now());
+      if (result.changes) recordDecision(db,vault,{id:id(),actor:req.user.id,target:post.author_id,
+        post:post.id,action:"close-reports",reason,at:now()});
     })();
     res.status(204).end();
   });

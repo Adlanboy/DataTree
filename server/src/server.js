@@ -1,3 +1,4 @@
+import { protectModeration } from "./security/moderation-fields.js";
 import { localizeErrors } from "./i18n/errors.js";
 import { installMinorSafeguards, minorStatus, protectedContactPolicy } from "./security/minors.js";
 import { installOperations } from "./operations.js";
@@ -203,6 +204,12 @@ migrateModeration(db);
 migrate(db);
 const cardFields = protectCards(db,fields);
 const resumes = protectResumes(db,fields);
+const penalties = protectModeration(db,fields);
+function accountRestriction(user) {
+  const blocked=restriction(user);
+  if (blocked) blocked.reason=penalties.read(user.id);
+  return blocked;
+}
 const postColumns = db.prepare("PRAGMA table_info(posts)").all().map((column) => column.name);
 if (!postColumns.includes("edited_at")) db.exec("ALTER TABLE posts ADD COLUMN edited_at TEXT");
 if (!postColumns.includes("edit_version")) db.exec("ALTER TABLE posts ADD COLUMN edit_version INTEGER NOT NULL DEFAULT 0");
@@ -352,7 +359,7 @@ function auth(req, res, next) {
       .status(401)
       .json({ error: "Sessão expirada. Faça login novamente." });
   }
-  const blocked = restriction(req.account);
+  const blocked = accountRestriction(req.account);
   if (blocked) return res.status(403).json(blocked);
   if (req.method==="POST") {
     if (/^\/api\/posts(?:\/[^/]+\/comments)?\/?$/i.test(req.path)) return limitPosts(req,res,next);
@@ -383,7 +390,7 @@ const sendSession = (res, user, token) => res.json({
   token, user: { ...userWithStats(user, user.id), email: user.email, identity: identity.read(user) }
 });
 const accounts = installAccounts(app, {
-  db, auth, secret: JWT_SECRET, vault: fields, getUser, restriction, invalid, respond: sendSession,
+  db, auth, secret: JWT_SECRET, vault: fields, getUser, restriction: accountRestriction, invalid, respond: sendSession,
 });
 const bindLive = server => attachSockets(server, { accounts, getUser, restriction, liveEvents });
 function userWithStats(user, viewerId = user.id) {
@@ -466,7 +473,7 @@ app.get("/api/health", (req, res) =>
 
 installCredentials(app, { db, accounts, respond: sendSession, id, now, text, invalid });
 
-installProfileRoutes(app, { cardFields,
+installProfileRoutes(app, { cardFields, vault: fields, penalties,
   db, invalid, text, bodyText, webUrl, now, id, bool, publicUser,
   getUser, isFollowing, canSeeUser, createNotification, identity,
   auth, userWithStats

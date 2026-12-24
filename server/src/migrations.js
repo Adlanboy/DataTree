@@ -153,6 +153,23 @@ const migrations = [
     CREATE TRIGGER encrypt_resume_update BEFORE UPDATE OF resume,sealed ON profile_identity
     WHEN NEW.sealed IS NULL OR length(NEW.sealed)=0 OR NEW.resume<>'{}'
     BEGIN SELECT RAISE(ABORT,'Use o campo protegido do perfil.'); END;
+  `],
+  [13,"moderation-fields",`
+    CREATE TABLE IF NOT EXISTS moderation_log (
+      id TEXT PRIMARY KEY, actor_id TEXT NOT NULL, target_id TEXT, post_id TEXT,
+      action TEXT NOT NULL, reason TEXT NOT NULL, created_at TEXT NOT NULL
+    );
+    ALTER TABLE moderation_log ADD COLUMN sealed TEXT;
+    CREATE INDEX pending_moderation_fields ON moderation_log(id) WHERE sealed IS NULL;
+    CREATE TRIGGER protect_moderation_insert BEFORE INSERT ON moderation_log
+    WHEN NEW.sealed IS NULL OR length(NEW.sealed)=0 OR NEW.reason<>''
+    BEGIN SELECT RAISE(ABORT,'Use o motivo protegido.'); END;
+    CREATE TRIGGER protect_moderation_update BEFORE UPDATE OF reason,sealed ON moderation_log
+    WHEN NEW.sealed IS NULL OR length(NEW.sealed)=0 OR NEW.reason<>''
+    BEGIN SELECT RAISE(ABORT,'Use o motivo protegido.'); END;
+    CREATE TABLE penalty_fields (
+      user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, sealed TEXT NOT NULL CHECK(length(sealed)>0)
+    );
   `]
 ];
 
@@ -162,6 +179,8 @@ export function migrate(db) {
     for (const [version,name,sql] of migrations) {
       if (db.prepare('SELECT 1 FROM schema_migrations WHERE version=?').get(version)) continue;
       db.exec(sql);
+      if (version===13 && db.prepare("SELECT 1 FROM pragma_table_info('users') WHERE name='penalty_reason'").get())
+        db.exec("CREATE INDEX pending_penalty_fields ON users(id) WHERE penalty_reason<>''");
       db.prepare('INSERT INTO schema_migrations VALUES(?,?,?)').run(version,name,Date.now());
     }
     if (db.prepare('SELECT max(version) v FROM schema_migrations').get().v > migrations.at(-1)[0])

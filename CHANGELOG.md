@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Migração 13 para motivos de moderação
+
+A API grava as justificativas de decisões administrativas e de punições usando a chave dos campos. A leitura no painel continua sujeita à hierarquia. O titular suspenso recebe o motivo pelo login e pelas sessões existentes.
+
 ## Primeira abertura em Android 35
 
 O teste offline usa SwiftShader com OpenGL e prioriza a imagem AOSP. O diagnóstico limita a saída a informações técnicas da falha.

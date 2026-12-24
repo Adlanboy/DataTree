@@ -7,6 +7,7 @@ import { appendFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { vault } from "../src/security/vault.js";
+import { recordDecision, protectModeration } from "../src/security/moderation-fields.js";
 import { protectResumes } from "../src/security/resume-fields.js";
 import { protectCards } from "../src/security/card-fields.js";
 import { exportSql } from "../src/export-postgres.js";
@@ -37,6 +38,9 @@ try {
   try {
     const insert=db.prepare("INSERT INTO users(id,name,username,email,password_hash,created_at) VALUES(?,?,?,?,?,?)");
     for (const id of ["owner","viewer"]) insert.run(id,"Árvore "+id,id,id+"@example.org",randomBytes(32).toString("hex"),new Date().toISOString());
+    const fields=vault(process.env.JWT_SECRET);
+    recordDecision(db,fields,{id:"review",actor:"viewer",target:"owner",action:"ban",reason:"Teste privado",at:"2026-12-20"});
+    protectModeration(db,fields).set("owner","Teste privado");
     card=protectCards(db,vault(process.env.JWT_SECRET)).seal({user_id:"owner"},
       {title:"Título privado", description:"",theme:"grafite",links:[]});
     db.prepare("INSERT INTO profile_cards(user_id,title,description,theme,links,sealed) VALUES('owner','','','','[]',?)").run(card);
@@ -116,6 +120,9 @@ try {
   assert.equal(query(schema+`SELECT count(*),sum(at) FROM root_usage;`),"2048|2098176");
   const imported=query(schema+"SELECT body_sealed FROM messages WHERE id='m' AND text='';");
   assert.ok(encrypted===imported);
+  assert.equal(query(schema+"SELECT count(*) FROM moderation_log WHERE reason='' AND length(sealed)>0;"),"1");
+  assert.throws(()=>query(schema+"UPDATE moderation_log SET reason='aberto';"),e=>/check constraint/.test(e.stderr));
+  assert.throws(()=>query(schema+"UPDATE users SET penalty_reason='aberto';"),e=>/check constraint/.test(e.stderr));
   assert.equal(query(schema+"SELECT sealed FROM profile_identity WHERE user_id='owner' AND resume='{}';"),resume);
   assert.throws(()=>query(schema+"UPDATE profile_identity SET resume='aberto' WHERE user_id='owner';"),e=>/check constraint/.test(e.stderr));
   assert.equal(query(schema+"SELECT sealed FROM profile_cards WHERE user_id='owner' AND title='' AND links='[]';"),card);
