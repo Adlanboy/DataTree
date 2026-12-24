@@ -10,13 +10,20 @@ export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/c
 export ANDROID_AVD_HOME="$RUNNER_TEMP/datatree-avd"
 mkdir -m 700 "$ANDROID_AVD_HOME"
 image='system-images;android-35;google_apis;x86_64'
+# The offline test needs a WebView, but no Google services. Prefer the
+# smaller AOSP image where the SDK catalog provides it.
+sdkmanager --list > "$RUNNER_TEMP/datatree-images.txt" </dev/null
+if grep -Fq 'system-images;android-35;default;x86_64' "$RUNNER_TEMP/datatree-images.txt"; then
+  image='system-images;android-35;default;x86_64'
+fi
+echo "Imagem do teste = $image"
 sdkmanager --install "$image" </dev/null
 echo no | avdmanager create avd --name DataTreeTest --package "$image" --device pixel_2
 sed -i -E '/^hw.lcd.(width|height|density)[[:space:]]*=/d' "$ANDROID_AVD_HOME/DataTreeTest.avd/config.ini"
 cat >> "$ANDROID_AVD_HOME/DataTreeTest.avd/config.ini" <<'PROFILE'
-hw.lcd.width=720
-hw.lcd.height=1280
-hw.lcd.density=320
+hw.lcd.width=540
+hw.lcd.height=960
+hw.lcd.density=240
 PROFILE
 adb start-server
 if adb devices | grep -q '^emulator-5554'; then exit 2; fi
@@ -29,7 +36,7 @@ if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
 fi
 echo "Aceleração do AVD = $acceleration"
 "$ANDROID_HOME/emulator/emulator" -avd DataTreeTest -port 5554 -no-snapshot -no-audio -no-boot-anim -no-window \
-  -camera-front none -camera-back none -gpu swiftshader_indirect -cores 2 -memory 1536 \
+  -camera-front none -camera-back none -gpu swiftshader -feature -Vulkan -cores 2 -memory 1536 \
   -accel "$acceleration" >"$RUNNER_TEMP/avd.log" 2>&1 &
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true' EXIT
@@ -46,9 +53,10 @@ if (( SECONDS >= deadline )); then
 fi
 echo "Android pronto após ${SECONDS}s de execução."
 device shell input keyevent KEYCODE_WAKEUP
-device shell input swipe 350 1100 350 200 300
+device shell input swipe 270 820 270 150 300
 device shell wm size
 device shell wm density
+device shell dumpsys webviewupdate | grep -E 'Current WebView package|Minimum WebView version' || true
 device shell cat /proc/meminfo | grep '^MemTotal:'
 echo "Instalando aplicativo e teste instrumentado."
 device install -t "$apk"
@@ -58,8 +66,11 @@ device install -t "$test_apk"
 diagnose() {
   device shell dumpsys activity exit-info com.datatree.app 2>/dev/null |
     grep -E 'reason=|subreason=|status=' | cut -c 1-160 | head -12 || true
+  device logcat -d -v brief chromium:E libc:F '*:S' 2>/dev/null |
+    grep -oE '(FATAL|ERROR):[[:alnum:]_./-]+\([0-9]+\)|Check failed: [[:alnum:]_.()! =<>-]+|Fatal signal [0-9]+ \([A-Z]+\)' |
+    tail -16 || true
   device logcat -b crash -d -v brief AndroidRuntime:E DEBUG:E '*:S' 2>/dev/null |
-    grep -E 'FATAL EXCEPTION|Process: com.datatree|Exception|Caused by:|Error:|at (com.datatree|com.getcapacitor|androidx.test|android.app|android.webkit)|signal [0-9]+' |
+    grep -E 'FATAL EXCEPTION|Process: com.datatree|Exception|Caused by:|Error:|at (com.datatree|com.getcapacitor|androidx.test|android.app|android.webkit)|signal [0-9]+|#[0-9]+ pc [0-9a-f]+ .*\.so' |
     cut -c 1-200 | tail -32 || true
 }
 trap diagnose ERR
@@ -67,7 +78,7 @@ echo "Verificando a primeira abertura antes da instrumentação."
 device shell am start -n com.datatree.app/.MainActivity
 deadline=$((SECONDS+180))
 while (( SECONDS < deadline )); do
-  if device shell dumpsys window | grep 'mCurrentFocus=' | grep -F 'com.datatree.app/.MainActivity'; then break; fi
+  if device shell dumpsys window | grep 'mCurrentFocus=' | grep -E 'com\.datatree\.app/(com\.datatree\.app)?\.MainActivity'; then break; fi
   sleep 3
 done
 (( SECONDS < deadline ))

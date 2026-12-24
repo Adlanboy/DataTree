@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Primeira abertura em Android 35
+
+O teste offline usa SwiftShader com OpenGL e prioriza a imagem AOSP. O diagnóstico limita a saída a informações técnicas da falha.
+
 ## Conferência do esquema PostgreSQL
 
 A conferência posterior à carga verifica índices B-tree, ordem das chaves e filtros, chaves estrangeiras, unicidade e presença dos valores padrão. O servidor mantém a operação em SQLite.

@@ -28,3 +28,5 @@ Durante a retomada, o limite de execução de um agente auxiliar e reinícios do
 O limite temporário de aprovação para envio ao GitHub foi resolvido na retomada da sessão. Na execução Android 51180951427 a emulação por software iniciou o sistema, mas a etapa expirou durante a instalação. O ajuste de prazo e o teste em hardware exigem confirmação independente.
 
 A execução 51184399785 superou a etapa de instalação, mas o processo de instrumentação Android encerrou antes de informar o resultado. A nova verificação separa a abertura pela Activity da execução do AndroidJUnitRunner. É necessário confirmar ambas.
+
+Na [execução 51381933120](https://github.com/Adlanboy/DataTree/actions/runs/51381933120), o emulador Android 35 sem KVM instalou os dois APKs. A primeira abertura falhou com encerramento nativo e SIGTRAP antes da instrumentação. O log também registra DeadSystemException. A causa exata permanece incerta. O teste agora prefere a imagem AOSP disponível no SDK e usa renderização OpenGL por software, com resolução menor e a mesma largura lógica.
