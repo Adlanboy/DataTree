@@ -86,6 +86,10 @@ try {
   };
   reversible(["ALTER TABLE datatree_import.users ADD COLUMN extra text;",
     "ALTER TABLE datatree_import.users DROP COLUMN extra;"],/Colunas divergentes/);
+  // Keep the same expression shape as the exporter, changing just the bytes.
+  const setRole=text=>`ALTER TABLE datatree_import.users ALTER COLUMN role
+    SET DEFAULT convert_from(decode('${Buffer.from(text).toString("hex")}','hex'),'UTF8');`;
+  reversible([setRole("Alterado"),setRole("Usuário")],/Valores padrão divergentes/);
   const openIndex=filter=>`DROP INDEX datatree_import.appeal_open;
     CREATE UNIQUE INDEX appeal_open ON datatree_import.appeals(user_id ASC NULLS FIRST) WHERE reviewed_at IS ${filter};`;
   reversible([openIndex("NOT NULL"),openIndex("NULL")],/Índices divergentes/);
@@ -144,7 +148,7 @@ try {
   assert.ok(inserts.every(id=>Number(id)>2048));
   assert.equal(query(schema+"SELECT count(*) FROM appeals WHERE reviewed_at IS NULL;"),"1");
   console.log(JSON.stringify({postgres:query("SHOW server_version;"),...stats,rollback:true,
-    missingBatchRejected:true,swappedValuesRejected:true,reconciliation:true,indexDriftRejected:true,protectedColumns:true,batches:batches.length,writers}));
+    missingBatchRejected:true,swappedValuesRejected:true,reconciliation:true,indexDriftRejected:true,defaultDriftRejected:true,protectedColumns:true,batches:batches.length,writers}));
 } finally {
   if (started) run("pg_ctl",["-D",directory,"-w","-m","fast","stop"]);
   rmSync(root,{recursive:true,force:true});

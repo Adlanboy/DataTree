@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Verificação dos valores padrão em homologação
+
+A conferência PostgreSQL compara os valores de texto, inteiros e reais no formato emitido pelo exportador, sem executar a expressão encontrada no destino.
+
 ## Leitura de alertas após revogação
 
 O filtro de acesso ao histórico de mensagens agora vale para cursores, marcações individuais e leitura em lote.

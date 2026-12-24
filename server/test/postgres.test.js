@@ -173,6 +173,11 @@ test("homologação traduz padrões literais e índices ordenados e omite expres
     CREATE UNIQUE INDEX ignore_case ON users(label COLLATE NOCASE);`);
   let sql="";
   const report=exportSql(db,part=>sql+=part);
+  let verify="";
+  exportSql(db,part=>verify+=part,{verifyOnly:true});
+  assert.match(verify,/Valores padrão divergentes/);
+  assert.doesNotMatch(verify,/EXECUTE/i);
+  assert.ok(!verify.includes(Buffer.from("d'água").toString("hex")));
   assert.equal(report.indexes,2);
   assert.deepEqual(report.omittedIndexes,["computed_list","expression_list"]);
   assert.deepEqual(report.omittedUniqueIndexes,["ignore_case"]);
@@ -184,6 +189,7 @@ test("homologação traduz padrões literais e índices ordenados e omite expres
   const pg=new PGlite();
   try {
     await pg.exec(sql);
+    await pg.exec(verify);
     const first=await pg.query("INSERT INTO datatree_import.users(rowid,id) VALUES(1,'a') RETURNING label, amount, active::int");
     assert.deepEqual(first.rows,[{label:"d'água",amount:-1.25,active:0}]);
     await pg.exec("BEGIN; UPDATE datatree_import.users SET active=1;");
@@ -193,10 +199,12 @@ test("homologação traduz padrões literais e índices ordenados e omite expres
   } finally { await pg.close(); }
 });
 
-test("conferência detecta remoção ou substituição de índices, unicidade e ausência de valor padrão",async t=>{
+test("conferência detecta troca de índices, unicidade e valores padrão sem avaliar expressões",async t=>{
   const db=new Database(":memory:");
   t.after(()=>db.close());
-  db.exec(`CREATE TABLE users(id INTEGER PRIMARY KEY, login TEXT UNIQUE, active INTEGER DEFAULT 1);
+  db.exec(`CREATE TABLE users(id INTEGER PRIMARY KEY, login TEXT UNIQUE, active INTEGER DEFAULT 1,
+      label TEXT DEFAULT 'Olá', empty TEXT DEFAULT '', low INTEGER DEFAULT -9223372036854775808,
+      measurement REAL DEFAULT 0.00000001, fraction REAL DEFAULT -1.125);
     CREATE UNIQUE INDEX active_list ON users(active DESC,login) WHERE active=1 AND login IS NOT NULL;
     CREATE TABLE linked(user_id INTEGER REFERENCES users ON DELETE CASCADE);`);
   let sql="",verify="";
@@ -223,8 +231,17 @@ test("conferência detecta remoção ou substituição de índices, unicidade e 
     await rejects(drop+replace.replace("UNIQUE ",""));
     await pg.exec(drop+replace);
     await pg.exec(verify);
-    await rejects("ALTER TABLE datatree_import.users ALTER COLUMN active DROP DEFAULT;",/Colunas divergentes/);
+    const change="ALTER TABLE datatree_import.users ALTER COLUMN ";
+    await rejects(change+"active SET DEFAULT 0;",/Valores padrão divergentes/);
+    await rejects(change+"active SET DEFAULT (1/0);",/Valores padrão divergentes/);
+    await rejects(change+"active DROP DEFAULT;",/Colunas divergentes/);
     await pg.exec("ALTER TABLE datatree_import.users ALTER COLUMN active SET DEFAULT 1;");
+    await pg.exec(verify);
+    await rejects(change+"fraction SET DEFAULT -1.126;",/Valores padrão divergentes/);
+    await pg.exec(change+"fraction SET DEFAULT -1.125;");
+    await pg.exec(verify);
+    await rejects(change+"label SET DEFAULT convert_from(decode('41','hex'),'UTF8');",/Valores padrão divergentes/);
+    await pg.exec(change+"label SET DEFAULT convert_from(decode('4f6cc3a1','hex'),'UTF8');");
     await pg.exec(verify);
     await rejects("ALTER TABLE datatree_import.linked DROP CONSTRAINT linked_user_id_fkey;",/Referências divergentes/);
     await rejects("ALTER TABLE datatree_import.linked ADD FOREIGN KEY (user_id) REFERENCES datatree_import.users;",/Referências divergentes/);
