@@ -88,3 +88,5 @@ A [execução 49669861503](https://github.com/Adlanboy/DataTree/actions/runs/496
 ## Limitação temporária de downloads
 
 O workflow usa o cache Gradle do setup-java. O script de CI repete o mesmo comando apenas quando o log acusa HTTP 429 no Maven Central, com pausas de 60 e 120 segundos. Se as três tentativas falharem, a execução termina com erro. A validação de lint, APK e AAB continua obrigatória. Não troque a origem dos pacotes nem desative validações para resolver esse limite.
+
+Em [7809606](https://github.com/Adlanboy/DataTree/actions/runs/51493989363), o Android 35 inicializou em 276 segundos. O aplicativo abriu e recebeu foco, e a instrumentação encerrou com ANR. O script agora solicita ao Android a pré-compilação local dos dois APKs de teste quando não há aceleração de CPU. O prazo e as verificações do teste permanecem os mesmos.

@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Regressão confirmada nos dois sistemas e abertura no Android
+
+O emulador por software passa a pré-compilar os APKs do projeto antes do teste. O fluxo preserva a verificação de foco, a navegação, as restrições do WebView e a recriação da Activity.
+
 ## Regressão agrupada de 24 de dezembro de 2026
 
 O seletor de desenvolvimento, a migração administrativa, a revisão da entrega de avisos, o painel de assinaturas e a proteção por inatividade entraram na mesma rodada. Confira os pré-requisitos de versão e restauração no README.

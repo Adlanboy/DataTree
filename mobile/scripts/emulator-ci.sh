@@ -66,11 +66,22 @@ device shell cat /proc/meminfo | grep '^MemTotal:'
 echo "Instalando aplicativo e teste instrumentado."
 device install -t "$apk"
 device install -t "$test_apk"
+# Avoid paying cold DEX interpretation costs while Android is waiting for
+# the instrumentation process to attach. Only optimize the two installed APKs.
+if [[ $acceleration == off ]]; then
+  for package in com.datatree.app com.datatree.app.test; do
+    echo "Compilando $package no emulador descartável."
+    device shell cmd package compile -f -m speed "$package" | grep -F 'Success'
+  done
+fi
 # A fresh, offline AVD contains only the disposable test app. Restrict
 # diagnostics to exit reasons and runtime stack frames, never a logcat dump.
 diagnose() {
   device shell dumpsys activity exit-info com.datatree.app 2>/dev/null |
     grep -E 'reason=|subreason=|status=' | cut -c 1-160 | head -12 || true
+  device logcat -d -v brief ActivityManager:E ActivityTaskManager:E TestRunner:I '*:S' 2>/dev/null |
+    grep -E 'ANR in com\.datatree\.app|Reason: (Input dispatching timed out|executing service|Process|Broadcast|App)|started: offlineLoginAndRecreation' |
+    cut -c 1-180 | tail -10 || true
   device logcat -d -v brief chromium:E libc:F '*:S' 2>/dev/null |
     grep -oE '(FATAL|ERROR):[[:alnum:]_./-]+\([0-9]+\)|Check failed: [[:alnum:]_.()! =<>-]+|Fatal signal [0-9]+ \([A-Z]+\)' |
     grep -vE 'ptrace_client|socket.cc' | head -32 || true
@@ -98,6 +109,6 @@ device shell pidof com.datatree.app
 # system caches ready for the test process under software emulation.
 device shell am force-stop com.datatree.app
 echo "Verificando abertura, navegação e recriação da Activity."
-device shell am instrument -w -r -e class com.datatree.app.LaunchTest \
+device shell am instrument -w -r -e disableAnalytics true -e class com.datatree.app.LaunchTest \
   com.datatree.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/test.txt"
 grep -Eq 'OK \(1 test\)' "$RUNNER_TEMP/test.txt"

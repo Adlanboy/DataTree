@@ -2,6 +2,10 @@
 
 Base do piloto `bd4dce1`, interface de referência em `83c8f3f`, cobertura adicional de biblioteca em `892681f` e rotação de campos no servidor após `17f6fef`. Execução local com Node 24.22.3 e npm 11.19.1. Bancos, contas e uploads descartáveis. Sem escrita em dados reais, contato com clientes ou cobrança.
 
+## Regressão confirmada nos dois sistemas e abertura no Android
+
+Em [7809606](https://github.com/Adlanboy/DataTree/actions/runs/51493989366), o Node 22 passou em Linux e Windows com 4 testes do seletor, 226 de servidor, 264 de cliente e 6 do piloto por sistema. O Linux também validou SMTPS local e a importação no PostgreSQL 18.7, com 104 tabelas, 2.070 linhas, 67 índices adicionais e 8 escritores. No [Android](https://github.com/Adlanboy/DataTree/actions/runs/51493989363) passaram os sete testes da ponte, a geração, inspeção, instalação e primeira abertura. A execução instrumentada encerrou com ANR. A versão seguinte do script passou na análise de sintaxe.
+
 ## Regressão agrupada de 24 de dezembro de 2026
 
 Na revisão funcional, o cenário de duas contas verificou a vigência e o cancelamento de passes pelo canal e pelo painel, com retirada do acesso ao conteúdo. O navegador também confirmou desbloqueio, troca de frase e envio de conteúdo protegido. A restauração de campos preservou o histórico e as políticas de acesso. O processo de validação usou apenas contas e bases descartáveis.
