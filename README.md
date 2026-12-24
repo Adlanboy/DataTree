@@ -45,12 +45,19 @@ Uma conta suspensa pode recorrer e consultar a análise pela ajuda na entrada. U
 
 ## Testar e gerar pacotes
 
-```sh
-npm --prefix client run typecheck
-npm test
-npm run test:load
-npm run e2e
-```
+Agrupe alterações compatíveis antes de rodar os testes. Na raiz, escolha o comando conforme a etapa.
+
+| Etapa | Comando | Cobertura |
+|---|---|---|
+| Conferir a seleção | `npm run test:changed -- --list` | Mostra os comandos sem executar testes. |
+| Durante a edição | `npm run test:changed` | Compara com HEAD e inclui arquivos preparados, alterações locais e novos arquivos fora do Git que não estejam ignorados. |
+| Conferir vários commits | `npm run test:changed -- --since HEAD~3` | Inclui as mudanças dos últimos três commits e os arquivos em edição. Troque a referência pelo checkpoint desejado. |
+| Integração principal | `npm test` | Controle de requisitos, seletor, servidor, cliente, build e piloto. |
+| Mudança crítica, fim de etapa ou entrega | `npm run test:full` | Tipos, integração principal, testes móveis, sincronização, navegador e carga. Instale as dependências dos três pacotes e o Chromium antes. |
+
+O seletor agrupa testes de cada pacote em uma execução, remove repetições e reaproveita o mesmo build para o piloto e o navegador. Mudanças compartilhadas, arquivos executáveis desconhecidos ou removidos e alterações no próprio seletor acionam a regressão completa. Um projeto sem mudanças locais exige `--since` para testar commits já registrados. Alterações apenas em Markdown dispensam builds e a matriz de requisitos mantém sua conferência. A seleção é uma ajuda durante o desenvolvimento. A integração contínua continua executando as verificações obrigatórias.
+
+Os comandos são alternativas para etapas diferentes. A suíte completa já inclui `npm test`, usa o build produzido por ele e chama o Playwright diretamente. Builds Android, ensaios com serviços opcionais e dispositivos físicos são verificações específicas de ambiente.
 
 A suíte principal executa API, cliente, build e piloto. O teste de carga usa SQLite temporário. Playwright usa Chromium com pilotos locais separados nas portas 3197, 3198 e 3199. Cada grupo tem um banco temporário e os limites de produção. Se necessário instale Chromium com `npx playwright install chromium` dentro de client. Chamadas e transmissões dependem de conectividade WebRTC. Se o navegador exigir retransmissão, faça o build e rode `go -C test/turn run -mod=readonly .` com Go 1.23 ou superior para executar toda a suíte de navegador com o relay de loopback. Os cenários opcionais de FFmpeg, Redis, S3 e PostgreSQL estão no [relatório](TEST_REPORT.md).
 

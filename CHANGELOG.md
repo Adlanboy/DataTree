@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Seleção de testes durante o desenvolvimento
+
+O comando npm run test:changed usa a diferença do Git e reúne os testes relacionados por pacote. A opção --list mostra a seleção e --since aceita um checkpoint anterior. O comando npm run test:full inclui tipos, npm test, ponte Android, sincronização, navegador e carga, reutilizando a compilação. As verificações de CI foram preservadas.
+
 ## Cancelamento pelo painel do assinante
 
 O participante pode cancelar o passe de teste pelo painel. O servidor compara a vigência e o valor conferidos antes da remoção. O canal mantém a participação. Não houve transação financeira.

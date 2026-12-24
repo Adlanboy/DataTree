@@ -316,6 +316,8 @@ test("live membership controls, session isolation, temporary chat and revocation
 });
 
 test("preço de teste exige aceite, preserva vigência e revoga acesso ao sair ou bloquear",async()=>{
+  // Isolate the subscriber from the write budget of earlier spaces.
+  const peer=await account("assinantedocanal");
   const channel=await create("channel",{public:true});
   const sub=channel+"/subscription", price=sub+"/price", panel="/spaces/account";
   const offer={cents:2590,creatorId:owner.user.id};
