@@ -1,5 +1,5 @@
 import { localizeErrors } from "./i18n/errors.js";
-import { installMinorSafeguards, minorStatus } from "./security/minors.js";
+import { installMinorSafeguards, minorStatus, protectedContactPolicy } from "./security/minors.js";
 import { installOperations } from "./operations.js";
 import { installErasure } from "./security/erasure.js";
 import { installAssistant } from "./ai/assistant.js";
@@ -259,12 +259,14 @@ const canAccessFile = (viewerId, file) => {
 const { createNotification, readPreferences } = installNotificationDelivery(app, {
   db, auth, invalid, secret: JWT_SECRET, liveEvents, id, now,
   blocked: (recipient, actor) => identity.blocked(recipient, actor),
+  protectedContact: (recipient, actor) => protectedContact(recipient,actor),
   restricted: (recipient, actor) => feed.restricted(recipient, actor),
 });
 
 const identity = installIdentity(app, { resumes, db, auth, text, invalid, now, getUser, isFollowing, restriction, createNotification });
 
 const isMinor = minorStatus(db);
+const protectedContact = protectedContactPolicy(db,isMinor);
 
 // Seed demo data only once.
 if (

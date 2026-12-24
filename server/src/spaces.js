@@ -1,4 +1,4 @@
-import { minorStatus } from "./security/minors.js";
+import { minorStatus, protectedContactPolicy } from "./security/minors.js";
 import { protectSpaceContent } from "./security/space-content.js";
 import { installSubscriptions } from "./space-subscriptions.js";
 import { createRepetitionFilter, rejectRepeated } from "./security/spam.js";
@@ -41,6 +41,10 @@ export function installSpaces(app, {
   const fileById = db.prepare("SELECT * FROM files WHERE id=?");
 
   const isMinor = minorStatus(db);
+  const protectedContact = protectedContactPolicy(db, isMinor);
+  // A shared space alone is not consent to a targeted interaction.
+  const directContact = (viewer,id) => viewer !== id && protectedContact(viewer,id) === false
+    ? null : contact(viewer,id);
   const canUseLocation = (id) => !isMinor(id);
   function checkCity(user,city) {
     if (city && isMinor(user)) throw invalid("A proteção de localização impede informar a cidade.");
@@ -60,6 +64,8 @@ export function installSpaces(app, {
     if (!row) return null;
     const owner = contact(viewer, row.owner_id);
     const state = membership.get(row.id, viewer)?.state;
+    // Recheck invitations issued before a privacy change or a revocation.
+    if (state === "invited" && !canSendMessage(row.owner_id, person.get(viewer))) return null;
     const published = row.public && owner?.publicProfile;
     if (!owner || state === "removed" || (!published && !state)) return null;
     return {
@@ -119,7 +125,7 @@ export function installSpaces(app, {
       id: row.id, author, kind: row.kind, text: body, createdAt: row.created_at,
       startsAt: row.starts_at, done: !!row.done,
     };
-    if (row.assignee) data.assignee = contact(viewer, row.assignee);
+    if (row.assignee && directContact(row.author_id, row.assignee)) data.assignee = contact(viewer, row.assignee);
     if (row.origin_id) {
       const source = entry.get(row.origin_id, current.id);
       if (isReadable(source, viewer)) data.origin = { id: source.id, text: content.open(source).body.slice(0, 160) };
@@ -169,7 +175,7 @@ export function installSpaces(app, {
   const panels = installSpaceExtensions(app, { db, scoped, locate, owners, members, now });
   const broadcast = installSpaceLive(app, { db, scoped, locate, members, owners, contact, membership, people, notice, text, invalid });
   const pendingTransfer = installTransfers(app, {
-    db, scoped, accounts, locate, members, contact, notice, membership, now,
+    db, scoped, accounts, locate, members, contact: directContact, notice, membership, now,
   });
 
   app.get(root, (req, res) => {
@@ -373,7 +379,7 @@ export function installSpaces(app, {
     }
     if (kind === "task" && body.assignee) {
       assignee = text(body.assignee, "Participante", 100);
-      if (!contact(me, assignee) || membership.get(group.id, assignee)?.state !== "member") return missing(res);
+      if (!directContact(me, assignee) || membership.get(group.id, assignee)?.state !== "member") return missing(res);
     }
     const previous = key && db.prepare("SELECT * FROM space_entries WHERE author_id=? AND space_id=? AND request_key=?")
       .get(me, group.id, key);
@@ -430,7 +436,8 @@ export function installSpaces(app, {
   });
   app.put(item + "/task", locate, members, lookup, (req, res) => {
     const row = req.entry;
-    if (row.kind !== "task" || !(req.space.mine || [row.assignee, row.author_id].includes(req.user.id))) return forbidden(res);
+    if (row.kind !== "task" || !(req.space.mine || row.author_id === req.user.id ||
+        (row.assignee === req.user.id && directContact(row.author_id,row.assignee)))) return forbidden(res);
     if (typeof req.body?.done !== "boolean") throw invalid("Indique se a tarefa foi concluída.");
     db.prepare("UPDATE space_entries SET done=? WHERE id=?").run(+req.body.done, row.id);
     res.status(204).end();

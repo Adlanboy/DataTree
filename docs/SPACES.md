@@ -4,7 +4,7 @@ Abra **Espaços** ou `/?space=new`. A criação é privada por padrão. Escolha 
 
 ## Uso
 
-- Em **Participantes**, convide por nome de usuário. A aplicação verifica a política de mensagens e bloqueios. Um convite privado mostra o resumo do espaço antes do aceite. Não libera participantes nem publicações.
+- Em **Participantes**, convide por nome de usuário. A aplicação verifica a política de mensagens e os bloqueios inclusive ao aceitar um convite pendente. Quando há uma conta protegida, convites, atribuições de tarefas a terceiros e propostas de transferência exigem vínculo mútuo e aprovação da conta protegida. A revogação não remove participantes existentes. Um convite privado mostra o resumo do espaço antes do aceite. Não libera participantes nem publicações.
 - Publique uma mensagem, enquete de duas a oito opções, atividade, evento ou vaga. Vincule arquivos e vídeos da biblioteca ou cole o link de uma publicação. O acesso original é reavaliado na leitura. Nenhuma permissão da biblioteca é ampliada pela simples referência.
 - Escolha **Criar tarefa** em uma mensagem para preservar a referência no mesmo espaço. Responsável, autor e proprietário podem concluir e reabrir a tarefa. Ao criar um projeto a partir de um grupo, o servidor envia convites individuais e mantém o histórico no grupo original.
 - Filtre por evento para ver a agenda em ordem de data na página atual. O arquivo iCalendar usa UTC e pode ser importado em outro calendário. O mapa usa o campo de cidade, sem coordenadas individuais. A busca local exclui perfis marcados como menores.

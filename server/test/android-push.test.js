@@ -174,12 +174,12 @@ test("a entrega considera apenas alertas confirmados, pendentes e permitidos ao 
   db.prepare("INSERT INTO sessions(id,user_id,device,created_at,expires_at,last_seen) VALUES ('sid','owner','phone',0,?,0)")
     .run(Date.now()+60000);
   const app=express(), sent=[];
-  let blocked=false,restricted=false;
+  let blocked=false,restricted=false,protectedDecision=null;
   app.use(express.json());
   const {createNotification}=installNotificationDelivery(app,{
     db,auth:(req,_res,next)=>{req.user={id:"owner",jti:"sid"};next();},
     secret:randomBytes(32),id:()=>randomBytes(12).toString("hex"),now:()=>new Date().toISOString(),
-    liveEvents:{signal(){}},blocked:()=>blocked,restricted:()=>restricted,
+    liveEvents:{signal(){}},blocked:()=>blocked,restricted:()=>restricted,protectedContact:()=>protectedDecision,
     pushSender:async payload=>{sent.push(payload);},
   });
   const server=app.listen(0,"127.0.0.1");
@@ -208,6 +208,14 @@ test("a entrega considera apenas alertas confirmados, pendentes e permitidos ao 
   create();
   db.exec("INSERT INTO muted_notifications VALUES ('owner','like')");
   await tick();
+  createNotification("owner","author","message","Convite","space:private");
+  protectedDecision=false;
+  await tick();
+  const count=db.prepare("SELECT count(*) n FROM notifications");
+  const before=count.get().n;
+  create("message");
+  assert.equal(count.get().n,before);
+  protectedDecision=null;
   create("message");
   db.exec("INSERT INTO chat_notification_mutes VALUES ('owner','author')");
   await tick();

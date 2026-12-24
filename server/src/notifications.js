@@ -1,15 +1,16 @@
+import { approvedMutual } from "./security/minors.js";
 import { installAndroidPush } from "./android-push.js";
 import { installNotificationPreferences } from "./notification-preferences.js";
 
 // The identity and feed policies are evaluated at delivery time, after all
 // modules have registered their routes. No content travels over the live event.
 export function installNotificationDelivery(app, {
-  db, auth, invalid, secret, liveEvents, id, now, blocked, restricted, pushSender,
+  db, auth, invalid, secret, liveEvents, id, now, blocked, restricted, protectedContact, pushSender,
 }) {
   const notificationPreferences = installNotificationPreferences(app, { db, auth, invalid });
   const unread=db.prepare("SELECT actor_id,type,link FROM notifications WHERE id=? AND user_id=? AND read_at IS NULL");
   const permitted=(user,actor,type)=> user!==actor && !notificationPreferences.isMuted(user,type) &&
-    (!actor || (!blocked(user,actor) && (!["like","comment","repost"].includes(type) || !restricted(user,actor))));
+    (!actor || (!blocked(user,actor) && (type!=="message" || protectedContact(user,actor)!==false) && (!["like","comment","repost"].includes(type) || !restricted(user,actor))));
   const eligible=(user,notice)=>{
     const row=unread.get(notice,user);
     if (!row || !permitted(user,row.actor_id,row.type)) return false;
@@ -52,10 +53,19 @@ export function installNotificationInbox(app, { db, auth, now, liveEvents, inval
   const notificationPageSize = 50;
   db.exec(`CREATE INDEX IF NOT EXISTS idx_notifications_archive ON notifications(user_id,created_at DESC,id DESC);
     CREATE INDEX IF NOT EXISTS idx_notifications_unread_count ON notifications(user_id) WHERE read_at IS NULL`);
-  const countUnreadNotifications = db.prepare("SELECT COUNT(*) AS count FROM notifications WHERE user_id=? AND read_at IS NULL");
+  // Filter before counting and pagination. A blocked conversation or a revoked
+  // approval cannot surface through an earlier invitation or message alert.
+  const visible = `(n.type!='message' OR n.actor_id IS NULL OR (
+    NOT EXISTS (SELECT 1 FROM message_blocks b WHERE
+      (b.blocker_id=n.user_id AND b.blocked_id=n.actor_id) OR
+      (b.blocker_id=n.actor_id AND b.blocked_id=n.user_id))
+    AND (NOT EXISTS (SELECT 1 FROM profile_identity p WHERE p.user_id IN (n.user_id,n.actor_id)
+      AND json_extract(p.policy,'$.age')='minor') OR ${approvedMutual("n.user_id","n.actor_id")})
+  ))`;
+  const countUnreadNotifications = db.prepare(`SELECT COUNT(*) AS count FROM notifications n WHERE user_id=? AND read_at IS NULL AND ${visible}`);
   const notificationBoundary = db.prepare("SELECT id,created_at FROM notifications WHERE user_id=? AND id=?");
   const notificationPage = (older) => db.prepare(`SELECT n.*,u.name,u.username FROM notifications n
-    LEFT JOIN users u ON u.id=n.actor_id WHERE n.user_id=?
+    LEFT JOIN users u ON u.id=n.actor_id WHERE n.user_id=? AND ${visible}
     ${older ? "AND (n.created_at,n.id)<(?,?)" : ""} ORDER BY n.created_at DESC,n.id DESC LIMIT ?`);
   const newestNotifications = notificationPage(false);
   const previousNotifications = notificationPage(true);

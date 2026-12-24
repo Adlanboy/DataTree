@@ -48,7 +48,7 @@ Na versão 10, o mesmo cofre protege o corpo das mensagens, as perguntas e opç�
 
 O comando de restauração aceita `--rotate-fields` para converter, numa transação SQLite, os segredos de TOTP, os resultados privados da ROOT AI, as descrições cifradas de sessões e eventos, rascunhos, agenda, mensagens diretas comuns, conteúdo protegido dos espaços, preferências privadas do feed, coleções, denúncias, recursos e índice de documentos. Lê até 64 registros por vez e testa a abertura de cada valor antes de confirmar. A cópia rotacionada contém um marcador autenticado. Se a chave configurada não abrir o marcador, a inicialização é interrompida antes das migrações. Bases antigas sem marcador continuam compatíveis.
 
-A rotação de campos não inclui a chave JWT, tokens de push, cache externo, arquivos, mensagens de espaços ou cópias anteriores. Use criptografia do volume e dos backups e mantenha os segredos fora deles. O piloto sem `JWT_SECRET` explícito grava uma chave local em `.jwt-secret`, copiada no backup. Se também faltar `FIELD_SECRET`, quem possuir esse backup poderá obter a chave dos campos. Configure segredos independentes antes de usar dados sensíveis. Consulte a [operação de rotação](DEPLOYMENT.md).
+A rotação de campos não inclui a chave JWT, tokens de push, cache externo, arquivos, metadados de participação em espaços ou cópias anteriores. Use criptografia do volume e dos backups e mantenha os segredos fora deles. O piloto sem `JWT_SECRET` explícito grava uma chave local em `.jwt-secret`, copiada no backup. Se também faltar `FIELD_SECRET`, quem possuir esse backup poderá obter a chave dos campos. Configure segredos independentes antes de usar dados sensíveis. Consulte a [operação de rotação](DEPLOYMENT.md).
 
 ### Pesquisa na biblioteca
 

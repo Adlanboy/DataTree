@@ -430,3 +430,49 @@ test("proteção de localização cobre espaços, agenda pública, links e membr
   await call(person,"/spaces/"+own.id,"PATCH",{...props,city:"Campinas"},400);
   await add("/spaces/"+own.id,"event",{...data,sharePublicly:false},person);
 });
+
+test("convites, tarefas e transferência revalidam o contato sem retirar a participação existente",async()=>{
+  const young=await account("participantejovem"), leader=await account("lidergrupo");
+  const handle={username:young.user.username};
+  const group=async()=>"/spaces/"+(await call(leader,"/spaces","POST",{kind:"group",name:"Leitura"},201)).id;
+  const joined=await group(), pending=await group();
+  for (const space of [joined,pending]) await call(leader,space+"/invite","POST",handle);
+  await call(young,joined+"/membership","PUT");
+  const task={assignee:young.user.id}, proof={password:"PassWord_2026_example",recipient:young.user.id};
+  await call(young,"/me/profile","PATCH",{identity:{location:{age:"minor"}}},200);
+  const invitations=async()=>{
+    const res=await fetch(origin+"/api/notifications",{headers:{Authorization:"Bearer "+young.token}});
+    const data=await res.json();
+    assert.equal(+res.headers.get("x-notifications-unread"), data.filter(n=>!n.read).length);
+    return data.filter(n=>n.target?.kind==="space");
+  };
+  const unavailable=async()=>{
+    assert.deepEqual(await invitations(),[]);
+    assert.ok(!(await call(young,"/spaces")).some(s=>"/spaces/"+s.id===pending));
+    await call(young,pending,"GET",undefined,404);
+    await call(young,pending+"/membership","PUT",{},404);
+    await call(leader,pending+"/invite","POST",handle,404);
+    await add(joined,"task",task,leader,404);
+    await call(leader,joined+"/transfer","POST",proof,409);
+    assert.equal((await call(young,joined)).member,true);
+  };
+  await unavailable();
+  await call(young,"/users/"+leader.user.id+"/follow","POST",{},200);
+  await call(leader,"/me/follow-requests","POST",handle,202);
+  const review="/me/follow-requests/"+leader.user.id;
+  await call(young,review,"PATCH",{action:"approve"},200);
+  assert.equal((await call(young,pending)).invited,true);
+  assert.equal((await invitations()).length,2);
+  const assigned=await add(joined,"task",task,leader);
+  const proposal=await call(leader,joined+"/transfer","POST",proof,201);
+  assert.equal((await call(young,joined)).transfer.id,proposal.id);
+  await call(young,review,"PATCH",{action:"revoke"},200);
+  await unavailable();
+  const current=await call(young,joined);
+  assert.equal(current.transfer,null);
+  assert.equal(current.entries[0].assignee,undefined);
+  await call(young,joined+"/entries/"+assigned.id+"/task","PUT",{done:true},403);
+  await call(young,joined+"/transfer/"+proposal.id,"PUT",{password:proof.password,accept:true},409);
+  await add(joined,"task",task,young);
+  await call(young,joined+"/membership","DELETE");
+});

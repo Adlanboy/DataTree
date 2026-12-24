@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Revogação nos espaços e nas notificações
+
+Convites pendentes, atribuições, propostas de transferência, avisos e tentativas de entrega de mensagens voltam a conferir a autorização de contato. O vínculo com o grupo continua disponível. A contagem de não lidas e a página usam o mesmo filtro.
+
 ## Cobertura dos catálogos de idioma e WebRTC
 
 O teste de idioma verifica os textos estáticos de chamadas de tradução e componentes de aviso. O compartilhamento nativo usa o idioma atual. As chamadas e transmissões distinguem erros de rota locais de mensagens externas.
