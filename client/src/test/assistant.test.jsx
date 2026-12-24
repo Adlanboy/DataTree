@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { vi } from "./mocks.js";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import Assistant from "../Assistant.jsx";
+import { LocaleProvider, LanguagePicker } from "../Locale.jsx";
 
 const model={
   enabled:true,origin:"https://example.org",model:"modelo",used:0,daily:10,contacts:[],files:[],history:[],
@@ -181,4 +182,28 @@ it("a interface em inglês mantém nomes, domínio do consentimento e respostas 
   assert.ok(screen.getByText("Arquivo da biblioteca"));
   assert.ok(screen.getByLabelText(/I agree to send.*example.org/));
   assert.ok(screen.getByRole("button",{name:"Send to ROOT AI"}).disabled);
+});
+
+it("traduz falhas locais sem reenviar solicitações nem alterar o texto digitado",async()=>{
+  let attempts=0,requests=0;
+  vi.stubGlobal("fetch",async(_,options)=>{
+    if (options.method==="POST") {
+      requests++;
+      throw new TypeError("offline");
+    }
+    if (++attempts===1) throw new TypeError("offline");
+    return Response.json(model);
+  });
+  render(<LocaleProvider><LanguagePicker/><Assistant/></LocaleProvider>);
+  assert(await screen.findByText("IA indisponível"));
+  fireEvent.click(screen.getByText("Atualizar disponibilidade"));
+  change(await screen.findByRole("textbox"),"Meu perfil");
+  consent();
+  fireEvent.click(send());
+  assert.match((await screen.findByRole("alert")).textContent,/Conexão interrompida/);
+  change(screen.getByLabelText("Idioma"),"en");
+  assert.match(screen.getByRole("alert").textContent,/Connection interrupted/);
+  assert.equal(screen.getByRole("textbox").value,"Meu perfil");
+  assert.equal(requests,1);
+  assert.equal(attempts,2);
 });

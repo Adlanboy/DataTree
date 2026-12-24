@@ -1,4 +1,4 @@
-import {useLanguage} from "./Locale.jsx";
+import {StatusLabel,useLanguage} from "./Locale.jsx";
 import React,{useEffect,useState} from "react";
 import { api } from "./api.js";
 import { Sparkles } from "lucide-react";
@@ -49,17 +49,19 @@ export default function Assistant({contactId,onOpenProfile}) {
     setConfig(data);
     if (!data.tasks.some(item=>item.key===operation)) setOperation("ask");
   };
-  useEffect(()=>{refresh().catch(e=>setError(e.message));},[]);
+  useEffect(()=>{refresh().catch(e=>setError(e.status ? e.message : <StatusLabel label="IA indisponível"/>));},[]);
   useEffect(()=>{setAccepted(false);setResult(null);setSave(false);},[operation,contact,fileId]);
   const canSave=!upload&&!dialog&&!["image","organize","feed","find","posts","moderation"].includes(operation);
-  async function run(action,update=true) {
+  async function run(action,{update=true,proposal=false}={}) {
     if (busy) return;
     setError("");setBusy(true);setAccepted(false);
     try {
       await action();
       if (update) await refresh();
     } catch(e) {
-      setError(e.status?e.message:t("Conexão interrompida. Confira o histórico e a cota antes de reenviar."));
+      setError(e.status ? e.message : !update ? <StatusLabel label="IA indisponível"/> : proposal
+        ? <StatusLabel label="Conexão interrompida. Confira as pastas na biblioteca antes de tentar de novo."/>
+        : <StatusLabel label="Conexão interrompida. Confira o histórico e a cota antes de reenviar."/>);
       if (e.status===403||e.status===429) await refresh().catch(()=>{});
     }
     finally {setBusy(false);}
@@ -71,10 +73,9 @@ export default function Assistant({contactId,onOpenProfile}) {
         setResult({moved});
       } catch(e) {
         if (e.status===409||!e.status) setResult(null);
-        if (!e.status) throw Object.assign(new Error(t("Conexão interrompida. Confira as pastas na biblioteca antes de tentar de novo.")),{status:503});
         throw e;
       }
-    });
+    },{proposal:true});
   }
   function submit(event) {
     event.preventDefault();
@@ -147,7 +148,7 @@ export default function Assistant({contactId,onOpenProfile}) {
       </>}
       {result.image && <><img src={result.image} alt={t("Imagem gerada pelo assistente")}/><a className="link" download="datatree.png" href={result.image}>{t("Baixar imagem")}</a></>}
     </article>}</div>
-    <button className="secondary" disabled={busy} onClick={()=>run(refresh,false)}>{t("Atualizar disponibilidade")}</button>
+    <button className="secondary" disabled={busy} onClick={()=>run(refresh,{update:false})}>{t("Atualizar disponibilidade")}</button>
     {!!config?.history?.length && <section className="card"><h2>{t("Respostas salvas")}</h2>
       {config.history.map(row=><details key={row.rowid}><summary>{new Date(row.at).toLocaleString(locale)} · {row.provider}</summary><p className="root-result">{row.answer||t("Chave indisponível")}</p></details>)}
       <button className="secondary" disabled={busy} onClick={()=>run(async()=>{

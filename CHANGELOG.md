@@ -1,5 +1,9 @@
 # Registro de alterações
 
+## Idioma da segurança e acessibilidade do perfil
+
+Avisos locais de segurança e da ROOT AI acompanham a troca de idioma. Textos pessoais e respostas externas permanecem literais. O perfil usa o atalho do cabeçalho no teste de celular.
+
 ## Downloads completos diretamente da réplica
 
 A opção DATATREE_S3_STREAM_DOWNLOADS entrega o anexo verificado ao titular sem restaurar o original em disco. A recuperação local continua sendo o padrão.

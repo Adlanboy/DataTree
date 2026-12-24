@@ -1,11 +1,26 @@
 import ApiReference from "./ApiReference.jsx";
 import Operations from "./Operations.jsx";
-import { useLanguage } from "./Locale.jsx";
+import { StatusLabel, useLanguage } from "./Locale.jsx";
 import React, { useEffect, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { api } from "./api.js";
 
 const send = (url,body,method="POST") => api(url,{method,body:JSON.stringify(body)});
+
+// Audit actions come from the server's closed list. Device descriptions,
+// appeal decisions and unknown actions must stay exactly as received.
+const eventNames = {
+  "Novo acesso":"New sign-in",
+  "Sessão encerrada":"Session ended",
+  "Segundo fator ativado":"Two-factor authentication enabled",
+  "Segundo fator desativado":"Two-factor authentication disabled",
+  "Email confirmado":"Email verified",
+  "Senha recuperada":"Password reset",
+  "Google vinculado":"Google account linked",
+  "Google removido":"Google account unlinked",
+  "Chave de acesso criada":"Passkey created",
+  "Chave de acesso removida":"Passkey removed",
+};
 
 function Google({clientId,onCredential}) {
   const { t, locale } = useLanguage();
@@ -64,7 +79,7 @@ export function LoginHelp({form,otp,setOtp,onLogin,penalty}) {
     try {
       const data=await action();
       if (data?.token) { localStorage.setItem("datatree_token",data.token); onLogin(data.user); }
-      else if (typeof data==="string") setNotice(data);
+      else if (React.isValidElement(data)) setNotice(data);
     } catch(e) { setNotice(e.message); } finally { setBusy(false); }
   }
   return <details className="security-panel" open={penalty || undefined} onToggle={e=>{
@@ -83,12 +98,12 @@ export function LoginHelp({form,otp,setOtp,onLogin,penalty}) {
       {options?.email ? <>
         <p>{t("Informe seu email verificado acima e solicite um código de recuperação.")}</p>
         <button className="secondary" disabled={!form.email} onClick={()=>run(async()=>{
-          await send("/auth/recover",{email:form.email}); return t("Se o email for elegível, o código chegará em breve.");
+          await send("/auth/recover",{email:form.email}); return <StatusLabel label="Se o email for elegível, o código chegará em breve."/>;
         })}>{t("Solicitar recuperação")}</button>
         <label>{t("Código do email")}<input value={code} onChange={e=>setCode(e.target.value)}/></label>
         <label>{t("Nova senha")}<input type="password" autoComplete="new-password" value={password} onChange={e=>setPassword(e.target.value)}/></label>
         <button className="secondary" disabled={!code||password.length<10} onClick={()=>run(async()=>{
-          await send("/auth/reset",{email:form.email,password,code,otp}); setPassword(""); setCode(""); return t("Senha alterada. Entre com a nova senha.");
+          await send("/auth/reset",{email:form.email,password,code,otp}); setPassword(""); setCode(""); return <StatusLabel label="Senha alterada. Entre com a nova senha."/>;
         })}>{t("Redefinir senha")}</button>
       </> : options && <p>{t("Recuperação por email indisponível neste servidor.")}</p>}
       {penalty && <>
@@ -96,7 +111,7 @@ export function LoginHelp({form,otp,setOtp,onLogin,penalty}) {
         <button className="secondary" onClick={()=>run(async()=>{
           setResult(null);
           await send("/auth/appeal",{email:form.email,password:form.password,otp,message:appeal});
-          setAppeal(""); return t("Recurso enviado à equipe.");
+          setAppeal(""); return <StatusLabel label="Recurso enviado à equipe."/>;
         })}>{t("Enviar recurso")}</button>
         <button className="secondary" type="button" onClick={()=>run(async()=>{
           setResult(null);
@@ -126,7 +141,7 @@ export function Security({user,onLogout}) {
       const result=await action?.();
       setData(await api(base));
       if (user.title==="dev") setAppeals(await api("/appeals"));
-      if (action) {setPassword("");setOtp("");setNotice(result||t("Segurança atualizada."));}
+      if (action) {setPassword("");setOtp("");setNotice(React.isValidElement(result) ? result : <StatusLabel label="Segurança atualizada."/>);}
     } catch (e) {setNotice(e.message);} finally {setBusy(false);}
   }
   return <details className="settings card security-panel" onToggle={e=>{
@@ -148,7 +163,7 @@ export function Security({user,onLogout}) {
       <button className="secondary" onClick={()=>run(()=>api(base+"/sessions/others",{method:"DELETE"}))}>{t("Encerrar outras sessões")}</button>
       <h3>{data.verified?t("Email confirmado"):t("Email não confirmado")}</h3>
       {!data.verified && (data.email ? <>
-        <button className="secondary" onClick={()=>run(async()=>{await send(base+"/verify",{});return t("Verifique seu email.");})}>{t("Enviar código")}</button>
+        <button className="secondary" onClick={()=>run(async()=>{await send(base+"/verify",{});return <StatusLabel label="Verifique seu email."/>;})}>{t("Enviar código")}</button>
         <label>{t("Código recebido")}<input value={code} onChange={e=>setCode(e.target.value)}/></label>
         <button className="secondary" disabled={!code} onClick={()=>run(()=>send(base+"/verify",{code}))}>{t("Confirmar email")}</button>
       </> : <p>{t("O servidor ainda não envia emails.")}</p>)}
@@ -174,7 +189,7 @@ export function Security({user,onLogout}) {
       {!window.Capacitor?.isNativePlatform?.() && data.google && (data.linked ? <button className="secondary" disabled={!password} onClick={()=>run(()=>send(base+"/google",{...proof,unlink:true}))}>{t("Desvincular Google")}</button> :
         <Google clientId={data.google} onCredential={credential=>run(()=>send(base+"/google",{...proof,credential}))}/>)}
       <details><summary>{t("Atividade recente")}</summary>
-        {data.events.map((e,i)=><p key={i}>{date(e.at)} · {e.action} · {e.device}</p>)}
+        {data.events.map((e,i)=><p key={i}>{date(e.at)} · {locale==="en" && Object.hasOwn(eventNames,e.action) ? eventNames[e.action] : e.action} · {e.device}</p>)}
       </details>
       <details><summary>{t("Excluir minha conta")}</summary>
         <p>{t("Exclusão definitiva do perfil, mensagens e arquivos. Exporte seus dados antes. Cópias de outros usuários, registros administrativos e backups podem permanecer durante a retenção.")}</p>

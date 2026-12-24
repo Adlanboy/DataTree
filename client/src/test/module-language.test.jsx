@@ -210,3 +210,51 @@ test("recuperar agendamento impedido exige nova data e preserva o rascunho atual
   assert.equal(screen.getByText("Agendar").disabled,true);
   assert.deepEqual(requests,["GET"]);
 });
+
+test("atividade recente acompanha o idioma sem alterar dispositivos e eventos desconhecidos",async()=>{
+  const events=[
+    ["Novo acesso","New sign-in"],
+    ["Sessão encerrada","Session ended"],
+    ["Segundo fator ativado","Two-factor authentication enabled"],
+    ["Segundo fator desativado","Two-factor authentication disabled"],
+    ["Email confirmado","Email verified"],
+    ["Senha recuperada","Password reset"],
+    ["Google vinculado","Google account linked"],
+    ["Google removido","Google account unlinked"],
+    ["Chave de acesso criada","Passkey created"],
+    ["Chave de acesso removida","Passkey removed"],
+    ["Meu perfil","Meu perfil"],
+    ["toString","toString"],
+  ];
+  vi.stubGlobal("fetch",async()=>Response.json({sessions:[],verified:true,
+    events:events.map(([action])=>({at:100,action,device:"Novo acesso"}))}));
+  render(<LocaleProvider><LanguagePicker/><Security user={{username:"ana"}}/></LocaleProvider>);
+  fireEvent.click(screen.getByText("Segurança e dispositivos"));
+  fireEvent.click(await screen.findByText("Atividade recente"));
+  for (const [pt] of events) assert(screen.getByText((text)=>text.endsWith(" · "+pt+" · Novo acesso")));
+  fireEvent.change(screen.getByLabelText("Idioma"),{target:{value:"en"}});
+  for (const [,en] of events) assert(screen.getByText((text)=>text.endsWith(" · "+en+" · Novo acesso")));
+});
+
+test("troca durante a recuperação traduz o aviso local e mantém mensagens externas literais",async()=>{
+  let finish;
+  let calls=0;
+  vi.stubGlobal("fetch",async url=>{
+    if (url==="/api/auth/methods") return Response.json({email:true});
+    assert.equal(url,"/api/auth/recover");
+    if (++calls===1) return new Promise(resolve=>{finish=()=>resolve(new Response(null,{status:204}));});
+    return Response.json({error:"Meu perfil"},{status:429});
+  });
+  render(<LocaleProvider><LanguagePicker/><LoginHelp form={{email:"test@example.org"}} otp=""/></LocaleProvider>);
+  fireEvent.click(screen.getByText("Outras formas de acesso e ajuda"));
+  fireEvent.click(await screen.findByText("Solicitar recuperação"));
+  fireEvent.change(screen.getByLabelText("Idioma"),{target:{value:"en"}});
+  finish();
+  assert(await screen.findByText("If the email is eligible, a code will arrive shortly."));
+  fireEvent.change(screen.getByLabelText("Language"),{target:{value:"pt-BR"}});
+  assert(screen.getByText("Se o email for elegível, o código chegará em breve."));
+  fireEvent.change(screen.getByLabelText("Idioma"),{target:{value:"en"}});
+  fireEvent.click(screen.getByText("Request recovery code"));
+  assert(await screen.findByText("Meu perfil"));
+  assert.equal(calls,2);
+});
