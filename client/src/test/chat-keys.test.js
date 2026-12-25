@@ -23,6 +23,8 @@ test("OpenPGP protege texto, exige assinaturas, vínculo com a conversa e chaves
   await assert.rejects(unseal(b,pubA,pinB,row,"b"));
   await assert.rejects(unseal(b,pubB,pinB,row,"b"));
   await assert.rejects(unseal(b,pubA,pinA,{...row,receiver_id:"c"},"b"));
+  await assert.rejects(unseal(b,pubA,pinA,{...row,sender_id:"c"},"b"));
+  await assert.rejects(unseal(b,pubA,pinA,{...row,sealed:{...sealed,nonce:"ffffffffffffffffffffffffffffffff"}},"b"));
   await assert.rejects(seal(a,pubB,pinA,body));
   const expiresAt=new Date(Date.now()+60000).toISOString();
   const timed={...row,expires_at:expiresAt,sealed:await seal(a,pubB,pinB,{...body,expiresAt})};
