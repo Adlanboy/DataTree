@@ -468,3 +468,12 @@ O módulo real de distribuição de mídia rodou em Miniflare 4.20260730.0 com o
 ## Voz com inferência local
 
 Em Chromium, FFmpeg e whisper.cpp v1.8.3 com tiny.en, o ensaio de voz passou em chat e biblioteca (43 e 76). O destinatário não conseguiu enviar o áudio do remetente para análise. O remetente autorizou, obteve o trecho esperado sem gravá-lo no histórico e revogou o anexo. A última marca temporária da primeira tentativa extrapolava a amostra de aproximadamente 11 segundos. A correção limita o fim à duração de áudio reportada pelo FFmpeg. A segunda execução conferiu a frase entre blocos, a cota comum de duas operações, o rascunho, a confirmação pelo usuário e a leitura autenticada do WebVTT salvo. Os 15 testes dirigidos de assistente e legendas com FFmpeg habilitado passaram. Veja [instruções e limites](docs/ROOT_AI.md).
+
+
+## Retomada independente do Android em 25 de dezembro de 2026
+
+A [execução Android 51495367262](https://github.com/Adlanboy/DataTree/actions/runs/51495367262) concluiu a geração, inspeção e instalação dos APKs, mas falhou antes de iniciar o teste instrumentado. O runner não tinha acesso a KVM e o script iniciou o AVD Android 35 com aceleração por software (TCG), dois núcleos virtuais e 1.536 MiB configurados. O sistema informou 2.532.900 kB de memória total. O provedor WebView instalado era `com.android.webview 124.0.6367.219`.
+
+A primeira abertura de `com.datatree.app/.MainActivity` terminou com `APP CRASH (NATIVE)`. Os registros apontaram `SIGTRAP` em `libwebviewchromium.so`, além de encerramentos dos processos sandbox do WebView. Não apareceu uma exceção Java/Kotlin da aplicação que permita atribuir a causa ao código do DataTree. A etapa de instrumentação `offlineLoginAndRecreation` não foi executada; portanto, esse run não valida navegação offline nem recriação da Activity.
+
+Interpretação: é uma falha reproduzida no caminho WebView + emulação por software, ainda sem causa raiz confirmada. Não se deve transformar esse resultado em aprovação, nem relaxar o teste. Próxima investigação: repetir em runner com aceleração de hardware ou aparelho físico, registrar versão do WebView e comparar com uma imagem Android suportada mais recente. Só depois de obter um ambiente estável investigar diferenças específicas do aplicativo.
