@@ -477,3 +477,10 @@ A [execução Android 51495367262](https://github.com/Adlanboy/DataTree/actions/
 A primeira abertura de `com.datatree.app/.MainActivity` terminou com `APP CRASH (NATIVE)`. Os registros apontaram `SIGTRAP` em `libwebviewchromium.so`, além de encerramentos dos processos sandbox do WebView. Não apareceu uma exceção Java/Kotlin da aplicação que permita atribuir a causa ao código do DataTree. A etapa de instrumentação `offlineLoginAndRecreation` não foi executada; portanto, esse run não valida navegação offline nem recriação da Activity.
 
 Interpretação: é uma falha reproduzida no caminho WebView + emulação por software, ainda sem causa raiz confirmada. Não se deve transformar esse resultado em aprovação, nem relaxar o teste. Próxima investigação: repetir em runner com aceleração de hardware ou aparelho físico, registrar versão do WebView e comparar com uma imagem Android suportada mais recente. Só depois de obter um ambiente estável investigar diferenças específicas do aplicativo.
+
+
+## Regressão CI em 25 de dezembro de 2026
+
+A execução [51810118423](https://github.com/Adlanboy/DataTree/actions/runs/51810118423), associada à correção de expiração do chat protegido em `232b1e6`, concluiu com sucesso em Linux e Windows usando Node 22. Em cada sistema passaram o typecheck e `npm test`: 4 testes do seletor, 226 do servidor, 264 do cliente e 6 do piloto, totalizando 500 testes por sistema, sem falhas. No Linux também passaram a importação de homologação PostgreSQL e a verificação local de recuperação e alertas via SMTPS. No Windows, essas duas etapas específicas foram corretamente ignoradas pela condição Linux-only do workflow.
+
+A execução confirma a correção do teste que anteriormente tentava criptografar uma mensagem já expirada: agora `seal()` deve recusá-la antes da criptografia. Não representa validação Android nem teste em aparelho físico. A execução Android 51810118489 ainda estava em andamento quando este relatório foi atualizado.
