@@ -88,7 +88,23 @@ async function sha256(armored) {
   return Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,"0")).join("");
 }
 
+function validateMessageBody(body) {
+  if (!body || typeof body.sender !== "string" || !body.sender ||
+      typeof body.recipient !== "string" || !body.recipient ||
+      typeof body.nonce !== "string" || !/^[a-f0-9]{32}$/.test(body.nonce) ||
+      typeof body.text !== "string" || body.text.length > 5000)
+    throw new Error("Dados da mensagem protegida inválidos.");
+  if (body.expiresAt !== undefined) {
+    const deadline = typeof body.expiresAt === "string" ? Date.parse(body.expiresAt) : NaN;
+    const remaining = deadline - Date.now();
+    if (!Number.isFinite(deadline) || new Date(deadline).toISOString() !== body.expiresAt ||
+        remaining <= 0 || remaining > 86400000)
+      throw new Error("Prazo inválido ou expirado.");
+  }
+}
+
 export async function seal(own,other,pinned,body,file=null) {
+  validateMessageBody(body);
   const lib=await pgp();
   const key=await trusted(other,pinned);
   const options={
