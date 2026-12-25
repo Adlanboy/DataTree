@@ -9,7 +9,10 @@ test("OpenPGP protege texto, exige assinaturas, vínculo com a conversa e chaves
   const a=await unlock(secretA,pass), b=await unlock(secretB,pass);
   const pubA=a.toPublic().armor(), pubB=b.toPublic().armor();
   const pinA=await fingerprint(pubA),pinB=await fingerprint(pubB);
-  const body={sender:"a",recipient:"b",nonce:"nonce",text:"Mensagem privada 🌿"};
+  const body={sender:"a",recipient:"b",nonce:"00000000000000000000000000000000",text:"Mensagem privada 🌿"};
+  await assert.rejects(seal(a,pubB,pinB,{...body,nonce:"bad"}),/Dados da mensagem protegida inválidos/);
+  await assert.rejects(seal(a,pubB,pinB,{...body,text:"x".repeat(5001)}),/Dados da mensagem protegida inválidos/);
+  await assert.rejects(seal(a,pubB,pinB,{...body,recipient:""}),/Dados da mensagem protegida inválidos/);
   const sealed=await seal(a,pubB,pinB,body);
   assert.ok(!JSON.stringify(sealed).includes(body.text));
   const row={sender_id:"a",receiver_id:"b",sealed};
@@ -36,7 +39,7 @@ test("anexo OpenPGP assinado exige integridade, par e nonce sem divulgar nome ou
   const [a,b]=await Promise.all([create("a"),create("b")]);
   const pubA=a.toPublic().armor(),pubB=b.toPublic().armor();
   const pinA=await fingerprint(pubA),pinB=await fingerprint(pubB);
-  const body={sender:"a",recipient:"b",text:"Texto protegido",nonce:"first"};
+  const body={sender:"a",recipient:"b",text:"Texto protegido",nonce:"11111111111111111111111111111111"};
   const content="Resumo do mês 🌿";
   const file=new File([content],"Relatório 01.txt");
   const {attachment,...sealed}=await seal(a,pubB,pinB,body,file);
@@ -49,7 +52,7 @@ test("anexo OpenPGP assinado exige integridade, par e nonce sem divulgar nome ou
   const {data}=await receive(attachment);
   assert.equal(new TextDecoder().decode(data),content);
   assert.equal((await openProtectedFile(a,pubB,pinB,row,"a",attachment)).name,file.name);
-  const another=await seal(a,pubB,pinB,{...body,nonce:"other"},file);
+  const another=await seal(a,pubB,pinB,{...body,nonce:"22222222222222222222222222222222"},file);
   await assert.rejects(receive(another.attachment));
   await assert.rejects(receive(attachment,{...row,sealed:{...sealed,nonce:"tampered"}}));
   await assert.rejects(receive(attachment.slice(1)));
