@@ -26,3 +26,9 @@ Durante uma edição, use `npm run test:changed -- --list` para conferir a sele�
 - Para 221, manter a opção de menor restritiva e definir junto à governança a comprovação de idade e o atendimento a responsáveis. Para 297 e 298, validar ciclo de assinatura em provedor de teste autorizado antes de oferecer integração comercial.
 - Retomar 109, 270 e 274 somente com autoridade de identidade, configuração Firebase e aparelho de baixo desempenho, respectivamente. As demais verificações podem continuar em paralelo.
 - Nos itens implementados, registrar evidências da interface, serviço, autorização, persistência, recuperação e compatibilidade antes de promovê-los. Os ambientes de teste não autorizam a publicação.
+
+
+### Próxima investigação Android
+
+- Manter o requisito 274 sem promoção até a abertura, navegação offline e recriação da Activity passarem em ambiente confiável. O run 51495367262 falhou antes do teste instrumentado, com SIGTRAP no WebView 124 durante TCG sem KVM; isso não prova defeito no fluxo da Activity.
+- Prioridade de diagnóstico: runner com KVM ou aparelho físico Android 35+, registrar versão do provedor WebView e logs de crash restritos ao processo. Se o mesmo crash ocorrer apenas na imagem sem aceleração, documentar a limitação do runner e manter a validação física como dependência; não desativar a checagem nem converter falha em sucesso.
