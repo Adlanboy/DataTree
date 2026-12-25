@@ -13,6 +13,8 @@ test("OpenPGP protege texto, exige assinaturas, vínculo com a conversa e chaves
   await assert.rejects(seal(a,pubB,pinB,{...body,nonce:"bad"}),/Dados da mensagem protegida inválidos/);
   await assert.rejects(seal(a,pubB,pinB,{...body,text:"x".repeat(5001)}),/Dados da mensagem protegida inválidos/);
   await assert.rejects(seal(a,pubB,pinB,{...body,recipient:""}),/Dados da mensagem protegida inválidos/);
+  await assert.rejects(seal(a,pubB,pinB,{...body,expiresAt:"invalid"}),/Prazo inválido ou expirado/);
+  await assert.rejects(seal(a,pubB,pinB,{...body,expiresAt:new Date(Date.now()+86401000).toISOString()}),/Prazo inválido ou expirado/);
   const sealed=await seal(a,pubB,pinB,body);
   assert.ok(!JSON.stringify(sealed).includes(body.text));
   const row={sender_id:"a",receiver_id:"b",sealed};
