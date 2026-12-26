@@ -1,9 +1,12 @@
+import { useLanguage } from "./Locale.jsx";
 import React, { useEffect, useState } from "react";
 import { api } from "./api.js";
 
 export default function FileShare({ Modal, file, onClose }) {
+  const { t, locale } = useLanguage();
   const [info, setInfo] = useState(null);
   const [link, setLink] = useState("");
+  const [password, setPassword] = useState("");
   const [hours, setHours] = useState(24);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -34,10 +37,11 @@ export default function FileShare({ Modal, file, onClose }) {
         setNotice("Link revogado.");
       } else {
         const data = await api(endpoint, {
-          method: "POST", body: JSON.stringify({ hours, replace: info.active }),
+          method: "POST", body: JSON.stringify({ hours, replace: info.active, ...(password && { password }) }),
         });
         setInfo({ active: true, expiresAt: data.expiresAt });
         setLink(new URL(data.path, window.location.origin).href);
+        setPassword("");
         setNotice("Link criado.");
       }
     } catch (e) {
@@ -57,32 +61,37 @@ export default function FileShare({ Modal, file, onClose }) {
   }
 
   return (
-    <Modal title="Link de download" busy={busy} onClose={onClose}>
+    <Modal title={t("Link de download")} busy={busy} onClose={onClose}>
       <div className="file-share-form">
         <strong>{file.name}</strong>
-        <p>Quem tiver o link pode baixar o arquivo sem conta. Revogar não apaga cópias já baixadas.</p>
+        <p>{t("Quem tiver o link pode baixar o arquivo sem conta. Revogar não apaga cópias já baixadas.")}</p>
         {error && <div className="error" role="alert">{error}</div>}
-        {!info && (error ? <button className="secondary" onClick={() => setAttempt((n) => n + 1)}>Tentar novamente</button>
-          : <p role="status">Carregando o compartilhamento…</p>)}
+        {!info && (error ? <button className="secondary" onClick={() => setAttempt((n) => n + 1)}>{t("Tentar novamente")}</button>
+          : <p role="status">{t("Carregando o compartilhamento…")}</p>)}
         {info && <>
-          {info.active && <p>Link ativo até {new Date(info.expiresAt).toLocaleString("pt-BR")}.</p>}
-          {link ? <label>Endereço para compartilhar
-            <input value={link} readOnly aria-label="Endereço para compartilhar" onFocus={(e) => e.target.select()} />
-          </label> : info.active && <p>O endereço só aparece quando é criado. Se gerar outro, o anterior deixa de funcionar.</p>}
-          <label>Validade do próximo link
-            <select aria-label="Validade do próximo link" value={hours} disabled={busy} onChange={(e) => setHours(Number(e.target.value))}>
-              <option value={1}>1 hora</option>
-              <option value={24}>24 horas</option>
-              <option value={168}>7 dias</option>
+          {info.active && <p>{t("Link ativo até")} {new Date(info.expiresAt).toLocaleString(locale)}.</p>}
+          {link ? <label>{t("Endereço para compartilhar")}
+            <input value={link} readOnly aria-label={t("Endereço para compartilhar")} onFocus={(e) => e.target.select()} />
+          </label> : info.active && <p>{t("O endereço só aparece quando é criado. Se gerar outro, o anterior deixa de funcionar.")}</p>}
+          <label>{t("Senha opcional do link")}
+            <input disabled={busy} value={password} autoComplete="new-password" type="password" minLength={10}
+              onChange={(e) => setPassword(e.target.value)} placeholder={t("Pelo menos 10 caracteres")} />
+          </label>
+          <small>{t("A senha protege apenas este link. O arquivo continua público para usuários do DataTree.")}</small>
+          <label>{t("Validade do próximo link")}
+            <select aria-label={t("Validade do próximo link")} value={hours} disabled={busy} onChange={(e) => setHours(Number(e.target.value))}>
+              <option value={1}>{t("1 hora")}</option>
+              <option value={24}>{t("24 horas")}</option>
+              <option value={168}>{t("7 dias")}</option>
             </select>
           </label>
           <div className="file-share-actions">
-            <button className="primary" disabled={busy} onClick={() => change("create")}>{info.active ? "Substituir link" : "Gerar link"}</button>
-            {link && <button className="secondary" disabled={busy} onClick={copy}>Copiar link</button>}
-            {info.active && <button className="secondary" disabled={busy} onClick={() => change("revoke")}>Revogar link</button>}
+            <button className="primary" disabled={busy} onClick={() => change("create")}>{info.active ? t("Substituir link") : t("Gerar link")}</button>
+            {link && <button className="secondary" disabled={busy} onClick={copy}>{t("Copiar link")}</button>}
+            {info.active && <button className="secondary" disabled={busy} onClick={() => change("revoke")}>{t("Revogar link")}</button>}
           </div>
         </>}
-        {notice && <p role="status">{notice}</p>}
+        {notice && <p role="status">{t(notice)}</p>}
       </div>
     </Modal>
   );

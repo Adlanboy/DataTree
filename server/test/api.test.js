@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import jwt from "jsonwebtoken";
+import { mediaBytes } from "../test-helpers/media.js";
 
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "datatree-test-"));
 process.env.DATA_DIR = path.join(temporary, "data");
@@ -52,7 +53,7 @@ async function upload(
   const form = new FormData();
   form.append(
     "file",
-    new Blob(["file contents"], { type }),
+    new Blob([mediaBytes[type] ?? "file contents"], { type }),
     name || (type === "image/png" ? "image.png" : "report.txt"),
   );
   form.append("visibility", visibility);
@@ -126,6 +127,9 @@ test("login normalizes email and rejects malformed credentials", async () => {
   });
   assert.equal(response.status, 200);
   assert.equal(response.data.user.email, "owner@example.com");
+  assert.deepEqual(response.data.user, owner.user, "credential login and registration return the same profile");
+  assert.notEqual(response.data.token, owner.token, "each login receives a new session");
+  assert.equal(Object.hasOwn(response.data.user, "password_hash"), false);
   for (const password of [{}, 123456, "wrong", "a".repeat(73)])
     assert.equal(
       (
@@ -491,7 +495,7 @@ test("a prévia de áudio respeita privacidade e serve o arquivo sem cache", asy
   assert.equal(result.headers.get("cache-control"), "private, no-store");
   assert.equal(result.headers.get("x-content-type-options"), "nosniff");
   assert.match(result.headers.get("content-security-policy"), /sandbox/);
-  assert.equal(result.data, "file contents");
+  assert.equal(result.data, mediaBytes["audio/wav"].toString());
   await call(`/files/${file.id}`, { session: sender, method: "PATCH", body: { visibility: "public" } });
   assert.equal((await preview(reader)).status, 200);
   await call(`/files/${file.id}`, { session: sender, method: "PATCH", body: { visibility: "private" } });
@@ -638,7 +642,7 @@ test("titles cannot be acquired via registration, profile edits, or JWT role cla
   assert.equal(edited.data.role, "dev");
   assert.equal(edited.data.title, "usuario");
   assert.equal(edited.data.permissions.banUsers, false);
-  const spoofed = { token: jwt.sign({ id: session.user.id, title: "dev", account_role: "dev" }, process.env.JWT_SECRET) };
+  const spoofed = { token: jwt.sign({ ...jwt.decode(session.token), title: "dev", account_role: "dev" }, process.env.JWT_SECRET) };
   for (const route of ["/moderation/users", "/moderation/log"])
     assert.equal((await call(route, { session: spoofed })).status, 403);
   const registered = await call("/auth/register", { method: "POST", body: {
@@ -676,6 +680,14 @@ test("staff suspends users; penalties block login and existing tokens, expire an
     assert.equal((await call(route, { session, method: "POST", body: { action: "suspend", days: 3, reason: "Regra" } })).status, 403);
   const result = await call(route, { session: staff, method: "POST", body: { action: "suspend", days: 3, reason: "Violação" } });
   assert.equal(result.status, 200);
+  assert.equal(result.data.penaltyReason,"Violação");
+  assert.equal(db.prepare("SELECT penalty_reason FROM users WHERE id=?").get(target.user.id).penalty_reason,"");
+  const audit=db.prepare("SELECT * FROM moderation_log WHERE target_id=? AND action='suspend'").get(target.user.id);
+  assert.equal(audit.reason,"");
+  assert.ok(audit.sealed);
+  const visible=(await call("/moderation/log",{session:staff})).data.find(row=>row.id===audit.id);
+  assert.equal(visible.reason,"3 dia(s): Violação");
+  assert.equal(visible.sealed,undefined);
   assert(Math.abs(Date.parse(result.data.suspendedUntil) - Date.now() - 3 * 86400000) < 10000);
   for (const protectedRoute of ["/me", "/feed", "/videos", "/users/owner", "/files", "/notifications"]){
     const response = await call(protectedRoute, { session: target });
@@ -686,11 +698,13 @@ test("staff suspends users; penalties block login and existing tokens, expire an
   assert.equal((await call("/posts", { session: target, method: "POST", body: { content: "Bloqueado" } })).status, 403);
   const login = await call("/auth/login", { method: "POST", body: { email: "suspendme@example.com", password: "secret123" } });
   assert.equal(login.data.code, "ACCOUNT_SUSPENDED");
+  assert.equal(login.data.reason, "Violação");
   db.prepare("UPDATE users SET suspended_until=? WHERE id=?").run(new Date(Date.now() - 1000).toISOString(), target.user.id);
   assert.equal((await call("/me", { session: target })).status, 200);
   await call(route, { session: staff, method: "POST", body: { action: "suspend", days: 1, reason: "Regra" } });
   assert.equal((await call(route, { session: staff, method: "POST", body: { action: "clear", reason: "Revisão" } })).status, 200);
   assert.equal((await call("/me", { session: target })).status, 200);
+  assert.equal(db.prepare("SELECT 1 FROM penalty_fields WHERE user_id=?").get(target.user.id),undefined);
   for (const account of [staff, dev])
     assert.equal((await call(`/moderation/users/${account.user.id}/penalty`, { session: staff, method: "POST", body: { action: "suspend", days: 1, reason: "Regra" } })).status, 403);
 });
@@ -1091,7 +1105,10 @@ test("feed Seguindo mostra os próprios posts e as contas seguidas, sem expor pe
 test("cursor do feed carrega a próxima página sem duplicar após uma nova publicação", async () => {
   const session = await register("feed-paginacao");
   const insert = db.prepare("INSERT INTO posts(id,author_id,content,created_at) VALUES (?,?,?,?)");
-  for (let i = 0; i < 53; i++) insert.run(`feed-test-${String(i).padStart(2,"0")}`, session.user.id, "Teste de página", "2026-04-01T15:00:00.000Z");
+  // One fixture transaction avoids blocking the HTTP event loop for 53 disk flushes.
+  db.transaction(() => {
+    for (let i = 0; i < 53; i++) insert.run(`feed-test-${String(i).padStart(2,"0")}`, session.user.id, "Teste de página", "2026-04-01T15:00:00.000Z");
+  })();
   const first = await call("/feed?scope=following", { session });
   assert.equal(first.status, 200);
   assert.equal(first.data.length, 50);
@@ -1124,6 +1141,9 @@ test("denúncias não revelam quem enviou, não duplicam e só a moderação pod
   assert.equal((await send(reported, reporter)).status, 201);
   assert.equal((await send(reported, reporter)).status, 200);
   assert.equal((await send(reported, second)).status, 201);
+  const stored=db.prepare("SELECT details,content_snapshot,sealed FROM post_reports WHERE post_id=?").all(reported);
+  assert.equal(stored.length,2);
+  assert.ok(stored.every(r=>r.details==="" && r.content_snapshot===null && r.sealed && !r.sealed.includes("Publicação a revisar")));
   assert.equal((await call("/moderation/reports", { session: target })).status, 403);
   assert.equal((await review(reported, reporter)).status, 403);
 
@@ -1720,7 +1740,7 @@ test("prévia de foto no chat é privada, sem cache e revogável por mensagem", 
   assert.equal(preview.headers.get("cache-control"), "private, no-store");
   assert.equal(preview.headers.get("x-content-type-options"), "nosniff");
   assert.match(preview.headers.get("content-security-policy"), /sandbox/);
-  assert.equal(await preview.text(), "file contents");
+  assert.deepEqual(Buffer.from(await preview.arrayBuffer()), mediaBytes["image/png"]);
   assert.equal((await get(owner)).status, 200);
   assert.equal((await get()).status, 401);
   assert.equal((await get(stranger)).status, 404);
@@ -1781,7 +1801,7 @@ test("a prévia de áudio no chat é limitada à dupla e à mensagem que deu ace
   assert.equal(preview.status, 200);
   assert.equal(preview.headers.get("cache-control"), "private, no-store");
   assert.equal(preview.headers.get("content-type"), "audio/wav");
-  assert.equal(preview.data, "file contents");
+  assert.equal(preview.data, mediaBytes["audio/wav"].toString());
   const gallery = () => call(`/messages/${sender.user.id}/attachments/list`, { session: receiver,
     method: "POST", body: { kind: "audio", query: "aula", direction: "received" } });
   const photos = await call(`/messages/${sender.user.id}/attachments/list`, { session: receiver,
@@ -2503,6 +2523,10 @@ test("comment reports hide the reporter, obey visibility and let moderation remo
   assert.equal((await report(observer)).status, 201);
   assert.equal((await report(observer)).status, 200);
   assert.equal((await report(observer, reply)).status, 201);
+  const stored=db.prepare("SELECT details,content_snapshot,sealed FROM comment_reports WHERE comment_id=?").get(root);
+  assert.equal(stored.details,"");
+  assert.equal(stored.content_snapshot,null);
+  assert.ok(stored.sealed && !stored.sealed.includes("Revisar por favor"));
   assert.equal((await call("/moderation/reports", { session: publisher })).status, 403);
   const queue = async () => (await call("/moderation/reports", { session: staff })).data;
   let row = (await queue()).find((item) => item.id === root);
@@ -2659,4 +2683,16 @@ test("notification count includes older unread items and remains private to the 
   assert.equal((await get()).headers.get("x-notifications-unread"), "4");
   assert.equal((await call("/notifications/read", { session: reader, method: "POST" })).status, 200);
   assert.equal((await get()).headers.get("x-notifications-unread"), "0");
+});
+
+test("a API respeita idioma em falhas de sessão e JSON sem mudar os códigos HTTP",async()=>{
+  const headers={"Accept-Language":"en"};
+  const noSession=await call("/me",{headers});
+  assert.equal(noSession.status,401);
+  assert.equal(noSession.data.error,"Sign in to continue.");
+  const broken=await call("/auth/login",{headers,method:"POST",rawBody:"{"});
+  assert.equal(broken.status,400);
+  assert.equal(broken.data.error,"Invalid JSON.");
+  const old=await call("/me",{headers:{"Accept-Language":"pt-BR"}});
+  assert.equal(old.data.error,"Faça login para continuar.");
 });

@@ -91,3 +91,21 @@ it("ends a penalized session with its reason while preserving sessions on unrela
   expect(localStorage.getItem("datatree_token")).toBeNull();
   expect(listener.mock.calls[0][0].detail).toContain("Violação das regras");
 });
+
+it("sends the selected language, keeps the moderation reason intact and handles non-JSON failures",async()=>{
+  const original=document.documentElement.lang;
+  const languages=[];
+  vi.stubGlobal("fetch",async (url,{headers})=>{
+    languages.push(headers.get("Accept-Language"));
+    if(languages.length!==1) return new Response(null,{status:502});
+    return Response.json({error:"Account restricted.",reason:"Texto pessoal.",code:"RESTRICTED"},{status:403});
+  });
+  try {
+    document.documentElement.lang="en";
+    await expect(api("/me")).rejects.toMatchObject({status:403,code:"RESTRICTED",message:"Account restricted. Texto pessoal."});
+    await expect(api("/me")).rejects.toMatchObject({message:"Could not complete the request."});
+    document.documentElement.lang="pt-BR";
+    await expect(api("/me")).rejects.toMatchObject({message:"Não foi possível concluir a solicitação."});
+    expect(languages).toEqual(["en","en","pt-BR"]);
+  } finally {document.documentElement.lang=original;}
+});

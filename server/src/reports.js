@@ -1,10 +1,13 @@
+import { recordDecision } from "./security/moderation-fields.js";
+import { protectCases } from "./security/case-fields.js";
+import { commentVisibility } from "./feed-schema.js";
 import { canModerate, permissions } from "./moderation.js";
 
 const categories = new Set(["spam", "harassment", "inappropriate", "other"]);
 const dailyLimit = 12;
 const dayMs = 86400000;
 
-export function installReports(app, { db, auth, canSeeUser, getUser, invalid, text, id, now }) {
+export function installReports(app, { db, vault, auth, canViewPost, getUser, invalid, text, id, now }) {
   db.exec(`CREATE TABLE IF NOT EXISTS post_reports (
     post_id TEXT NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
     reporter_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -27,6 +30,18 @@ export function installReports(app, { db, auth, canSeeUser, getUser, invalid, te
   CREATE INDEX IF NOT EXISTS idx_comment_reports_open ON comment_reports(comment_id,created_at) WHERE closed_at IS NULL;`);
   if (!db.prepare("PRAGMA table_info(moderation_log)").all().some((column) => column.name === "comment_id"))
     db.exec("ALTER TABLE moderation_log ADD COLUMN comment_id TEXT");
+  const fields={
+    post:protectCases(db,vault,"post_reports"),
+    comment:protectCases(db,vault,"comment_reports")
+  };
+  function saveReport(kind,target,reporter_id,category,details,content){
+    const created_at=now();
+    const column=kind==="post"?"post_id":"comment_id";
+    const sealed=fields[kind].seal({[column]:target,reporter_id,category,created_at},
+      {details,excerpt:content.slice(0,220)});
+    db.prepare(`INSERT OR IGNORE INTO ${kind}_reports(${column},reporter_id,category,details,created_at,content_snapshot,sealed)
+      VALUES (?,?,?,'',?,NULL,?)`).run(target,reporter_id,category,created_at,sealed);
+  }
   const activePost = db.prepare("SELECT * FROM posts WHERE id=? AND removed_at IS NULL");
   const openComment = db.prepare(`SELECT c.id,c.user_id,c.text,c.post_id,p.author_id AS post_author_id
     FROM comments c JOIN posts p ON p.id=c.post_id
@@ -52,22 +67,22 @@ export function installReports(app, { db, auth, canSeeUser, getUser, invalid, te
   app.post("/api/posts/:id/report", auth, (req, res) => {
     res.set("Cache-Control", "private, no-store");
     const post = activePost.get(req.params.id);
-    if (!post || !canSeeUser(req.user.id, post.author_id))
+    if (!post || !canViewPost(req.user.id, post))
       return res.status(404).json({ error: "Publicação não encontrada." });
     if (post.author_id === req.user.id) throw invalid("Você não pode denunciar sua própria publicação.");
     const exists = db.prepare("SELECT 1 FROM post_reports WHERE post_id=? AND reporter_id=?").get(post.id, req.user.id);
     if (exists) return res.json({ received: true });
     const { category, details } = reportDetails(req.body);
     if (overLimit(req.user.id)) return res.status(429).json({ error: "Você atingiu o limite diário de denúncias." });
-    db.prepare("INSERT OR IGNORE INTO post_reports(post_id,reporter_id,category,details,created_at,content_snapshot) VALUES (?,?,?,?,?,?)")
-      .run(post.id, req.user.id, category, details, now(), (post.content || "").slice(0, 220));
+    saveReport("post",post.id,req.user.id,category,details,post.content || "");
     res.status(201).json({ received: true });
   });
 
   app.post("/api/posts/:postId/comments/:id/report", auth, (req, res) => {
     res.set("Cache-Control", "private, no-store");
     const comment = openComment.get(req.params.id);
-    if (!comment || comment.post_id !== req.params.postId || !canSeeUser(req.user.id, comment.post_author_id))
+    if (!comment || comment.post_id !== req.params.postId || !canViewPost(req.user.id, { id: comment.post_id })
+      || !db.prepare(`SELECT 1 FROM comments c WHERE c.id=@id AND ${commentVisibility("c")}`).get({ viewer: req.user.id, id: comment.id }))
       return res.status(404).json({ error: "Comentário não encontrado." });
     if (comment.user_id === req.user.id) throw invalid("Você não pode denunciar seu próprio comentário.");
     const prior = db.prepare("SELECT 1 FROM comment_reports WHERE comment_id=? AND reporter_id=?")
@@ -75,35 +90,35 @@ export function installReports(app, { db, auth, canSeeUser, getUser, invalid, te
     if (prior) return res.json({ received: true });
     const { category, details } = reportDetails(req.body);
     if (overLimit(req.user.id)) return res.status(429).json({ error: "Você atingiu o limite diário de denúncias." });
-    db.prepare("INSERT OR IGNORE INTO comment_reports(comment_id,reporter_id,category,details,created_at,content_snapshot) VALUES (?,?,?,?,?,?)")
-      .run(comment.id, req.user.id, category, details, now(), comment.text.slice(0, 220));
+    saveReport("comment",comment.id,req.user.id,category,details,comment.text);
     return res.status(201).json({ received: true });
   });
 
   app.get("/api/moderation/reports", auth, moderator, (req, res) => {
     const rows = db.prepare(`SELECT 'post' AS kind, p.id AS targetId, p.content, u.id AS authorId, u.account_role, u.username,
-      u.public_profile AS isPublic, COUNT(*) AS count, MIN(r.created_at) AS firstReport
+      (u.public_profile AND p.audience='profile' AND p.story_until IS NULL) AS isPublic, COUNT(*) AS count, MIN(r.created_at) AS firstReport
       FROM post_reports r JOIN posts p ON p.id=r.post_id JOIN users u ON u.id=p.author_id
       WHERE r.closed_at IS NULL AND p.removed_at IS NULL GROUP BY p.id
       UNION ALL
       SELECT 'comment', c.id,c.text,u.id,u.account_role,u.username,
-      (u.public_profile AND parent.public_profile),COUNT(*),MIN(r.created_at)
+      (u.public_profile AND parent.public_profile AND p.audience='profile' AND p.story_until IS NULL),COUNT(*),MIN(r.created_at)
       FROM comment_reports r JOIN comments c ON c.id=r.comment_id
       JOIN posts p ON p.id=c.post_id JOIN users parent ON parent.id=p.author_id JOIN users u ON u.id=c.user_id
       WHERE r.closed_at IS NULL AND c.deleted_at IS NULL AND p.removed_at IS NULL GROUP BY c.id
       ORDER BY firstReport ASC,targetId,kind LIMIT 30`).all();
     const summaries = {
-      post: db.prepare(`SELECT category,details,content_snapshot FROM post_reports
+      post: db.prepare(`SELECT post_id,reporter_id,category,created_at,sealed FROM post_reports
         WHERE post_id=? AND closed_at IS NULL ORDER BY created_at ASC,rowid ASC LIMIT 5`),
-      comment: db.prepare(`SELECT category,details,content_snapshot FROM comment_reports
+      comment: db.prepare(`SELECT comment_id,reporter_id,category,created_at,sealed FROM comment_reports
         WHERE comment_id=? AND closed_at IS NULL ORDER BY created_at ASC,rowid ASC LIMIT 5`),
     };
     res.json(rows.map((row) => ({
       id: row.targetId, ...(row.kind === "comment" ? { kind: "comment" } : {}), author: row.username, count: row.count,
       excerpt: row.isPublic ? (row.content || "").slice(0, 220) : null,
-      reports: summaries[row.kind].all(row.targetId).map(({ category, details, content_snapshot }) => ({
-        category, details, excerpt: row.isPublic ? content_snapshot : null,
-      })),
+      reports: summaries[row.kind].all(row.targetId).map(report => {
+        const {details,excerpt}=fields[row.kind].open(report);
+        return {category:report.category,details,excerpt:row.isPublic?excerpt:null};
+      }),
       canReview: canModerate(req.account, { id: row.authorId, account_role: row.account_role }),
     })));
   });
@@ -123,9 +138,8 @@ export function installReports(app, { db, auth, canSeeUser, getUser, invalid, te
       if (!result.changes) return false;
       if (decision === "remove") db.prepare("UPDATE comments SET text='',edited_at=NULL,deleted_at=? WHERE id=?")
         .run(timestamp, comment.id);
-      db.prepare(`INSERT INTO moderation_log(id,actor_id,target_id,post_id,comment_id,action,reason,created_at)
-        VALUES (?,?,?,?,?,?,?,?)`).run(id(), req.user.id, comment.user_id, comment.post_id, comment.id,
-        decision === "remove" ? "remove-comment" : "close-comment-reports", reason, timestamp);
+      recordDecision(db,vault,{id:id(),actor:req.user.id,target:comment.user_id,post:comment.post_id,
+        comment:comment.id,action:decision === "remove" ? "remove-comment" : "close-comment-reports",reason,at:timestamp});
       return true;
     })();
     if (!done) return res.status(404).json({ error: "Não há denúncias abertas para este comentário." });
@@ -140,8 +154,8 @@ export function installReports(app, { db, auth, canSeeUser, getUser, invalid, te
     const reason = text(req.body?.reason, "Motivo da revisão", 1000, { required: true });
     db.transaction(() => {
       const result = db.prepare("UPDATE post_reports SET closed_at=? WHERE post_id=? AND closed_at IS NULL").run(now(), post.id);
-      if (result.changes) db.prepare(`INSERT INTO moderation_log (id,actor_id,target_id,post_id,action,reason,created_at)
-        VALUES (?,?,?,?,?,?,?)`).run(id(), req.user.id, post.author_id, post.id, "close-reports", reason, now());
+      if (result.changes) recordDecision(db,vault,{id:id(),actor:req.user.id,target:post.author_id,
+        post:post.id,action:"close-reports",reason,at:now()});
     })();
     res.status(204).end();
   });

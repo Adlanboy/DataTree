@@ -1,0 +1,10 @@
+.dt-language { display:flex; align-items:center; justify-content:space-between; gap:.75rem; flex-wrap:wrap; font-size:.9rem; margin:.9rem 0; }
+.dt-language select { color:inherit; background:var(--surface,#fff); border:1px solid var(--line,#ccc); border-radius:.7rem; padding:.5rem .75rem; min-height:44px; max-width:100%; }
+.auth-card .dt-language { justify-content:center; margin-bottom:0; }
+.dt-pull-enabled { overscroll-behavior-y:contain; }
+.dt-pull-hint { display:flex; align-items:center; gap:.5rem; position:fixed; z-index:15; top:calc(env(safe-area-inset-top,0px) + 4.6rem); left:50%; transform:translateX(-50%); font-size:.87rem; font-weight:600; padding:.7rem 1rem; border-radius:2rem; background:var(--surface,white); color:var(--text,#111); border:1px solid var(--line,#ccc); pointer-events:none; }
+.dt-pull-hint svg { transition:transform .15s; }
+.dt-pull-hint[data-ready=true] svg { transform:rotate(180deg); }
+.dt-context-actions { display:grid; gap:.5rem; }
+.dt-context-actions button { min-height:44px; text-align:start; }
+@media (prefers-reduced-motion: reduce) { .dt-pull-hint svg { transition:none; } }

@@ -1,9 +1,11 @@
+import { useLanguage } from "./Locale.jsx";
 import React, { useState } from "react";
 import { createPortal } from "react-dom";
 import { api } from "./api.js";
 import ImageAltField from "./ImageAltField.jsx";
 
 export default function PostEdit({ Modal, post, isVideo, onClose, onSaved }) {
+  const { t } = useLanguage();
   const [draft, setDraft] = useState(post.content || "");
   const [imageAlt, setImageAlt] = useState(post.imageAlt || "");
   const hasImage = post.file?.type?.startsWith("image/");
@@ -52,22 +54,22 @@ export default function PostEdit({ Modal, post, isVideo, onClose, onSaved }) {
   }
 
   return createPortal(
-    <Modal title={isVideo ? "Editar legenda" : "Editar publicação"} onClose={onClose} busy={busy}>
+    <Modal title={isVideo ? t("Editar legenda") : t("Editar publicação")} onClose={onClose} busy={busy}>
       <form className="post-edit-form" onSubmit={save}>
-        <label>{isVideo ? "Legenda" : "Texto da publicação"}
+        <label>{isVideo ? t("Legenda") : t("Texto da publicação")}
           <textarea maxLength={5000} disabled={busy} value={draft} onChange={(e) => setDraft(e.target.value)} />
         </label>
         {hasImage && <ImageAltField value={imageAlt} onChange={setImageAlt} disabled={busy} />}
         {error && <div className="error" role="alert">{error}</div>}
-        {changed && !latest && <button type="button" className="secondary" disabled={busy} onClick={seeCurrent}>Ver versão atual</button>}
+        {changed && !latest && <button type="button" className="secondary" disabled={busy} onClick={seeCurrent}>{t("Ver versão atual")}</button>}
         {latest && <div className="selected-file">
-          <strong>Versão publicada agora</strong>
-          <p>{latest.content || "Sem texto."}</p>
-          {hasImage && <p>Descrição da imagem: {latest.imageAlt || "Não preenchida."}</p>}
+          <strong>{t("Versão publicada agora")}</strong>
+          <p>{latest.content || t("Sem texto.")}</p>
+          {hasImage && <p>{t("Descrição da imagem:")} {latest.imageAlt || t("Não preenchida.")}</p>}
         </div>}
         <button type="submit" className="primary"
           disabled={busy || (changed && !latest) || (!draft.trim() && !post.file)}>
-          {busy ? "Aguarde…" : latest ? "Salvar meu texto no lugar da versão atual" : "Salvar edição"}
+          {busy ? t("Aguarde…") : latest ? t("Salvar meu texto no lugar da versão atual") : t("Salvar edição")}
         </button>
       </form>
     </Modal>, document.body,
