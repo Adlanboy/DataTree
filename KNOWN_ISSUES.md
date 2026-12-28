@@ -12,3 +12,6 @@
 - O fluxo de compras e assinaturas é uma simulação restrita a desenvolvimento e teste. Nenhuma assinatura, venda ou licença financeira real foi criada.
 
 - Em 27/12/2026, a revisão do workflow identificou que a etapa Android não configurava as permissões do dispositivo `/dev/kvm`; por isso o script usava TCG mesmo em runner Linux potencialmente compatível. Foi incluída configuração condicional de KVM no workflow. A correção aguarda CI e não constitui validação Android. Se o runner não expuser `/dev/kvm`, permanece o fallback por software e a causa da falha WebView segue aberta. Consulte [TEST_REPORT.md](TEST_REPORT.md) e [execução Android 51953215913](https://github.com/Adlanboy/DataTree/actions/runs/51953215913).
+
+
+- Atualização em 28/12/2026: a execução [Android 52114744386](https://github.com/Adlanboy/DataTree/actions/runs/52114744386) passou com KVM habilitado. O Android 35 abriu a Activity e executou `LaunchTest.offlineLoginAndRecreation` (`OK (1 test)`). A limitação de abertura no runner sem aceleração não se reproduziu com KVM. Ainda faltam testes em aparelhos físicos, outras versões Android e TalkBack; consulte [TEST_REPORT.md](TEST_REPORT.md).
