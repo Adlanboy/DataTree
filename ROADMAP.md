@@ -28,7 +28,9 @@ Durante uma edição, use `npm run test:changed -- --list` para conferir a sele�
 - Nos itens implementados, registrar evidências da interface, serviço, autorização, persistência, recuperação e compatibilidade antes de promovê-los. Os ambientes de teste não autorizam a publicação.
 
 
-### Próxima investigação Android
+### Próxima validação Android
 
-- Manter o requisito 274 sem promoção até a abertura, navegação offline e recriação da Activity passarem em ambiente confiável. O run 51495367262 falhou antes do teste instrumentado, com SIGTRAP no WebView 124 durante TCG sem KVM; isso não prova defeito no fluxo da Activity.
-- Prioridade de diagnóstico: runner com KVM ou aparelho físico Android 35+, registrar versão do provedor WebView e logs de crash restritos ao processo. Se o mesmo crash ocorrer apenas na imagem sem aceleração, documentar a limitação do runner e manter a validação física como dependência; não desativar a checagem nem converter falha em sucesso.
+- A execução [Android 52304460567](https://github.com/Adlanboy/DataTree/actions/runs/52304460567), em 29/12/2026, passou com KVM: geração e inspeção dos pacotes, instalação, abertura offline e recriação da Activity no Android 35 acelerado. A validação cobre o cenário automatizado existente; não substitui aparelho físico, outras versões ou TalkBack.
+- Ampliar o teste instrumentado para cobrir a transição RESUMED → CREATED → RESUMED sem credenciais ou dados reais. A alteração do teste deve ser considerada pendente até a próxima execução Android confirmar o novo cenário.
+- Depois, avaliar Android 36 e TalkBack em ambiente dedicado. Não alterar target SDK nem permissões de produção só para satisfazer o emulador.
+- Manter a ressalva de TCG: se um runner não expuser KVM, o fallback por software permanece útil para build e diagnóstico, mas não deve ser tratado como validação equivalente.
