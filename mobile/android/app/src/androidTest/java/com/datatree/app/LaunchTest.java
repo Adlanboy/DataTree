@@ -5,6 +5,7 @@ import static org.junit.Assert.*;
 import android.os.SystemClock;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import androidx.lifecycle.Lifecycle;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -41,6 +42,12 @@ public final class LaunchTest {
             app.onActivity(activity -> activity.getBridge().getWebView().evaluateJavascript(
                 "document.querySelector('.auth button.link').click()", null));
             awaitPage(app, "document.querySelector('.auth input[autocomplete=new-password]')");
+
+            // Exercise a real background/foreground lifecycle transition without credentials.
+            app.moveToState(Lifecycle.State.CREATED);
+            app.moveToState(Lifecycle.State.RESUMED);
+            awaitPage(app, "document.querySelector('.auth input[autocomplete=new-password]')");
+
             app.recreate();
             awaitPage(app, ready);
         }
