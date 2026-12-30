@@ -14,6 +14,6 @@
 - Em 27/12/2026, foi adicionada configuração condicional de KVM ao workflow. A execução acelerada confirmou a eficácia operacional da mudança; o fallback TCG continua sem equivalência de validação.
 
 
-- Atualização em 29/12/2026: a execução [Android 52304460567](https://github.com/Adlanboy/DataTree/actions/runs/52304460567) também passou com KVM. Foi acrescentado ao teste instrumentado um ciclo de pausa/retomada (`RESUMED → CREATED → RESUMED`), mas essa nova asserção ainda aguarda a CI disparada pelo commit atual. Aparelhos físicos, outras versões Android e TalkBack permanecem pendentes.
+- Atualização em 29/12/2026: a execução [Android 52304460567](https://github.com/Adlanboy/DataTree/actions/runs/52304460567) também passou com KVM. Foi acrescentado ao teste instrumentado um ciclo de pausa/retomada (`RESUMED → CREATED → RESUMED`), aprovado na execução Android 52529165629 em 30/12/2026. Aparelhos físicos, Android 36 e TalkBack permanecem pendentes.
 
 - Atualização em 30/12/2026: a [execução Android 52529165629](https://github.com/Adlanboy/DataTree/actions/runs/52529165629) passou com KVM e Android 35. O teste instrumentado agora cobre também `RESUMED → CREATED → RESUMED`, revalida a tela offline e recria a Activity; resultado `OK (1 test)`. Isso não cobre aparelhos físicos, Android 36, TalkBack ou desempenho em dispositivos de baixo custo.
