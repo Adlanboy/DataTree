@@ -34,3 +34,10 @@ Durante uma edição, use `npm run test:changed -- --list` para conferir a sele�
 - Ampliar o teste instrumentado para cobrir a transição RESUMED → CREATED → RESUMED sem credenciais ou dados reais. A alteração do teste deve ser considerada pendente até a próxima execução Android confirmar o novo cenário.
 - Depois, avaliar Android 36 e TalkBack em ambiente dedicado. Não alterar target SDK nem permissões de produção só para satisfazer o emulador.
 - Manter a ressalva de TCG: se um runner não expuser KVM, o fallback por software permanece útil para build e diagnóstico, mas não deve ser tratado como validação equivalente.
+
+
+## Atualização de validação em 31 de dezembro de 2026
+
+A transição Android ampliada não está mais pendente. A execução de pull request [Android 52761774875](https://github.com/Adlanboy/DataTree/actions/runs/52761774875), no HEAD `c8290d684812803b45226928e5237073d93a3882`, passou integralmente em 30/12/2026. O job `android` confirmou KVM habilitado, inicialização do Android 35, instalação do APK e do pacote instrumentado, abertura da Activity e execução de `LaunchTest.offlineLoginAndRecreation` com `OK (1 test)`. O log registrou 4,562 s no teste instrumentado. A etapa de build verificou SDK Android 36 instalado, mas o emulador executado continua sendo Android 35; isso não conta como validação Android 36.
+
+A CI de pull request [52761774750](https://github.com/Adlanboy/DataTree/actions/runs/52761774750) passou nos jobs Linux e Windows. O job Linux concluiu instalação, typecheck, `npm test`, conferência da importação PostgreSQL local e recuperação/alertas SMTPS local. O push [52761768619](https://github.com/Adlanboy/DataTree/actions/runs/52761768619) também passou nos dois sistemas Node. A validação cobre somente os cenários automatizados executados; aparelhos físicos, TalkBack, desempenho de baixo custo e execução do emulador Android 36 permanecem pendentes.
