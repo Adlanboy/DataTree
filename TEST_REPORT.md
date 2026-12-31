@@ -525,3 +525,12 @@ A validação do HEAD `a67156d2124094a95997fc14c07fd198878ed1f5` concluiu com su
 A execução [Android 52529165629](https://github.com/Adlanboy/DataTree/actions/runs/52529165629), job `162517862997`, passou integralmente. O runner encontrou KVM e registrou `Aceleração do AVD = on`; o Android 35 inicializou em 54 segundos, instalou o APK e o APK instrumentado, abriu `com.datatree.app/.MainActivity` e confirmou o foco. O teste `LaunchTest.offlineLoginAndRecreation` executou a transição `RESUMED → CREATED → RESUMED`, verificou novamente o formulário offline e recriou a Activity. O resultado instrumentado foi `OK (1 test)`, em 4,756 segundos. A WebView registrada foi `com.android.webview 124.0.6367.219`.
 
 Essa execução valida o novo cenário de ciclo de vida no emulador Android 35 acelerado e o teste de abertura offline. Não valida aparelhos físicos, Android 36, TalkBack, redes móveis ou publicação. A limitação de desempenho em hardware de baixo custo permanece separada e não deve ser considerada resolvida por este teste de emulador.
+
+
+## Revalidação do HEAD em 31 de dezembro de 2026
+
+No HEAD `c8290d684812803b45226928e5237073d93a3882`, a CI de pull request [52761774750](https://github.com/Adlanboy/DataTree/actions/runs/52761774750) passou em Linux e Windows. O job Linux confirmou `npm ci` para servidor e cliente, typecheck, `npm test`, importação PostgreSQL local e recuperação/alertas SMTPS local; o job Windows também concluiu com sucesso. A execução push [52761768619](https://github.com/Adlanboy/DataTree/actions/runs/52761768619) passou nos dois sistemas Node.
+
+A execução Android [52761774875](https://github.com/Adlanboy/DataTree/actions/runs/52761774875) passou integralmente. O job confirmou KVM habilitado (`Aceleração do AVD = on`), Android 35 inicializado, APK e APK instrumentado instalados e foco da Activity principal. `LaunchTest.offlineLoginAndRecreation` executou a navegação offline, a transição `RESUMED → CREATED → RESUMED`, a verificação da tela após retomada e `ActivityScenario.recreate()`; resultado `OK (1 test)` em 4,562 segundos. O workflow também confirmou a presença do SDK Android 36, mas não executou o emulador nessa versão.
+
+Não considerar esses resultados como validação em aparelho físico, Android 36 em execução, TalkBack ou desempenho em dispositivos de baixo custo. Nenhum dado real foi utilizado e nenhuma publicação foi realizada.
