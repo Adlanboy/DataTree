@@ -534,3 +534,10 @@ No HEAD `c8290d684812803b45226928e5237073d93a3882`, a CI de pull request [527617
 A execução Android [52761774875](https://github.com/Adlanboy/DataTree/actions/runs/52761774875) passou integralmente. O job confirmou KVM habilitado (`Aceleração do AVD = on`), Android 35 inicializado, APK e APK instrumentado instalados e foco da Activity principal. `LaunchTest.offlineLoginAndRecreation` executou a navegação offline, a transição `RESUMED → CREATED → RESUMED`, a verificação da tela após retomada e `ActivityScenario.recreate()`; resultado `OK (1 test)` em 4,562 segundos. O workflow também confirmou a presença do SDK Android 36, mas não executou o emulador nessa versão.
 
 Não considerar esses resultados como validação em aparelho físico, Android 36 em execução, TalkBack ou desempenho em dispositivos de baixo custo. Nenhum dado real foi utilizado e nenhuma publicação foi realizada.
+
+
+## Matriz Android 35 e 36 — 1º de janeiro de 2027
+
+A ponta verificada antes desta alteração foi o HEAD `e5095ec4d07e1e766027b453a2ccd0413fa936fd`. As execuções [Android 52974365698](https://github.com/Adlanboy/DataTree/actions/runs/52974365698) e [CI Node 52974365742](https://github.com/Adlanboy/DataTree/actions/runs/52974365742) concluíram com sucesso. No Android, todas as etapas passaram, incluindo KVM e `LaunchTest.offlineLoginAndRecreation` no Android 35. Linux e Windows passaram instalação, typecheck e `npm test`; o Linux também concluiu PostgreSQL local e SMTPS local.
+
+Para ampliar a cobertura sem substituir o baseline, o script `mobile/scripts/emulator-ci.sh` agora aceita `DATATREE_ANDROID_API_LEVEL`, mantendo 35 como padrão. O workflow executa o mesmo APK e o mesmo teste instrumentado primeiro no Android 35 e depois no Android 36, cada um em AVD descartável e com KVM quando disponível. A imagem do sistema é instalada pelo SDK Manager durante a execução. Esta alteração foi commitada, mas a matriz Android 36 ainda depende da CI subsequente; não contar como aprovada até haver resultado instrumentado confirmado. Não altera target SDK, permissões do app ou dados reais.
