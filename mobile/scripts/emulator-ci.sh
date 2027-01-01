@@ -9,13 +9,16 @@ test -f "$test_apk"
 export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
 export ANDROID_AVD_HOME="$RUNNER_TEMP/datatree-avd"
 mkdir -m 700 "$ANDROID_AVD_HOME"
-image='system-images;android-35;google_apis;x86_64'
+api_level=${DATATREE_ANDROID_API_LEVEL:-35}
+[[ $api_level =~ ^[0-9]{2}$ ]] || { echo "API Android inválida: $api_level" >&2; exit 2; }
+image="system-images;android-${api_level};google_apis;x86_64"
 # The offline test needs a WebView, but no Google services. Prefer the
 # smaller AOSP image where the SDK catalog provides it.
 sdkmanager --list > "$RUNNER_TEMP/datatree-images.txt" </dev/null
-if grep -Fq 'system-images;android-35;default;x86_64' "$RUNNER_TEMP/datatree-images.txt"; then
-  image='system-images;android-35;default;x86_64'
+if grep -Fq "system-images;android-${api_level};default;x86_64" "$RUNNER_TEMP/datatree-images.txt"; then
+  image="system-images;android-${api_level};default;x86_64"
 fi
+echo "API Android do teste = $api_level"
 echo "Imagem do teste = $image"
 sdkmanager --install "$image" </dev/null
 echo no | avdmanager create avd --name DataTreeTest --package "$image" --device pixel_2
