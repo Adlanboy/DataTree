@@ -79,3 +79,11 @@ jobs:
         timeout-minutes: 30
         working-directory: mobile/android
         run: bash ../scripts/emulator-ci.sh
+
+      - name: Repetir abertura offline e ciclo de vida no Android 36
+        if: ${{ !vars.DATATREE_HOST || vars.DATATREE_HOST == 'datatree.invalid' }}
+        timeout-minutes: 30
+        working-directory: mobile/android
+        env:
+          DATATREE_ANDROID_API_LEVEL: "36"
+        run: bash ../scripts/emulator-ci.sh
