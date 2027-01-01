@@ -20,3 +20,6 @@
 
 
 - Atualização em 31/12/2026: a validação ampliada de ciclo de vida foi novamente confirmada no run [Android 52761774875](https://github.com/Adlanboy/DataTree/actions/runs/52761774875). Com KVM ativo e Android 35, `LaunchTest.offlineLoginAndRecreation` passou com `OK (1 test)`, incluindo navegação offline, pausa/retomada e recriação da Activity (4,562 s). A CI Node/Linux + Windows [52761774750](https://github.com/Adlanboy/DataTree/actions/runs/52761774750) e o push [52761768619](https://github.com/Adlanboy/DataTree/actions/runs/52761768619) também passaram. O SDK Android 36 estava instalado no runner, mas não foi executado como emulador. Permanecem pendentes aparelhos físicos, Android 36 instrumentado, TalkBack e hardware de baixo desempenho.
+
+
+- Atualização em 01/01/2027: no HEAD anterior `e5095ec`, Android 35 passou novamente no run [52974365698](https://github.com/Adlanboy/DataTree/actions/runs/52974365698), com KVM e teste instrumentado completo. O workflow foi ampliado para executar também o mesmo cenário no Android 36. A nova etapa está pendente de CI; não representa aprovação Android 36. Aparelhos físicos e TalkBack seguem sem validação.
