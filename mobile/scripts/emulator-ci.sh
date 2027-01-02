@@ -7,10 +7,12 @@ test_apk=app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 test -f "$apk"
 test -f "$test_apk"
 export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
-export ANDROID_AVD_HOME="$RUNNER_TEMP/datatree-avd"
-mkdir -m 700 "$ANDROID_AVD_HOME"
 api_level=${DATATREE_ANDROID_API_LEVEL:-35}
 [[ $api_level =~ ^[0-9]{2}$ ]] || { echo "API Android inválida: $api_level" >&2; exit 2; }
+# Each API gets an isolated AVD home because the workflow runs 35 and 36
+# sequentially in the same runner workspace.
+export ANDROID_AVD_HOME="$RUNNER_TEMP/datatree-avd-${api_level}"
+mkdir -p -m 700 "$ANDROID_AVD_HOME"
 image="system-images;android-${api_level};google_apis;x86_64"
 # The offline test needs a WebView, but no Google services. Prefer the
 # smaller AOSP image where the SDK catalog provides it.
