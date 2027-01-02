@@ -1,0 +1,14 @@
+[
+  {
+    "id": "entregas",
+    "version": 1,
+    "name": "Entregas do projeto",
+    "metrics": ["tasks.open", "tasks.overdue", "tasks.completed"]
+  },
+  {
+    "id": "participacao",
+    "version": 1,
+    "name": "Participação da comunidade",
+    "metrics": ["events.upcoming", "polls.count", "polls.ballots"]
+  }
+]

@@ -40,6 +40,7 @@ export async function verifyBackup(root) {
   const marker = path.join(root, "backup.json");
   if (!(await lstat(marker)).isFile()) throw new Error("O manifesto do backup precisa ser um arquivo normal.");
   const manifest = JSON.parse(await readFile(marker, "utf8"));
+  if (manifest?.format === "datatree-pilot-v3") throw new Error("Esta cópia exige PILOT_BACKUP_KEY.");
   if (manifest?.format === "datatree-pilot-v1") {
     throw new Error("Este backup antigo não tem somas de verificação. Teste a restauração em uma cópia separada.");
   }

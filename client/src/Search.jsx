@@ -1,3 +1,4 @@
+import { useLanguage } from "./Locale.jsx";
 import React, { useEffect, useState } from "react";
 import { api } from "./api.js";
 
@@ -8,6 +9,7 @@ const categories = [
 ];
 
 export default function Search({ query, category, onCategory, onProfile, onPost }) {
+  const { t } = useLanguage();
   const [result, setResult] = useState(null);
   const [attempt, setAttempt] = useState(0);
   const trimmed = query.trim();
@@ -34,24 +36,24 @@ export default function Search({ query, category, onCategory, onProfile, onPost 
   const hasResults = current?.data && filters.some(([id]) => current.data[id].length);
   return (
     <section className="global-search">
-      <div className="page-title"><div><div className="eyebrow">DESCOBRIR</div><h1>Buscar no DataTree</h1></div></div>
-      <div className="tabs search-filters" role="group" aria-label="Tipo do resultado">
+      <div className="page-title"><div><div className="eyebrow">{t("DESCOBRIR")}</div><h1>{t("Buscar no DataTree")}</h1></div></div>
+      <div className="tabs search-filters" role="group" aria-label={t("Tipo do resultado")}>
         {[["all", "Tudo"], ...categories].map(([id, label]) => (
           <button className={category === id ? "active" : ""} aria-pressed={category === id}
             key={id} type="button" onClick={() => onCategory(id)}>
-            {label}
+            {t(label)}
           </button>
         ))}
       </div>
-      {!ready ? <p className="empty">Digite pelo menos duas letras ou números na barra de busca.</p>
-        : !current ? <p className="empty" role="status">Buscando…</p>
+      {!ready ? <p className="empty">{t("Digite pelo menos duas letras ou números na barra de busca.")}</p>
+        : !current ? <p className="empty" role="status">{t("Buscando…")}</p>
           : current.error ? <div className="error" role="alert">
-            {current.error} <button className="secondary" onClick={() => setAttempt((n) => n + 1)}>Tentar novamente</button>
+            {current.error} <button className="secondary" onClick={() => setAttempt((n) => n + 1)}>{t("Tentar novamente")}</button>
           </div>
-            : !hasResults ? <p className="empty" role="status">Não encontrei resultados. Tente outra palavra ou categoria.</p>
+            : !hasResults ? <p className="empty" role="status">{t("Não encontrei resultados. Tente outra palavra ou categoria.")}</p>
               : filters.filter(([id]) => current.data[id].length).map(([id, label]) => (
-                <section className="search-group" key={id} aria-label={label}>
-                  <h2>{label}</h2>
+                <section className="search-group" key={id} aria-label={t(label)}>
+                  <h2>{t(label)}</h2>
                   <ul>
                     {current.data[id].map((item) => (
                       <li key={item.id}>

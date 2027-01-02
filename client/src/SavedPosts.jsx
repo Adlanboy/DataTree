@@ -1,3 +1,4 @@
+import { useLanguage } from "./Locale.jsx";
 import React, { useEffect, useRef, useState } from "react";
 import { api } from "./api.js";
 
@@ -16,6 +17,7 @@ function loadBookmarks(collection, before, query, signal) {
 }
 
 function CollectionEditor({ Modal, entry, onClose, onSave, onDelete }) {
+  const { t } = useLanguage();
   const [name, setName] = useState(entry.name || "");
   const [deleting, setDeleting] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -32,20 +34,20 @@ function CollectionEditor({ Modal, entry, onClose, onSave, onDelete }) {
     }
   }
   return (
-    <Modal title={entry.id ? "Gerenciar coleção" : "Nova coleção"} onClose={onClose} busy={busy}>
+    <Modal title={t(entry.id ? "Gerenciar coleção" : "Nova coleção")} onClose={onClose} busy={busy}>
       {deleting ? <>
-        <p>Excluir a coleção “{entry.name}”? Os posts continuam em Salvos, sem coleção.</p>
-        <button className="secondary" disabled={busy} onClick={() => setDeleting(false)}>Voltar</button>
-        <button className="primary" disabled={busy} onClick={() => finish(() => onDelete(entry.id))}>Excluir só a coleção</button>
+        <p>{t("Excluir a coleção “")}{entry.name}{t("”? Os posts continuam em Salvos, sem coleção.")}</p>
+        <button className="secondary" disabled={busy} onClick={() => setDeleting(false)}>{t("Voltar")}</button>
+        <button className="primary" disabled={busy} onClick={() => finish(() => onDelete(entry.id))}>{t("Excluir só a coleção")}</button>
       </> : <form className="bookmark-collection-editor" onSubmit={(event) => {
         event.preventDefault();
         if (name.trim()) finish(() => onSave(entry.id, name.trim()));
       }}>
-        <label>Nome da coleção
+        <label>{t("Nome da coleção")}
           <input value={name} maxLength={42} required onChange={(event) => setName(event.target.value)} />
         </label>
-        <button className="primary" disabled={busy || !name.trim()}>{entry.id ? "Salvar nome" : "Criar coleção"}</button>
-        {entry.id && <button type="button" className="secondary" disabled={busy} onClick={() => { setDeleting(true); setError(""); }}>Excluir coleção</button>}
+        <button className="primary" disabled={busy || !name.trim()}>{t(entry.id ? "Salvar nome" : "Criar coleção")}</button>
+        {entry.id && <button type="button" className="secondary" disabled={busy} onClick={() => { setDeleting(true); setError(""); }}>{t("Excluir coleção")}</button>}
       </form>}
       {error && <p className="error" role="alert">{error}</p>}
     </Modal>
@@ -53,6 +55,7 @@ function CollectionEditor({ Modal, entry, onClose, onSave, onDelete }) {
 }
 
 export default function SavedPosts({ user, onFlash, onOpenProfile, PostComponent, Modal }) {
+  const { t } = useLanguage();
   const [posts, setPosts] = useState([]);
   const [nextCursor, setNext] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -127,7 +130,7 @@ export default function SavedPosts({ user, onFlash, onOpenProfile, PostComponent
     setCollections((rows) => [...rows.filter((row) => row.id !== entry.id), entry]
       .sort((a, b) => a.name.localeCompare(b.name, "pt-BR")));
     setEditing(null);
-    onFlash(id ? "Nome da coleção atualizado." : "Coleção criada. Use o seletor abaixo de um post para guardá-lo nela.");
+    onFlash(t(id ? "Nome da coleção atualizado." : "Coleção criada. Use o seletor abaixo de um post para guardá-lo nela."));
   }
 
   async function removeCollection(id) {
@@ -136,7 +139,7 @@ export default function SavedPosts({ user, onFlash, onOpenProfile, PostComponent
     setPosts((rows) => rows.map((post) => post.collectionId === id ? { ...post, collectionId: null } : post));
     if (filter === id) setFilter("all");
     setEditing(null);
-    onFlash("Coleção excluída. Os posts continuam em Salvos.");
+    onFlash(t("Coleção excluída. Os posts continuam em Salvos."));
   }
 
   async function assign(post, collectionId) {
@@ -151,7 +154,7 @@ export default function SavedPosts({ user, onFlash, onOpenProfile, PostComponent
       const inView = filter === "all" || (filter === "unfiled" ? !updated.collectionId : filter === updated.collectionId);
       setPosts((rows) => inView ? rows.map((item) => item.id === post.id ? { ...item, ...updated } : item)
         : rows.filter((item) => item.id !== post.id));
-      onFlash(updated.collectionId ? "Post movido para a coleção." : "Post sem coleção, mas ainda em Salvos.");
+      onFlash(t(updated.collectionId ? "Post movido para a coleção." : "Post sem coleção, mas ainda em Salvos."));
     } catch (reason) {
       if (!signal?.aborted) onFlash(reason.message);
     } finally {
@@ -164,23 +167,23 @@ export default function SavedPosts({ user, onFlash, onOpenProfile, PostComponent
   return (
     <section className="saved-posts">
       <div className="page-title">
-        <div><div className="eyebrow">SÓ VOCÊ VÊ</div><h1>Salvos</h1></div>
+        <div><div className="eyebrow">{t("SÓ VOCÊ VÊ")}</div><h1>{t("Salvos")}</h1></div>
       </div>
       <div className="card bookmark-collections-bar">
-        <label>Ver coleção
+        <label>{t("Ver coleção")}
           <select value={filter} disabled={moving} onChange={(event) => setFilter(event.target.value)}>
-            <option value="all">Todos os salvos</option>
-            <option value="unfiled">Sem coleção</option>
+            <option value="all">{t("Todos os salvos")}</option>
+            <option value="unfiled">{t("Sem coleção")}</option>
             {collections.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
           </select>
         </label>
-        <button className="secondary" onClick={() => setEditing({})} disabled={moving}>Nova coleção</button>
-        {selected && <button className="secondary" onClick={() => setEditing(selected)} disabled={moving}>Gerenciar coleção</button>}
+        <button className="secondary" onClick={() => setEditing({})} disabled={moving}>{t("Nova coleção")}</button>
+        {selected && <button className="secondary" onClick={() => setEditing(selected)} disabled={moving}>{t("Gerenciar coleção")}</button>}
         {collectionError && <div className="error" role="alert">{collectionError}{" "}
-          <button className="secondary" onClick={() => retryCollections((n) => n + 1)}>Carregar coleções novamente</button>
+          <button className="secondary" onClick={() => retryCollections((n) => n + 1)}>{t("Carregar coleções novamente")}</button>
         </div>}
       </div>
-      <form className="card bookmark-search" role="search" aria-label="Busca nos salvos" onSubmit={(event) => {
+      <form className="card bookmark-search" role="search" aria-label={t("Busca nos salvos")} onSubmit={(event) => {
         event.preventDefault();
         const query = searchText.trim();
         if (!moving && Array.from(query).length >= 2) {
@@ -188,37 +191,37 @@ export default function SavedPosts({ user, onFlash, onOpenProfile, PostComponent
           else setSearchQuery(query);
         }
       }}>
-        <label>Buscar nos salvos
+        <label>{t("Buscar nos salvos")}
           <input ref={searchInput} type="search" maxLength={100} value={searchText}
-            placeholder="Texto do post ou nome do autor" onChange={(event) => setSearchText(event.target.value)} />
+            placeholder={t("Texto do post ou nome do autor")} onChange={(event) => setSearchText(event.target.value)} />
         </label>
-        <button className="primary" disabled={moving || Array.from(searchText.trim()).length < 2}>Buscar</button>
+        <button className="primary" disabled={moving || Array.from(searchText.trim()).length < 2}>{t("Buscar")}</button>
         {searchQuery && <button type="button" className="secondary" disabled={moving} onClick={() => {
           setSearchQuery("");
           setSearchText("");
           searchInput.current?.focus();
-        }}>Limpar busca</button>}
+        }}>{t("Limpar busca")}</button>}
       </form>
-      {searchQuery && <p className="bookmark-search-echo">Busca por <b>“{searchQuery}”</b> em {selected?.name || (filter === "unfiled" ? "Sem coleção" : "Todos os salvos")}.</p>}
+      {searchQuery && <p className="bookmark-search-echo">{t("Busca por")} <b>“{searchQuery}”</b> {t("em")} {selected?.name || t(filter === "unfiled" ? "Sem coleção" : "Todos os salvos")}.</p>}
       {editing && <CollectionEditor Modal={Modal} entry={editing} onClose={() => setEditing(null)}
         onSave={saveCollection} onDelete={removeCollection} />}
-      {loading ? <p className="empty" role="status">Carregando salvos…</p> : (
+      {loading ? <p className="empty" role="status">{t("Carregando salvos…")}</p> : (
         <>
           {error && (
             <div className="error" role="alert">
-              {error} {!nextCursor && <button className="secondary" onClick={() => setAttempt((n) => n + 1)}>Tentar novamente</button>}
+              {error} {!nextCursor && <button className="secondary" onClick={() => setAttempt((n) => n + 1)}>{t("Tentar novamente")}</button>}
             </div>
           )}
           {!posts.length && !error && (
-            <div className="empty">{nextCursor ? "Nenhuma publicação nesta página."
+            <div className="empty">{t(nextCursor ? "Nenhuma publicação nesta página."
               : searchQuery ? "Nenhuma publicação salva corresponde à busca."
-              : filter !== "all" ? "Nenhum salvo neste filtro." : "Salve posts e vídeos para encontrar de novo aqui. Ninguém é avisado."}</div>
+              : filter !== "all" ? "Nenhum salvo neste filtro." : "Salve posts e vídeos para encontrar de novo aqui. Ninguém é avisado.")}</div>
           )}
           {posts.map((post) => (
             <div className="saved-collection-item" key={post.id}>
-              {!!collections.length && <label className="bookmark-move">Mover para coleção
+              {!!collections.length && <label className="bookmark-move">{t("Mover para coleção")}
                 <select value={post.collectionId ?? ""} onChange={(event) => assign(post, event.target.value || null)} disabled={moving || moreBusy}>
-                  <option value="">Sem coleção</option>
+                  <option value="">{t("Sem coleção")}</option>
                   {collections.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
                 </select>
               </label>}
@@ -231,7 +234,7 @@ export default function SavedPosts({ user, onFlash, onOpenProfile, PostComponent
             </div>
           ))}
           {nextCursor && <button className="secondary" disabled={moreBusy || moving} onClick={more}>
-            {moreBusy ? "Carregando…" : error ? "Tentar carregar mais" : "Carregar mais"}
+            {t(moreBusy ? "Carregando…" : error ? "Tentar carregar mais" : "Carregar mais")}
           </button>}
         </>
       )}

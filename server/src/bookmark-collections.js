@@ -1,15 +1,9 @@
+import { nameKey, protectCollections } from "./security/feed-fields.js";
+
 const maxCollections = 40;
 
-export function installBookmarkCollections(app, { db, auth, text, id }) {
-  db.exec(`CREATE TABLE IF NOT EXISTS bookmark_collections (
-    owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    id TEXT NOT NULL,
-    name TEXT NOT NULL,
-    name_key TEXT NOT NULL,
-    PRIMARY KEY(owner_id,id),
-    UNIQUE(owner_id,name_key)
-  );
-  CREATE TABLE IF NOT EXISTS bookmark_membership (
+export function installBookmarkCollections(app, { db, auth, text, id, vault }) {
+  db.exec(`CREATE TABLE IF NOT EXISTS bookmark_membership (
     owner_id TEXT NOT NULL,
     post_id TEXT NOT NULL,
     collection_id TEXT NOT NULL,
@@ -19,12 +13,10 @@ export function installBookmarkCollections(app, { db, auth, text, id }) {
   );
   CREATE INDEX IF NOT EXISTS idx_bookmark_membership_collection ON bookmark_membership(owner_id,collection_id);`);
 
-  const list = db.prepare("SELECT id,name FROM bookmark_collections WHERE owner_id=? ORDER BY name_key,id");
-  const own = db.prepare("SELECT id,name FROM bookmark_collections WHERE owner_id=? AND id=?");
-  const named = db.prepare("SELECT id FROM bookmark_collections WHERE owner_id=? AND name_key=?");
-  const total = db.prepare("SELECT COUNT(*) AS count FROM bookmark_collections WHERE owner_id=?");
-  const add = db.prepare("INSERT INTO bookmark_collections(owner_id,id,name,name_key) VALUES (?,?,?,?)");
-  const rename = db.prepare("UPDATE bookmark_collections SET name=?,name_key=? WHERE owner_id=? AND id=?");
+  const { list, read, seal } = protectCollections(db, vault);
+  const own = db.prepare("SELECT id FROM bookmark_collections WHERE owner_id=? AND id=?");
+  const add = db.prepare("INSERT INTO bookmark_collections(owner_id,id,name,name_key,sealed) VALUES (?,?,'',?,?)");
+  const rename = db.prepare("UPDATE bookmark_collections SET sealed=? WHERE owner_id=? AND id=?");
   const remove = db.prepare("DELETE FROM bookmark_collections WHERE owner_id=? AND id=?");
   const saved = db.prepare("SELECT 1 FROM bookmarks WHERE user_id=? AND post_id=?");
   const move = db.prepare(`INSERT INTO bookmark_membership(owner_id,post_id,collection_id) VALUES (?,?,?)
@@ -36,21 +28,20 @@ export function installBookmarkCollections(app, { db, auth, text, id }) {
 
   function fields(body) {
     const name = text(body?.name, "Nome da coleção", 42, { required: true }).replace(/\s+/g, " ");
-    const key = name.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase() || name;
-    return { name, key };
+    return { name, key: nameKey(name) };
   }
   const create = db.transaction((owner, name, key) => {
-    if (named.get(owner, key)) return { duplicate: true };
-    if (total.get(owner).count >= maxCollections) return { full: true };
+    const collections = read(owner);
+    if (collections.some(row => row.key === key)) return { duplicate: true };
+    if (collections.length >= maxCollections) return { full: true };
     const entry = { id: id(), name };
-    add.run(owner, entry.id, name, key);
+    add.run(owner, entry.id, id(), seal(owner, entry.id, name));
     return { entry };
   });
   const update = db.transaction((owner, target, name, key) => {
     if (!own.get(owner, target)) return null;
-    const existing = named.get(owner, key);
-    if (existing && existing.id !== target) return { duplicate: true };
-    rename.run(name, key, owner, target);
+    if (read(owner).some(row => row.key === key && row.id !== target)) return { duplicate: true };
+    rename.run(seal(owner, target, name), owner, target);
     return { entry: { id: target, name } };
   });
   const assign = db.transaction((owner, post, collection) => {
@@ -62,17 +53,17 @@ export function installBookmarkCollections(app, { db, auth, text, id }) {
     }
     return null;
   });
-  app.get("/api/bookmark-collections", noStore, auth, (req, res) => res.json(list.all(req.user.id)));
+  app.get("/api/bookmark-collections", noStore, auth, (req, res) => res.json(list(req.user.id)));
   app.post("/api/bookmark-collections", noStore, auth, (req, res) => {
     const { name, key } = fields(req.body);
-    const result = create(req.user.id, name, key);
+    const result = create.immediate(req.user.id, name, key);
     if (result.duplicate) return conflict(res);
     if (result.full) return res.status(409).json({ error: "Você já tem 40 coleções." });
     return res.status(201).json(result.entry);
   });
   app.patch("/api/bookmark-collections/:id", noStore, auth, (req, res) => {
     const { name, key } = fields(req.body);
-    const result = update(req.user.id, req.params.id, name, key);
+    const result = update.immediate(req.user.id, req.params.id, name, key);
     if (!result) return missing(res);
     if (result.duplicate) return conflict(res);
     return res.json(result.entry);
@@ -91,5 +82,5 @@ export function installBookmarkCollections(app, { db, auth, text, id }) {
     return res.json({ collectionId });
   });
 
-  return { owns: (owner, collection) => !!own.get(owner, collection) };
+  return { list, owns: (owner, collection) => !!own.get(owner, collection) };
 }

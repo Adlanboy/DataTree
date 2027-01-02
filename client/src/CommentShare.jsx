@@ -1,3 +1,4 @@
+import { useLanguage } from "./Locale.jsx";
 import React, { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
@@ -7,6 +8,7 @@ export function sharedCommentId(params) {
 }
 
 export default function CommentShare({ postId, commentId, Modal, onClose }) {
+  const { t } = useLanguage();
   const input = useRef(null);
   const [status, setStatus] = useState("");
   const url = new URL("/", window.location.origin);
@@ -22,12 +24,12 @@ export default function CommentShare({ postId, commentId, Modal, onClose }) {
       setStatus("Link selecionado. Copie pelo menu do aparelho.");
     }
   }
-  return createPortal(<Modal title="Compartilhar comentário" className="profile-share" onClose={onClose}>
-    <p>O link leva direto ao comentário. Só consegue abrir quem entrar no DataTree e tiver acesso à publicação.</p>
-    <label>Link do comentário
+  return createPortal(<Modal title={t("Compartilhar comentário")} className="profile-share" onClose={onClose}>
+    <p>{t("O link leva direto ao comentário. Só consegue abrir quem entrar no DataTree e tiver acesso à publicação.")}</p>
+    <label>{t("Link do comentário")}
       <input ref={input} type="url" value={url.href} readOnly onFocus={(event) => event.target.select()} />
     </label>
-    <button className="primary" type="button" onClick={copy}>Copiar link</button>
-    {status && <p role="status">{status}</p>}
+    <button className="primary" type="button" onClick={copy}>{t("Copiar link")}</button>
+    {status && <p role="status">{t(status)}</p>}
   </Modal>, document.body);
 }

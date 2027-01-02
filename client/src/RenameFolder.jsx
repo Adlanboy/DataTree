@@ -1,7 +1,9 @@
+import { useLanguage } from "./Locale.jsx";
 import React, { useRef, useState } from "react";
 import { api } from "./api.js";
 
 export default function RenameFolder({ Modal, folder, filesCount, onClose, onRenamed, online }) {
+  const { t } = useLanguage();
   const [name, setName] = useState(folder);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -25,15 +27,17 @@ export default function RenameFolder({ Modal, folder, filesCount, onClose, onRen
       setBusy(false);
     }
   }
-  return <Modal title="Renomear pasta" onClose={onClose} busy={busy}>
+  return <Modal title={t("Renomear pasta")} onClose={onClose} busy={busy}>
     <form className="file-batch" onSubmit={rename}>
-      <p>A pasta “{folder}” tem {filesCount === 1 ? "1 arquivo" : `${filesCount} arquivos`}. Todos ficam na pasta renomeada, mesmo os que não aparecem nos filtros.</p>
-      <label>Novo nome da pasta
+      <p>{t(filesCount === 1 ? "A pasta “{folder}” tem 1 arquivo." : "A pasta “{folder}” tem {count} arquivos.")
+        .replace("{count}", filesCount).replace("{folder}", () => folder)}{" "}
+        {t("Todos ficam na pasta renomeada, mesmo os que não aparecem nos filtros.")}</p>
+      <label>{t("Novo nome da pasta")}
         <input value={name} onChange={(event) => setName(event.target.value)} maxLength={255} required disabled={busy} />
       </label>
       {error && <p role="alert" className="error">{error}</p>}
       <button type="submit" className="primary" disabled={!valid || busy || !online}>
-        {busy ? "Renomeando…" : "Salvar novo nome"}
+        {busy ? t("Renomeando…") : t("Salvar novo nome")}
       </button>
     </form>
   </Modal>;

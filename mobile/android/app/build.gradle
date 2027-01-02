@@ -1,0 +1,69 @@
+apply plugin: 'com.android.application'
+
+def settingsFile = file('src/main/assets/capacitor.config.json')
+if (!settingsFile.isFile()) throw new GradleException('Execute npm run sync em mobile antes de compilar.')
+def dataTreeHost = new groovy.json.JsonSlurper().parse(settingsFile).server.hostname
+def signingKeys = ['DATATREE_KEYSTORE', 'DATATREE_KEYSTORE_PASSWORD', 'DATATREE_KEY_ALIAS', 'DATATREE_KEY_PASSWORD']
+def hasSigningKeys = signingKeys.every { System.getenv(it) }
+if (!hasSigningKeys && signingKeys.any { System.getenv(it) }) throw new GradleException('Configuração de assinatura incompleta.')
+
+android {
+    namespace = "com.datatree.app"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "com.datatree.app"
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode = (System.getenv("DATATREE_VERSION_CODE") ?: "1").toInteger()
+        versionName "2.0.0"
+        manifestPlaceholders = [dataTreeHost: dataTreeHost]
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        aaptOptions {
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    signingConfigs {
+        if (hasSigningKeys) {
+            production {
+                storeFile file(System.getenv("DATATREE_KEYSTORE"))
+                storePassword System.getenv("DATATREE_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("DATATREE_KEY_ALIAS")
+                keyPassword System.getenv("DATATREE_KEY_PASSWORD")
+            }
+        }
+    }
+    buildTypes {
+        release {
+            if (hasSigningKeys) signingConfig signingConfigs.production
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+        }
+    }
+}
+
+tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+    doFirst {
+        if (!hasSigningKeys || dataTreeHost.endsWith(".invalid")) {
+            throw new GradleException("A versão final exige um domínio HTTPS configurado e credenciais de assinatura.")
+        }
+    }
+}
+
+repositories {
+    flatDir { dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs' }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+    testImplementation "junit:junit:$junitVersion"
+    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+    implementation project(':capacitor-cordova-android-plugins')
+}
+
+apply from: 'capacitor.build.gradle'
+if (file('google-services.json').isFile()) apply plugin: 'com.google.gms.google-services'

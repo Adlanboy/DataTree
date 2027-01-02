@@ -1,3 +1,4 @@
+import { auditContext, recordDecision } from "./security/moderation-fields.js";
 // Titles are separate from the editable profession in users.role.
 export function migrateModeration(db) {
   const add = (table, name, definition) => {
@@ -44,15 +45,14 @@ export function canModerate(actor, target) {
     (actor.account_role === "dev" || (actor.account_role === "staff" && target.account_role === "usuario"));
 }
 
-export function installModeration(app, { db, auth, getUser, publicUser, text, invalid, id, now }) {
+export function installModeration(app, { db, vault, penalties, auth, getUser, publicUser, text, invalid, id, now }) {
   const moderator = (req, res, next) => {
     if (!permissions(req.account).suspendUsers)
       return res.status(403).json({ error: "Apenas dev e staff podem moderar." });
     next();
   };
   const log = (req, target, action, reason, postId = null) => {
-    db.prepare("INSERT INTO moderation_log (id,actor_id,target_id,post_id,action,reason,created_at) VALUES (?,?,?,?,?,?,?)")
-      .run(id(), req.user.id, target, postId, action, reason, now());
+    recordDecision(db,vault,{id:id(),actor:req.user.id,target,post:postId,action,reason,at:now()});
   };
   const reasonFor = (req) => text(req.body?.reason, "Motivo", 1000, { required: true });
   const manageable = (req, res) => {
@@ -65,7 +65,7 @@ export function installModeration(app, { db, auth, getUser, publicUser, text, in
   };
   const serialize = (u, viewerId) => ({
     ...publicUser(u, viewerId), banned: !!u.banned_at,
-    suspendedUntil: u.suspended_until, penaltyReason: u.penalty_reason,
+    suspendedUntil: u.suspended_until, penaltyReason: penalties.read(u.id),
   });
   app.get("/api/moderation/users", auth, moderator, (req, res) => {
     const q = `%${String(req.query.q || "").trim()}%`;
@@ -75,7 +75,8 @@ export function installModeration(app, { db, auth, getUser, publicUser, text, in
   app.get("/api/moderation/log", auth, moderator, (req, res) => {
     res.json(db.prepare(`SELECT l.*, a.username AS actor, t.username AS target
       FROM moderation_log l LEFT JOIN users a ON a.id=l.actor_id
-      LEFT JOIN users t ON t.id=l.target_id ORDER BY l.created_at DESC, l.rowid DESC LIMIT 100`).all());
+      LEFT JOIN users t ON t.id=l.target_id ORDER BY l.created_at DESC, l.rowid DESC LIMIT 100`).all()
+      .map(({sealed,...row})=>({...row,reason:vault.open(sealed,auditContext(row))})));
   });
   app.patch("/api/moderation/users/:id/title", auth, moderator, (req, res) => {
     if (!permissions(req.account).manageStaff)
@@ -103,8 +104,9 @@ export function installModeration(app, { db, auth, getUser, publicUser, text, in
     const reason = reasonFor(req);
     const until = action === "suspend" ? new Date(Date.now() + days * 86400000).toISOString() : null;
     db.transaction(() => {
-      db.prepare("UPDATE users SET banned_at=?,suspended_until=?,penalty_reason=? WHERE id=?")
-        .run(action === "ban" ? now() : null, until, action === "clear" ? "" : reason, target.id);
+      db.prepare("UPDATE users SET banned_at=?,suspended_until=? WHERE id=?")
+        .run(action === "ban" ? now() : null, until, target.id);
+      penalties.set(target.id,action === "clear" ? "" : reason);
       log(req, target.id, action, action === "suspend" ? `${days} dia(s): ${reason}` : reason);
     })();
     res.json(serialize(getUser(target.id), req.user.id));

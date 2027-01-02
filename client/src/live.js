@@ -1,6 +1,6 @@
-import { request } from "./api.js";
+import { request, token } from "./api.js";
 
-const signals = new Set(["messages", "notifications", "inbox"]);
+const signals = new Set(["messages", "notifications", "inbox", "files"]);
 
 // Only the foreground app needs the live stream or periodic reads.
 function whileActive(start) {
@@ -75,8 +75,20 @@ function connectLiveEvents(target) {
       delay = Math.min(delay * 2, 20000);
     }
   }
-  connect();
+  let socket;
+  if (import.meta.env?.PROD && window.WebSocket && token() && !window.Capacitor?.isNativePlatform?.()) {
+    const url = new URL("/api/live", window.location.href);
+    url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+    socket = new WebSocket(url);
+    const auth = token();
+    socket.onopen = () => { if (!signal.aborted) socket.send(auth); };
+    socket.onmessage = ({ data }) => {
+      if (!signal.aborted && (signals.has(data) || data === "resync")) emit(data);
+    };
+    socket.onclose = () => { if (!signal.aborted) connect(); };
+  } else connect();
   return () => {
+    socket?.close();
     controller.abort();
     clearTimeout(timer);
   };

@@ -1,3 +1,4 @@
+import { useLanguage } from "./Locale.jsx";
 import React, { useEffect, useRef, useState } from "react";
 
 const messages = {
@@ -10,6 +11,7 @@ const messages = {
 };
 
 export default function ConnectionCheck({ online = true }) {
+  const { t } = useLanguage();
   const [result, setResult] = useState(null);
   const active = useRef(null);
   useEffect(() => () => {
@@ -58,11 +60,11 @@ export default function ConnectionCheck({ online = true }) {
 
   return (
     <section aria-labelledby="connection-check-title">
-      <h3 id="connection-check-title">Conexão com o servidor</h3>
+      <h3 id="connection-check-title">{t("Conexão com o servidor")}</h3>
       <button type="button" className="secondary" disabled={result === "pending"} onClick={check}>
-        Testar conexão
+        {t("Testar conexão")}
       </button>
-      <p role="status">{messages[result] || ""}</p>
+      <p role="status">{t(messages[result] || "")}</p>
     </section>
   );
 }

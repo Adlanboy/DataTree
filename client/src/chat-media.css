@@ -1,0 +1,31 @@
+.chat-studio :is(img,video) {display:block;width:100%;max-height:38dvh;object-fit:contain;border-radius:14px;background:#090909}
+.chat-studio .voice-wave,.chat-studio audio {width:100%}
+.chat-studio .voice-wave {display:block;border-bottom:1px solid #8884}
+.chat-studio :is(p,small) {margin:0;overflow-wrap:anywhere}
+.chat-studio .chat-sample {display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.chat-studio details summary {cursor:pointer;padding-block:10px;font-weight:600}
+.chat-studio button {min-height:44px}
+.chat-studio [aria-pressed=true] {outline:2px solid currentColor;outline-offset:-3px}
+.chat-studio input,.chat-studio select,.chat-studio textarea {max-width:100%}
+.chat-tool-row,.chat-shortcuts {display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.chat-tool-row button {flex:auto;min-width:40px}
+.chat-shortcuts {margin-bottom:12px}
+.chat-shortcuts .secondary {font-size:13px;text-decoration:none;display:inline-flex;align-items:center;min-height:42px}
+.chat-studio .chat-option-check, .chat-privacy .chat-option-check {display:flex;gap:10px;align-items:center;cursor:pointer}
+.chat-option-check input[type=checkbox] {width:20px;height:20px;flex:none}
+.chat-compose .chat-capture,.chat-compose .chat-attach-button {display:grid;place-items:center;padding:5px;min-height:44px;min-width:40px;color:inherit;background:transparent}
+.chat-compose .chat-capture:hover,.chat-compose .chat-attach-button:hover {background:#8882}
+.chat-compose input {min-width:0}
+.chat-window .bubble {max-width:min(86%,36rem)}
+.chat-message-text a {color:inherit;text-decoration:underline}
+.chat-window .bubble .chat-bubble-footer {margin-top:3px;gap:3px 8px}
+.chat-window .chat-messages {gap:10px;padding:16px}
+.chat-messages[data-wallpaper=dots] {background-image:radial-gradient(#8884 1px,transparent 1px);background-size:18px 18px}
+.chat-messages[data-wallpaper=lines] {background-image:repeating-linear-gradient(120deg,#8882,#8882 1px,transparent 1px,transparent 25px)}
+.chat-messages[data-wallpaper=grid] {background-image:linear-gradient(#8882 1px,transparent 1px),linear-gradient(90deg,#8882 1px,transparent 1px);background-size:22px 22px}
+@media(max-width:900px){
+  .chat-window .chat-compose {gap:3px;padding:6px}
+  .chat-window .chat-compose>button {padding:4px 6px}
+  .chat-window .chat-messages {padding:10px}
+  .chat-shortcuts:has(+.messages[data-mobile-pane=thread]) {display:none}
+}

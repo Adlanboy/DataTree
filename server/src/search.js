@@ -1,3 +1,4 @@
+import { postVisibility, unblocked } from "./feed-schema.js";
 const groups = [
   { table: "users", kind: "person", title: (p) => `${p}name || ' ' || ${p}username`,
     body: (p) => `coalesce(${p}role,'') || ' ' || coalesce(${p}city,'')`, columns: "name,username,role,city" },
@@ -57,7 +58,7 @@ export function installSearch(app, { db, auth, invalid }) {
     SELECT u.id,u.name,u.username,u.role FROM dt_search_index
     JOIN dt_search_keys k ON k.seq=dt_search_index.rowid AND k.kind='person'
     JOIN users u ON u.id=k.entity_id
-    WHERE dt_search_index MATCH @term AND (u.public_profile=1 OR u.id=@viewer)
+    WHERE dt_search_index MATCH @term AND (u.public_profile=1 OR u.id=@viewer) AND ${unblocked("u.id")}
       AND u.banned_at IS NULL AND (u.suspended_until IS NULL OR u.suspended_until<=@now)
     ORDER BY bm25(dt_search_index,4.0,1.0),u.username LIMIT ${maxGroup}
   `);
@@ -67,8 +68,8 @@ export function installSearch(app, { db, auth, invalid }) {
     JOIN posts p ON p.id=k.entity_id
     JOIN users u ON u.id=p.author_id
     LEFT JOIN files f ON f.id=p.file_id
-    WHERE dt_search_index MATCH @term AND p.removed_at IS NULL
-      AND (u.public_profile=1 OR u.id=@viewer)
+    WHERE dt_search_index MATCH @term AND ${postVisibility}
+      AND p.story_until IS NULL AND p.sensitive=0 AND (p.publish_at IS NULL OR p.publish_at<=@now)
       AND u.banned_at IS NULL AND (u.suspended_until IS NULL OR u.suspended_until<=@now)
       AND (CASE WHEN f.mime_type LIKE 'video/%'
         AND (f.owner_id=@viewer OR f.visibility='public' OR (f.visibility='followers' AND EXISTS

@@ -1,5 +1,6 @@
 import React from "react";
 import "./setup.js";
+import {LocaleProvider, LanguagePicker} from "../Locale.jsx";
 import { describe, it, beforeEach } from "node:test";
 import { expect } from "expect";
 import { vi } from "./mocks.js";
@@ -66,6 +67,17 @@ beforeEach(() => {
 });
 
 describe("messages", () => {
+  it("translates preview labels without changing matching user messages or legacy rows", async () => {
+    const rows = ["text","attachment","sealed","removed",undefined].map((lastKind,i) => ({
+      id:String(i),name:"Pessoa "+i,username:"contato"+i,lastKind,lastText:"Mensagem removida",
+    }));
+    api.mockImplementation(async route => route==="/conversations" ? rows : []);
+    render(<LocaleProvider><LanguagePicker/><Messages user={currentUser} onFlash={vi.fn()} /></LocaleProvider>);
+    await screen.findByText("Enviou um anexo");
+    fireEvent.change(screen.getByLabelText("Idioma"),{target:{value:"en"}});
+    expect(screen.getAllByText("Mensagem removida")).toHaveLength(2);
+    for (const label of ["Message removed","Sent an attachment","Encrypted message"]) expect(screen.getByText(label)).toBeTruthy();
+  });
   it("switches between the mobile conversation list and thread without losing the current draft", async () => {
     api.mockImplementation(async (route) => route === "/conversations" ? [alice] : []);
     const { container } = render(<Messages user={currentUser} onFlash={vi.fn()} />);
@@ -277,6 +289,22 @@ describe("session", () => {
     expect(document.activeElement).toBe(edit);
     fireEvent.click(edit);
 
+    const secure=Object.getOwnPropertyDescriptor(window,"isSecureContext");
+    let complete;
+    try {
+      Object.defineProperty(window,"isSecureContext",{value:true,configurable:true});
+      vi.stubGlobal("navigator",{geolocation:{getCurrentPosition:ok=>{complete=ok;}}});
+      fireEvent.click(screen.getByRole("button",{name:"Preencher região do aparelho"}));
+      fireEvent.click(screen.getByRole("button",{name:"Cancelar localização"}));
+      complete({coords:{latitude:5,longitude:10}});
+      await Promise.resolve();
+      expect(screen.getByRole("spinbutton",{name:"Latitude"}).value).toBe("");
+      expect(screen.getByRole("button",{name:"Salvar perfil"}).disabled).toBe(false);
+    } finally {
+      if (secure) Object.defineProperty(window,"isSecureContext",secure);
+      else delete window.isSecureContext;
+    }
+
     fireEvent.click(screen.getByRole("checkbox", { name: "Mostrar no mapa" }));
     fireEvent.click(screen.getByRole("button", { name: "Salvar perfil" }));
     expect(screen.getByRole("alert").textContent).toMatch(/Informe latitude e longitude/);
@@ -470,7 +498,7 @@ it("keeps the new file list when an older refresh finishes later", async () => {
   );
   render(<Files onFlash={vi.fn()} refresh={0} />);
   fireEvent.click(screen.getByRole("button", { name: "＋ Enviar arquivos" }));
-  const input = document.querySelector('input[type="file"]');
+  const input = screen.getByLabelText("Selecionar arquivos");
   fireEvent.change(input, {
     target: {
       files: [new File(["test"], "Novo arquivo.txt", { type: "text/plain" })],
@@ -1170,7 +1198,7 @@ it("pins an older post on the profile and restores the order when unpinned", asy
   });
   render(<Root />);
   await screen.findByRole("heading", { name: "Seu feed" });
-  fireEvent.click(screen.getByRole("button", { name: "Abrir meu perfil" }));
+  fireEvent.click(screen.getByRole("button", { name: "Eu · Abrir meu perfil" }));
   const olderText = await screen.findByText(older.content);
   const olderPost = olderText.closest("article");
   fireEvent.click(within(olderPost).getByRole("button", { name: "Fixar no perfil" }));
@@ -1748,8 +1776,8 @@ it("opens followers and following from the profile, then opens a person from the
   });
   render(<Root />);
   await screen.findByRole("heading", { name: "Seu feed" });
-  fireEvent.click(screen.getByRole("button", { name: "Abrir meu perfil" }));
-  fireEvent.click(screen.getByRole("button", { name: "Ver seguidores (1)" }));
+  fireEvent.click(screen.getByRole("button", { name: "Eu · Abrir meu perfil" }));
+  fireEvent.click(screen.getByRole("button", { name: "Ver 1 seguidor" }));
   const list = screen.getByRole("dialog", { name: "Rede do perfil" });
   expect(await within(list).findByRole("button", { name: /Alice/ })).toBeTruthy();
   fireEvent.click(within(list).getByRole("button", { name: "Seguindo", exact: true }));

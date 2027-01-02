@@ -1,0 +1,15 @@
+.root-ai{max-width:720px;margin:auto;overflow-wrap:anywhere;line-height:1.55}
+.root-ai .card{margin-bottom:16px}
+.root-ai h2{margin-top:0;font-size:20px}
+.root-ai p{font-size:14px;color:var(--muted)}
+.root-ai fieldset,.root-ai label:not(.check){display:grid;gap:10px;margin:0;border:0;padding:0;min-width:0}
+.root-ai fieldset{gap:18px}
+.root-ai label{font-weight:600}
+.root-ai .check{align-items:flex-start;font-weight:400;font-size:14px}
+.root-ai .check input{width:auto;flex:none;accent-color:var(--accent)}
+.root-ai textarea{resize:vertical}
+.root-ai summary{padding:12px 0;cursor:pointer}
+.root-ai img{max-width:100%}
+.root-result{white-space:pre-wrap}
+.root-ai .root-person{display:grid;justify-content:start;text-align:left;gap:4px;width:100%;margin:8px 0;white-space:normal}
+.root-person span{font-weight:400;font-size:14px}

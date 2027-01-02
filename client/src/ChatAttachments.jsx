@@ -1,9 +1,11 @@
+import {useLanguage} from "./Locale.jsx";
 import React, { useEffect, useRef, useState } from "react";
 import { api, downloadFile } from "./api.js";
 
 const all = { query: "", direction: "all", kind: "all" };
 
 export default function ChatAttachments({ Modal, Preview, contact, onClose, formatDate, formatSize }) {
+  const { t } = useLanguage();
   const [filters, setFilters] = useState(all);
   const [applied, setApplied] = useState(all);
   const [files, setFiles] = useState([]);
@@ -78,54 +80,54 @@ export default function ChatAttachments({ Modal, Preview, contact, onClose, form
   return (
     <>
       <div hidden={Boolean(preview)}>
-        <Modal title="Anexos da conversa" onClose={onClose} className="chat-attachments-panel">
-          <p>Arquivos compartilhados com {contact.name}, do mais recente ao mais antigo.</p>
+        <Modal title={t("Anexos da conversa")} onClose={onClose} className="chat-attachments-panel">
+          <p>{t("Arquivos compartilhados com")} {contact.name}, {t("do mais recente ao mais antigo.")}</p>
           <form className="chat-search-form" onSubmit={(event) => {
             event.preventDefault();
             load({ ...filters, query: filters.query.trim() });
           }}>
-            <label>Nome do arquivo
+            <label>{t("Nome do arquivo")}
               <input type="search" maxLength={96} value={filters.query}
                 onChange={(event) => setFilters({ ...filters, query: event.target.value })} />
             </label>
-            <label>Mostrar
+            <label>{t("Mostrar")}
               <select value={filters.direction} onChange={(event) => setFilters({ ...filters, direction: event.target.value })}>
-                <option value="all">Todos</option>
-                <option value="sent">Enviados</option>
-                <option value="received">Recebidos</option>
+                <option value="all">{t("Todos")}</option>
+                <option value="sent">{t("Enviados")}</option>
+                <option value="received">{t("Recebidos")}</option>
               </select>
             </label>
-            <label>Tipo
+            <label>{t("Tipo")}
               <select value={filters.kind} onChange={(event) => setFilters({ ...filters, kind: event.target.value })}>
-                <option value="all">Todos os formatos</option>
-                <option value="images">Somente imagens</option>
-                <option value="audio">Somente áudios</option>
+                <option value="all">{t("Todos os formatos")}</option>
+                <option value="images">{t("Somente imagens")}</option>
+                <option value="audio">{t("Somente áudios")}</option>
               </select>
             </label>
-            <button className="primary" disabled={busy}>Filtrar</button>
+            <button className="primary" disabled={busy}>{t("Filtrar")}</button>
           </form>
-          {busy && <p role="status">Carregando anexos…</p>}
+          {busy && <p role="status">{t("Carregando anexos…")}</p>}
           {error && <p className="error" role="alert">{error}</p>}
           {downloadError && <p className="error" role="alert">{downloadError}</p>}
-          {!files.length && !busy && !error && !next && <p role="status">Nenhum anexo disponível com esses filtros.</p>}
-          {!!files.length && <ul className="chat-search-results" aria-label="Arquivos compartilhados">
+          {!files.length && !busy && !error && !next && <p role="status">{t("Nenhum anexo disponível com esses filtros.")}</p>}
+          {!!files.length && <ul className="chat-search-results" aria-label={t("Arquivos compartilhados")}>
             {files.map((file) => <li key={file.messageId} className="card">
               <b>{file.name}</b>
-              <p><small>{file.sent ? "Enviado por você" : "Recebido"} · {formatDate(file.createdAt)} · {formatSize(file.size)}</small></p>
+              <p><small>{file.sent ? t("Enviado por você") : t("Recebido")} · {formatDate(file.createdAt)} · {formatSize(file.size)}</small></p>
               <div className="chat-attachment-actions">
                 {file.previewUrl && <button type="button" className="secondary"
-                  aria-label={`${file.previewKind === "audio" ? "Ouvir" : "Visualizar"} ${file.name}`}
+                  aria-label={`${file.previewKind === "audio" ? t("Ouvir") : t("Visualizar")} ${file.name}`}
                   onClick={(event) => {
                     previewTrigger.current = event.currentTarget;
                     setPreview(file);
-                  }}>{file.previewKind === "audio" ? "Ouvir áudio" : "Visualizar foto"}</button>}
+                  }}>{file.previewKind === "audio" ? t("Ouvir áudio") : t("Visualizar foto")}</button>}
                 <button className="secondary" disabled={downloading !== null} onClick={() => saveFile(file)}>
-                  {downloading === file.messageId ? "Baixando…" : "Baixar arquivo"}
+                  {downloading === file.messageId ? t("Baixando…") : t("Baixar arquivo")}
                 </button>
               </div>
             </li>)}
           </ul>}
-          {next && <button className="secondary" disabled={busy} onClick={() => load(applied, next)}>Mais anexos</button>}
+          {next && <button className="secondary" disabled={busy} onClick={() => load(applied, next)}>{t("Mais anexos")}</button>}
         </Modal>
       </div>
       {preview && <Preview file={preview} onClose={() => setPreview(null)} />}

@@ -1,3 +1,4 @@
+import { useLanguage } from "./Locale.jsx";
 import React, { useEffect, useRef, useState } from "react";
 
 export function useInstallApp() {
@@ -56,17 +57,18 @@ export function useInstallApp() {
 }
 
 export default function InstallApp({ state }) {
+  const { t } = useLanguage();
   const { available, busy, installed, status, prompt } = state;
   return <section className="settings card install-app-settings" aria-labelledby="install-app-title">
-    <h2 id="install-app-title">Aplicativo</h2>
-    {installed ? <p>O DataTree já está instalado neste navegador.</p> : <>
-      <p>Instale o DataTree para abrir pelo ícone na tela inicial, sem precisar procurar a aba.</p>
+    <h2 id="install-app-title">{t("Aplicativo")}</h2>
+    {installed ? <p>{t("O DataTree já está instalado neste navegador.")}</p> : <>
+      <p>{t("Instale o DataTree para abrir pelo ícone na tela inicial, sem precisar procurar a aba.")}</p>
       {(available || busy) ?
         <button className="secondary" type="button" onClick={prompt} disabled={busy}>
-          {busy ? "Aguardando confirmação…" : "Instalar DataTree"}
+          {t(busy ? "Aguardando confirmação…" : "Instalar DataTree")}
         </button>
-        : !status && <p>O botão aparece aqui quando o navegador oferece a instalação.</p>}
-      {status && <p role="status">{status}</p>}
+        : !status && <p>{t("O botão aparece aqui quando o navegador oferece a instalação.")}</p>}
+      {status && <p role="status">{t(status)}</p>}
     </>}
   </section>;
 }

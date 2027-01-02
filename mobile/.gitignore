@@ -1,0 +1,11 @@
+/capacitor.config.json
+/web/
+/android/datatree.properties
+**/google-services.json
+**/*.jks
+**/*.keystore
+**/*.p12
+**/*.aab
+**/*.apk
+/android/app/src/main/res/drawable-nodpi/datatree.png
+/android/app/src/main/res/mipmap-nodpi/datatree.png
