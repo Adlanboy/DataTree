@@ -23,3 +23,6 @@
 
 
 - Atualização em 01/01/2027: no HEAD anterior `e5095ec`, Android 35 passou novamente no run [52974365698](https://github.com/Adlanboy/DataTree/actions/runs/52974365698), com KVM e teste instrumentado completo. O workflow foi ampliado para executar também o mesmo cenário no Android 36. A nova etapa está pendente de CI; não representa aprovação Android 36. Aparelhos físicos e TalkBack seguem sem validação.
+
+
+- Atualização em 02/01/2027: a execução [53148013800](https://github.com/Adlanboy/DataTree/actions/runs/53148013800) confirmou Android 35 integralmente. No Android 36, KVM, boot e abertura inicial passaram, e o teste instrumentado também registrou `OK (1 test)`; contudo, o script falhou antes de invocar o teste porque as duas APIs compartilhavam `$RUNNER_TEMP/datatree-avd` e a segunda tentativa de `mkdir` encontrou o diretório existente. Android 36 instrumentado ainda não está validado. O script agora separa o AVD home por API e cria o diretório com `mkdir -p`; aguarda nova CI.
